@@ -1,5 +1,6 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -8,12 +9,15 @@ import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
+import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 class GitHubErrorFormatterTest {
 
@@ -34,79 +38,58 @@ class GitHubErrorFormatterTest {
     }
 
     @Test
-    fun `formats HTTP 401, 403, 404, 422, and 5xx cleanly`() {
+    fun `classifies HTTP 401, 403, 404, 422, 429, and 5xx into typed errors`() {
+        assertEquals(GitHubError.SessionExpired, GitHubErrorFormatter.classify(httpException(401)))
         assertEquals(
-            "Your GitHub session expired. Please sign in again.",
-            GitHubErrorFormatter.format(httpException(401)),
+            GitHubError.RateLimited,
+            GitHubErrorFormatter.classify(httpException(403, mapOf("X-RateLimit-Remaining" to "0"))),
         )
         assertEquals(
-            "GitHub rate limit reached. Try again shortly.",
-            GitHubErrorFormatter.format(httpException(403, mapOf("X-RateLimit-Remaining" to "0"))),
+            GitHubError.RateLimited,
+            GitHubErrorFormatter.classify(httpException(403, mapOf("Retry-After" to "60"))),
         )
-        assertEquals(
-            "You don't have permission to access this resource.",
-            GitHubErrorFormatter.format(httpException(403)),
-        )
-        assertEquals(
-            "Not found on GitHub.",
-            GitHubErrorFormatter.format(httpException(404)),
-        )
-        assertEquals(
-            "GitHub rejected this request. Please check your input.",
-            GitHubErrorFormatter.format(httpException(422)),
-        )
-        assertEquals(
-            "GitHub is temporarily unavailable. Try again shortly.",
-            GitHubErrorFormatter.format(httpException(503)),
-        )
+        assertEquals(GitHubError.Forbidden, GitHubErrorFormatter.classify(httpException(403)))
+        assertEquals(GitHubError.NotFound, GitHubErrorFormatter.classify(httpException(404)))
+        assertEquals(GitHubError.ValidationFailed, GitHubErrorFormatter.classify(httpException(422)))
+        assertEquals(GitHubError.RateLimited, GitHubErrorFormatter.classify(httpException(429)))
+        assertEquals(GitHubError.ServerUnavailable, GitHubErrorFormatter.classify(httpException(503)))
     }
 
     @Test
-    fun `formats network exceptions cleanly`() {
-        assertEquals(
-            "No internet connection.",
-            GitHubErrorFormatter.format(UnknownHostException("api.github.com")),
-        )
-        assertEquals(
-            "No internet connection.",
-            GitHubErrorFormatter.format(ConnectException("Failed to connect")),
-        )
-        assertEquals(
-            "Request timed out. Try again.",
-            GitHubErrorFormatter.format(SocketTimeoutException("timeout")),
-        )
+    fun `classifies network, timeout, and SSL exceptions into typed errors`() {
+        assertEquals(GitHubError.NoInternet, GitHubErrorFormatter.classify(UnknownHostException("api.github.com")))
+        assertEquals(GitHubError.NoInternet, GitHubErrorFormatter.classify(ConnectException("Failed to connect")))
+        assertEquals(GitHubError.Timeout, GitHubErrorFormatter.classify(SocketTimeoutException("timeout")))
+        assertEquals(GitHubError.SslError, GitHubErrorFormatter.classify(SSLHandshakeException("handshake failed")))
+        assertEquals(GitHubError.NetworkError, GitHubErrorFormatter.classify(IOException("stream reset")))
     }
 
     @Test
-    fun `never leaks raw HTTP status strings`() {
-        val formatted401 = GitHubErrorFormatter.format(RuntimeException("HTTP 401 "))
-        assertEquals("Your GitHub session expired. Please sign in again.", formatted401)
-        assertFalse(formatted401.contains("HTTP 401"))
-
-        val formatted403 = GitHubErrorFormatter.format(RuntimeException("HTTP 403 Forbidden"))
-        assertEquals("You don't have permission to access this resource.", formatted403)
-        assertFalse(formatted403.contains("HTTP 403"))
+    fun `classifies raw HTTP status strings without leaking raw text`() {
+        assertEquals(GitHubError.SessionExpired, GitHubErrorFormatter.classify(RuntimeException("HTTP 401 ")))
+        assertEquals(GitHubError.Forbidden, GitHubErrorFormatter.classify(RuntimeException("HTTP 403 Forbidden")))
+        assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException("Unable to resolve host api.github.com")))
     }
 
     @Test
-    fun `formats OAuth App org access restriction errors cleanly`() {
+    fun `classifies OAuth App org access restriction errors cleanly`() {
         val rawMessage =
             "Although you appear to have the correct authorization credentials, the `MeloX-Third` " +
                 "organization has enabled OAuth App access restrictions, meaning that data access to " +
                 "third-parties is limited. For more information on these restrictions, including how to " +
                 "enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/"
         val error = IllegalStateException(rawMessage)
-        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(error))
+        assertTrue(GitHubErrorFormatter.isOAuthAppRestrictionError(error))
         assertEquals(
-            "MeloX-Third restricts OAuth App access. Request org approval or sign in with a classic PAT.",
-            GitHubErrorFormatter.format(error),
+            GitHubError.OAuthOrgRestricted(orgName = "MeloX-Third"),
+            GitHubErrorFormatter.classify(error),
         )
 
         val genericError = IllegalStateException("This org enabled OAuth App access restrictions.")
-        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(genericError))
+        assertTrue(GitHubErrorFormatter.isOAuthAppRestrictionError(genericError))
         assertEquals(
-            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT.",
-            GitHubErrorFormatter.format(genericError),
+            GitHubError.OAuthOrgRestricted(orgName = null),
+            GitHubErrorFormatter.classify(genericError),
         )
         assertFalse(GitHubErrorFormatter.isOAuthAppRestrictionError(RuntimeException("Network timeout")))
     }
@@ -151,14 +134,14 @@ class GitHubErrorFormatterTest {
     }
 
     @Test
-    fun `formats HTTP 405 and 409 cleanly`() {
+    fun `classifies HTTP 405 and 409 cleanly`() {
         assertEquals(
-            "This action isn't allowed on GitHub.",
-            GitHubErrorFormatter.format(httpException(405)),
+            GitHubError.Forbidden,
+            GitHubErrorFormatter.classify(httpException(405)),
         )
         assertEquals(
-            "This resource has a conflict or is out of date. Refresh and try again.",
-            GitHubErrorFormatter.format(httpException(409)),
+            GitHubError.ValidationFailed,
+            GitHubErrorFormatter.classify(httpException(409)),
         )
     }
 
@@ -176,5 +159,15 @@ class GitHubErrorFormatterTest {
                 GitHubErrorFormatter.format(IllegalStateException(raw)),
             )
         }
+    }
+
+    @Test
+    fun `classifies custom messages and unknown or null errors`() {
+        assertEquals(
+            GitHubError.CustomMessage("Branch protection requires a pull request."),
+            GitHubErrorFormatter.classify(IllegalStateException("Branch protection requires a pull request.")),
+        )
+        assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(null))
+        assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException()))
     }
 }

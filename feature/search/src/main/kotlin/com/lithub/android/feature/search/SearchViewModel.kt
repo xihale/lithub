@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.RepoSummary
@@ -227,7 +228,7 @@ data class ScopePaginationState(
     val currentPage: Int = 0,
     val hasNextPage: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val loadMoreError: String? = null,
+    val loadMoreError: GitHubError? = null,
 )
 
 @Immutable
@@ -276,7 +277,7 @@ data class SearchUiState(
     val issuePrSort: IssuePrSortOption = IssuePrSortOption.BEST_MATCH,
     val organizationsOnly: Boolean = false,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
     val hasSearched: Boolean = false,
     val repos: ImmutableList<RepoSummary> = persistentListOf(),
     val users: ImmutableList<UserSummary> = persistentListOf(),
@@ -293,11 +294,11 @@ data class SearchUiState(
     val isTopicsLoading: Boolean = false,
     val isLoadingMoreTopics: Boolean = false,
     val hasMoreTopics: Boolean = false,
-    val topicsError: String? = null,
+    val topicsError: GitHubError? = null,
     val trendingSort: TrendingSortOption = TrendingSortOption.ACTIVE,
     val trendingRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isTrendingLoading: Boolean = true,
-    val trendingError: String? = null,
+    val trendingError: GitHubError? = null,
     val trendingPagination: ScopePaginationState = ScopePaginationState(),
 ) {
     val activePagination: ScopePaginationState
@@ -312,7 +313,7 @@ data class SearchUiState(
     val isLoadingMore: Boolean
         get() = activePagination.isLoadingMore
 
-    val loadMoreError: String?
+    val loadMoreError: GitHubError?
         get() = activePagination.loadMoreError
 }
 
@@ -393,12 +394,12 @@ class SearchViewModel private constructor(
                 state.copy(
                     query = newQuery,
                     isLoading = false,
-                    errorMessage = null,
+                    error = null,
                     hasSearched = false,
                     paginationByScope = persistentMapOf(),
                 )
             } else {
-                state.copy(query = newQuery, errorMessage = null)
+                state.copy(query = newQuery, error = null)
             }
         }
         scheduleSearch(debounceMs = searchDebounceMs)
@@ -423,7 +424,7 @@ class SearchViewModel private constructor(
             state.copy(
                 query = trimmed,
                 activeScope = resolvedScope,
-                errorMessage = null,
+                error = null,
             )
         }
         scheduleSearch(debounceMs = 0L, recordHistory = true)
@@ -454,7 +455,7 @@ class SearchViewModel private constructor(
             it.copy(
                 query = "",
                 isLoading = false,
-                errorMessage = null,
+                error = null,
                 hasSearched = false,
                 repos = persistentListOf(),
                 users = persistentListOf(),
@@ -474,7 +475,7 @@ class SearchViewModel private constructor(
         _uiState.update {
             it.copy(
                 activeScope = scope,
-                errorMessage = null,
+                error = null,
                 isLoading = if (hasSearchableQuery) true else false,
             )
         }
@@ -676,7 +677,7 @@ class SearchViewModel private constructor(
                     state.copy(
                         isTopicsLoading = false,
                         isLoadingMoreTopics = false,
-                        topicsError = GitHubErrorFormatter.format(error),
+                        topicsError = GitHubErrorFormatter.classify(error),
                     )
                 }
             },
@@ -686,7 +687,7 @@ class SearchViewModel private constructor(
     fun selectRepoSort(sort: RepoSortOption) {
         if (_uiState.value.repoSort == sort) return
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(repoSort = sort, errorMessage = null) }
+        _uiState.update { it.copy(repoSort = sort, error = null) }
         if (_uiState.value.activeScope == SearchScope.REPOSITORIES && _uiState.value.query.isNotBlank()) {
             scheduleSearch(debounceMs = 0L)
         }
@@ -695,7 +696,7 @@ class SearchViewModel private constructor(
     fun selectIssuePrStateFilter(filter: IssuePrStateFilter) {
         if (_uiState.value.issuePrStateFilter == filter) return
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(issuePrStateFilter = filter, errorMessage = null) }
+        _uiState.update { it.copy(issuePrStateFilter = filter, error = null) }
         val active = _uiState.value.activeScope
         if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) &&
             _uiState.value.query.isNotBlank()
@@ -707,7 +708,7 @@ class SearchViewModel private constructor(
     fun selectIssuePrSort(sort: IssuePrSortOption) {
         if (_uiState.value.issuePrSort == sort) return
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(issuePrSort = sort, errorMessage = null) }
+        _uiState.update { it.copy(issuePrSort = sort, error = null) }
         val active = _uiState.value.activeScope
         if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) &&
             _uiState.value.query.isNotBlank()
@@ -718,7 +719,7 @@ class SearchViewModel private constructor(
 
     fun toggleOrganizationsOnly() {
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(organizationsOnly = !it.organizationsOnly, errorMessage = null) }
+        _uiState.update { it.copy(organizationsOnly = !it.organizationsOnly, error = null) }
         if (_uiState.value.activeScope == SearchScope.USERS && _uiState.value.query.isNotBlank()) {
             scheduleSearch(debounceMs = 0L)
         }
@@ -841,7 +842,7 @@ class SearchViewModel private constructor(
                     state.copy(
                         trendingPagination = state.trendingPagination.copy(
                             isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.format(e),
+                            loadMoreError = GitHubErrorFormatter.classify(e),
                         ),
                     )
                 }
@@ -928,7 +929,7 @@ class SearchViewModel private constructor(
                     }
                     it.copy(
                         isTrendingLoading = false,
-                        trendingError = GitHubErrorFormatter.format(e),
+                        trendingError = GitHubErrorFormatter.classify(e),
                     )
                 }
             }
@@ -966,7 +967,7 @@ class SearchViewModel private constructor(
             _uiState.update { state ->
                 state.copy(
                     isLoading = true,
-                    errorMessage = null,
+                    error = null,
                     paginationByScope = state.paginationByScope.toMutableMap().apply {
                         put(scope, ScopePaginationState())
                     }.toImmutableMap(),
@@ -1018,7 +1019,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             repos = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1048,7 +1049,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             users = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1080,7 +1081,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             issues = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1112,7 +1113,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             pullRequests = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1141,7 +1142,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             codeMatches = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1170,7 +1171,7 @@ class SearchViewModel private constructor(
                         state.copy(
                             commits = merged,
                             isLoading = false,
-                            errorMessage = null,
+                            error = null,
                             hasSearched = true,
                             paginationByScope = state.paginationByScope.withScopeState(
                                 scope = scope,
@@ -1188,7 +1189,7 @@ class SearchViewModel private constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val formatted = GitHubErrorFormatter.format(e)
+            val formatted = GitHubErrorFormatter.classify(e)
             if (append) {
                 updateScopePagination(scope) {
                     it.copy(isLoadingMore = false, loadMoreError = formatted)
@@ -1198,7 +1199,7 @@ class SearchViewModel private constructor(
                     it.copy(
                         isLoading = false,
                         hasSearched = true,
-                        errorMessage = formatted,
+                        error = formatted,
                     )
                 }
             }

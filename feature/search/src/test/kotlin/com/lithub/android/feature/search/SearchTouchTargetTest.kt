@@ -143,7 +143,7 @@ class SearchTouchTargetTest {
                     isLoading = false,
                     isLoadingMore = false,
                     hasMore = false,
-                    errorMessage = null,
+                    error = null,
                     onSearchQueryChange = { latestQuery = it },
                     onSelectTopic = {},
                     onSelectCustomSlug = {},

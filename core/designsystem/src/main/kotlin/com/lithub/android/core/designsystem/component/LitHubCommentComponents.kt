@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -71,7 +73,7 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
  */
 @Composable
 fun LitHubCommentSectionHeader(
-    title: String = "Comments",
+    title: String = stringResource(R.string.designsystem_comments_header),
     count: Int = 0,
     isLoading: Boolean = false,
     modifier: Modifier = Modifier,
@@ -116,7 +118,7 @@ fun LitHubCommentSectionHeader(
  */
 @Composable
 fun LitHubCommentEmptyCard(
-    title: String = "No comments",
+    title: String = stringResource(R.string.designsystem_comments_empty),
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -155,7 +157,7 @@ fun LitHubCommentEmptyCard(
  */
 @Composable
 fun LitHubCommentLoadingCard(
-    label: String = "Loading…",
+    label: String = stringResource(R.string.designsystem_comments_loading),
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -210,7 +212,7 @@ fun LitHubCommentErrorCard(
         )
         TextButton(onClick = onRetry) {
             Text(
-                text = "Retry",
+                text = stringResource(R.string.designsystem_comments_retry),
                 style = MaterialTheme.typography.labelLarge,
                 color = extended.coral,
             )
@@ -231,14 +233,14 @@ fun LitHubCommentComposerBar(
     onDraftChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Comment…",
+    placeholder: String = stringResource(R.string.designsystem_comments_placeholder),
     isPosting: Boolean = false,
     errorMessage: String? = null,
     focusRequester: FocusRequester? = null,
     docked: Boolean = true,
     applyBottomInsets: Boolean = docked,
     maxLines: Int = 15,
-    submitContentDescription: String = "Send comment",
+    submitContentDescription: String = stringResource(R.string.designsystem_comments_send_cd),
     surfaceColor: Color = Color.Unspecified,
     cursorToStartRequestId: Int = 0,
     previewContent: (@Composable () -> Unit)? = null,
@@ -349,7 +351,7 @@ fun LitHubCommentComposerBar(
                         role = Role.Tab,
                     ) {
                         Text(
-                            text = "Write",
+                            text = stringResource(R.string.designsystem_comments_write),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
@@ -362,7 +364,7 @@ fun LitHubCommentComposerBar(
                         role = Role.Tab,
                     ) {
                         Text(
-                            text = "Preview",
+                            text = stringResource(R.string.designsystem_comments_preview),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
@@ -438,14 +440,15 @@ fun LitHubCommentComposerBar(
                 }
 
                 if (onExpand != null) {
+                    val expandLabel = stringResource(R.string.designsystem_comments_expand_cd)
                     LitHubIconButton(
                         onClick = onExpand,
                         enabled = !isPosting,
-                        onClickLabel = "Expand comment editor",
+                        onClickLabel = expandLabel,
                     ) {
                         Icon(
                             imageVector = LitHubIcons.OpenInFull,
-                            contentDescription = "Expand comment editor",
+                            contentDescription = expandLabel,
                             tint = extended.textTertiary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -470,7 +473,7 @@ fun LitHubCommentComposerBar(
                         )
                     } else {
                         Text(
-                            text = "Send",
+                            text = stringResource(R.string.designsystem_comments_send),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = sendColor,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -492,7 +495,7 @@ fun LitHubCommentTextArea(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Write a comment…",
+    placeholder: String = stringResource(R.string.designsystem_comments_textarea_placeholder),
     enabled: Boolean = true,
     minLines: Int = 2,
     maxLines: Int = 6,

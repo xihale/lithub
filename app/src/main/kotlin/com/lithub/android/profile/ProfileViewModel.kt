@@ -268,8 +268,15 @@ internal class ProfileRemoteSectionLoader(
             .onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
-                    val formatted = GitHubErrorFormatter.format(error)
-                    _state.update { it.copy(profileDetailState = it.profileDetailState.toFailure(formatted)) }
+                    val classified = GitHubErrorFormatter.classify(error)
+                    _state.update {
+                        it.copy(
+                            profileDetailState = it.profileDetailState.toFailure(
+                                GitHubErrorFormatter.format(error),
+                                classified,
+                            ),
+                        )
+                    }
                 }
             }
     }
@@ -289,9 +296,14 @@ internal class ProfileRemoteSectionLoader(
             .onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
-                    val formatted = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
-                        it.copy(contributionCalendarState = it.contributionCalendarState.toFailure(formatted))
+                        it.copy(
+                            contributionCalendarState = it.contributionCalendarState.toFailure(
+                                GitHubErrorFormatter.format(error),
+                                classified,
+                            ),
+                        )
                     }
                 }
             }
@@ -311,9 +323,14 @@ internal class ProfileRemoteSectionLoader(
             .onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
-                    val formatted = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
-                        it.copy(pinnedReposState = it.pinnedReposState.toFailure(formatted))
+                        it.copy(
+                            pinnedReposState = it.pinnedReposState.toFailure(
+                                GitHubErrorFormatter.format(error),
+                                classified,
+                            ),
+                        )
                     }
                 }
             }
@@ -334,9 +351,14 @@ internal class ProfileRemoteSectionLoader(
             .onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
-                    val formatted = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
-                        it.copy(recentEventsState = it.recentEventsState.toFailure(formatted))
+                        it.copy(
+                            recentEventsState = it.recentEventsState.toFailure(
+                                GitHubErrorFormatter.format(error),
+                                classified,
+                            ),
+                        )
                     }
                 }
             }

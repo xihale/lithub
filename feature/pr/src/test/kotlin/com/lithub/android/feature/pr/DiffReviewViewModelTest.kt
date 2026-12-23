@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.LoadState
@@ -245,7 +246,7 @@ class DiffReviewViewModelTest {
             val failed = vm.uiState.value
             assertFalse(failed.isLoading)
             assertEquals("Request timed out. Try again.", failed.errorMessage)
-            assertEquals(LoadState.Error("Request timed out. Try again."), failed.loadState)
+            assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), failed.loadState)
             assertTrue(failed.files.isEmpty())
 
             val loadedFile = sampleFiles().first()

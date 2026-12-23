@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -83,6 +84,7 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size as CoilSize
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.AmoledBlack
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -229,9 +231,9 @@ fun upgradeAvatarUrlForPreview(url: String): String {
     }
 }
 
-private enum class ViewerBackdrop(val label: String) {
-    DARK("Dark"),
-    LIGHT("Light"),
+private enum class ViewerBackdrop(@androidx.annotation.StringRes val labelRes: Int) {
+    DARK(R.string.designsystem_image_backdrop_dark),
+    LIGHT(R.string.designsystem_image_backdrop_light),
 }
 
 private const val MIN_ZOOM_SCALE = 1f
@@ -286,10 +288,11 @@ fun LitHubImageViewerDialog(
         }
     }
 
-    val displayTitle = remember(request.title, request.imageUrl) {
+    val fallbackPreviewTitle = stringResource(R.string.designsystem_image_preview_title)
+    val displayTitle = remember(request.title, request.imageUrl, fallbackPreviewTitle) {
         request.title?.trim()?.takeIf { it.isNotEmpty() }
             ?: extractMediaTitleFromUrl(request.imageUrl)
-            ?: "Image preview"
+            ?: fallbackPreviewTitle
     }
     val openableUrl = request.sourceUrl?.takeIf { it.isNotBlank() } ?: request.imageUrl
     val hasDistinctSourceLink = !request.sourceUrl.isNullOrBlank() &&
@@ -366,7 +369,7 @@ fun LitHubImageViewerDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = LitHubIcons.Close,
-                            contentDescription = "Close preview",
+                            contentDescription = stringResource(R.string.designsystem_image_close_preview),
                             tint = Color.White,
                         )
                     }
@@ -405,13 +408,14 @@ fun LitHubImageViewerDialog(
                         color = Color.White.copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = backdrop.label,
+                            text = stringResource(backdrop.labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
 
+                    val shareLinkLabel = stringResource(R.string.designsystem_image_share_link)
                     IconButton(
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -421,7 +425,7 @@ fun LitHubImageViewerDialog(
                     ) {
                         Icon(
                             imageVector = if (copiedLink) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                            contentDescription = "Copy link",
+                            contentDescription = stringResource(R.string.designsystem_image_copy_link),
                             tint = if (copiedLink) extended.emerald else Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -435,13 +439,13 @@ fun LitHubImageViewerDialog(
                                 putExtra(Intent.EXTRA_SUBJECT, displayTitle)
                             }
                             runCatching {
-                                context.startActivity(Intent.createChooser(shareIntent, "Share link"))
+                                context.startActivity(Intent.createChooser(shareIntent, shareLinkLabel))
                             }
                         },
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Share,
-                            contentDescription = "Share link",
+                            contentDescription = shareLinkLabel,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -458,7 +462,7 @@ fun LitHubImageViewerDialog(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.OpenInNew,
-                            contentDescription = "Open in browser",
+                            contentDescription = stringResource(R.string.designsystem_image_open_in_browser),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -492,7 +496,7 @@ fun LitHubImageViewerDialog(
                             color = Color.White,
                         )
                         Text(
-                            text = "Reset",
+                            text = stringResource(R.string.designsystem_image_reset),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -807,7 +811,7 @@ fun ZoomableImageCanvas(
                             modifier = Modifier.size(36.dp),
                         )
                         Text(
-                            text = "Couldn't load image",
+                            text = stringResource(R.string.designsystem_image_load_failed),
                             style = MaterialTheme.typography.titleSmall,
                             color = contentColor,
                         )
@@ -825,11 +829,11 @@ fun ZoomableImageCanvas(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
-                                Text("Retry")
+                                Text(stringResource(R.string.designsystem_image_retry))
                             }
                             if (onOpenExternal != null) {
                                 TextButton(onClick = onOpenExternal) {
-                                    Text("Open in browser")
+                                    Text(stringResource(R.string.designsystem_image_open_in_browser))
                                 }
                             }
                         }

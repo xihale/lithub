@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.NotificationBatchResult
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
@@ -116,17 +117,18 @@ data class InboxUiState(
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val hasMorePages: Boolean = true,
-    val loadMoreError: String? = null,
+    val loadMoreError: GitHubError? = null,
     val hasLoadedAdditionalPage: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
     val loadState: LoadState<Unit> = LoadState.Loading,
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val snackbarActionLabel: String? = null,
     val snackbarEventId: Long = 0L,
     val notificationPromptDismissed: Boolean = false,
 ) {
     val isEmpty: Boolean
-        get() = !isLoading && errorMessage == null && newNotifications.isEmpty() && earlierNotifications.isEmpty()
+        get() = !isLoading && error == null && newNotifications.isEmpty() && earlierNotifications.isEmpty()
 
     val selectedCount: Int
         get() = selectedIds.size
@@ -155,7 +157,7 @@ private data class InboxPaginationState(
     val currentPage: Int = 1,
     val isLoadingMore: Boolean = false,
     val hasMore: Boolean = true,
-    val loadMoreError: String? = null,
+    val loadMoreError: GitHubError? = null,
     val hasLoadedAdditionalPage: Boolean = false,
 )
 
@@ -172,10 +174,11 @@ private data class InboxSelectionState(
 
 private data class InboxStatusState(
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
     val snackbarMessage: String? = null,
     val snackbarActionLabel: String? = null,
     val snackbarEventId: Long = 0L,
+    val snackbarError: GitHubError? = null,
 )
 
 @HiltViewModel
@@ -274,14 +277,20 @@ class InboxViewModel @VisibleForTesting internal constructor(
         val validSelectedIds = selection.selectedIds.filterTo(LinkedHashSet()) { it in visibleIds }
         val allSelectedRead = validSelectedIds.isNotEmpty() && newItems.none { it.id in validSelectedIds }
 
-        val isLoading = status.isRefreshing && visibleAll.isEmpty() && status.errorMessage == null
+        val statusError = status.error
+        val statusErrorMessage = statusError?.let { GitHubErrorFormatter.run { it.defaultEnglish() } }
+        val isLoading = status.isRefreshing && visibleAll.isEmpty() && statusError == null
         val loadState: LoadState<Unit> = when {
             isLoading -> LoadState.Loading
-            visibleAll.isEmpty() && status.errorMessage != null -> LoadState.Error(status.errorMessage)
+            visibleAll.isEmpty() && statusError != null -> LoadState.Error(
+                message = statusErrorMessage.orEmpty(),
+                error = statusError,
+            )
             visibleAll.isEmpty() -> LoadState.Empty
-            status.errorMessage != null -> LoadState.StaleContent(
+            statusError != null -> LoadState.StaleContent(
                 data = Unit,
-                errorMessage = status.errorMessage,
+                errorMessage = statusErrorMessage.orEmpty(),
+                error = statusError,
                 isRefreshing = status.isRefreshing,
             )
             else -> LoadState.Content(
@@ -313,9 +322,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
             hasMorePages = pagination.hasMore,
             loadMoreError = pagination.loadMoreError,
             hasLoadedAdditionalPage = pagination.hasLoadedAdditionalPage,
-            errorMessage = status.errorMessage,
+            error = statusError,
             loadState = loadState,
             snackbarMessage = status.snackbarMessage,
+            snackbarError = status.snackbarError,
             snackbarActionLabel = status.snackbarActionLabel,
             snackbarEventId = status.snackbarEventId,
             notificationPromptDismissed = promptDismissed,
@@ -335,19 +345,21 @@ class InboxViewModel @VisibleForTesting internal constructor(
         loadMoreJob?.cancel()
         loadMoreJob = null
         scope.launch {
-            statusState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            statusState.update { it.copy(isRefreshing = true, error = null) }
             paginationState.update { it.copy(isLoadingMore = false) }
             repository.refreshAll()
                 .onSuccess {
                     paginationState.value = InboxPaginationState()
-                    statusState.update { it.copy(isRefreshing = false, errorMessage = null) }
+                    statusState.update { it.copy(isRefreshing = false, error = null) }
                 }
                 .onFailure { error ->
-                    val message = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     statusState.update {
                         it.copy(
                             isRefreshing = false,
-                            errorMessage = message,
+                            error = classified,
+                            snackbarError = classified,
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -388,7 +400,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     paginationState.update { state ->
                         state.copy(
                             isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.format(error),
+                            loadMoreError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 }
@@ -431,7 +443,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             repository.markNotificationReadResult(notificationId)
                 .onFailure { error ->
                     statusState.update {
-                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
+                        it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
                     }
                 }
         }
@@ -444,7 +456,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     emitTransientSnackbar("Marked as unread (this device)")
                 }
                 .onFailure { error ->
-                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
     }
@@ -458,7 +470,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     emitTransientSnackbar("All notifications marked read")
                 }
                 .onFailure { error ->
-                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
     }
@@ -484,7 +496,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     emitTransientSnackbar("Moved to inbox (this device)")
                 }
                 .onFailure { error ->
-                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
     }
@@ -645,12 +657,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
             }
             pendingState.update { it.copy(hiddenIds = it.hiddenIds - ids.toSet()) }
             if (result.failedCount > 0) {
-                val message = if (result.failedCount == 1) {
-                    result.lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
+                if (result.failedCount == 1) {
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(result.lastError))
                 } else {
-                    "${result.failedCount} ${plural(result.failedCount)} failed to update"
+                    emitTransientSnackbar("${result.failedCount} ${plural(result.failedCount)} failed to update")
                 }
-                emitTransientSnackbar(message)
             }
         }
     }
@@ -763,6 +774,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     } else {
                         "Removed ${targetIds.size} local ${plural(targetIds.size, "save", "saves")}"
                     },
+                    snackbarError = null,
                 )
             }
         }
@@ -780,12 +792,23 @@ class InboxViewModel @VisibleForTesting internal constructor(
             selectionState.update { it.copy(isBatchActionInProgress = true) }
             val result = action(ids)
             selectionState.value = InboxSelectionState()
-            val message = when {
-                result.failedCount == 0 -> successMessage(result.succeededCount)
-                result.succeededCount == 0 -> result.lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
-                else -> partialMessage(result.succeededCount, result.failedCount)
+            when {
+                result.failedCount == 0 -> statusState.update {
+                    it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
+                }
+                result.succeededCount == 0 -> statusState.update {
+                    it.copy(
+                        snackbarError = GitHubErrorFormatter.classify(result.lastError),
+                        snackbarMessage = null,
+                    )
+                }
+                else -> statusState.update {
+                    it.copy(
+                        snackbarMessage = partialMessage(result.succeededCount, result.failedCount),
+                        snackbarError = null,
+                    )
+                }
             }
-            statusState.update { it.copy(snackbarMessage = message) }
         }
     }
 
@@ -798,6 +821,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
                 statusState.update {
                     it.copy(
                         snackbarMessage = "Couldn't save notification preference",
+                        snackbarError = null,
                         snackbarActionLabel = "Retry",
                         snackbarEventId = nextSnackbarEventId++,
                     )
@@ -819,6 +843,20 @@ class InboxViewModel @VisibleForTesting internal constructor(
         statusState.update {
             it.copy(
                 snackbarMessage = message,
+                snackbarError = null,
+                snackbarActionLabel = null,
+                snackbarEventId = nextSnackbarEventId++,
+            )
+        }
+    }
+
+    private fun emitTransientSnackbarError(error: GitHubError) {
+        if (!isScreenActive) return
+        pendingSnackbarRetryAction = null
+        statusState.update {
+            it.copy(
+                snackbarMessage = null,
+                snackbarError = error,
                 snackbarActionLabel = null,
                 snackbarEventId = nextSnackbarEventId++,
             )
@@ -830,6 +868,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
         statusState.update {
             it.copy(
                 snackbarMessage = null,
+                snackbarError = null,
                 snackbarActionLabel = null,
             )
         }

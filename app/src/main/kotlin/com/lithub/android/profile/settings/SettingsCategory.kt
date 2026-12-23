@@ -1,5 +1,7 @@
 package com.lithub.android.profile.settings
 
+import androidx.annotation.StringRes
+import com.lithub.android.R
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
@@ -141,38 +143,56 @@ fun magneticDetentPosition(
 enum class SettingsCategory(
     val title: String,
     val description: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
 ) {
     ZEN(
         title = "Focus & Zen",
         description = "Calm workspace, minimalist UI, immersive reading & focus filtering",
+        titleRes = R.string.settings_cat_focus_zen_title,
+        descriptionRes = R.string.settings_cat_focus_zen_desc,
     ),
     APPEARANCE_READING(
         title = "Appearance & Reading",
         description = "Theme, text size, code highlighting, dark-mode diagrams & language",
+        titleRes = R.string.settings_cat_appearance_reading_title,
+        descriptionRes = R.string.settings_cat_appearance_reading_desc,
     ),
     WIDGETS(
         title = "Home Screen Widgets",
         description = "Live-preview, refresh & add LitHub widgets to your home screen",
+        titleRes = R.string.settings_widgets_title,
+        descriptionRes = R.string.settings_cat_widgets_desc,
     ),
     ACCOUNTS(
         title = "Accounts & Replies",
         description = "Signed-in GitHub accounts, saved replies & sign out",
+        titleRes = R.string.settings_cat_accounts_replies_title,
+        descriptionRes = R.string.settings_cat_accounts_replies_desc,
     ),
     PRIVACY(
         title = "Privacy & Security",
         description = "Biometric app lock, lock timeout & screenshot protection",
+        titleRes = R.string.settings_cat_privacy_title,
+        descriptionRes = R.string.settings_cat_privacy_desc,
     ),
     SYNC_STORAGE(
         title = "Sync & Storage",
         description = "Background refresh schedule, offline queue & local cache",
+        titleRes = R.string.settings_cat_sync_storage_title,
+        descriptionRes = R.string.settings_cat_sync_storage_desc,
     ),
     NETWORK(
         title = "Connection & Diagnostics",
         description = "Encrypted DNS, connection privacy, GitHub server & diagnostics",
+        titleRes = R.string.settings_cat_connection_title,
+        descriptionRes = R.string.settings_cat_connection_desc,
     ),
     ABOUT(
         title = "About LitHub",
         description = "App version, GitHub status & diagnostics",
+        titleRes = R.string.settings_cat_about_lithub_title,
+        descriptionRes = R.string.settings_cat_about_lithub_desc,
     ),
 }
 
@@ -181,10 +201,12 @@ enum class SettingsCategory(
  */
 enum class SettingsGroup(
     val title: String,
+    @StringRes val titleRes: Int,
     val categories: List<SettingsCategory>,
 ) {
     PERSONALIZE(
         title = "Personalize",
+        titleRes = R.string.settings_group_personalize,
         categories = listOf(
             SettingsCategory.ZEN,
             SettingsCategory.APPEARANCE_READING,
@@ -193,6 +215,7 @@ enum class SettingsGroup(
     ),
     ACCOUNT_AND_APP(
         title = "Account & App",
+        titleRes = R.string.settings_group_account_app,
         categories = listOf(
             SettingsCategory.ACCOUNTS,
             SettingsCategory.PRIVACY,

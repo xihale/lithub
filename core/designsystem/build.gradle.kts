@@ -18,7 +18,11 @@ android {
     }
 
     androidResources {
-        enable = false
+        enable = true
+    }
+
+    lint {
+        error += "MissingTranslation"
     }
 
     buildFeatures {

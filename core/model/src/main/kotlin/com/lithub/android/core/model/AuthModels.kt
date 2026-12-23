@@ -31,5 +31,10 @@ sealed interface AuthState {
     ) : AuthState
     data object SigningIn : AuthState
     data class SignedIn(val user: GitHubUser) : AuthState
-    data class Error(val message: String) : AuthState
+    data class Error(
+        val message: String = "",
+        val error: GitHubError? = null,
+    ) : AuthState {
+        constructor(error: GitHubError) : this(message = "", error = error)
+    }
 }

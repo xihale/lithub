@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.LoadState
@@ -89,6 +90,7 @@ data class DiffReviewUiState(
     val isDiscardingReview: Boolean = false,
     val snackbarMessage: String? = null,
     val errorMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
     val hasMoreFiles: Boolean = false,
@@ -202,6 +204,8 @@ private data class DiffLocalState(
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
     val errorMessage: String? = null,
+    val loadError: GitHubError? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val loadedFilesKey: DiffKey? = null,
     val loadedFiles: List<DiffFile> = emptyList(),
@@ -377,12 +381,16 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             val isLoading = local.isLoading && mergedFiles.isEmpty()
             val loadState: LoadState<ImmutableList<DiffFile>> = when {
                 isLoading -> LoadState.Loading
-                mergedFiles.isEmpty() && local.errorMessage != null -> LoadState.Error(local.errorMessage)
+                mergedFiles.isEmpty() && local.errorMessage != null -> LoadState.Error(
+                    local.errorMessage,
+                    local.loadError,
+                )
                 mergedFiles.isEmpty() -> LoadState.Empty
                 local.errorMessage != null -> LoadState.StaleContent(
                     data = mergedFiles,
                     errorMessage = local.errorMessage,
                     isRefreshing = local.isLoading,
+                    error = local.loadError,
                 )
                 else -> LoadState.Content(
                     data = mergedFiles,
@@ -418,6 +426,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 isDiscardingReview = local.isDiscardingReview,
                 snackbarMessage = local.snackbarMessage,
                 errorMessage = local.errorMessage,
+                snackbarError = local.snackbarError,
                 isLoading = isLoading,
                 loadState = loadState,
                 hasMoreFiles = local.hasMoreFiles,
@@ -465,6 +474,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
                     snackbarMessage = null,
+                    snackbarError = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -545,6 +555,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                                 loadedFiles = rangeFiles,
                                 isLoading = false,
                                 errorMessage = null,
+                        loadError = null,
                                 filesPage = 1,
                                 hasMoreFiles = false,
                                 isLoadingMoreFiles = false,
@@ -633,6 +644,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                             loadedFiles = cachedFiles,
                             isLoading = false,
                             errorMessage = null,
+                        loadError = null,
                         )
                     }
                 }
@@ -649,6 +661,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         loadedFiles = paged.items,
                         isLoading = false,
                         errorMessage = null,
+                        loadError = null,
                         filesPage = paged.page,
                         hasMoreFiles = paged.hasNextPage,
                         isLoadingMoreFiles = false,
@@ -670,6 +683,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         loadedFiles = resolvedFiles,
                         isLoading = false,
                         errorMessage = formattedError,
+                        loadError = GitHubErrorFormatter.classify(error),
                         filesPage = 1,
                         hasMoreFiles = false,
                         isLoadingMoreFiles = false,
@@ -846,7 +860,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isLoadingMoreFiles = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -894,7 +908,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         state.copy(
                             viewedOverrides = state.viewedOverrides - filePath,
                             syncingViewedPaths = state.syncingViewedPaths - filePath,
-                            snackbarMessage = "Couldn't sync viewed state: ${GitHubErrorFormatter.format(error)}",
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1168,7 +1182,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isSubmittingReply = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1227,7 +1241,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isSubmittingInlineComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                     return@launch
@@ -1301,7 +1316,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isSubmittingInlineComment = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1359,7 +1374,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     state.copy(
                         threadResolvedOverrides = state.threadResolvedOverrides + (threadId to previousResolved),
                         resolvingThreadIds = state.resolvingThreadIds - threadId,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1501,7 +1516,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isSubmittingReview = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1554,7 +1569,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isDiscardingReview = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }
@@ -1576,7 +1592,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun clearSnackbar() {
-        localState.update { it.copy(snackbarMessage = null) }
+        localState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 
     companion object {

@@ -126,6 +126,11 @@ android {
         localeFilters += listOf("en", "zh")
     }
 
+    lint {
+        error += "MissingTranslation"
+        checkDependencies = true
+    }
+
     if (hasReleaseSigningConfig) {
         signingConfigs {
             create("release") {

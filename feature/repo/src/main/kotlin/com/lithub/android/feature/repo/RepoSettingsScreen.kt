@@ -1,5 +1,12 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.designsystem.component.resolve
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +108,7 @@ data class RepoSettingsUiState(
     val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
     val savingField: String? = null,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 ) {
     val isSaving: Boolean get() = savingField != null
 }
@@ -183,7 +190,7 @@ class RepoSettingsViewModel @Inject constructor(
                             errorMessage = if (isRefresh && it.settings != null) {
                                 it.errorMessage
                             } else {
-                                GitHubErrorFormatter.format(error)
+                                GitHubErrorFormatter.classify(error)
                             },
                         )
                     }
@@ -196,7 +203,7 @@ class RepoSettingsViewModel @Inject constructor(
         fieldKey: String,
         request: UpdateRepoSettingsRequest,
         successMessage: String,
-        onComplete: (Boolean, String, RepoSettings?) -> Unit,
+        onComplete: (Boolean, String?, GitHubError?, RepoSettings?) -> Unit,
     ) {
         val state = _uiState.value
         val owner = state.owner
@@ -213,11 +220,11 @@ class RepoSettingsViewModel @Inject constructor(
                             savingField = null,
                         )
                     }
-                    onComplete(true, successMessage, updated)
+                    onComplete(true, successMessage, null, updated)
                 },
                 onFailure = { error ->
                     _uiState.update { it.copy(savingField = null) }
-                    onComplete(false, GitHubErrorFormatter.format(error), null)
+                    onComplete(false, null, GitHubErrorFormatter.classify(error), null)
                 },
             )
         }
@@ -225,7 +232,7 @@ class RepoSettingsViewModel @Inject constructor(
 
     fun updateTopics(
         rawTopics: String,
-        onComplete: (Boolean, String, List<String>?) -> Unit,
+        onComplete: (Boolean, GitHubError?, List<String>?) -> Unit,
     ) {
         val state = _uiState.value
         val owner = state.owner
@@ -247,11 +254,11 @@ class RepoSettingsViewModel @Inject constructor(
                             savingField = null,
                         )
                     }
-                    onComplete(true, "Topics updated", updatedTopics)
+                    onComplete(true, null, updatedTopics)
                 },
                 onFailure = { error ->
                     _uiState.update { it.copy(savingField = null) }
-                    onComplete(false, GitHubErrorFormatter.format(error), null)
+                    onComplete(false, GitHubErrorFormatter.classify(error), null)
                 },
             )
         }
@@ -303,6 +310,8 @@ fun RepoSettingsScreen(
     var showArchiveConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
     val settings = uiState.settings
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val topicsUpdatedMessage = stringResource(R.string.repo_settings_topics_updated)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val settingsUrl = "https://github.com/$owner/$repo/settings"
 
@@ -315,8 +324,8 @@ fun RepoSettingsScreen(
             fieldKey = fieldKey,
             request = request,
             successMessage = successMessage,
-        ) { success, message, updated ->
-            onShowMessage(message)
+        ) { success, message, error, updated ->
+            onShowMessage(message ?: error?.resolve(context).orEmpty())
             if (success) {
                 onRepoSettingsUpdated(
                     request.defaultBranch?.takeIf { it.isNotBlank() } ?: updated?.defaultBranch?.takeIf { request.defaultBranch != null },
@@ -365,7 +374,7 @@ fun RepoSettingsScreen(
                 ) {
                     LitHubErrorState(
                         title = "Settings unavailable",
-                        message = uiState.errorMessage ?: "Could not load settings for $owner/$repo.",
+                        error = uiState.errorMessage ?: GitHubError.Unknown,
                         onRetry = viewModel::refresh,
                     )
                 }
@@ -746,8 +755,11 @@ fun RepoSettingsScreen(
             onDismiss = { showTopicsDialog = false },
             onSave = { rawTopics ->
                 showTopicsDialog = false
-                viewModel.updateTopics(rawTopics) { success, message, updatedTopics ->
-                    onShowMessage(message)
+                viewModel.updateTopics(rawTopics) { success, error, updatedTopics ->
+                    onShowMessage(
+                        if (success) topicsUpdatedMessage
+                        else error?.resolve(context).orEmpty(),
+                    )
                     if (success) {
                         onRepoSettingsUpdated(null, updatedTopics)
                     }

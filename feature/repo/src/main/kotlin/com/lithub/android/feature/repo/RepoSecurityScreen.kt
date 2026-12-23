@@ -1,5 +1,10 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -88,7 +93,7 @@ data class RepoSecurityUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val isPermissionOrDisabledError: Boolean = false,
 )
 
@@ -170,9 +175,9 @@ class RepoSecurityViewModel @Inject constructor(
                             errorMessage = if (preserveExisting) {
                                 it.errorMessage
                             } else if (isPermissionOrDisabled) {
-                                "Dependabot alerts are either disabled for this repository or your account does not have permission to view security alerts."
+                                GitHubError.Forbidden
                             } else {
-                                GitHubErrorFormatter.format(error)
+                                GitHubErrorFormatter.classify(error)
                             },
                         )
                     }
@@ -248,7 +253,7 @@ fun RepoSecuritySheet(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.repo_back_cd),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -332,7 +337,7 @@ fun RepoSecuritySheet(
 
                 uiState.isPermissionOrDisabledError -> {
                     DependabotPermissionState(
-                        message = uiState.errorMessage.orEmpty(),
+                        message = (uiState.errorMessage ?: GitHubError.Forbidden).asString(),
                         onOpenGitHub = { runCatching { uriHandler.openUri(dependabotWebUrl) } },
                         onRetry = viewModel::refresh,
                     )
@@ -341,7 +346,7 @@ fun RepoSecuritySheet(
                 uiState.errorMessage != null && uiState.alerts.isEmpty() -> {
                     LitHubErrorState(
                         title = "Couldn't load security alerts",
-                        message = uiState.errorMessage.orEmpty(),
+                        error = uiState.errorMessage ?: GitHubError.Unknown,
                         onRetry = viewModel::refresh,
                     )
                 }

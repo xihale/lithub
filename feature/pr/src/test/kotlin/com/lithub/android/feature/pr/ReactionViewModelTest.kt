@@ -95,7 +95,7 @@ class ReactionViewModelTest {
             addFailureGate.complete(Result.failure(IllegalStateException("HTTP 500")))
             assertEquals(mapOf("+1" to 1, "laugh" to 1), vm.uiState.value.descriptionReactions)
             assertFalse("confused" in vm.uiState.value.descriptionViewerReactions)
-            assertNotNull(vm.uiState.value.snackbarMessage)
+            assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -159,7 +159,7 @@ class ReactionViewModelTest {
             failRemoveGate.complete(Result.failure(IllegalStateException("Network error")))
             assertEquals(mapOf("+1" to 149, "heart" to 3, "-1" to 1), vm.uiState.value.reactionCounts)
             assertTrue("-1" in vm.uiState.value.userReactedContents)
-            assertNotNull(vm.uiState.value.snackbarMessage)
+            assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             scope.cancel()
         }

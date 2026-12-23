@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -94,7 +95,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
+import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -105,6 +108,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -172,6 +176,11 @@ fun SignInScreen(
         viewModel.clearError()
     }
 
+    val noBrowserMessage = stringResource(R.string.signin_no_browser)
+    val authStateErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
+        state.error?.asString() ?: state.message
+    }
+
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -217,12 +226,12 @@ fun SignInScreen(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Cancel",
+                            contentDescription = stringResource(R.string.common_cancel),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Text(
-                        text = "Add account",
+                        text = stringResource(R.string.signin_add_account),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -266,7 +275,7 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "A quiet GitHub client",
+                    text = stringResource(R.string.signin_tagline),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -278,7 +287,7 @@ fun SignInScreen(
                     targetState = SignInStageState(
                         authState = uiState.authState,
                         isSubmitting = uiState.isSubmitting,
-                        errorMessage = uiState.errorMessage ?: (uiState.authState as? AuthState.Error)?.message,
+                        errorMessage = authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
                     ),
                     transitionSpec = {
                         LitHubMotion.skeletonToContentTransform()
@@ -305,7 +314,7 @@ fun SignInScreen(
                                 },
                                 onOpenGitHub = {
                                     if (!launchUrlInCustomTabs(context, authState.verificationUri)) {
-                                        viewModel.showMessage("No browser found")
+                                        viewModel.showMessage(noBrowserMessage)
                                     }
                                 },
                                 onCancel = viewModel::cancelDeviceFlow,
@@ -317,9 +326,9 @@ fun SignInScreen(
                             authState == AuthState.SigningIn ||
                             (!isAddingAccount && authState is AuthState.SignedIn) -> {
                             val label = if (authState == AuthState.RequestingCode) {
-                                "Connecting…"
+                                stringResource(R.string.signin_connecting)
                             } else {
-                                "Signing in…"
+                                stringResource(R.string.signin_signing_in)
                             }
                             Row(
                                 modifier = Modifier
@@ -351,10 +360,13 @@ fun SignInScreen(
                                 val errorBannerMessage = stage.errorMessage
                                 if (!errorBannerMessage.isNullOrBlank()) {
                                     val extended = LitHubTheme.extendedColors
-                                    val isSessionExpired = errorBannerMessage.contains("expired", ignoreCase = true) ||
+                                    val typedError = (authState as? AuthState.Error)?.error
+                                    val isSessionExpired = typedError == GitHubError.SessionExpired ||
+                                        errorBannerMessage.contains("expired", ignoreCase = true) ||
                                         errorBannerMessage.contains("session", ignoreCase = true) ||
                                         errorBannerMessage.contains("sign in again", ignoreCase = true) ||
                                         errorBannerMessage.contains("401", ignoreCase = true)
+                                    val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
                                     val bannerAccent = if (isSessionExpired) extended.amber else MaterialTheme.colorScheme.error
                                     val bannerBg = if (isSessionExpired) {
                                         extended.amberContainer
@@ -386,14 +398,18 @@ fun SignInScreen(
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
                                                 Text(
-                                                    text = if (isSessionExpired) "Session expired" else "Sign-in needed",
+                                                    text = if (isSessionExpired) {
+                                                        stringResource(R.string.signin_session_expired)
+                                                    } else {
+                                                        stringResource(R.string.signin_needed)
+                                                    },
                                                     style = MaterialTheme.typography.labelLarge.copy(
                                                         fontWeight = FontWeight.SemiBold,
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 Text(
-                                                    text = errorBannerMessage,
+                                                    text = resolvedErrorMessage,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )

@@ -23,6 +23,7 @@ sealed interface LoadState<out T> {
     /** Load failed and no cached data is available to display. */
     data class Error(
         val message: String,
+        val error: GitHubError? = null,
     ) : LoadState<Nothing>
 
     /** Cached data remains visible and interactive while reporting a refresh failure. */
@@ -30,6 +31,7 @@ sealed interface LoadState<out T> {
         val data: T,
         val errorMessage: String,
         override val isRefreshing: Boolean = false,
+        val error: GitHubError? = null,
     ) : LoadState<T>
 
     val dataOrNull: T?
@@ -43,6 +45,13 @@ sealed interface LoadState<out T> {
         get() = when (this) {
             is Error -> message
             is StaleContent -> errorMessage
+            Loading, Empty, is Content -> null
+        }
+
+    val githubErrorOrNull: GitHubError?
+        get() = when (this) {
+            is Error -> error
+            is StaleContent -> error
             Loading, Empty, is Content -> null
         }
 
@@ -82,15 +91,23 @@ fun <T> loadStateOfSuccess(
  * Transitions to [LoadState.StaleContent] if cached data is already present, or [LoadState.Error]
  * when no cached data is available.
  */
-fun <T> LoadState<T>.toFailure(errorMessage: String): LoadState<T> = when (this) {
+fun <T> LoadState<T>.toFailure(
+    errorMessage: String,
+    error: GitHubError? = null,
+): LoadState<T> = when (this) {
     is LoadState.Content -> LoadState.StaleContent(
         data = data,
         errorMessage = errorMessage,
         isRefreshing = false,
+        error = error,
     )
     is LoadState.StaleContent -> copy(
         errorMessage = errorMessage,
         isRefreshing = false,
+        error = error,
     )
-    LoadState.Loading, LoadState.Empty, is LoadState.Error -> LoadState.Error(errorMessage)
+    LoadState.Loading, LoadState.Empty, is LoadState.Error -> LoadState.Error(errorMessage, error)
 }
+
+fun <T> LoadState<T>.toFailure(error: GitHubError): LoadState<T> =
+    toFailure(errorMessage = GitHubErrorFormatter.run { error.defaultEnglish() }, error = error)

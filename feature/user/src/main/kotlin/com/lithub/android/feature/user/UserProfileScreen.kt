@@ -36,12 +36,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -86,8 +89,8 @@ fun UserProfileScreen(
     val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
 
-    LaunchedEffect(uiState.snackbarMessage) {
-        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
+        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearSnackbar()
     }
@@ -244,7 +247,7 @@ fun UserProfileScreen(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.user_back_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -283,7 +286,7 @@ fun UserProfileScreen(
                         IconButton(onClick = viewModel::openCreateGistDialog) {
                             Icon(
                                 imageVector = LitHubIcons.Add,
-                                contentDescription = "New gist",
+                                contentDescription = stringResource(R.string.user_new_gist_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -295,7 +298,7 @@ fun UserProfileScreen(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Share,
-                                contentDescription = "Share profile",
+                                contentDescription = stringResource(R.string.user_share_profile_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -309,7 +312,7 @@ fun UserProfileScreen(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,
-                                contentDescription = "Open in browser",
+                                contentDescription = stringResource(R.string.user_open_in_browser),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -380,8 +383,8 @@ fun UserProfileScreen(
                     ) {
                         item(key = "profile_error") {
                             LitHubErrorState(
-                                title = "Couldn't load profile",
-                                message = uiState.profileError.orEmpty(),
+                                error = uiState.profileError!!,
+                                title = stringResource(R.string.user_load_profile_error),
                                 onRetry = viewModel::retryProfile,
                             )
                         }

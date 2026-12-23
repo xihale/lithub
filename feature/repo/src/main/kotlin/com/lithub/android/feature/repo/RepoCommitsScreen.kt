@@ -1,5 +1,11 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -336,7 +342,7 @@ internal fun RepoCommitsScreen(
                 LitHubCommentComposerBar(
                     draft = powerState.commitCommentDraft,
                     isPosting = powerState.isPostingCommitComment,
-                    errorMessage = powerState.commitCommentError,
+                    errorMessage = powerState.commitCommentError?.asString(),
                     focusRequester = composerFocusRequester,
                     docked = true,
                     applyBottomInsets = true,
@@ -402,7 +408,7 @@ internal fun RepoCommitsScreen(
                             .padding(16.dp),
                     ) {
                         LitHubErrorState(
-                            message = state.errorMessage,
+                            error = state.errorMessage,
                             onRetry = onRetryCommits,
                         )
                     }
@@ -581,12 +587,12 @@ private fun CommitDetailDiffView(
     sha: String,
     detail: CommitDetail?,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
     comments: ImmutableList<CommitCommentItem>,
     isLoadingComments: Boolean,
-    commentsError: String?,
+    commentsError: GitHubError?,
     onRetryComments: () -> Unit,
     onFocusComposer: (() -> Unit)?,
     baseWebUrl: String?,
@@ -604,7 +610,7 @@ private fun CommitDetailDiffView(
                 .fillMaxWidth()
                 .padding(16.dp),
         ) {
-            LitHubErrorState(message = errorMessage, onRetry = onRetry)
+            LitHubErrorState(error = errorMessage, onRetry = onRetry)
         }
         detail == null -> Box(
             modifier = Modifier
@@ -747,7 +753,7 @@ private fun CommitDetailDiffView(
                     commentsError != null && comments.isEmpty() -> {
                         item(key = "commit_comments_error") {
                             LitHubCommentErrorCard(
-                                message = commentsError,
+                                message = commentsError.asString(),
                                 onRetry = onRetryComments,
                             )
                         }

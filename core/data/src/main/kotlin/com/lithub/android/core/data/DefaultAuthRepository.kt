@@ -8,6 +8,7 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.TokenRefreshResult
@@ -323,7 +324,7 @@ class DefaultAuthRepository private constructor(
             } else {
                 sessionMutex.withLock {
                     if (cachedUser == null && _authState.value !is AuthState.SignedOut) {
-                        _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+                        _authState.value = AuthState.Error(GitHubErrorFormatter.classify(error))
                     }
                 }
             }
@@ -644,7 +645,7 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Device code request failed")
-            reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = previousSignedInState)
+            reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
             return Result.failure(error)
         }
 
@@ -862,7 +863,7 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "PKCE token exchange failed")
-            reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = previousSignedInState)
+            reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
             return Result.failure(error)
         }
 
@@ -972,7 +973,7 @@ class DefaultAuthRepository private constructor(
             // Never wipe existing stored accounts when validating new credentials fails.
             sessionMutex.withLock {
                 if (sessionGeneration == startGeneration) {
-                    reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = restoreState)
+                    reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = restoreState)
                 }
             }
         }
@@ -1117,9 +1118,25 @@ class DefaultAuthRepository private constructor(
             // Never wipe existing stored accounts when validating new credentials fails.
             sessionMutex.withLock {
                 if (sessionGeneration == startGeneration) {
-                    reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = restoreState)
+                    reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = restoreState)
                 }
             }
+        }
+    }
+
+    private fun reportAuthError(
+        error: GitHubError,
+        restoreStateOverride: AuthState.SignedIn? = null,
+    ) {
+        val restoreState = restoreStateOverride
+            ?: pendingRestoreSignedInState
+            ?: (_authState.value as? AuthState.SignedIn)
+        pendingRestoreSignedInState = null
+        if (restoreState != null) {
+            _authState.value = restoreState
+            _secondaryAuthErrors.tryEmit(GitHubErrorFormatter.run { error.defaultEnglish() })
+        } else {
+            _authState.value = AuthState.Error(error)
         }
     }
 

@@ -34,8 +34,10 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.lithub.android.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
@@ -109,7 +111,7 @@ fun AppLockOverlay(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = "LitHub is locked",
+                    text = stringResource(R.string.applock_title),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -121,7 +123,7 @@ fun AppLockOverlay(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = errorMessage ?: "Verify your identity to continue",
+                    text = errorMessage ?: stringResource(R.string.applock_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (errorMessage != null) {
                         MaterialTheme.colorScheme.error
@@ -145,7 +147,7 @@ fun AppLockOverlay(
                     ),
                 ) {
                     Text(
-                        text = "Unlock",
+                        text = stringResource(R.string.applock_unlock),
                         style = MaterialTheme.typography.titleSmall.copy(
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
@@ -289,20 +291,20 @@ fun launchBiometricPrompt(
                             BiometricPrompt.ERROR_USER_CANCELED,
                             BiometricPrompt.ERROR_NEGATIVE_BUTTON,
                             BiometricPrompt.ERROR_CANCELED,
-                            -> "Authentication canceled. Tap Unlock to try again."
-                            else -> errString.toString().ifBlank { "Authentication failed. Tap Unlock to try again." }
+                            -> activity.getString(R.string.applock_error_canceled)
+                            else -> errString.toString().ifBlank { activity.getString(R.string.applock_error_failed) }
                         }
                         onError(message)
                     }
 
                     override fun onAuthenticationFailed() {
-                        onError("Not recognized. Try again.")
+                        onError(activity.getString(R.string.applock_error_not_recognized))
                     }
                 },
             )
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock LitHub")
-                .setSubtitle("Verify your identity to access your GitHub workspace")
+                .setTitle(activity.getString(R.string.applock_prompt_title))
+                .setSubtitle(activity.getString(R.string.applock_prompt_subtitle))
                 .setAllowedAuthenticators(allowedAuthenticators)
                 .build()
             prompt.authenticate(promptInfo)

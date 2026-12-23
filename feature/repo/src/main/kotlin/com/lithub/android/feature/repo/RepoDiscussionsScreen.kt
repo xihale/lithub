@@ -1,5 +1,10 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,16 +119,16 @@ data class RepoDiscussionsUiState(
     val isLoadingList: Boolean = false,
     val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
-    val listError: String? = null,
+    val listError: GitHubError? = null,
     val activeDiscussionNumber: Int? = null,
     val activeDetail: DiscussionDetail? = null,
     val isLoadingDetail: Boolean = false,
-    val detailError: String? = null,
+    val detailError: GitHubError? = null,
     val replyingToComment: DiscussionComment? = null,
     val isSubmittingComment: Boolean = false,
     val markingCommentId: String? = null,
     val isCreatingDiscussion: Boolean = false,
-    val actionBannerError: String? = null,
+    val actionBannerError: GitHubError? = null,
     val actionBannerIsScopeError: Boolean = false,
 )
 
@@ -613,7 +618,7 @@ class RepoDiscussionsViewModel @Inject constructor(
     }
 }
 
-private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<String, Boolean> {
+private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<GitHubError, Boolean> {
     val raw = error.message.orEmpty()
     val lower = raw.lowercase()
     val isScopeOrForbidden = lower.contains("403") ||
@@ -625,9 +630,9 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<St
         lower.contains("scope") ||
         lower.contains("unauthorized")
     return if (isScopeOrForbidden) {
-        "Permission required to $actionVerb. Sign out and sign back in to grant the write:discussion scope, or check repository permissions." to true
+        GitHubError.Forbidden to true
     } else {
-        GitHubErrorFormatter.format(error) to false
+        GitHubErrorFormatter.classify(error) to false
     }
 }
 
@@ -682,9 +687,10 @@ fun RepoDiscussionsSheet(
             },
         ) { _ ->
             Column(modifier = Modifier.fillMaxSize()) {
-                if (!uiState.actionBannerError.isNullOrBlank() && !showCreateDialog) {
+                val actionBannerError = uiState.actionBannerError
+                if (actionBannerError != null && !showCreateDialog) {
                     DiscussionErrorBanner(
-                        message = uiState.actionBannerError.orEmpty(),
+                        message = actionBannerError.asString(),
                         isScopeError = uiState.actionBannerIsScopeError,
                         onDismiss = viewModel::dismissActionBanner,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -894,7 +900,7 @@ private fun DiscussionsListBody(
             uiState.listError != null && uiState.discussions.isEmpty() -> {
                 LitHubErrorState(
                     title = "Couldn't load discussions",
-                    message = uiState.listError,
+                    error = uiState.listError,
                     onRetry = onRetry,
                 )
             }
@@ -1126,7 +1132,7 @@ private fun DiscussionDetailBody(
             Box(modifier = modifier) {
                 LitHubErrorState(
                     title = "Couldn't load discussion",
-                    message = uiState.detailError,
+                    error = uiState.detailError,
                     onRetry = onRetry,
                 )
             }
@@ -1616,7 +1622,7 @@ private fun CreateDiscussionComposerContent(
     categories: List<DiscussionCategory>,
     initialCategoryId: String?,
     isSubmitting: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     isScopeError: Boolean,
     onDismiss: () -> Unit,
     onCreate: (categoryId: String, title: String, body: String) -> Unit,
@@ -1719,9 +1725,9 @@ private fun CreateDiscussionComposerContent(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (!errorMessage.isNullOrBlank()) {
+            if (errorMessage != null) {
                 DiscussionErrorBanner(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     isScopeError = isScopeError,
                     onDismiss = null,
                 )

@@ -38,11 +38,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -386,7 +388,7 @@ fun LitHubTopAppBar(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = LitHubIcons.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.designsystem_action_back),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }

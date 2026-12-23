@@ -1,10 +1,53 @@
 package com.lithub.android.core.model
 
+import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+
+@Serializable
+sealed interface GitHubError {
+    @Serializable
+    data object NoInternet : GitHubError
+
+    @Serializable
+    data object Timeout : GitHubError
+
+    @Serializable
+    data object SslError : GitHubError
+
+    @Serializable
+    data object NetworkError : GitHubError
+
+    @Serializable
+    data object SessionExpired : GitHubError
+
+    @Serializable
+    data object RateLimited : GitHubError
+
+    @Serializable
+    data object Forbidden : GitHubError
+
+    @Serializable
+    data object NotFound : GitHubError
+
+    @Serializable
+    data object ValidationFailed : GitHubError
+
+    @Serializable
+    data object ServerUnavailable : GitHubError
+
+    @Serializable
+    data class OAuthOrgRestricted(val orgName: String? = null) : GitHubError
+
+    @Serializable
+    data class CustomMessage(val message: String) : GitHubError
+
+    @Serializable
+    data object Unknown : GitHubError
+}
 
 object GitHubErrorFormatter {
 
@@ -18,12 +61,12 @@ object GitHubErrorFormatter {
         val errorBody: String? = null,
     )
 
-    fun format(error: Throwable?): String {
-        if (error == null) return DEFAULT_MESSAGE
+    fun classify(error: Throwable?): GitHubError {
+        if (error == null) return GitHubError.Unknown
 
         val oauthRestrictionMessage = extractOAuthAppRestrictionMessage(error)
         if (oauthRestrictionMessage != null) {
-            return formatOAuthAppRestriction(oauthRestrictionMessage)
+            return classifyOAuthAppRestriction(oauthRestrictionMessage)
         }
 
         val httpInfo = extractHttpInfo(error)
@@ -31,34 +74,37 @@ object GitHubErrorFormatter {
             val combinedMessage = listOfNotNull(error.message, httpInfo.errorBody)
                 .joinToString("\n")
                 .ifBlank { null }
-            return formatHttpCode(httpInfo, combinedMessage)
+            return classifyHttpCode(httpInfo, combinedMessage)
         }
 
         val rootCause = findNetworkCause(error)
         if (rootCause != null) {
             return when (rootCause) {
-                is UnknownHostException, is ConnectException -> "No internet connection."
-                is SocketTimeoutException -> "Request timed out. Try again."
-                is SSLException -> "Unable to establish a secure connection to GitHub."
-                else -> "Network error. Please check your connection and try again."
+                is UnknownHostException, is ConnectException -> GitHubError.NoInternet
+                is SocketTimeoutException -> GitHubError.Timeout
+                is SSLException -> GitHubError.SslError
+                else -> GitHubError.NetworkError
             }
         }
 
         val message = error.message?.trim().orEmpty()
         if (message.isNotEmpty()) {
+            if (isOAuthAppRestrictionMessage(message)) {
+                return classifyOAuthAppRestriction(message)
+            }
             val match = rawHttpRegex.find(message)
             if (match != null) {
                 val parsedCode = match.groupValues[1].toIntOrNull()
                 if (parsedCode != null) {
-                    return formatHttpCode(HttpErrorInfo(code = parsedCode), message)
+                    return classifyHttpCode(HttpErrorInfo(code = parsedCode), message)
                 }
             }
             if (!looksLikeRawTechnicalMessage(message)) {
-                return message
+                return GitHubError.CustomMessage(message)
             }
         }
 
-        return DEFAULT_MESSAGE
+        return GitHubError.Unknown
     }
 
     fun isNotFoundError(error: Throwable?): Boolean {
@@ -103,35 +149,57 @@ object GitHubErrorFormatter {
     private fun isOAuthAppRestrictionMessage(message: String?): Boolean =
         message.orEmpty().contains("OAuth App access restrictions", ignoreCase = true)
 
-    private fun formatOAuthAppRestriction(message: String): String {
-        val orgName = oauthOrgNameRegex.find(message)?.groupValues?.get(1)?.trim().orEmpty()
-        return if (orgName.isNotEmpty()) {
-            "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
-        } else {
-            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
-        }
+    private fun classifyOAuthAppRestriction(message: String): GitHubError.OAuthOrgRestricted {
+        val orgName = oauthOrgNameRegex.find(message)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        return GitHubError.OAuthOrgRestricted(orgName = orgName)
     }
 
-    private fun formatHttpCode(info: HttpErrorInfo, message: String?): String = when (info.code) {
-        401 -> "Your GitHub session expired. Please sign in again."
+    private fun classifyHttpCode(info: HttpErrorInfo, message: String?): GitHubError = when (info.code) {
+        401 -> GitHubError.SessionExpired
         403 -> {
             val isRateLimit = info.rateLimitRemaining == "0" ||
                 !info.retryAfter.isNullOrBlank() ||
                 message.orEmpty().contains("rate limit", ignoreCase = true) ||
                 message.orEmpty().contains("abuse", ignoreCase = true)
             if (isRateLimit) {
-                "GitHub rate limit reached. Try again shortly."
+                GitHubError.RateLimited
             } else {
-                "You don't have permission to access this resource."
+                GitHubError.Forbidden
             }
         }
-        404 -> "Not found on GitHub."
-        405 -> "This action isn't allowed on GitHub."
-        409 -> "This resource has a conflict or is out of date. Refresh and try again."
-        422 -> "GitHub rejected this request. Please check your input."
-        429 -> "GitHub rate limit reached. Try again shortly."
-        in 500..599 -> "GitHub is temporarily unavailable. Try again shortly."
-        else -> DEFAULT_MESSAGE
+        404 -> GitHubError.NotFound
+        405 -> GitHubError.Forbidden
+        409 -> GitHubError.ValidationFailed
+        422 -> GitHubError.ValidationFailed
+        429 -> GitHubError.RateLimited
+        in 500..599 -> GitHubError.ServerUnavailable
+        else -> GitHubError.Unknown
+    }
+
+    /**
+     * Canonical English fallback for non-Compose / legacy call sites.
+     * Compose UI MUST use GitHubError.asString() / resolve(context) for localization.
+     */
+    fun format(error: Throwable?): String = classify(error).defaultEnglish()
+
+    fun GitHubError.defaultEnglish(): String = when (this) {
+        GitHubError.NoInternet -> "No internet connection."
+        GitHubError.Timeout -> "Request timed out. Try again."
+        GitHubError.SslError -> "Unable to establish a secure connection to GitHub."
+        GitHubError.NetworkError -> "Network error. Please check your connection and try again."
+        GitHubError.SessionExpired -> "Your GitHub session expired. Please sign in again."
+        GitHubError.RateLimited -> "GitHub rate limit reached. Try again shortly."
+        GitHubError.Forbidden -> "You don't have permission to access this resource."
+        GitHubError.NotFound -> "Not found on GitHub."
+        GitHubError.ValidationFailed -> "GitHub rejected this request. Please check your input."
+        GitHubError.ServerUnavailable -> "GitHub is temporarily unavailable. Try again shortly."
+        is GitHubError.OAuthOrgRestricted -> if (!orgName.isNullOrBlank()) {
+            "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
+        } else {
+            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
+        }
+        is GitHubError.CustomMessage -> message
+        GitHubError.Unknown -> "Something went wrong. Please try again."
     }
 
     fun httpStatusCode(error: Throwable): Int? = extractHttpInfo(error)?.code
@@ -261,6 +329,4 @@ object GitHubErrorFormatter {
         }
         return false
     }
-
-    private const val DEFAULT_MESSAGE = "Something went wrong. Please try again."
 }

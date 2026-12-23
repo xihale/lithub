@@ -1,6 +1,7 @@
 package com.lithub.android.feature.user
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.RepoSummary
@@ -69,7 +70,7 @@ class UserProfileViewModelTest {
             assertFalse(failedState.isLoadingMoreRepos)
             assertTrue(failedState.hasMoreRepos)
             assertNotNull(failedState.reposLoadMoreError)
-            assertEquals(failedState.reposLoadMoreError, failedState.snackbarMessage)
+            assertEquals(failedState.reposLoadMoreError, failedState.snackbarError)
             assertEquals(1, failedState.repos.size)
 
             // Manual retry succeeds -> clears error and appends page 2
@@ -140,7 +141,7 @@ class UserProfileViewModelTest {
             assertFalse(failedState.isLoadingMoreOrgMembers)
             assertTrue(failedState.hasMoreOrgMembers)
             assertNotNull(failedState.orgMembersLoadMoreError)
-            assertEquals(failedState.orgMembersLoadMoreError, failedState.snackbarMessage)
+            assertEquals(failedState.orgMembersLoadMoreError, failedState.snackbarError)
             assertEquals(listOf("alice"), failedState.orgMembers.map { it.login })
 
             // Manual retry succeeds -> clears error and appends page 2
@@ -222,7 +223,7 @@ class UserProfileViewModelTest {
 
             val state = vm.uiState.value
             assertTrue(state.orgTeamsScopeMissing)
-            val message = state.orgTeamsError.orEmpty()
+            val message = (state.orgTeamsError as? GitHubError.CustomMessage)?.message.orEmpty()
             assertTrue(message.contains("member", ignoreCase = true))
             assertTrue(message.contains("sign out", ignoreCase = true))
             assertTrue(message.contains("sign back in", ignoreCase = true))

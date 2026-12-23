@@ -265,7 +265,7 @@ class PrReviewSubmissionTest {
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals("Guard token refresh", vm.uiState.value.reviewSummaryDraft)
-            assertNotNull(vm.uiState.value.snackbarMessage)
+            assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -314,7 +314,7 @@ class PrReviewSubmissionTest {
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals("Fix null check on line 42", vm.reviewSummaryDraft.value)
-            assertNotNull(vm.uiState.value.snackbarMessage)
+            assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             collector.cancel()
             scope.cancel()

@@ -53,6 +53,7 @@ import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
@@ -940,7 +941,7 @@ class DefaultLitHubRepository private constructor(
                     val decoded = withContext(Dispatchers.Default) {
                         decodeGitHubBase64(dto.content, dto.encoding)
                     }
-                    decoded to (null as String?)
+                    decoded to (null as GitHubError?)
                 }.getOrElse { error ->
                     if (error is CancellationException) throw error
                     if (error is HttpException && error.code() == 404) {
@@ -948,7 +949,7 @@ class DefaultLitHubRepository private constructor(
                         null to null
                     } else {
                         Timber.w(error, "Failed to fetch README")
-                        null to GitHubErrorFormatter.format(error)
+                        null to GitHubErrorFormatter.classify(error)
                     }
                 }
             }

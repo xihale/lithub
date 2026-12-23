@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -409,14 +410,14 @@ internal fun SuggestedChangeCard(
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = "Suggested change",
+                    text = stringResource(R.string.pr_suggested_change),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = extended.emerald,
                 )
             }
             if (lines.isEmpty()) {
                 Text(
-                    text = "Delete selected line(s)",
+                    text = stringResource(R.string.pr_delete_selected_lines),
                     style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

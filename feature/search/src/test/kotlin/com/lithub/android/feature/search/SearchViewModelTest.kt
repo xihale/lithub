@@ -1,6 +1,7 @@
 package com.lithub.android.feature.search
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -602,7 +603,7 @@ class SearchViewModelTest {
 
             val failedState = vm.uiState.value
             assertEquals(1, failedState.trendingRepos.size)
-            assertEquals("Network timeout", failedState.trendingError)
+            assertEquals(GitHubError.CustomMessage("Network timeout"), failedState.trendingError)
             assertFalse(failedState.isTrendingLoading)
         } finally {
             testScope.cancel()
@@ -625,7 +626,7 @@ class SearchViewModelTest {
             awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError != null }
 
             val failedState = vm.uiState.value
-            assertEquals("Network timeout", failedState.topicsError)
+            assertEquals(GitHubError.CustomMessage("Network timeout"), failedState.topicsError)
             assertTrue(failedState.topicCatalogItems.isNotEmpty())
             assertTrue(failedState.hasMoreTopics)
 

@@ -4,6 +4,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
@@ -98,15 +99,15 @@ class ProfileLoadStateTest {
             val state = loader.state.value
             assertFalse(state.isLoadingActivity)
             assertEquals(LoadState.Content(sampleProfile()), state.profileDetailState)
-            assertEquals(LoadState.Error("Request timed out. Try again."), state.contributionCalendarState)
-            assertEquals(LoadState.Error("No internet connection."), state.pinnedReposState)
+            assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), state.contributionCalendarState)
+            assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.pinnedReposState)
             assertEquals(LoadState.Content(listOf(sampleEvent())), state.recentEventsState)
 
             // Targeted retry recovers only the failed section without disturbing others
             repo.calendarResult = Result.success(sampleCalendar())
             loader.retryContributionCalendar("octocat")
             assertEquals(LoadState.Content(sampleCalendar()), loader.state.value.contributionCalendarState)
-            assertEquals(LoadState.Error("No internet connection."), loader.state.value.pinnedReposState)
+            assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), loader.state.value.pinnedReposState)
 
             repo.pinnedReposResult = Result.success(listOf(sampleRepo()))
             loader.retryPinnedRepos("octocat")

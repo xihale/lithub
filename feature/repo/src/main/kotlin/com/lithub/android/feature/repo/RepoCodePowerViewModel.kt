@@ -1,6 +1,7 @@
 package com.lithub.android.feature.repo
 
 import androidx.annotation.VisibleForTesting
+import com.lithub.android.core.model.GitHubError
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -57,7 +58,7 @@ internal data class FileEditSheetState(
     val initialPrBody: String = "",
     val showDiscardDialog: Boolean = false,
     val isSubmitting: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 ) {
     val hasUnsavedChanges: Boolean
         get() = isOpen && (
@@ -77,24 +78,25 @@ internal data class RepoCodePowerUiState(
     val treeLoadedKey: String? = null,
     val allFilePaths: ImmutableList<String> = persistentListOf(),
     val isLoadingTree: Boolean = false,
-    val treeError: String? = null,
+    val treeError: GitHubError? = null,
     val fileQuery: String = "",
     val codeQuery: String = "",
     val codeMatches: ImmutableList<CodeSearchMatch> = persistentListOf(),
     val isSearchingCode: Boolean = false,
     val hasSearchedCode: Boolean = false,
-    val codeSearchError: String? = null,
+    val codeSearchError: GitHubError? = null,
 
     // B3: File Edit / Create / Delete
     val editSheet: FileEditSheetState = FileEditSheetState(),
     val actionMessage: String? = null,
+    val actionError: GitHubError? = null,
 
     // B4: Single-File Commit History
     val isFileHistoryOpen: Boolean = false,
     val fileHistoryPath: String = "",
     val fileHistoryCommits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingFileHistory: Boolean = false,
-    val fileHistoryError: String? = null,
+    val fileHistoryError: GitHubError? = null,
     val fileHistoryPage: Int = 1,
     val fileHistoryHasMore: Boolean = false,
     val isLoadingMoreFileHistory: Boolean = false,
@@ -103,10 +105,10 @@ internal data class RepoCodePowerUiState(
     val commitCommentsKey: String? = null,
     val commitComments: ImmutableList<CommitCommentItem> = persistentListOf(),
     val isLoadingCommitComments: Boolean = false,
-    val commitCommentsError: String? = null,
+    val commitCommentsError: GitHubError? = null,
     val commitCommentDraft: String = "",
     val isPostingCommitComment: Boolean = false,
-    val commitCommentError: String? = null,
+    val commitCommentError: GitHubError? = null,
 )
 
 @HiltViewModel
@@ -212,7 +214,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingTree = false,
-                        treeError = GitHubErrorFormatter.format(error),
+                        treeError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -258,7 +260,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     it.copy(
                         isSearchingCode = false,
                         hasSearchedCode = true,
-                        codeSearchError = GitHubErrorFormatter.format(error),
+                        codeSearchError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -465,7 +467,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         val cleanPath = sheet.path.trim().trimStart('/')
         if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
             _uiState.update {
-                it.copy(editSheet = it.editSheet.copy(errorMessage = "Please enter a valid file path."))
+                it.copy(editSheet = it.editSheet.copy(errorMessage = GitHubError.CustomMessage("Please enter a valid file path.")))
             }
             return
         }
@@ -485,7 +487,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
         if (createPr && targetBranch.isBlank()) {
             _uiState.update {
-                it.copy(editSheet = it.editSheet.copy(errorMessage = "Please enter a new branch name."))
+                it.copy(editSheet = it.editSheet.copy(errorMessage = GitHubError.CustomMessage("Please enter a new branch name.")))
             }
             return
         }
@@ -493,7 +495,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             _uiState.update {
                 it.copy(
                     editSheet = it.editSheet.copy(
-                        errorMessage = "New branch name must differ from $baseBranch.",
+                        errorMessage = GitHubError.CustomMessage("New branch name must differ from $baseBranch."),
                     ),
                 )
             }
@@ -525,7 +527,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     it.copy(
                         editSheet = it.editSheet.copy(
                             isSubmitting = false,
-                            errorMessage = "Could not resolve current file SHA on $baseBranch.",
+                            errorMessage = GitHubError.CustomMessage("Could not resolve current file SHA on $baseBranch."),
                         ),
                     )
                 }
@@ -545,7 +547,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                         it.copy(
                             editSheet = it.editSheet.copy(
                                 isSubmitting = false,
-                                errorMessage = GitHubErrorFormatter.format(
+                                errorMessage = GitHubErrorFormatter.classify(
                                     branchResult.exceptionOrNull()
                                         ?: IllegalStateException("Failed to create branch"),
                                 ),
@@ -586,7 +588,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     it.copy(
                         editSheet = it.editSheet.copy(
                             isSubmitting = false,
-                            errorMessage = GitHubErrorFormatter.format(fileOpError),
+                            errorMessage = GitHubErrorFormatter.classify(fileOpError),
                         ),
                     )
                 }
@@ -594,7 +596,9 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             }
 
             // Step 3 (optional): Open Pull Request
-            val feedbackMessage: String = if (createPr) {
+            var feedbackMessage: String? = null
+            var feedbackError: GitHubError? = null
+            if (createPr) {
                 val prTitle = sheet.prTitle.trim().ifBlank { commitMessage }
                 val prBody = sheet.prBody.trim().ifBlank { null }
                 val prResult = repository.createPullRequest(
@@ -607,14 +611,14 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 )
                 prResult.fold(
                     onSuccess = { pr ->
-                        "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
+                        feedbackMessage = "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
                     },
                     onFailure = { error ->
-                        "Committed to $targetBranch, but PR failed: ${GitHubErrorFormatter.format(error)}"
+                        feedbackError = GitHubErrorFormatter.classify(error)
                     },
                 )
             } else {
-                when (sheet.mode) {
+                feedbackMessage = when (sheet.mode) {
                     FileEditMode.CREATE -> "Created $cleanPath on $targetBranch"
                     FileEditMode.EDIT -> "Committed changes to $fileName on $targetBranch"
                     FileEditMode.DELETE -> "Deleted $cleanPath from $targetBranch"
@@ -626,6 +630,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
                     editSheet = FileEditSheetState(),
                     actionMessage = feedbackMessage,
+                    actionError = feedbackError,
                 )
             }
             onCompleted(sheet.mode, cleanPath, !createPr)
@@ -649,7 +654,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun consumeActionMessage() {
-        _uiState.update { it.copy(actionMessage = null) }
+        _uiState.update { it.copy(actionMessage = null, actionError = null) }
     }
 
     // --- B4: Single-File Commit History ---
@@ -737,7 +742,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     state.copy(
                         isLoadingFileHistory = false,
                         isLoadingMoreFileHistory = false,
-                        fileHistoryError = GitHubErrorFormatter.format(error),
+                        fileHistoryError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -785,7 +790,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingCommitComments = false,
-                        commitCommentsError = GitHubErrorFormatter.format(error),
+                        commitCommentsError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -833,7 +838,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 _uiState.update {
                     it.copy(
                         isPostingCommitComment = false,
-                        commitCommentError = GitHubErrorFormatter.format(error),
+                        commitCommentError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }

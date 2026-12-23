@@ -882,6 +882,14 @@ object LitHubWidgetLogic {
     fun formatRelativeTime(raw: String, isChinese: Boolean): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
+        val targetLocale = if (isChinese) Locale.SIMPLIFIED_CHINESE else Locale.US
+        val formattedIso = com.lithub.android.core.designsystem.component.formatRelativeTime(
+            raw = trimmed,
+            locale = targetLocale,
+        )
+        if (formattedIso != trimmed) {
+            return formattedIso
+        }
         if (!isChinese) return trimmed
         if (trimmed.equals("just now", ignoreCase = true) || trimmed.equals("now", ignoreCase = true)) {
             return "刚刚"

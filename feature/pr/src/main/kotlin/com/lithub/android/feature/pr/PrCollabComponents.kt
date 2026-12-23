@@ -73,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -96,6 +97,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -126,6 +128,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrReviewSummary
@@ -226,6 +229,7 @@ internal fun ThreadDetailTopBar(
     menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
+    val isPullRequestEntity = entityLabel.contains("pull request", ignoreCase = true)
     var menuExpanded by remember { mutableStateOf(false) }
 
     Column(
@@ -245,7 +249,7 @@ internal fun ThreadDetailTopBar(
             ) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.pr_back_cd),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
@@ -292,7 +296,7 @@ internal fun ThreadDetailTopBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Zen,
-                        contentDescription = "Immersive reading",
+                        contentDescription = stringResource(R.string.pr_immersive_reading_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -306,7 +310,15 @@ internal fun ThreadDetailTopBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.PushPin,
-                        contentDescription = if (isTracked) "Untrack $entityLabel" else "Track $entityLabel",
+                        contentDescription = if (isTracked) {
+                            stringResource(
+                                if (isPullRequestEntity) R.string.pr_untrack_pr_cd else R.string.pr_untrack_issue_cd,
+                            )
+                        } else {
+                            stringResource(
+                                if (isPullRequestEntity) R.string.pr_track_pr_cd else R.string.pr_track_issue_cd,
+                            )
+                        },
                         tint = if (isTracked) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -323,7 +335,7 @@ internal fun ThreadDetailTopBar(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.MoreVert,
-                            contentDescription = "More options",
+                            contentDescription = stringResource(R.string.pr_more_options_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -335,7 +347,7 @@ internal fun ThreadDetailTopBar(
                         offset = DpOffset((-12).dp, 4.dp),
                     ) {
                         LitHubDropdownMenuItem(
-                            text = "Open in browser",
+                            text = stringResource(R.string.pr_open_in_browser),
                             leadingIcon = LitHubIcons.OpenInNew,
                             onClick = {
                                 menuExpanded = false
@@ -449,7 +461,7 @@ internal fun ThreadCommentCard(
                     )
                     if (comment.isPendingSync) {
                         FlatStatusTag(
-                            label = "Queued",
+                            label = stringResource(R.string.pr_status_queued),
                             tone = LitHubStatusTone.NEUTRAL,
                         )
                     }
@@ -575,7 +587,7 @@ internal fun CommentOverflowMenu(
     Box(modifier = modifier) {
         LitHubIconActionButton(
             imageVector = LitHubIcons.MoreVert,
-            contentDescription = "Comment actions",
+            contentDescription = stringResource(R.string.pr_comment_actions_cd),
             onClick = { expanded = true },
             iconSize = 18.dp,
             tint = extended.textTertiary,
@@ -585,7 +597,7 @@ internal fun CommentOverflowMenu(
             onDismissRequest = { expanded = false },
         ) {
             LitHubDropdownMenuItem(
-                text = "Quote reply",
+                text = stringResource(R.string.pr_quote_reply),
                 leadingIcon = LitHubIcons.ChatBubbleOutline,
                 onClick = {
                     expanded = false
@@ -594,7 +606,7 @@ internal fun CommentOverflowMenu(
             )
             if (canEditOrDelete) {
                 LitHubDropdownMenuItem(
-                    text = "Edit",
+                    text = stringResource(R.string.pr_action_edit),
                     leadingIcon = LitHubIcons.Edit,
                     onClick = {
                         expanded = false
@@ -602,7 +614,7 @@ internal fun CommentOverflowMenu(
                     },
                 )
                 LitHubDropdownMenuItem(
-                    text = "Delete",
+                    text = stringResource(R.string.pr_action_delete),
                     leadingIcon = LitHubIcons.DeleteOutline,
                     destructive = true,
                     onClick = {
@@ -705,7 +717,7 @@ internal fun CommentReactionBar(
         ) {
             Icon(
                 imageVector = LitHubIcons.AddReaction,
-                contentDescription = "Add reaction",
+                contentDescription = stringResource(R.string.pr_add_reaction_cd),
                 tint = extended.textTertiary,
                 modifier = Modifier.size(18.dp),
             )
@@ -761,7 +773,7 @@ internal fun CommentReactionBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Reply",
+                    text = stringResource(R.string.pr_action_reply),
                     style = MaterialTheme.typography.labelMedium,
                     color = extended.textTertiary,
                 )
@@ -936,7 +948,7 @@ internal fun TriageMetadataSection(
                                 size = 16.dp,
                             )
                             Text(
-                                text = "Review: $reviewer",
+                                text = stringResource(R.string.pr_review_by, reviewer),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -991,37 +1003,37 @@ internal fun TriageMetadataSection(
         if (canTriage) {
             if (labels.isEmpty()) {
                 TriageActionTrigger(
-                    label = "Label",
+                    label = stringResource(R.string.pr_triage_label),
                     onClick = { onEditTriage(TriagePickerKind.LABELS) },
                 )
             }
             if (assignees.isEmpty()) {
                 TriageActionTrigger(
-                    label = "Assignee",
+                    label = stringResource(R.string.pr_triage_assignee),
                     onClick = { onEditTriage(TriagePickerKind.ASSIGNEES) },
                 )
             } else {
                 TriageIconTrigger(
                     icon = LitHubIcons.PersonAdd,
-                    contentDescription = "Edit assignees",
+                    contentDescription = stringResource(R.string.pr_edit_assignees_cd),
                     onClick = { onEditTriage(TriagePickerKind.ASSIGNEES) },
                 )
             }
             if (milestone.isNullOrBlank()) {
                 TriageActionTrigger(
-                    label = "Milestone",
+                    label = stringResource(R.string.pr_triage_milestone),
                     onClick = { onEditTriage(TriagePickerKind.MILESTONE) },
                 )
             }
             if (showReviewers) {
                 if (reviewers.isEmpty()) {
                     TriageActionTrigger(
-                        label = "Reviewer",
+                        label = stringResource(R.string.pr_triage_reviewer),
                         onClick = { onEditTriage(TriagePickerKind.REVIEWERS) },
                     )
                 } else {
                     TriageActionTrigger(
-                        label = "Reviewers",
+                        label = stringResource(R.string.pr_triage_reviewers),
                         showPlusIcon = false,
                         onClick = { onEditTriage(TriagePickerKind.REVIEWERS) },
                     )
@@ -1111,7 +1123,7 @@ internal fun TriagePickerSheet(
     kind: TriagePickerKind,
     isLoading: Boolean,
     isSaving: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     availableLabels: List<RepoLabel>,
     selectedLabels: Set<String>,
     availableUsers: List<SimpleUser>,
@@ -1162,7 +1174,7 @@ internal fun TriagePickerSheet(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
-                        Text("Save", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.pr_action_save), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -1190,12 +1202,12 @@ internal fun TriagePickerSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = errorMessage,
+                            text = errorMessage.asString(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = extended.coral,
                         )
                         TextButton(onClick = onRetry) {
-                            Text("Retry")
+                            Text(stringResource(R.string.pr_action_retry))
                         }
                     }
                 }
@@ -1259,7 +1271,7 @@ internal fun TriagePickerSheet(
                                             if (isSelected) {
                                                 Icon(
                                                     imageVector = LitHubIcons.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = stringResource(R.string.pr_selected_cd),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
@@ -1310,7 +1322,7 @@ internal fun TriagePickerSheet(
                                             if (isSelected) {
                                                 Icon(
                                                     imageVector = LitHubIcons.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = stringResource(R.string.pr_selected_cd),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
@@ -1331,7 +1343,7 @@ internal fun TriagePickerSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "No milestone",
+                                            text = stringResource(R.string.pr_no_milestone),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.weight(1f),
@@ -1339,7 +1351,7 @@ internal fun TriagePickerSheet(
                                         if (selectedMilestoneNumber == null) {
                                             Icon(
                                                 imageVector = LitHubIcons.Check,
-                                                contentDescription = "Selected",
+                                                contentDescription = stringResource(R.string.pr_selected_cd),
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -1376,7 +1388,7 @@ internal fun TriagePickerSheet(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = "${milestone.openIssues} open · ${milestone.closedIssues} closed",
+                                                    text = stringResource(R.string.pr_milestone_counts, milestone.openIssues, milestone.closedIssues),
                                                     style = LitHubMetaTextStyle.tabularNumbers(),
                                                     color = extended.textTertiary,
                                                 )
@@ -1384,7 +1396,7 @@ internal fun TriagePickerSheet(
                                             if (isSelected) {
                                                 Icon(
                                                     imageVector = LitHubIcons.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = stringResource(R.string.pr_selected_cd),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
@@ -1449,7 +1461,7 @@ internal fun DetailEditSheetScaffold(
                             IconButton(onClick = onDismiss, enabled = !isSaving) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.pr_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1481,7 +1493,7 @@ internal fun DetailEditSheetScaffold(
                                     )
                                 } else {
                                     Text(
-                                        text = "Save",
+                                        text = stringResource(R.string.pr_action_save),
                                         style = MaterialTheme.typography.labelLarge,
                                     )
                                 }
@@ -1526,7 +1538,7 @@ internal fun EditCommentBottomSheet(
     onSave: () -> Unit,
 ) {
     DetailEditSheetScaffold(
-        title = "Edit comment",
+        title = stringResource(R.string.pr_edit_comment_title),
         isSaving = isSaving,
         canSave = bodyDraft.isNotBlank(),
         contentHorizontalPadding = 16.dp,
@@ -1540,7 +1552,7 @@ internal fun EditCommentBottomSheet(
         LitHubOutlinedTextField(
             value = bodyDraft,
             onValueChange = onBodyChange,
-            label = { Text("Comment (Markdown)") },
+            label = { Text(stringResource(R.string.pr_field_comment_md)) },
             minLines = 8,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1557,14 +1569,14 @@ internal fun DeleteCommentConfirmDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
         title = {
             Text(
-                text = "Delete comment?",
+                text = stringResource(R.string.pr_delete_comment_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         text = {
             Text(
-                text = "This action permanently removes the comment from GitHub.",
+                text = stringResource(R.string.pr_delete_comment_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1586,13 +1598,13 @@ internal fun DeleteCommentConfirmDialog(
                         color = MaterialTheme.colorScheme.onError,
                     )
                 } else {
-                    Text("Delete")
+                    Text(stringResource(R.string.pr_action_delete))
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isDeleting) {
-                Text("Cancel")
+                Text(stringResource(R.string.pr_action_cancel))
             }
         },
     )
@@ -1636,7 +1648,7 @@ internal fun LockedConversationBanner(
     ) {
         Icon(
             imageVector = LitHubIcons.Key,
-            contentDescription = "Locked",
+            contentDescription = stringResource(R.string.pr_locked_cd),
             tint = extended.amber,
             modifier = Modifier.size(16.dp),
         )
@@ -1661,7 +1673,7 @@ internal fun LockConversationDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = {
             Text(
-                text = "Lock conversation",
+                text = stringResource(R.string.pr_lock_conversation_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1672,7 +1684,7 @@ internal fun LockConversationDialog(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "Only collaborators can comment while this conversation is locked.",
+                    text = stringResource(R.string.pr_lock_conversation_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -1728,13 +1740,13 @@ internal fun LockConversationDialog(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text("Lock")
+                    Text(stringResource(R.string.pr_action_lock))
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSubmitting) {
-                Text("Cancel")
+                Text(stringResource(R.string.pr_action_cancel))
             }
         },
     )
@@ -1756,7 +1768,7 @@ internal fun PrReviewersSummaryStrip(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
             Text(
-                text = "Reviews",
+                text = stringResource(R.string.pr_section_reviews),
                 style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
                 color = extended.textTertiary,
             )
@@ -2204,11 +2216,11 @@ internal fun CheckRunDetailSheet(
     externalUrl: String,
     annotations: List<CheckRunAnnotation>,
     isLoadingAnnotations: Boolean,
-    annotationsError: String?,
+    annotationsError: GitHubError?,
     jobLogs: String?,
     jobLogsTruncated: Boolean,
     isLoadingJobLogs: Boolean,
-    jobLogsError: String?,
+    jobLogsError: GitHubError?,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onLogsCopied: () -> Unit,
@@ -2249,7 +2261,7 @@ internal fun CheckRunDetailSheet(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.pr_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -2294,7 +2306,7 @@ internal fun CheckRunDetailSheet(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = "Copy logs",
+                                        contentDescription = stringResource(R.string.pr_copy_logs),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -2303,7 +2315,7 @@ internal fun CheckRunDetailSheet(
                             IconButton(onClick = { externalUrlOpener?.invoke(externalUrl) ?: onOpenUrl(externalUrl) }) {
                                 Icon(
                                     imageVector = LitHubIcons.OpenInNew,
-                                    contentDescription = "Open check on GitHub",
+                                    contentDescription = stringResource(R.string.pr_open_check_github_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -2347,7 +2359,7 @@ internal fun CheckRunDetailSheet(
                 // Annotations section
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = if (annotations.isNotEmpty()) "Annotations (${annotations.size})" else "Annotations",
+                    text = if (annotations.isNotEmpty()) stringResource(R.string.pr_annotations_count, annotations.size) else stringResource(R.string.pr_annotations_title),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -2361,7 +2373,7 @@ internal fun CheckRunDetailSheet(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
-                                text = "Loading annotations…",
+                                text = stringResource(R.string.pr_loading_annotations),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.textTertiary,
                             )
@@ -2374,19 +2386,19 @@ internal fun CheckRunDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = annotationsError,
+                                text = annotationsError.asString(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.coral,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = onRetry) {
-                                Text("Retry")
+                                Text(stringResource(R.string.pr_action_retry))
                             }
                         }
                     }
                     annotations.isEmpty() -> {
                         Text(
-                            text = "No annotations reported.",
+                            text = stringResource(R.string.pr_no_annotations),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
                         )
@@ -2468,7 +2480,7 @@ internal fun CheckRunDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Job Logs",
+                            text = stringResource(R.string.pr_job_logs_title),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -2487,7 +2499,7 @@ internal fun CheckRunDetailSheet(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Copy logs")
+                                Text(stringResource(R.string.pr_copy_logs))
                             }
                         }
                     }
@@ -2501,7 +2513,7 @@ internal fun CheckRunDetailSheet(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = "Fetching Actions job logs…",
+                                    text = stringResource(R.string.pr_fetching_job_logs),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extended.textTertiary,
                                 )
@@ -2514,19 +2526,19 @@ internal fun CheckRunDetailSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = jobLogsError,
+                                    text = jobLogsError.asString(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extended.coral,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = onRetry) {
-                                    Text("Retry")
+                                    Text(stringResource(R.string.pr_action_retry))
                                 }
                             }
                         }
                         jobLogs.isNullOrBlank() -> {
                             Text(
-                                text = "No job logs available.",
+                                text = stringResource(R.string.pr_no_job_logs),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.textTertiary,
                             )
@@ -2552,7 +2564,7 @@ internal fun CheckRunDetailSheet(
                             }
                             if (jobLogsTruncated) {
                                 Text(
-                                    text = "Showing first 1,000 lines. Open on GitHub for full logs.",
+                                    text = stringResource(R.string.pr_job_logs_truncated),
                                     style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                 )
@@ -2824,7 +2836,7 @@ internal fun DetailCommentCard(
                     )
                     if (showPendingSyncBadge && comment.isPendingSync) {
                         FlatStatusTag(
-                            label = "Queued",
+                            label = stringResource(R.string.pr_status_queued),
                             tone = LitHubStatusTone.NEUTRAL,
                         )
                     }
@@ -2933,7 +2945,7 @@ internal fun ZenImmersiveRevealPill(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Show controls",
+                        text = stringResource(R.string.pr_show_controls),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -3009,7 +3021,7 @@ internal fun CommentFullscreenComposer(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Collapse editor",
+                                contentDescription = stringResource(R.string.pr_collapse_editor_cd),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -3017,7 +3029,7 @@ internal fun CommentFullscreenComposer(
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "Comment",
+                                text = stringResource(R.string.pr_comment_label),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -3051,7 +3063,7 @@ internal fun CommentFullscreenComposer(
                                 )
                             } else {
                                 Text(
-                                    text = "Send",
+                                    text = stringResource(R.string.pr_action_send),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -3074,7 +3086,7 @@ internal fun CommentFullscreenComposer(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
-                        text = "Write",
+                        text = stringResource(R.string.pr_tab_write),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
@@ -3082,7 +3094,7 @@ internal fun CommentFullscreenComposer(
                         modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
                     )
                     Text(
-                        text = "Preview",
+                        text = stringResource(R.string.pr_tab_preview),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
@@ -3114,7 +3126,7 @@ internal fun CommentFullscreenComposer(
                 if (isPreview) {
                     if (draft.isBlank()) {
                         Text(
-                            text = "Nothing to preview.",
+                            text = stringResource(R.string.pr_nothing_to_preview),
                             style = MaterialTheme.typography.bodyMedium,
                             color = extended.textTertiary,
                         )
@@ -3124,7 +3136,7 @@ internal fun CommentFullscreenComposer(
                 } else {
                     if (draft.isEmpty()) {
                         Text(
-                            text = "Write a comment in Markdown…",
+                            text = stringResource(R.string.pr_markdown_comment_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = extended.textTertiary,
                         )

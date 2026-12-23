@@ -73,6 +73,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -110,6 +111,9 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -148,6 +152,7 @@ import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.PrCheckSummary
@@ -236,12 +241,10 @@ fun PrDetailScreen(
         onBack = { isExplicitImmersive = false },
     )
 
-    LaunchedEffect(uiState.snackbarMessage) {
-        val message = uiState.snackbarMessage
-        if (message != null) {
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearSnackbar()
-        }
+    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
+        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearSnackbar()
     }
 
     val pr = uiState.pr
@@ -304,7 +307,7 @@ fun PrDetailScreen(
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                     LitHubDropdownMenuItem(
-                        text = "Open diff review",
+                        text = stringResource(R.string.pr_open_diff_review),
                         leadingIcon = LitHubIcons.Code,
                         onClick = {
                             dismiss()
@@ -312,7 +315,7 @@ fun PrDetailScreen(
                         },
                     )
                     LitHubDropdownMenuItem(
-                        text = "View commits",
+                        text = stringResource(R.string.pr_view_commits),
                         leadingIcon = LitHubIcons.Commit,
                         onClick = {
                             dismiss()
@@ -321,7 +324,7 @@ fun PrDetailScreen(
                     )
                     if (hasChecks) {
                         LitHubDropdownMenuItem(
-                            text = "Toggle CI checks",
+                            text = stringResource(R.string.pr_toggle_ci_checks),
                             leadingIcon = LitHubIcons.CheckCircleOutline,
                             onClick = {
                                 dismiss()
@@ -338,7 +341,9 @@ fun PrDetailScreen(
                     }
                     if (uiState.canToggleDraft) {
                         LitHubDropdownMenuItem(
-                            text = if (uiState.effectiveIsDraft) "Mark ready for review" else "Convert to draft",
+                            text = stringResource(
+                                if (uiState.effectiveIsDraft) R.string.pr_mark_ready_review else R.string.pr_convert_to_draft,
+                            ),
                             leadingIcon = if (uiState.effectiveIsDraft) LitHubIcons.CheckCircleOutline else LitHubIcons.EditNote,
                             enabled = !uiState.isUpdatingDraft,
                             onClick = {
@@ -349,7 +354,7 @@ fun PrDetailScreen(
                     }
                     if (canMerge) {
                         LitHubDropdownMenuItem(
-                            text = "Merge pull request…",
+                            text = stringResource(R.string.pr_merge_pr_ellipsis),
                             leadingIcon = LitHubIcons.GitMerge,
                             onClick = {
                                 dismiss()
@@ -360,7 +365,7 @@ fun PrDetailScreen(
                     if (canClose) {
                         val closing = uiState.effectivePrState != PrState.CLOSED
                         LitHubDropdownMenuItem(
-                            text = if (closing) "Close pull request" else "Reopen pull request",
+                            text = stringResource(if (closing) R.string.pr_close_pr else R.string.pr_reopen_pr),
                             leadingIcon = if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
                             destructive = closing,
                             enabled = !uiState.isUpdatingState,
@@ -372,7 +377,9 @@ fun PrDetailScreen(
                     }
                     if (uiState.canTriage) {
                         LitHubDropdownMenuItem(
-                            text = if (isLocked) "Unlock conversation" else "Lock conversation…",
+                            text = stringResource(
+                                if (isLocked) R.string.pr_unlock_conversation else R.string.pr_lock_conversation_ellipsis,
+                            ),
                             leadingIcon = LitHubIcons.Key,
                             enabled = !uiState.isUpdatingLock,
                             onClick = {
@@ -474,8 +481,8 @@ fun PrDetailScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
-                            title = "Pull request unavailable",
-                            message = uiState.errorMessage ?: "Could not load #$effectiveNumber from GitHub.",
+                            error = uiState.errorMessage ?: GitHubError.Unknown,
+                            title = stringResource(R.string.pr_unavailable_title),
                             onRetry = viewModel::refresh,
                         )
                     }
@@ -597,13 +604,13 @@ fun PrDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = uiState.errorMessage.orEmpty(),
+                                            text = uiState.errorMessage?.asString().orEmpty(),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = LitHubTheme.extendedColors.coral,
                                             modifier = Modifier.weight(1f),
                                         )
                                         TextButton(onClick = viewModel::refresh) {
-                                            Text("Retry")
+                                            Text(stringResource(R.string.pr_action_retry))
                                         }
                                     }
                                 }
@@ -665,7 +672,7 @@ fun PrDetailScreen(
                             if (loadedPr.body.isBlank()) {
                                 item(key = "pr-description-empty", contentType = "pr-description") {
                                     Text(
-                                        text = "No description provided.",
+                                        text = stringResource(R.string.pr_no_description),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = LitHubTheme.extendedColors.textTertiary,
                                         modifier = Modifier
@@ -717,7 +724,9 @@ fun PrDetailScreen(
                             item(key = "pr-comments-header", contentType = "comments-header") {
                                 val showActivityOnly = loadedPr.comments.isEmpty() && displayEvents.isNotEmpty()
                                 LitHubCommentSectionHeader(
-                                    title = if (showActivityOnly) "Activity" else "Discussion",
+                                    title = stringResource(
+                                        if (showActivityOnly) R.string.pr_section_activity else R.string.pr_section_discussion,
+                                    ),
                                     count = if (showActivityOnly) displayEvents.size else loadedPr.comments.size,
                                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
                                 )
@@ -797,7 +806,7 @@ fun PrDetailScreen(
                                     item(key = "pr-low-signal-events-toggle") {
                                         val count = lowSignalEvents.size
                                         LitHubZenDisclosureRow(
-                                            label = "$count timeline ${if (count == 1) "event" else "events"}",
+                                            label = stringResource(if (count == 1) R.string.pr_timeline_event_one else R.string.pr_timeline_event_many, count),
                                             expanded = timelineEventsExpanded,
                                             onToggle = {
                                                 val nextExpanded = !timelineEventsExpanded
@@ -885,7 +894,7 @@ fun PrDetailScreen(
                             } else if (loadedPr.comments.isEmpty()) {
                                 item(key = "pr-no-comments", contentType = "comments-empty") {
                                     LitHubCommentEmptyCard(
-                                        title = "No comments",
+                                        title = stringResource(R.string.pr_no_comments),
                                         subtitle = null,
                                         onClick = { commentFocusRequester.requestFocus() },
                                     )
@@ -1251,13 +1260,13 @@ private fun PrHeaderBlock(
 
                 if (reviewDecision == PrReviewAction.APPROVE && effectiveState != PrState.MERGED) {
                     FlatStatusTag(
-                        label = "Approved",
+                        label = stringResource(R.string.pr_status_approved),
                         tone = LitHubStatusTone.OPEN,
                         modifier = Modifier.height(24.dp),
                     )
                 } else if (reviewDecision == PrReviewAction.REQUEST_CHANGES) {
                     FlatStatusTag(
-                        label = "Changes requested",
+                        label = stringResource(R.string.pr_status_changes_requested),
                         tone = LitHubStatusTone.WARNING,
                         modifier = Modifier.height(24.dp),
                     )
@@ -1387,7 +1396,7 @@ private fun PrHeaderBlock(
                 }
             } else if (effectiveState == PrState.OPEN && pr.autoMergeEnabled) {
                 Text(
-                    text = "Auto-merge enabled",
+                    text = stringResource(R.string.pr_auto_merge_enabled),
                     style = LitHubMetaTextStyle,
                     color = extended.emerald,
                     maxLines = 1,
@@ -1475,7 +1484,7 @@ private fun PrChecksCard(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = "${summary.passed}/${summary.total} checks passing",
+                text = stringResource(R.string.pr_checks_passing, summary.passed, summary.total),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1490,7 +1499,7 @@ private fun PrChecksCard(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription = if (expanded) "Collapse checks" else "Expand checks",
+                contentDescription = stringResource(if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd),
                 tint = extended.textTertiary,
                 modifier = Modifier
                     .size(16.dp)
@@ -1578,7 +1587,7 @@ private fun CheckRunRow(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription = "View check details",
+                contentDescription = stringResource(R.string.pr_view_check_details_cd),
                 tint = extended.textTertiary,
                 modifier = Modifier.size(14.dp),
             )
@@ -1619,7 +1628,7 @@ private fun PrActionFloatingDock(
         draft = draft,
         onDraftChange = onDraftChange,
         onSubmit = onSend,
-        placeholder = "Comment…",
+        placeholder = stringResource(R.string.pr_comment_placeholder),
         isPosting = isPosting,
         focusRequester = focusRequester,
         docked = true,
@@ -1655,7 +1664,7 @@ private fun PrActionFloatingDock(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = if (changedFilesCount > 0) "Files ($changedFilesCount)" else "Files",
+                        text = if (changedFilesCount > 0) stringResource(R.string.pr_files_count, changedFilesCount) else stringResource(R.string.pr_files_label),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1678,9 +1687,9 @@ private fun PrActionFloatingDock(
                     val isMergePrimary = viewerCanMerge && !hasPendingReview && (isViewerAuthor || !viewerCanReview)
                     val actionLabel = when {
                         isMergePrimary -> "Merge"
-                        hasPendingReview -> "Review"
-                        reviewDecision == PrReviewAction.APPROVE -> "Approved"
-                        else -> "Review"
+                        hasPendingReview -> stringResource(R.string.pr_review_label)
+                        reviewDecision == PrReviewAction.APPROVE -> stringResource(R.string.pr_status_approved)
+                        else -> stringResource(R.string.pr_review_label)
                     }
                     val targetTint = if (!isMergePrimary && !hasPendingReview && reviewDecision == PrReviewAction.APPROVE) {
                         extended.emerald
@@ -1722,7 +1731,7 @@ private fun PrActionFloatingDock(
                             }
                             Icon(
                                 imageVector = LitHubIcons.KeyboardArrowDown,
-                                contentDescription = "Review and merge actions",
+                                contentDescription = stringResource(R.string.pr_review_merge_actions_cd),
                                 tint = actionTint,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -1748,7 +1757,7 @@ private fun PrActionFloatingDock(
                                     ) {
                                         if (viewerCanReview) {
                                             LitHubDropdownMenuItem(
-                                                text = "Approve",
+                                                text = stringResource(R.string.pr_action_approve),
                                                 leadingIcon = LitHubIcons.CheckCircle,
                                                 onClick = {
                                                     actionMenuExpanded = false
@@ -1756,7 +1765,7 @@ private fun PrActionFloatingDock(
                                                 },
                                             )
                                             LitHubDropdownMenuItem(
-                                                text = "Comment",
+                                                text = stringResource(R.string.pr_comment_label),
                                                 leadingIcon = LitHubIcons.ChatBubbleOutline,
                                                 onClick = {
                                                     actionMenuExpanded = false
@@ -1764,7 +1773,7 @@ private fun PrActionFloatingDock(
                                                 },
                                             )
                                             LitHubDropdownMenuItem(
-                                                text = "Request Changes",
+                                                text = stringResource(R.string.pr_action_request_changes),
                                                 leadingIcon = LitHubIcons.EditNote,
                                                 onClick = {
                                                     actionMenuExpanded = false
@@ -1781,7 +1790,7 @@ private fun PrActionFloatingDock(
                                         }
                                         if (viewerCanMerge) {
                                             LitHubDropdownMenuItem(
-                                                text = "Merge / Squash / Rebase…",
+                                                text = stringResource(R.string.pr_merge_methods_ellipsis),
                                                 leadingIcon = LitHubIcons.GitMerge,
                                                 onClick = {
                                                     actionMenuExpanded = false
@@ -1849,7 +1858,7 @@ private fun PrMergeBottomSheet(
         onDismissRequest = { if (!isMerging) onDismiss() },
         title = {
             Text(
-                text = "Merge Pull Request #$prNumber",
+                text = stringResource(R.string.pr_merge_dialog_title, prNumber),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1942,7 +1951,7 @@ private fun PrMergeBottomSheet(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isMerging) {
-                Text("Cancel")
+                Text(stringResource(R.string.pr_action_cancel))
             }
         },
         confirmButton = {
@@ -2010,13 +2019,13 @@ private fun DeleteHeadBranchConfirmDialog(
                         color = MaterialTheme.colorScheme.onError,
                     )
                 } else {
-                    Text("Delete")
+                    Text(stringResource(R.string.pr_action_delete))
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isDeleting) {
-                Text("Cancel")
+                Text(stringResource(R.string.pr_action_cancel))
             }
         },
     )
@@ -2027,7 +2036,7 @@ private fun DeleteHeadBranchConfirmDialog(
 private fun PrCommitsBottomSheet(
     commits: List<CommitSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onUserClick: (String) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -2051,14 +2060,14 @@ private fun PrCommitsBottomSheet(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.pr_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         },
                         title = {
                             Text(
-                                text = if (commits.isEmpty()) "Commits" else "Commits (${commits.size})",
+                                text = if (commits.isEmpty()) stringResource(R.string.pr_commits_title) else stringResource(R.string.pr_commits_count, commits.size),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -2083,14 +2092,14 @@ private fun PrCommitsBottomSheet(
                     }
                     errorMessage != null -> {
                         LitHubErrorState(
-                            title = "Unable to load commits",
-                            message = errorMessage,
+                            error = errorMessage,
+                            title = stringResource(R.string.pr_unable_load_commits),
                             onRetry = onRetry,
                         )
                     }
                     commits.isEmpty() -> {
                         Text(
-                            text = "No commits found on this pull request.",
+                            text = stringResource(R.string.pr_no_commits_found),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),

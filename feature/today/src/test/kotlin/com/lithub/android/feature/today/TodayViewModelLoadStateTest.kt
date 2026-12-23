@@ -5,6 +5,7 @@ import com.lithub.android.core.data.TrackedItemsCacheSnapshot
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
@@ -97,8 +98,8 @@ class TodayViewModelLoadStateTest {
         )
         try {
             val failed = harness.viewModel.uiState.value
-            assertEquals("Request timed out. Try again.", failed.trackedErrorMessage)
-            assertEquals(LoadState.Error("Request timed out. Try again."), failed.trackedLoadState)
+            assertEquals(GitHubError.Timeout, failed.trackedError)
+            assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), failed.trackedLoadState)
             assertTrue(failed.trackedItems.isEmpty())
 
             val recoveredItems = listOf(sampleTrackedItem(42))
@@ -106,7 +107,7 @@ class TodayViewModelLoadStateTest {
             harness.viewModel.retryTrackedItems()
 
             val recovered = harness.viewModel.uiState.value
-            assertNull(recovered.trackedErrorMessage)
+            assertNull(recovered.trackedError)
             assertTrue(recovered.trackedLoadState is LoadState.Content)
             assertEquals(recoveredItems, recovered.trackedItems)
         } finally {
@@ -127,11 +128,12 @@ class TodayViewModelLoadStateTest {
         )
         try {
             val state = harness.viewModel.uiState.value
-            assertEquals("No internet connection.", state.trackedErrorMessage)
+            assertEquals(GitHubError.NoInternet, state.trackedError)
             assertTrue(state.trackedLoadState is LoadState.StaleContent)
             val stale = state.trackedLoadState as LoadState.StaleContent
             assertEquals(cached, stale.data)
             assertEquals("No internet connection.", stale.errorMessage)
+            assertEquals(GitHubError.NoInternet, stale.error)
             assertEquals(cached, state.trackedItems)
         } finally {
             harness.close()
@@ -148,12 +150,13 @@ class TodayViewModelLoadStateTest {
             harness.viewModel.refresh()
 
             val state = harness.viewModel.uiState.value
-            assertEquals("No internet connection.", state.errorMessage)
+            assertEquals(GitHubError.NoInternet, state.error)
             assertEquals(
                 LoadState.StaleContent(
                     data = Unit,
                     errorMessage = "No internet connection.",
                     isRefreshing = false,
+                    error = GitHubError.NoInternet,
                 ),
                 state.feedLoadState,
             )
@@ -174,8 +177,8 @@ class TodayViewModelLoadStateTest {
             harness.viewModel.refresh()
 
             val state = harness.viewModel.uiState.value
-            assertEquals("Request timed out. Try again.", state.errorMessage)
-            assertEquals(LoadState.Error("Request timed out. Try again."), state.feedLoadState)
+            assertEquals(GitHubError.Timeout, state.error)
+            assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), state.feedLoadState)
             assertNull(state.quickFeedbackMessage)
         } finally {
             harness.close()

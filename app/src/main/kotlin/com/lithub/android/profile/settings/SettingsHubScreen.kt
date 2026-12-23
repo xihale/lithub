@@ -90,14 +90,14 @@ fun SettingsHubScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },
                 title = {
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -129,27 +129,19 @@ fun SettingsHubScreen(
 
             SettingsGroup.entries.forEach { group ->
                 item(key = "settings-group-${group.name}") {
-                    SettingsGroupLabel(title = group.title)
+                    SettingsGroupLabel(title = stringResource(group.titleRes))
                     SettingsGroupCard {
                         group.categories.forEachIndexed { index, category ->
                             if (index > 0) {
                                 LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
                             }
                             val visual = categoryVisuals(category)
-                            val rowTitle = if (category == SettingsCategory.WIDGETS) {
-                                stringResource(R.string.settings_widgets_title)
-                            } else {
-                                category.title
-                            }
-                            val rowSummary = if (category == SettingsCategory.WIDGETS) {
-                                if (activeWidgetCount > 0) {
-                                    stringResource(R.string.settings_widgets_hub_summary_active, activeWidgetCount)
-                                } else {
-                                    stringResource(R.string.settings_widgets_hub_summary_none)
-                                }
-                            } else {
-                                categorySummary(category, state)
-                            }
+                            val rowTitle = stringResource(category.titleRes)
+                            val rowSummary = categorySummary(
+                                category = category,
+                                state = state,
+                                activeWidgetCount = activeWidgetCount,
+                            )
                             val rowBadge = if (category == SettingsCategory.WIDGETS) {
                                 activeWidgetCount.takeIf { it > 0 }?.toString()
                             } else {
@@ -199,8 +191,8 @@ fun SettingsHubScreen(
                                 icon = visual.icon,
                                 iconContainerColor = visual.containerColor,
                                 iconTint = visual.iconTint,
-                                title = category.title,
-                                summary = categorySummary(category, state),
+                                title = stringResource(category.titleRes),
+                                summary = categorySummary(category, state, activeWidgetCount),
                                 badgeText = categoryBadge(category, state),
                                 onClick = {
                                     haptics.segmentTick()
@@ -241,7 +233,7 @@ private fun SettingsAccountBanner(
         ) {
             LitHubAvatar(
                 avatarUrl = avatarUrl,
-                fallbackName = displayName?.takeIf { it.isNotBlank() } ?: login ?: "Account",
+                fallbackName = displayName?.takeIf { it.isNotBlank() } ?: login ?: stringResource(R.string.settings_account_fallback),
                 size = 44.dp,
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -252,7 +244,7 @@ private fun SettingsAccountBanner(
                 Text(
                     text = displayName?.takeIf { it.isNotBlank() }
                         ?: login?.let { "@$it" }
-                        ?: "GitHub Account",
+                        ?: stringResource(R.string.settings_account_github_fallback),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -289,7 +281,7 @@ private fun SettingsAccountBanner(
             }
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription = "Switch account",
+                contentDescription = stringResource(R.string.settings_switch_account_cd),
                 tint = extended.textTertiary,
                 modifier = Modifier.size(18.dp),
             )
@@ -351,48 +343,92 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
     }
 }
 
+@Composable
 private fun categorySummary(
     category: SettingsCategory,
     state: SettingsDisplayState,
+    activeWidgetCount: Int,
 ): String = when (category) {
-    SettingsCategory.ZEN -> SettingsFormatters.zenModeSummary(state.zenMode)
-    SettingsCategory.APPEARANCE_READING -> SettingsFormatters.appearanceAndReadingSummary(
-        themeMode = state.themeMode,
-        codeTheme = state.codeTheme,
-        codeFontSizeSp = state.codeFontSizeSp,
-        pureBlackDarkMode = state.pureBlackDarkMode,
-        appLanguageTag = state.appLanguageTag,
-    )
-    SettingsCategory.WIDGETS -> "5 widgets available"
-    SettingsCategory.ACCOUNTS -> SettingsFormatters.accountsSummary(
-        activeAccountLogin = state.activeAccountLogin,
-        accountCount = state.accountCount,
-        savedRepliesCount = state.savedRepliesCount,
-    )
-    SettingsCategory.PRIVACY -> SettingsFormatters.privacySummary(
-        biometricLockEnabled = state.biometricLockEnabled,
-        biometricLockTimeoutSeconds = state.biometricLockTimeoutSeconds,
-        privacyScreenEnabled = state.privacyScreenEnabled,
-    )
-    SettingsCategory.SYNC_STORAGE -> SettingsFormatters.syncAndStorageSummary(
-        backgroundSyncEnabled = state.backgroundSyncEnabled,
-        backgroundSyncIntervalMinutes = state.backgroundSyncIntervalMinutes,
-        pendingActionsCount = state.pendingActionsCount,
-        stats = state.cacheStorageStats,
-    )
-    SettingsCategory.NETWORK -> SettingsFormatters.networkSummary(
-        dohEnabled = state.dohEnabled,
-        sniDisguiseEnabled = state.sniDisguiseEnabled,
-        activeHost = state.activeHost,
-    )
+    SettingsCategory.ZEN -> when {
+        !state.zenMode.enabled -> stringResource(R.string.common_off)
+        state.zenMode.activePillarCount == 4 -> stringResource(R.string.settings_zen_summary_all)
+        state.zenMode.activePillarCount == 0 -> stringResource(R.string.settings_zen_summary_none)
+        else -> stringResource(R.string.settings_zen_summary_count, state.zenMode.activePillarCount)
+    }
+    SettingsCategory.APPEARANCE_READING -> buildList {
+        add(
+            when (state.themeMode) {
+                com.lithub.android.core.model.ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                com.lithub.android.core.model.ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                com.lithub.android.core.model.ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+            },
+        )
+        if (state.pureBlackDarkMode && state.themeMode != com.lithub.android.core.model.ThemeMode.LIGHT) {
+            add(stringResource(R.string.settings_summary_pure_black))
+        }
+        add(state.codeTheme.label)
+        add(SettingsFormatters.codeFontSizeLabel(state.codeFontSizeSp))
+        if (state.appLanguageTag.isNotBlank()) {
+            add(SettingsFormatters.languageLabel(state.appLanguageTag))
+        }
+    }.joinToString(" · ")
+    SettingsCategory.WIDGETS -> if (activeWidgetCount > 0) {
+        stringResource(R.string.settings_widgets_hub_summary_active, activeWidgetCount)
+    } else {
+        stringResource(R.string.settings_widgets_hub_summary_none)
+    }
+    SettingsCategory.SYNC_STORAGE -> buildList {
+        if (state.backgroundSyncEnabled) {
+            add(stringResource(R.string.settings_summary_sync_every, SettingsFormatters.syncIntervalLabel(state.backgroundSyncIntervalMinutes)))
+        } else {
+            add(stringResource(R.string.settings_summary_background_off))
+        }
+        if (state.pendingActionsCount > 0) {
+            add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
+        }
+        add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
+        if (state.cachedRepoCount > 0) {
+            add(stringResource(R.string.settings_summary_cached_repos, state.cachedRepoCount))
+        }
+        if (state.cacheStorageStats.memoryEntryCount > 0) {
+            add(stringResource(R.string.settings_summary_in_memory, state.cacheStorageStats.memoryEntryCount))
+        }
+    }.joinToString(" · ")
+    SettingsCategory.NETWORK -> buildList {
+        add(stringResource(if (state.dohEnabled) R.string.settings_summary_doh_on else R.string.settings_summary_doh_off))
+        add(stringResource(if (state.sniDisguiseEnabled) R.string.settings_summary_sni_on else R.string.settings_summary_sni_off))
+        add(state.activeHost.ifBlank { "github.com" })
+    }.joinToString(" · ")
+    SettingsCategory.PRIVACY -> buildList {
+        if (state.biometricLockEnabled) {
+            add(stringResource(R.string.settings_summary_biometric_on, SettingsFormatters.biometricTimeoutLabel(state.biometricLockTimeoutSeconds)))
+        } else {
+            add(stringResource(R.string.settings_summary_biometric_off))
+        }
+        if (state.privacyScreenEnabled) add(stringResource(R.string.settings_summary_privacy_screen_on))
+    }.joinToString(" · ")
+    SettingsCategory.ACCOUNTS -> buildList {
+        if (!state.activeAccountLogin.isNullOrBlank()) {
+            add("@${state.activeAccountLogin}")
+        }
+        if (state.accountCount > 1) {
+            add(stringResource(R.string.settings_summary_accounts_count, state.accountCount))
+        }
+        if (state.savedRepliesCount == 1) {
+            add(stringResource(R.string.settings_summary_saved_replies_one))
+        } else if (state.savedRepliesCount > 1) {
+            add(stringResource(R.string.settings_summary_saved_replies_other, state.savedRepliesCount))
+        }
+    }.joinToString(" · ").ifBlank { stringResource(R.string.settings_summary_accounts_fallback) }
     SettingsCategory.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
 }
 
+@Composable
 private fun categoryBadge(
     category: SettingsCategory,
     state: SettingsDisplayState,
 ): String? = when (category) {
-    SettingsCategory.ZEN -> if (state.zenMode.enabled) "On" else null
+    SettingsCategory.ZEN -> if (state.zenMode.enabled) stringResource(R.string.common_on) else null
     SettingsCategory.SYNC_STORAGE -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
     else -> null

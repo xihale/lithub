@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,12 +54,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.R
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -155,7 +158,7 @@ fun ProfileScreen(
         ) {
             ZenAutoHideHeader(state = chromeState) {
                 LitHubScreenHeader(
-                    title = "Profile",
+                    title = stringResource(R.string.nav_profile),
                     trailing = {
                         if (!signedInUser?.login.isNullOrBlank()) {
                             IconButton(
@@ -165,7 +168,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Share,
-                                    contentDescription = "Share profile",
+                                    contentDescription = stringResource(R.string.profile_share_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -174,7 +177,7 @@ fun ProfileScreen(
                         IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = LitHubIcons.Settings,
-                                contentDescription = "Settings",
+                                contentDescription = stringResource(R.string.settings_title),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(21.dp),
                             )
@@ -197,8 +200,13 @@ fun ProfileScreen(
                 val publicGists = detail?.totalGists ?: 0
                 val profileLogin = detail?.login?.takeIf { it.isNotBlank() } ?: signedInUser?.login.orEmpty()
                 val hasProfile = signedInUser != null || detail != null
-                val authErrorMessage = (uiState.authState as? AuthState.Error)?.message
-                val combinedProfileError = (uiState.profileDetailLoadState as? LoadState.Error)?.message ?: authErrorMessage
+                val authErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
+                    state.error?.asString() ?: state.message
+                }
+                val profileDetailError = (uiState.profileDetailLoadState as? LoadState.Error)?.let { state ->
+                    state.githubErrorOrNull?.asString() ?: state.message
+                }
+                val combinedProfileError = profileDetailError ?: authErrorMessage
 
                 LazyColumn(
                     state = listState,
@@ -311,7 +319,7 @@ fun ProfileScreen(
                                     item(key = "profile-detail-error", contentType = "error") {
                                         LitHubErrorState(
                                             title = "Couldn't load profile",
-                                            message = (uiState.profileDetailLoadState as? LoadState.Error)?.message.orEmpty(),
+                                            message = profileDetailError.orEmpty(),
                                             onRetry = viewModel::retryProfile,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                                         )
@@ -660,13 +668,13 @@ private fun ProfileActivityBand(
             is LoadState.Error -> {
                 LitHubSectionErrorRow(
                     title = "Could not load contributions",
-                    message = calendarState.message,
+                    message = calendarState.githubErrorOrNull?.asString() ?: calendarState.message,
                     onRetry = onRetryCalendar,
                 )
             }
             is LoadState.StaleContent -> {
                 LitHubInlineStatusPill(
-                    message = "Showing cached contributions · ${calendarState.errorMessage}",
+                    message = "Showing cached contributions · ${calendarState.githubErrorOrNull?.asString() ?: calendarState.errorMessage}",
                     onRetry = onRetryCalendar,
                 )
                 LitHubContributionHeatmap(
@@ -690,13 +698,13 @@ private fun ProfileActivityBand(
             is LoadState.Error -> {
                 LitHubSectionErrorRow(
                     title = "Could not load recent activity",
-                    message = recentEventsState.message,
+                    message = recentEventsState.githubErrorOrNull?.asString() ?: recentEventsState.message,
                     onRetry = onRetryEvents,
                 )
             }
             is LoadState.StaleContent -> {
                 LitHubInlineStatusPill(
-                    message = "Showing cached activity · ${recentEventsState.errorMessage}",
+                    message = "Showing cached activity · ${recentEventsState.githubErrorOrNull?.asString() ?: recentEventsState.errorMessage}",
                     onRetry = onRetryEvents,
                 )
                 val previewEvents = remember(recentEventsState.data) { recentEventsState.data.take(3) }
