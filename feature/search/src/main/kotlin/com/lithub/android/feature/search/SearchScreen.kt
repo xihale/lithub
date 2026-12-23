@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,12 +79,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -110,23 +106,31 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -137,6 +141,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.fallbackMessage
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
@@ -195,7 +200,8 @@ fun SearchCodeScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val searchFocusRequester = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
+    val reducedMotion = LitHubTheme.reducedMotion
     val motionScheme = MaterialTheme.motionScheme
     var isSearchFocused by remember { mutableStateOf(false) }
     var showTopicPickerSheet by remember { mutableStateOf(false) }
@@ -288,6 +294,8 @@ fun SearchCodeScreen(
     val chromeState = rememberZenScrollChromeState(
         enabled = zenMode.isMinimalistUiActive && !isSearchMode,
     )
+    val exploreListState = rememberLazyListState()
+    SyncZenChromeAtTop(listState = exploreListState, chromeState = chromeState)
 
     val scrollDismissKeyboardConnection = remember(focusManager, keyboardController) {
         object : NestedScrollConnection {
@@ -385,15 +393,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = (isSearchFocused || isStandaloneSearch) && liveSuggestions.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     SearchSuggestionsStrip(
                         suggestions = liveSuggestions,
                         onSelectSuggestion = { suggestion ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.applySuggestion(suggestion)
                         },
                     )
@@ -402,15 +410,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = isSearchMode,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(6.dp))
                     ScopeFilterRow(
                         activeScope = uiState.activeScope,
                         onSelectScope = { scope ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.selectScope(scope)
                         },
                     )
@@ -419,15 +427,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = isSearchMode && parsedQuery.qualifiers.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     ParsedQualifiersStrip(
                         qualifiers = parsedQuery.qualifiers,
                         onRemoveQualifier = { qualifier ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.removeQualifier(qualifier)
                         },
                     )
@@ -437,8 +445,8 @@ fun SearchCodeScreen(
             AnimatedVisibility(
                 visible = isSearchMode &&
                     (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -462,8 +470,8 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.REPOSITORIES,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -477,8 +485,8 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.USERS,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -493,8 +501,8 @@ fun SearchCodeScreen(
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() &&
                     (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -528,7 +536,7 @@ fun SearchCodeScreen(
                     onRemoveHistory = viewModel::deleteSearchHistory,
                     onClearHistory = viewModel::clearSearchHistory,
                     onSelectQualifier = { qualifier ->
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.segmentTick()
                         viewModel.onQueryChange(qualifier)
                     },
                     modifier = Modifier
@@ -553,19 +561,20 @@ fun SearchCodeScreen(
                 ) {
                     if (uiState.query.isBlank()) {
                         ExploreDiscoveryFeed(
+                            listState = exploreListState,
                             featuredTopics = uiState.featuredTopics,
                             selectedTopic = uiState.selectedExploreTopic,
                             trendingSort = uiState.trendingSort,
                             trendingRepos = uiState.trendingRepos,
                             trendingPagination = uiState.trendingPagination,
                             isTrendingLoading = uiState.isTrendingLoading,
-                            trendingError = uiState.trendingError,
+                            trendingError = uiState.trendingGitHubError,
                             onSelectTopic = { topic ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.segmentTick()
                                 viewModel.selectExploreTopic(topic)
                             },
                             onSelectTrendingSort = { sort ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.segmentTick()
                                 viewModel.selectTrendingSort(sort)
                             },
                             onOpenAllTopics = { showTopicPickerSheet = true },
@@ -658,16 +667,16 @@ fun SearchCodeScreen(
                 isLoading = uiState.isTopicsLoading,
                 isLoadingMore = uiState.isLoadingMoreTopics,
                 hasMore = uiState.hasMoreTopics,
-                error = uiState.topicsError,
+                error = uiState.topicsGitHubError,
                 onSearchQueryChange = viewModel::onTopicSearchQueryChange,
                 onSelectTopic = { topic ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.segmentTick()
                     viewModel.selectExploreTopic(topic)
                     viewModel.onTopicSearchQueryChange("")
                     showTopicPickerSheet = false
                 },
                 onSelectCustomSlug = { slug ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.segmentTick()
                     viewModel.selectCustomTopicSlug(slug)
                     viewModel.onTopicSearchQueryChange("")
                     showTopicPickerSheet = false
@@ -681,14 +690,10 @@ fun SearchCodeScreen(
             )
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
@@ -837,9 +842,8 @@ private fun SearchInputBar(
                 enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
                 exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
             ) {
-                IconButton(
+                LitHubIconButton(
                     onClick = onClear,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Close,
@@ -1119,75 +1123,6 @@ private fun ScopeFilterRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FilterOptionPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leadingIcon: ImageVector? = null,
-) {
-    val extended = LitHubTheme.extendedColors
-    val motionScheme = MaterialTheme.motionScheme
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            extended.surfaceInset
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillFg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        } else {
-            extended.cardBorder
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillBorder",
-    )
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = bg,
-        modifier = modifier.height(34.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = fg,
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = fg,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 @Composable
 private fun RepoSortRow(
     activeSort: RepoSortOption,
@@ -1221,10 +1156,19 @@ private fun RepoSortRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(RepoSortOption.entries, key = { it.name }, contentType = { "repo_sort" }) { option ->
-                FilterOptionPill(
-                    label = option.label,
-                    selected = option == activeSort,
+                val isSelected = option == activeSort
+                LitHubFilterChip(
+                    selected = isSelected,
                     onClick = { onSelectSort(option) },
+                    label = {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                    },
                 )
             }
         }
@@ -1248,11 +1192,25 @@ private fun UserFilterRow(
             style = MaterialTheme.typography.labelMedium,
             color = extended.textTertiary,
         )
-        FilterOptionPill(
-            label = stringResource(R.string.search_orgs_only),
+        LitHubFilterChip(
             selected = organizationsOnly,
-            leadingIcon = LitHubIcons.Business,
             onClick = onToggleOrganizationsOnly,
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.Business,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = "Organizations only",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            },
         )
     }
 }
@@ -1277,10 +1235,19 @@ private fun IssuePrFilterAndSortSection(
             key = { "state:${it.name}" },
             contentType = { "issue_state_filter" },
         ) { filter ->
-            FilterOptionPill(
-                label = filter.label,
-                selected = filter == activeStateFilter,
+            val isSelected = filter == activeStateFilter
+            LitHubFilterChip(
+                selected = isSelected,
                 onClick = { onSelectStateFilter(filter) },
+                label = {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                },
             )
         }
 
@@ -1308,10 +1275,19 @@ private fun IssuePrFilterAndSortSection(
             key = { "sort:${it.name}" },
             contentType = { "issue_sort" },
         ) { option ->
-            FilterOptionPill(
-                label = option.label,
-                selected = option == activeSort,
+            val isSelected = option == activeSort
+            LitHubFilterChip(
+                selected = isSelected,
                 onClick = { onSelectSort(option) },
+                label = {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                },
             )
         }
     }
@@ -1347,7 +1323,6 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
     else -> LitHubIcons.LocalOffer
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
@@ -1440,9 +1415,8 @@ private fun SearchFocusPane(
                                     )
                                 }
                             }
-                            IconButton(
+                            LitHubIconButton(
                                 onClick = { onRemoveHistory(entry.id) },
-                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Close,
@@ -1877,15 +1851,16 @@ private fun ExploreTopicPickerSheet(
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = stringResource(R.string.search_clear_topic_cd),
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSearchQueryChange("") },
-                                tint = extended.textTertiary,
-                            )
+                            LitHubIconButton(
+                                onClick = { onSearchQueryChange("") },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Close,
+                                    contentDescription = stringResource(R.string.search_clear_topic_cd),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = extended.textTertiary,
+                                )
+                            }
                         }
                     }
                 }
@@ -1932,8 +1907,8 @@ private fun ExploreTopicPickerSheet(
                     }
                     else -> {
                         val topicsListState = rememberLazyListState()
-                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore) {
-                            if (!hasMore || isLoadingMore || topics.isEmpty()) return@LaunchedEffect
+                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore, error) {
+                            if (!hasMore || isLoadingMore || error != null || topics.isEmpty()) return@LaunchedEffect
                             snapshotFlow {
                                 val layoutInfo = topicsListState.layoutInfo
                                 val totalItems = layoutInfo.totalItemsCount
@@ -2128,6 +2103,17 @@ private fun ExploreTopicPickerSheet(
                                     )
                                 }
                             }
+                        } else if (error != null && topics.isNotEmpty()) {
+                            item(key = "sheet-topics-error", contentType = "error") {
+                                LitHubSyncErrorBanner(
+                                    title = "Couldn't load more topics",
+                                    message = error.asString(),
+                                    retryLabel = stringResource(R.string.search_action_retry),
+                                    onRetry = onRetry,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -2139,6 +2125,7 @@ private fun ExploreTopicPickerSheet(
 
 @Composable
 private fun ExploreDiscoveryFeed(
+    listState: LazyListState,
     featuredTopics: ImmutableList<ExploreTopic>,
     selectedTopic: ExploreTopic?,
     trendingSort: TrendingSortOption,
@@ -2157,7 +2144,6 @@ private fun ExploreDiscoveryFeed(
     modifier: Modifier = Modifier,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val listState = rememberLazyListState()
     val railTopics = remember(featuredTopics, selectedTopic) {
         if (selectedTopic != null && featuredTopics.none { it.id == selectedTopic.id }) {
             listOf(selectedTopic) + featuredTopics
@@ -2308,17 +2294,46 @@ private fun ExploreDiscoveryFeed(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TrendingSortOption.entries.forEach { option ->
-                    FilterOptionPill(
-                        label = option.label,
-                        selected = option == trendingSort,
+                    val isSelected = option == trendingSort
+                    LitHubFilterChip(
+                        selected = isSelected,
                         onClick = { onSelectTrendingSort(option) },
+                        label = {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                            )
+                        },
                     )
                 }
             }
         }
 
-        when {
-            isTrendingLoading -> {
+        val trendingSectionState = resolveLoadableSectionState(
+            isLoading = isTrendingLoading,
+            isEmpty = trendingRepos.isEmpty(),
+            errorMessage = trendingError?.fallbackMessage(),
+        )
+
+        if (trendingSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+            item(key = "trending-error-banner", contentType = "banner") {
+                LitHubSyncErrorBanner(
+                    title = stringResource(R.string.search_trending_error_title),
+                    message = trendingError?.asString().orEmpty(),
+                    retryLabel = stringResource(R.string.search_action_retry),
+                    onRetry = onRetryTrending,
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .animateItem(),
+                )
+            }
+        }
+
+        when (trendingSectionState) {
+            LitHubLoadableSectionState.LOADING -> {
                 item(key = "trending-skeleton", contentType = "skeleton") {
                     LitHubListSkeleton(
                         itemCount = 5,
@@ -2326,10 +2341,10 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            trendingError != null -> {
+            LitHubLoadableSectionState.ERROR_EMPTY -> {
                 item(key = "trending-error", contentType = "error") {
                     LitHubErrorState(
-                        error = trendingError,
+                        error = trendingError ?: GitHubError.Unknown,
                         title = stringResource(R.string.search_trending_error_title),
                         onRetry = onRetryTrending,
                         modifier = Modifier
@@ -2338,7 +2353,7 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            trendingRepos.isEmpty() -> {
+            LitHubLoadableSectionState.EMPTY -> {
                 item(key = "trending-empty", contentType = "empty") {
                     LitHubEmptyState(
                         title = if (selectedTopic != null) {
@@ -2366,7 +2381,9 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            else -> {
+            LitHubLoadableSectionState.CONTENT,
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            -> {
                 itemsIndexed(
                     items = trendingRepos,
                     key = { _, repo -> "trending:${repo.id}" },
@@ -2843,7 +2860,6 @@ private fun UserResultCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IssueResultCard(
     issue: IssueSearchItem,
@@ -2926,7 +2942,6 @@ private fun IssueResultCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PrResultCard(
     pr: PrSearchItem,
@@ -3237,31 +3252,21 @@ private fun LazyListScope.paginationFooterItem(
     }
     item(key = "pagination-footer", contentType = "pagination-footer") {
         val extended = LitHubTheme.extendedColors
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                pagination.isLoadingMore -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = stringResource(R.string.search_loading_more),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extended.textTertiary,
-                        )
-                    }
-                }
-                pagination.loadMoreError != null -> {
+        when {
+            pagination.isLoadingMore -> {
+                LitHubPaginationLoadingFooter(
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    textColor = extended.textTertiary,
+                    indicatorColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+            pagination.loadMoreError != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

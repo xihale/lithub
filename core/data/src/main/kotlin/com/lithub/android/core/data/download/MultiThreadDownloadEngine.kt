@@ -14,6 +14,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -77,6 +79,7 @@ class MultiThreadDownloadEngine(
     private val downloadDao: DownloadDao,
     private val exporter: DownloadFileExporter,
     private val defaultMaxThreads: Int = DEFAULT_MAX_THREADS,
+    private val requireHttps: Boolean = true,
 ) {
 
     data class ProbeResult(
@@ -262,8 +265,14 @@ class MultiThreadDownloadEngine(
     }
 
     internal suspend fun probeRemoteFile(url: String): ProbeResult {
+        val requestUrl = url.toHttpUrlOrNull()
+            ?: throw IOException("Invalid download URL")
+        if (requireHttps && !requestUrl.isHttps) {
+            throw IOException("Only HTTPS download URLs are supported")
+        }
+
         val request = Request.Builder()
-            .url(url)
+            .url(requestUrl)
             .header("Range", "bytes=0-0")
             .header("Accept-Encoding", "identity")
             .header("User-Agent", USER_AGENT)
@@ -279,6 +288,9 @@ class MultiThreadDownloadEngine(
             call.execute().use { response ->
                 if (!response.isSuccessful && response.code != 206) {
                     throw IOException("HTTP ${response.code} ${response.message}")
+                }
+                if (requireHttps && !response.request.url.isHttps) {
+                    throw IOException("Refusing insecure non-HTTPS download redirect")
                 }
                 val resolvedUrl = response.request.url.toString()
                 val etag = response.header("ETag")
@@ -399,6 +411,9 @@ class MultiThreadDownloadEngine(
                     }
                     else -> throw IOException("HTTP ${response.code} ${response.message}")
                 }
+                if (requireHttps && !response.request.url.isHttps) {
+                    throw IOException("Refusing insecure non-HTTPS download URL")
+                }
 
                 val body = response.body
                 val inputStream = body.byteStream()
@@ -494,6 +509,9 @@ class MultiThreadDownloadEngine(
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code} ${response.message}")
+                }
+                if (requireHttps && !response.request.url.isHttps) {
+                    throw IOException("Refusing insecure non-HTTPS download URL")
                 }
                 val body = response.body
                 val inputStream = body.byteStream()
@@ -632,12 +650,13 @@ class MultiThreadDownloadEngine(
             return baseClient.newBuilder()
                 .cache(null)
                 .apply { interceptors().clear() }
+                .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .callTimeout(0, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .followSslRedirects(true)
+                .followSslRedirects(false)
                 .build()
         }
 

@@ -21,6 +21,8 @@ fun GitHubError.asString(): String = when (this) {
     GitHubError.RateLimited -> stringResource(R.string.designsystem_error_rate_limited)
     GitHubError.Forbidden -> stringResource(R.string.designsystem_error_forbidden)
     GitHubError.NotFound -> stringResource(R.string.designsystem_error_not_found)
+    GitHubError.MethodNotAllowed -> stringResource(R.string.designsystem_error_method_not_allowed)
+    GitHubError.Conflict -> stringResource(R.string.designsystem_error_conflict)
     GitHubError.ValidationFailed -> stringResource(R.string.designsystem_error_validation_failed)
     GitHubError.ServerUnavailable -> stringResource(R.string.designsystem_error_server_unavailable)
     is GitHubError.OAuthOrgRestricted -> {
@@ -48,6 +50,8 @@ fun GitHubError.resolve(context: Context): String = when (this) {
     GitHubError.RateLimited -> context.getString(R.string.designsystem_error_rate_limited)
     GitHubError.Forbidden -> context.getString(R.string.designsystem_error_forbidden)
     GitHubError.NotFound -> context.getString(R.string.designsystem_error_not_found)
+    GitHubError.MethodNotAllowed -> context.getString(R.string.designsystem_error_method_not_allowed)
+    GitHubError.Conflict -> context.getString(R.string.designsystem_error_conflict)
     GitHubError.ValidationFailed -> context.getString(R.string.designsystem_error_validation_failed)
     GitHubError.ServerUnavailable -> context.getString(R.string.designsystem_error_server_unavailable)
     is GitHubError.OAuthOrgRestricted -> {

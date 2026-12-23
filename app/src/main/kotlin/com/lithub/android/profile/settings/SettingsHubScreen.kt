@@ -1,6 +1,6 @@
 package com.lithub.android.profile.settings
 
-import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +50,11 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
 /**
@@ -71,6 +74,7 @@ fun SettingsHubScreen(
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     var activeWidgetCount by remember { mutableStateOf(queryTotalActiveWidgets(context)) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         activeWidgetCount = queryTotalActiveWidgets(context)
     }
@@ -120,6 +124,7 @@ fun SettingsHubScreen(
                         onOpenAccountSwitcher()
                     },
                 )
+                LitHubHairlineDivider()
             }
 
             SettingsGroup.entries.forEach { group ->
@@ -128,7 +133,7 @@ fun SettingsHubScreen(
                     SettingsGroupCard {
                         group.categories.forEachIndexed { index, category ->
                             if (index > 0) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
                             }
                             val visual = categoryVisuals(category)
                             val rowTitle = stringResource(category.titleRes)
@@ -149,6 +154,50 @@ fun SettingsHubScreen(
                                 title = rowTitle,
                                 summary = rowSummary,
                                 badgeText = rowBadge,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    onOpenCategory(category)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings-advanced-disclosure") {
+                Spacer(modifier = Modifier.height(20.dp))
+                LitHubZenDisclosureRow(
+                    label = stringResource(R.string.settings_advanced_title),
+                    subtitle = stringResource(R.string.settings_advanced_subtitle),
+                    expanded = advancedExpanded,
+                    onToggle = {
+                        haptics.segmentTick()
+                        advancedExpanded = !advancedExpanded
+                    },
+                    pillContainer = true,
+                )
+                AnimatedVisibility(
+                    visible = advancedExpanded,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    SettingsGroupCard {
+                        ADVANCED_SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+                            if (index > 0) {
+                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
+                            }
+                            val visual = categoryVisuals(category)
+                            SettingsCategoryRow(
+                                icon = visual.icon,
+                                iconContainerColor = visual.containerColor,
+                                iconTint = visual.iconTint,
+                                title = stringResource(category.titleRes),
+                                summary = categorySummary(
+                                    category = category,
+                                    state = state,
+                                    activeWidgetCount = activeWidgetCount,
+                                ),
+                                badgeText = categoryBadge(category, state),
                                 onClick = {
                                     haptics.segmentTick()
                                     onOpenCategory(category)
@@ -260,45 +309,35 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
             containerColor = scheme.primaryContainer,
             iconTint = scheme.primary,
         )
-        SettingsCategory.APPEARANCE -> CategoryVisual(
+        SettingsCategory.APPEARANCE_READING -> CategoryVisual(
             icon = LitHubIcons.WbSunny,
             containerColor = scheme.primary.copy(alpha = 0.14f),
             iconTint = scheme.primary,
         )
         SettingsCategory.WIDGETS -> CategoryVisual(
             icon = WidgetsGridIcon,
-            containerColor = extended.emeraldContainer,
-            iconTint = extended.emerald,
-        )
-        SettingsCategory.READING -> CategoryVisual(
-            icon = LitHubIcons.Code,
-            containerColor = scheme.tertiary.copy(alpha = 0.14f),
-            iconTint = scheme.tertiary,
-        )
-        SettingsCategory.SYNC -> CategoryVisual(
-            icon = LitHubIcons.Sync,
-            containerColor = extended.purpleContainer,
-            iconTint = extended.purple,
-        )
-        SettingsCategory.NETWORK -> CategoryVisual(
-            icon = LitHubIcons.Language,
             containerColor = extended.amberContainer,
             iconTint = extended.amber,
+        )
+        SettingsCategory.ACCOUNTS -> CategoryVisual(
+            icon = LitHubIcons.Person,
+            containerColor = scheme.secondaryContainer,
+            iconTint = scheme.onSecondaryContainer,
         )
         SettingsCategory.PRIVACY -> CategoryVisual(
             icon = LitHubIcons.Key,
             containerColor = extended.coralContainer,
             iconTint = extended.coral,
         )
-        SettingsCategory.STORAGE -> CategoryVisual(
-            icon = LitHubIcons.FolderOpen,
-            containerColor = extended.emeraldContainer,
-            iconTint = extended.emerald,
-        )
-        SettingsCategory.ACCOUNTS -> CategoryVisual(
-            icon = LitHubIcons.Person,
+        SettingsCategory.SYNC_STORAGE -> CategoryVisual(
+            icon = LitHubIcons.Sync,
             containerColor = scheme.primaryContainer,
-            iconTint = scheme.onPrimaryContainer,
+            iconTint = scheme.primary,
+        )
+        SettingsCategory.NETWORK -> CategoryVisual(
+            icon = LitHubIcons.Language,
+            containerColor = extended.amberContainer,
+            iconTint = extended.amber,
         )
         SettingsCategory.ABOUT -> CategoryVisual(
             icon = LitHubIcons.Settings,
@@ -320,7 +359,7 @@ private fun categorySummary(
         state.zenMode.activePillarCount == 0 -> stringResource(R.string.settings_zen_summary_none)
         else -> stringResource(R.string.settings_zen_summary_count, state.zenMode.activePillarCount)
     }
-    SettingsCategory.APPEARANCE -> buildList {
+    SettingsCategory.APPEARANCE_READING -> buildList {
         add(
             when (state.themeMode) {
                 com.lithub.android.core.model.ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
@@ -328,9 +367,11 @@ private fun categorySummary(
                 com.lithub.android.core.model.ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
             },
         )
-        if (state.pureBlackDarkMode) add(stringResource(R.string.settings_summary_pure_black))
-        if (state.dynamicColor) add(stringResource(R.string.settings_summary_dynamic_color))
-        if (state.hideStatusBar) add(stringResource(R.string.settings_summary_status_bar_hidden))
+        if (state.pureBlackDarkMode && state.themeMode != com.lithub.android.core.model.ThemeMode.LIGHT) {
+            add(stringResource(R.string.settings_summary_pure_black))
+        }
+        add(state.codeTheme.label)
+        add("${state.codeFontSizeSp.coerceIn(11, 18)}sp")
         if (state.appLanguageTag.isNotBlank()) add(SettingsFormatters.languageLabel(state.appLanguageTag))
     }.joinToString(" · ")
     SettingsCategory.WIDGETS -> if (activeWidgetCount > 0) {
@@ -338,47 +379,6 @@ private fun categorySummary(
     } else {
         stringResource(R.string.settings_widgets_hub_summary_none)
     }
-    SettingsCategory.READING -> buildList {
-        add(state.codeTheme.label)
-        add("${state.codeFontSizeSp.coerceIn(11, 18)}sp")
-        val svgLabel = when (state.svgDarkModeAdaptation.uppercase()) {
-            "SMART_INVERT" -> stringResource(R.string.settings_svg_smart_invert)
-            "OFF" -> stringResource(R.string.common_off)
-            else -> stringResource(R.string.settings_svg_auto)
-        }
-        add("SVG $svgLabel")
-        if (state.codeWordWrapDefault) add(stringResource(R.string.settings_summary_wrap_on))
-    }.joinToString(" · ")
-    SettingsCategory.SYNC -> buildList {
-        if (state.backgroundSyncEnabled) {
-            add(stringResource(R.string.settings_summary_sync_every, SettingsFormatters.syncIntervalLabel(state.backgroundSyncIntervalMinutes)))
-        } else {
-            add(stringResource(R.string.settings_summary_background_off))
-        }
-        if (state.pendingActionsCount > 0) {
-            add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
-        }
-    }.joinToString(" · ")
-    SettingsCategory.NETWORK -> buildList {
-        add(stringResource(if (state.dohEnabled) R.string.settings_summary_doh_on else R.string.settings_summary_doh_off))
-        add(stringResource(if (state.sniDisguiseEnabled) R.string.settings_summary_sni_on else R.string.settings_summary_sni_off))
-        add(state.activeHost.ifBlank { "github.com" })
-    }.joinToString(" · ")
-    SettingsCategory.PRIVACY -> buildList {
-        if (state.biometricLockEnabled) {
-            add(stringResource(R.string.settings_summary_biometric_on, SettingsFormatters.biometricTimeoutLabel(state.biometricLockTimeoutSeconds)))
-        } else {
-            add(stringResource(R.string.settings_summary_biometric_off))
-        }
-        if (state.privacyScreenEnabled) add(stringResource(R.string.settings_summary_privacy_screen_on))
-    }.joinToString(" · ")
-    SettingsCategory.STORAGE -> buildList {
-        add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
-        if (state.cachedRepoCount > 0) add(stringResource(R.string.settings_summary_cached_repos, state.cachedRepoCount))
-        if (state.cacheStorageStats.memoryEntryCount > 0) {
-            add(stringResource(R.string.settings_summary_in_memory, state.cacheStorageStats.memoryEntryCount))
-        }
-    }.joinToString(" · ")
     SettingsCategory.ACCOUNTS -> buildList {
         if (!state.activeAccountLogin.isNullOrBlank()) {
             add("@${state.activeAccountLogin}")
@@ -392,7 +392,31 @@ private fun categorySummary(
             add(stringResource(R.string.settings_summary_saved_replies_other, state.savedRepliesCount))
         }
     }.joinToString(" · ").ifBlank { stringResource(R.string.settings_summary_accounts_fallback) }
-    SettingsCategory.ABOUT -> "v${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE}"
+    SettingsCategory.PRIVACY -> buildList {
+        if (state.biometricLockEnabled) {
+            add(stringResource(R.string.settings_summary_biometric_on, SettingsFormatters.biometricTimeoutLabel(state.biometricLockTimeoutSeconds)))
+        } else {
+            add(stringResource(R.string.settings_summary_biometric_off))
+        }
+        if (state.privacyScreenEnabled) add(stringResource(R.string.settings_summary_privacy_screen_on))
+    }.joinToString(" · ")
+    SettingsCategory.SYNC_STORAGE -> buildList {
+        if (state.backgroundSyncEnabled) {
+            add(stringResource(R.string.settings_summary_sync_every, SettingsFormatters.syncIntervalLabel(state.backgroundSyncIntervalMinutes)))
+        } else {
+            add(stringResource(R.string.settings_summary_background_off))
+        }
+        if (state.pendingActionsCount > 0) {
+            add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
+        }
+        add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
+    }.joinToString(" · ")
+    SettingsCategory.NETWORK -> buildList {
+        add(stringResource(if (state.dohEnabled) R.string.settings_summary_doh_on else R.string.settings_summary_doh_off))
+        add(stringResource(if (state.sniDisguiseEnabled) R.string.settings_summary_sni_on else R.string.settings_summary_sni_off))
+        add(state.activeHost.ifBlank { "github.com" })
+    }.joinToString(" · ")
+    SettingsCategory.ABOUT -> "v${BuildConfig.VERSION_NAME}"
 }
 
 @Composable
@@ -401,7 +425,7 @@ private fun categoryBadge(
     state: SettingsDisplayState,
 ): String? = when (category) {
     SettingsCategory.ZEN -> if (state.zenMode.enabled) stringResource(R.string.common_on) else null
-    SettingsCategory.SYNC -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
+    SettingsCategory.SYNC_STORAGE -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
     else -> null
 }

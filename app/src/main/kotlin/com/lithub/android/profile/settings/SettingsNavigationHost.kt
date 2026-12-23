@@ -111,7 +111,7 @@ fun SettingsNavigationHost(
                                 callbacks = callbacks,
                                 onBack = popToHub,
                             )
-                            SettingsCategory.APPEARANCE -> AppearanceSettingsScreen(
+                            SettingsCategory.APPEARANCE_READING -> AppearanceAndReadingSettingsScreen(
                                 state = state,
                                 callbacks = callbacks,
                                 onBack = popToHub,
@@ -119,17 +119,7 @@ fun SettingsNavigationHost(
                             SettingsCategory.WIDGETS -> WidgetsHubScreen(
                                 onBack = popToHub,
                             )
-                            SettingsCategory.READING -> ReadingSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.SYNC -> SyncSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.NETWORK -> NetworkSettingsScreen(
+                            SettingsCategory.ACCOUNTS -> AccountsSettingsScreen(
                                 state = state,
                                 callbacks = callbacks,
                                 onBack = popToHub,
@@ -139,12 +129,12 @@ fun SettingsNavigationHost(
                                 callbacks = callbacks,
                                 onBack = popToHub,
                             )
-                            SettingsCategory.STORAGE -> StorageSettingsScreen(
+                            SettingsCategory.SYNC_STORAGE -> SyncAndStorageSettingsScreen(
                                 state = state,
                                 callbacks = callbacks,
                                 onBack = popToHub,
                             )
-                            SettingsCategory.ACCOUNTS -> AccountsSettingsScreen(
+                            SettingsCategory.NETWORK -> NetworkSettingsScreen(
                                 state = state,
                                 callbacks = callbacks,
                                 onBack = popToHub,

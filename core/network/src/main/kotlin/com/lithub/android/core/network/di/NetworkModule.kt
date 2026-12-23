@@ -8,6 +8,7 @@ import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubAuthInterceptor
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubOAuthRetrofit
+import com.lithub.android.core.network.GitHubTokenAuthenticator
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.HttpCachePolicyInterceptor
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
@@ -25,6 +26,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Authenticator
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -52,6 +54,7 @@ object NetworkModule {
     private const val CONNECTION_POOL_MAX_IDLE = 16
     private const val CONNECTION_POOL_KEEP_ALIVE_MINUTES = 10L
     private const val PING_INTERVAL_SECONDS = 30L
+    internal const val OAUTH_CALL_TIMEOUT_SECONDS = 10L
 
     @Provides
     @Singleton
@@ -129,6 +132,7 @@ object NetworkModule {
         dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor,
         sniFallbackInterceptor: SniFallbackInterceptor,
         authInterceptor: GitHubAuthInterceptor,
+        tokenAuthenticator: GitHubTokenAuthenticator,
         httpCache: Cache,
         httpCacheController: HttpCacheController,
         connectionPool: ConnectionPool,
@@ -154,6 +158,7 @@ object NetworkModule {
             .addInterceptor(dynamicBaseUrlInterceptor)
             .addInterceptor(sniFallbackInterceptor)
             .addInterceptor(authInterceptor)
+            .authenticator(tokenAuthenticator)
             .addInterceptor(HttpCachePolicyInterceptor(httpCacheController))
             .apply {
                 if (isDebug) {
@@ -208,7 +213,9 @@ object NetworkModule {
         }
         val oauthClient = baseOkHttpClient.newBuilder()
             .cache(null)
+            .authenticator(Authenticator.NONE)
             .dispatcher(oauthDispatcher)
+            .callTimeout(OAUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .apply {
                 interceptors().clear()
                 addInterceptor(acceptJsonInterceptor)

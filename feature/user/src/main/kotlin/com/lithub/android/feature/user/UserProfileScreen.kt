@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +48,7 @@ import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -136,12 +135,14 @@ fun UserProfileScreen(
         uiState.hasMoreRepos,
         uiState.isLoadingRepos,
         uiState.isLoadingMoreRepos,
+        uiState.reposLoadMoreError,
     ) {
         if (
             uiState.selectedTab != UserProfileTab.REPOSITORIES ||
             !uiState.hasMoreRepos ||
             uiState.isLoadingRepos ||
             uiState.isLoadingMoreRepos ||
+            uiState.reposLoadMoreError != null ||
             uiState.repos.isEmpty()
         ) {
             return@LaunchedEffect
@@ -167,12 +168,14 @@ fun UserProfileScreen(
         uiState.hasMoreOrgMembers,
         uiState.isLoadingOrgMembers,
         uiState.isLoadingMoreOrgMembers,
+        uiState.orgMembersLoadMoreError,
     ) {
         if (
             uiState.selectedTab != UserProfileTab.MEMBERS ||
             !uiState.hasMoreOrgMembers ||
             uiState.isLoadingOrgMembers ||
             uiState.isLoadingMoreOrgMembers ||
+            uiState.orgMembersLoadMoreError != null ||
             uiState.orgMembers.isEmpty()
         ) {
             return@LaunchedEffect
@@ -225,12 +228,7 @@ fun UserProfileScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            ) { data ->
-                LitHubSnackbar(snackbarData = data)
-            }
+            LitHubSnackbarHost(hostState = snackbarHostState)
         },
         topBar = {
             ZenAutoHideHeader(state = chromeState) {
@@ -448,6 +446,7 @@ fun UserProfileScreen(
                                 onRepoClick = onRepoClick,
                                 hasMore = uiState.hasMoreRepos,
                                 isLoadingMore = uiState.isLoadingMoreRepos,
+                                loadMoreError = uiState.reposLoadMoreError,
                                 onLoadMore = viewModel::loadMoreRepos,
                             )
 
@@ -477,6 +476,7 @@ fun UserProfileScreen(
                                 errorMessage = uiState.orgMembersError,
                                 hasMore = uiState.hasMoreOrgMembers,
                                 isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                                loadMoreError = uiState.orgMembersLoadMoreError,
                                 onRetry = viewModel::retryOrgMembers,
                                 onLoadMore = viewModel::loadMoreOrgMembers,
                                 onUserClick = onUserClick,
@@ -485,7 +485,7 @@ fun UserProfileScreen(
                             UserProfileTab.TEAMS -> orgTeamsTabItems(
                                 teams = uiState.orgTeams,
                                 isLoading = uiState.isLoadingOrgTeams,
-                                errorMessage = uiState.orgTeamsError,
+                                errorMessage = uiState.orgTeamsGitHubError,
                                 isScopeMissing = uiState.orgTeamsScopeMissing,
                                 onRetry = viewModel::retryOrgTeams,
                             )

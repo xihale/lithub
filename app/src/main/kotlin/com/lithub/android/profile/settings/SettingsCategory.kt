@@ -147,16 +147,16 @@ enum class SettingsCategory(
     @StringRes val descriptionRes: Int,
 ) {
     ZEN(
-        title = "Zen Mode",
-        description = "Calm anti-noise, minimalist UI, immersive reading & focus filtering",
+        title = "Focus & Zen",
+        description = "Calm workspace, minimalist UI, immersive reading & focus filtering",
         titleRes = R.string.settings_cat_zen_title,
         descriptionRes = R.string.settings_cat_zen_desc,
     ),
-    APPEARANCE(
-        title = "Appearance & Display",
-        description = "Theme, Pure Black OLED, Dynamic Color, language, motion & haptics",
-        titleRes = R.string.settings_cat_appearance_title,
-        descriptionRes = R.string.settings_cat_appearance_desc,
+    APPEARANCE_READING(
+        title = "Appearance & Reading",
+        description = "Theme, text size, code highlighting, dark-mode diagrams & language",
+        titleRes = R.string.settings_cat_appearance_reading_title,
+        descriptionRes = R.string.settings_cat_appearance_reading_desc,
     ),
     WIDGETS(
         title = "Home Screen Widgets",
@@ -164,29 +164,11 @@ enum class SettingsCategory(
         titleRes = R.string.settings_widgets_title,
         descriptionRes = R.string.settings_cat_widgets_desc,
     ),
-    READING(
-        title = "Reading & Markdown",
-        description = "SVG dark mode, code theme, font size, word wrap & link handling",
-        titleRes = R.string.settings_cat_reading_title,
-        descriptionRes = R.string.settings_cat_reading_desc,
-    ),
     ACCOUNTS(
-        title = "Accounts & Saved Replies",
-        description = "Signed-in GitHub accounts, local saved replies & sign out",
+        title = "Accounts & Replies",
+        description = "Signed-in GitHub accounts, saved replies & sign out",
         titleRes = R.string.settings_cat_accounts_title,
         descriptionRes = R.string.settings_cat_accounts_desc,
-    ),
-    NETWORK(
-        title = "Network & Endpoints",
-        description = "GitHub host, DNS over HTTPS (DoH) & SNI optimization",
-        titleRes = R.string.settings_cat_network_title,
-        descriptionRes = R.string.settings_cat_network_desc,
-    ),
-    SYNC(
-        title = "Sync & Offline",
-        description = "Background refresh schedule, manual sync & pending offline queue",
-        titleRes = R.string.settings_cat_sync_title,
-        descriptionRes = R.string.settings_cat_sync_desc,
     ),
     PRIVACY(
         title = "Privacy & Security",
@@ -194,57 +176,61 @@ enum class SettingsCategory(
         titleRes = R.string.settings_cat_privacy_title,
         descriptionRes = R.string.settings_cat_privacy_desc,
     ),
-    STORAGE(
-        title = "Storage & Cache",
-        description = "Disk & memory cache breakdown and local data cleanup",
-        titleRes = R.string.settings_cat_storage_title,
-        descriptionRes = R.string.settings_cat_storage_desc,
+    SYNC_STORAGE(
+        title = "Sync & Storage",
+        description = "Background refresh schedule, offline queue & local cache",
+        titleRes = R.string.settings_cat_sync_storage_title,
+        descriptionRes = R.string.settings_cat_sync_storage_desc,
+    ),
+    NETWORK(
+        title = "Connection & Diagnostics",
+        description = "Encrypted DNS, connection privacy, GitHub server & diagnostics",
+        titleRes = R.string.settings_cat_network_title,
+        descriptionRes = R.string.settings_cat_network_desc,
     ),
     ABOUT(
-        title = "About & Diagnostics",
-        description = "App version, runtime environment & GitHub repository",
+        title = "About LitHub",
+        description = "App version, GitHub status & diagnostics",
         titleRes = R.string.settings_cat_about_title,
         descriptionRes = R.string.settings_cat_about_desc,
     ),
 }
 
 /**
- * Logical visual groups displayed on the Settings Hub, ordered by user impact.
+ * Primary visual groups displayed on the Settings Hub, ordered by user impact.
  */
 enum class SettingsGroup(
     val title: String,
     @StringRes val titleRes: Int,
     val categories: List<SettingsCategory>,
 ) {
-    CORE(
-        title = "Core & Personalization",
-        titleRes = R.string.settings_group_core,
+    PERSONALIZE(
+        title = "Personalize",
+        titleRes = R.string.settings_group_personalize,
         categories = listOf(
             SettingsCategory.ZEN,
-            SettingsCategory.APPEARANCE,
+            SettingsCategory.APPEARANCE_READING,
             SettingsCategory.WIDGETS,
-            SettingsCategory.READING,
+        ),
+    ),
+    ACCOUNT_AND_APP(
+        title = "Account & App",
+        titleRes = R.string.settings_group_account_app,
+        categories = listOf(
             SettingsCategory.ACCOUNTS,
-        ),
-    ),
-    CONNECTIVITY(
-        title = "Connectivity & Security",
-        titleRes = R.string.settings_group_connectivity,
-        categories = listOf(
-            SettingsCategory.NETWORK,
-            SettingsCategory.SYNC,
             SettingsCategory.PRIVACY,
-        ),
-    ),
-    MAINTENANCE(
-        title = "Maintenance & Info",
-        titleRes = R.string.settings_group_maintenance,
-        categories = listOf(
-            SettingsCategory.STORAGE,
-            SettingsCategory.ABOUT,
+            SettingsCategory.SYNC_STORAGE,
         ),
     ),
 }
+
+/**
+ * Secondary destinations tucked inside the collapsed "Advanced & About" disclosure on the Settings Hub.
+ */
+val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> = listOf(
+    SettingsCategory.NETWORK,
+    SettingsCategory.ABOUT,
+)
 
 internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
     SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
@@ -338,6 +324,27 @@ object SettingsFormatters {
         else -> "On · ${config.activePillarCount} of 4 pillars"
     }
 
+    fun codeFontSizeLabel(codeFontSizeSp: Int): String = when (codeFontSizeSp.coerceIn(11, 18)) {
+        in 11..12 -> "Small text"
+        in 13..14 -> "Medium text"
+        in 15..16 -> "Large text"
+        else -> "Extra-large text"
+    }
+
+    fun appearanceAndReadingSummary(
+        themeMode: ThemeMode,
+        codeTheme: CodeTheme,
+        codeFontSizeSp: Int,
+        pureBlackDarkMode: Boolean = false,
+        appLanguageTag: String = "",
+    ): String = buildList {
+        add(themeModeLabel(themeMode))
+        if (pureBlackDarkMode && themeMode != ThemeMode.LIGHT) add("Pure Black")
+        add(codeTheme.label)
+        add(codeFontSizeLabel(codeFontSizeSp))
+        if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
+    }.joinToString(" · ")
+
     fun appearanceSummary(
         themeMode: ThemeMode,
         pureBlackDarkMode: Boolean,
@@ -359,9 +366,30 @@ object SettingsFormatters {
         codeWordWrapDefault: Boolean,
     ): String = buildList {
         add(codeTheme.label)
-        add("${codeFontSizeSp.coerceIn(11, 18)}sp")
-        add("SVG ${svgAdaptationLabel(svgAdaptationKey)}")
-        if (codeWordWrapDefault) add("Wrap on")
+        add(codeFontSizeLabel(codeFontSizeSp))
+        if (svgAdaptationKey.equals("OFF", ignoreCase = true)) {
+            add("Original diagrams")
+        } else {
+            add("Dark-mode diagrams")
+        }
+        if (codeWordWrapDefault) add("Word wrap")
+    }.joinToString(" · ")
+
+    fun syncAndStorageSummary(
+        backgroundSyncEnabled: Boolean,
+        backgroundSyncIntervalMinutes: Int,
+        pendingActionsCount: Int,
+        stats: CacheStorageStats,
+    ): String = buildList {
+        if (backgroundSyncEnabled) {
+            add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
+        } else {
+            add("Manual sync")
+        }
+        if (pendingActionsCount > 0) {
+            add("$pendingActionsCount pending")
+        }
+        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
     }.joinToString(" · ")
 
     fun syncSummary(
@@ -372,7 +400,7 @@ object SettingsFormatters {
         if (backgroundSyncEnabled) {
             add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
         } else {
-            add("Background off")
+            add("Manual sync")
         }
         if (pendingActionsCount > 0) {
             add("$pendingActionsCount pending")
@@ -384,8 +412,15 @@ object SettingsFormatters {
         sniDisguiseEnabled: Boolean,
         activeHost: String,
     ): String = buildList {
-        add(if (dohEnabled) "DoH on" else "DoH off")
-        add(if (sniDisguiseEnabled) "SNI on" else "SNI off")
+        when {
+            dohEnabled && sniDisguiseEnabled -> {
+                add("Encrypted DNS")
+                add("Connection privacy")
+            }
+            dohEnabled -> add("Encrypted DNS")
+            sniDisguiseEnabled -> add("Connection privacy")
+            else -> add("Standard connection")
+        }
         add(activeHost.ifBlank { "github.com" })
     }.joinToString(" · ")
 
@@ -395,20 +430,19 @@ object SettingsFormatters {
         privacyScreenEnabled: Boolean,
     ): String = buildList {
         if (biometricLockEnabled) {
-            add("Biometric (${biometricTimeoutLabel(biometricLockTimeoutSeconds)})")
+            add("Biometric lock (${biometricTimeoutLabel(biometricLockTimeoutSeconds)})")
         } else {
-            add("Biometric off")
+            add("App lock off")
         }
-        if (privacyScreenEnabled) add("Privacy screen on")
+        if (privacyScreenEnabled) add("Screenshots blocked")
     }.joinToString(" · ")
 
     fun storageSummary(
         stats: CacheStorageStats,
         cachedRepoCount: Int,
     ): String = buildList {
-        add(formatCacheBytes(stats.totalDiskBytes))
+        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
         if (cachedRepoCount > 0) add("$cachedRepoCount repos")
-        if (stats.memoryEntryCount > 0) add("${stats.memoryEntryCount} in memory")
     }.joinToString(" · ")
 
     fun accountsSummary(

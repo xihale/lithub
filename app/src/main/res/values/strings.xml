@@ -166,22 +166,29 @@
     <string name="settings_switch_account_cd">Switch account</string>
 
     <string name="settings_group_core">Core &amp; Personalization</string>
+    <string name="settings_group_personalize">Personalize</string>
+    <string name="settings_group_account_app">Account &amp; App</string>
     <string name="settings_group_connectivity">Connectivity &amp; Security</string>
     <string name="settings_group_maintenance">Maintenance &amp; Info</string>
-
-    <string name="settings_cat_zen_title">Zen Mode</string>
-    <string name="settings_cat_zen_desc">Calm anti-noise, minimalist UI, immersive reading &amp; focus filtering</string>
+    <string name="settings_advanced_title">Advanced &amp; About</string>
+    <string name="settings_advanced_subtitle">Connection acceleration, diagnostics, and app version</string>
+    <string name="settings_cat_zen_title">Focus &amp; Zen</string>
+    <string name="settings_cat_zen_desc">Calm workspace, minimalist UI, immersive reading &amp; focus filtering</string>
     <string name="settings_cat_appearance_title">Appearance &amp; Display</string>
     <string name="settings_cat_appearance_desc">Theme, Pure Black OLED, Dynamic Color, language, motion &amp; haptics</string>
+    <string name="settings_cat_appearance_reading_title">Appearance &amp; Reading</string>
+    <string name="settings_cat_appearance_reading_desc">Theme, text size, code highlighting, dark-mode diagrams &amp; language</string>
     <string name="settings_cat_widgets_desc">Live-preview, refresh &amp; add LitHub widgets to your home screen</string>
     <string name="settings_cat_reading_title">Reading &amp; Markdown</string>
     <string name="settings_cat_reading_desc">SVG dark mode, code theme, font size, word wrap &amp; link handling</string>
-    <string name="settings_cat_accounts_title">Accounts &amp; Saved Replies</string>
-    <string name="settings_cat_accounts_desc">Signed-in GitHub accounts, local saved replies &amp; sign out</string>
-    <string name="settings_cat_network_title">Network &amp; Endpoints</string>
-    <string name="settings_cat_network_desc">GitHub host, DNS over HTTPS (DoH) &amp; SNI optimization</string>
+    <string name="settings_cat_accounts_title">Accounts &amp; Replies</string>
+    <string name="settings_cat_accounts_desc">Signed-in GitHub accounts, saved replies &amp; sign out</string>
+    <string name="settings_cat_network_title">Connection &amp; Diagnostics</string>
+    <string name="settings_cat_network_desc">Encrypted DNS, connection privacy, GitHub server &amp; diagnostics</string>
     <string name="settings_cat_sync_title">Sync &amp; Offline</string>
     <string name="settings_cat_sync_desc">Background refresh schedule, manual sync &amp; pending offline queue</string>
+    <string name="settings_cat_sync_storage_title">Sync &amp; Storage</string>
+    <string name="settings_cat_sync_storage_desc">Background refresh schedule, offline queue &amp; local cache</string>
     <string name="settings_cat_privacy_title">Privacy &amp; Security</string>
     <string name="settings_cat_privacy_desc">Biometric app lock, lock timeout &amp; screenshot protection</string>
     <string name="settings_cat_storage_title">Storage &amp; Cache</string>
@@ -308,6 +315,7 @@
     <string name="settings_in_memory_subtitle">%1$d cached repos · %2$d cached PRs</string>
     <string name="settings_section_maintenance">Maintenance</string>
     <string name="settings_clear_cache_dialog_title">Clear local cache?</string>
+    <string name="settings_action_clear">Clear</string>
     <string name="settings_clear_cache_title">Clear local cache</string>
     <string name="settings_clear_cache_desc">Free disk space without signing out</string>
     <string name="settings_refresh_storage_title">Refresh storage stats</string>

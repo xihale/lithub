@@ -8,6 +8,7 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
+import com.lithub.android.profile.settings.ADVANCED_SETTINGS_CATEGORIES
 import com.lithub.android.profile.settings.BIOMETRIC_TIMEOUT_STOPS
 import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
 import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
@@ -27,42 +28,42 @@ import org.junit.Test
 class SettingsFormattersAndStateTest {
 
     @Test
-    fun allCategoriesBelongToExactlyOneGroupInPriorityOrder() {
-        val grouped = SettingsGroup.entries.flatMap { it.categories }
-        assertEquals(SettingsCategory.entries.size, grouped.size)
-        assertEquals(SettingsCategory.entries.toSet(), grouped.toSet())
+    fun allCategoriesBelongToPrimaryGroupsOrAdvancedDisclosure() {
+        val primary = SettingsGroup.entries.flatMap { it.categories }
+        val allDestinations = primary + ADVANCED_SETTINGS_CATEGORIES
+        assertEquals(6, primary.size)
+        assertEquals(2, ADVANCED_SETTINGS_CATEGORIES.size)
+        assertEquals(SettingsCategory.entries.size, allDestinations.size)
+        assertEquals(SettingsCategory.entries.toSet(), allDestinations.toSet())
         assertEquals(
             listOf(
-                SettingsGroup.CORE,
-                SettingsGroup.CONNECTIVITY,
-                SettingsGroup.MAINTENANCE,
+                SettingsGroup.PERSONALIZE,
+                SettingsGroup.ACCOUNT_AND_APP,
             ),
             SettingsGroup.entries,
         )
         assertEquals(
             listOf(
                 SettingsCategory.ZEN,
-                SettingsCategory.APPEARANCE,
+                SettingsCategory.APPEARANCE_READING,
                 SettingsCategory.WIDGETS,
-                SettingsCategory.READING,
-                SettingsCategory.ACCOUNTS,
             ),
-            SettingsGroup.CORE.categories,
+            SettingsGroup.PERSONALIZE.categories,
+        )
+        assertEquals(
+            listOf(
+                SettingsCategory.ACCOUNTS,
+                SettingsCategory.PRIVACY,
+                SettingsCategory.SYNC_STORAGE,
+            ),
+            SettingsGroup.ACCOUNT_AND_APP.categories,
         )
         assertEquals(
             listOf(
                 SettingsCategory.NETWORK,
-                SettingsCategory.SYNC,
-                SettingsCategory.PRIVACY,
-            ),
-            SettingsGroup.CONNECTIVITY.categories,
-        )
-        assertEquals(
-            listOf(
-                SettingsCategory.STORAGE,
                 SettingsCategory.ABOUT,
             ),
-            SettingsGroup.MAINTENANCE.categories,
+            ADVANCED_SETTINGS_CATEGORIES,
         )
     }
 
@@ -127,9 +128,27 @@ class SettingsFormattersAndStateTest {
     }
 
     @Test
-    fun readingSummaryFormatsCodeAndSvgAdaptation() {
+    fun readingAndMergedAppearanceSummariesUsePlainLanguage() {
         assertEquals(
-            "Tokyo Night · 15sp · SVG Smart Invert · Wrap on",
+            "Light · Vitesse · Medium text",
+            SettingsFormatters.appearanceAndReadingSummary(
+                themeMode = ThemeMode.LIGHT,
+                codeTheme = CodeTheme.VITESSE,
+                codeFontSizeSp = 13,
+            ),
+        )
+        assertEquals(
+            "Dark · Pure Black · Tokyo Night · Large text · 中文",
+            SettingsFormatters.appearanceAndReadingSummary(
+                themeMode = ThemeMode.DARK,
+                codeTheme = CodeTheme.TOKYO_NIGHT,
+                codeFontSizeSp = 15,
+                pureBlackDarkMode = true,
+                appLanguageTag = "zh",
+            ),
+        )
+        assertEquals(
+            "Tokyo Night · Large text · Dark-mode diagrams · Word wrap",
             SettingsFormatters.readingSummary(
                 codeTheme = CodeTheme.TOKYO_NIGHT,
                 codeFontSizeSp = 15,
@@ -138,7 +157,7 @@ class SettingsFormattersAndStateTest {
             ),
         )
         assertEquals(
-            "Vitesse · 11sp · SVG Off",
+            "Vitesse · Small text · Original diagrams",
             SettingsFormatters.readingSummary(
                 codeTheme = CodeTheme.VITESSE,
                 codeFontSizeSp = 8,
@@ -149,7 +168,7 @@ class SettingsFormattersAndStateTest {
     }
 
     @Test
-    fun syncAndNetworkSummariesReflectLiveState() {
+    fun syncAndNetworkSummariesUsePlainLanguage() {
         assertEquals(
             "Every 15 min · 3 pending",
             SettingsFormatters.syncSummary(
@@ -159,7 +178,7 @@ class SettingsFormattersAndStateTest {
             ),
         )
         assertEquals(
-            "Background off",
+            "Manual sync",
             SettingsFormatters.syncSummary(
                 backgroundSyncEnabled = false,
                 backgroundSyncIntervalMinutes = 60,
@@ -167,11 +186,40 @@ class SettingsFormattersAndStateTest {
             ),
         )
         assertEquals(
-            "DoH on · SNI off · ghe.example.com",
+            "Every 1 hr · 1.5 MB saved",
+            SettingsFormatters.syncAndStorageSummary(
+                backgroundSyncEnabled = true,
+                backgroundSyncIntervalMinutes = 60,
+                pendingActionsCount = 0,
+                stats = CacheStorageStats(
+                    httpCacheBytes = 512L * 1024L,
+                    imageCacheBytes = 1024L * 1024L,
+                    memoryEntryCount = 4,
+                ),
+            ),
+        )
+        assertEquals(
+            "Encrypted DNS · ghe.example.com",
             SettingsFormatters.networkSummary(
                 dohEnabled = true,
                 sniDisguiseEnabled = false,
                 activeHost = "ghe.example.com",
+            ),
+        )
+        assertEquals(
+            "Encrypted DNS · Connection privacy · github.com",
+            SettingsFormatters.networkSummary(
+                dohEnabled = true,
+                sniDisguiseEnabled = true,
+                activeHost = "github.com",
+            ),
+        )
+        assertEquals(
+            "Standard connection · github.com",
+            SettingsFormatters.networkSummary(
+                dohEnabled = false,
+                sniDisguiseEnabled = false,
+                activeHost = "",
             ),
         )
     }
@@ -179,7 +227,7 @@ class SettingsFormattersAndStateTest {
     @Test
     fun privacyStorageAndAccountsSummariesFormatCorrectly() {
         assertEquals(
-            "Biometric (5 min) · Privacy screen on",
+            "Biometric lock (5 min) · Screenshots blocked",
             SettingsFormatters.privacySummary(
                 biometricLockEnabled = true,
                 biometricLockTimeoutSeconds = 300,
@@ -187,7 +235,7 @@ class SettingsFormattersAndStateTest {
             ),
         )
         assertEquals(
-            "1.5 MB · 12 repos · 4 in memory",
+            "1.5 MB saved · 12 repos",
             SettingsFormatters.storageSummary(
                 stats = CacheStorageStats(
                     httpCacheBytes = 512L * 1024L,
@@ -205,6 +253,32 @@ class SettingsFormattersAndStateTest {
                 savedRepliesCount = 1,
             ),
         )
+    }
+
+    @Test
+    fun hubSummariesContainNoTechnicalJargon() {
+        val summaries = listOf(
+            SettingsFormatters.appearanceAndReadingSummary(ThemeMode.LIGHT, CodeTheme.VITESSE, 13),
+            SettingsFormatters.readingSummary(CodeTheme.VITESSE, 13, "AUTO", true),
+            SettingsFormatters.syncAndStorageSummary(
+                backgroundSyncEnabled = true,
+                backgroundSyncIntervalMinutes = 60,
+                pendingActionsCount = 2,
+                stats = CacheStorageStats(httpCacheBytes = 1024L, imageCacheBytes = 2048L, memoryEntryCount = 12),
+            ),
+            SettingsFormatters.storageSummary(
+                stats = CacheStorageStats(httpCacheBytes = 1024L, imageCacheBytes = 2048L, memoryEntryCount = 12),
+                cachedRepoCount = 3,
+            ),
+            SettingsFormatters.networkSummary(dohEnabled = true, sniDisguiseEnabled = true, activeHost = "github.com"),
+            SettingsFormatters.privacySummary(biometricLockEnabled = true, biometricLockTimeoutSeconds = 60, privacyScreenEnabled = true),
+        )
+        val forbidden = listOf("DoH", "SNI", "SVG", "13sp", "in memory", "FLAG_SECURE")
+        summaries.forEach { summary ->
+            forbidden.forEach { term ->
+                assertFalse("Summary '$summary' should not contain '$term'", summary.contains(term, ignoreCase = true))
+            }
+        }
     }
 
     @Test

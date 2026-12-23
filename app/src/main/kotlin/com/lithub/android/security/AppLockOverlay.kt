@@ -41,9 +41,12 @@ import com.lithub.android.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
-private const val ALLOWED_AUTHENTICATORS =
+internal const val ALLOWED_AUTHENTICATORS =
     BiometricManager.Authenticators.BIOMETRIC_STRONG or
         BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+internal const val DEVICE_CREDENTIAL_AUTHENTICATOR =
+    BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
 @Composable
 fun AppLockOverlay(
@@ -155,14 +158,125 @@ fun AppLockOverlay(
     }
 }
 
+internal sealed interface BiometricAuthAction {
+    data class Authenticate(val allowedAuthenticators: Int) : BiometricAuthAction
+    data class FailClosed(val message: String) : BiometricAuthAction
+    data object BypassNoCredentialsEnrolled : BiometricAuthAction
+}
+
+internal fun resolveBiometricAuthAction(
+    canAuthenticate: (Int) -> Int,
+): BiometricAuthAction {
+    return when (canAuthenticate(ALLOWED_AUTHENTICATORS)) {
+        BiometricManager.BIOMETRIC_SUCCESS -> {
+            BiometricAuthAction.Authenticate(ALLOWED_AUTHENTICATORS)
+        }
+
+        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+            when (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)) {
+                BiometricManager.BIOMETRIC_SUCCESS -> {
+                    BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
+                }
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                    // Neither biometrics nor device lock screen credentials are enrolled;
+                    // avoid permanently locking out users who disabled their device lock screen.
+                    BiometricAuthAction.BypassNoCredentialsEnrolled
+                }
+                else -> {
+                    BiometricAuthAction.FailClosed(
+                        "Unable to verify device credentials. Tap Unlock to try again.",
+                    )
+                }
+            }
+        }
+
+        BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> {
+            when (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)) {
+                BiometricManager.BIOMETRIC_SUCCESS -> {
+                    BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
+                }
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                    // Device has no biometric hardware and no device lock screen credentials enrolled.
+                    BiometricAuthAction.BypassNoCredentialsEnrolled
+                }
+                else -> {
+                    BiometricAuthAction.FailClosed(
+                        "Unable to verify device credentials. Tap Unlock to try again.",
+                    )
+                }
+            }
+        }
+
+        BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> {
+            fallbackToDeviceCredentialOrFailClosed(
+                canAuthenticate = canAuthenticate,
+                errorMessage = "Biometric hardware is temporarily unavailable. Tap Unlock to try again.",
+            )
+        }
+
+        BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
+            fallbackToDeviceCredentialOrFailClosed(
+                canAuthenticate = canAuthenticate,
+                errorMessage = "A security update is required before unlocking. Tap Unlock to try again.",
+            )
+        }
+
+        BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> {
+            fallbackToDeviceCredentialOrFailClosed(
+                canAuthenticate = canAuthenticate,
+                errorMessage = "Biometric authentication is not supported on this device. Tap Unlock to try again.",
+            )
+        }
+
+        BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> {
+            fallbackToDeviceCredentialOrFailClosed(
+                canAuthenticate = canAuthenticate,
+                errorMessage = "Unable to verify device authentication status. Tap Unlock to try again.",
+            )
+        }
+
+        else -> {
+            fallbackToDeviceCredentialOrFailClosed(
+                canAuthenticate = canAuthenticate,
+                errorMessage = "Authentication is temporarily unavailable. Tap Unlock to try again.",
+            )
+        }
+    }
+}
+
+private fun fallbackToDeviceCredentialOrFailClosed(
+    canAuthenticate: (Int) -> Int,
+    errorMessage: String,
+): BiometricAuthAction {
+    return if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
+        BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
+    } else {
+        BiometricAuthAction.FailClosed(errorMessage)
+    }
+}
+
+internal fun launchBiometricPrompt(
+    canAuthenticate: (Int) -> Int,
+    authenticate: (Int) -> Unit,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+) {
+    when (val action = resolveBiometricAuthAction(canAuthenticate)) {
+        is BiometricAuthAction.Authenticate -> authenticate(action.allowedAuthenticators)
+        is BiometricAuthAction.FailClosed -> onError(action.message)
+        BiometricAuthAction.BypassNoCredentialsEnrolled -> onSuccess()
+    }
+}
+
 fun launchBiometricPrompt(
     activity: FragmentActivity,
     onSuccess: () -> Unit,
     onError: (String) -> Unit,
 ) {
     val biometricManager = BiometricManager.from(activity)
-    when (biometricManager.canAuthenticate(ALLOWED_AUTHENTICATORS)) {
-        BiometricManager.BIOMETRIC_SUCCESS -> {
+    launchBiometricPrompt(
+        canAuthenticate = biometricManager::canAuthenticate,
+        authenticate = { allowedAuthenticators ->
             val executor = ContextCompat.getMainExecutor(activity)
             val prompt = BiometricPrompt(
                 activity,
@@ -191,14 +305,11 @@ fun launchBiometricPrompt(
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(activity.getString(R.string.applock_prompt_title))
                 .setSubtitle(activity.getString(R.string.applock_prompt_subtitle))
-                .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
+                .setAllowedAuthenticators(allowedAuthenticators)
                 .build()
             prompt.authenticate(promptInfo)
-        }
-
-        else -> {
-            // Device has no enrolled biometrics or lock screen credentials; avoid locking the user out.
-            onSuccess()
-        }
-    }
+        },
+        onSuccess = onSuccess,
+        onError = onError,
+    )
 }

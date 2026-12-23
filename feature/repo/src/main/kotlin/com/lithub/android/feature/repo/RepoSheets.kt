@@ -15,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,6 +86,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
@@ -94,8 +94,11 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -108,6 +111,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -167,60 +171,6 @@ private fun RepoMicroTag(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-internal fun RepoSegmentedControl(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(LitHubCodeShape)
-            .background(extended.surfaceInset)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 42.dp)
-                    .clip(LitHubControlShape)
-                    .then(
-                        if (selected) {
-                            Modifier
-                                .background(extended.cardSurface)
-                                .border(0.5.dp, extended.cardBorder, LitHubControlShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 8.dp, horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -614,10 +564,9 @@ private fun StarListOptionRow(
                 strokeWidth = 2.dp,
             )
         } else {
-            IconButton(
+            LitHubIconButton(
                 onClick = onDeleteClick,
                 enabled = enabled,
-                modifier = Modifier.size(32.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.DeleteOutline,
@@ -934,7 +883,7 @@ internal fun BranchTagSwitcherSheet(
                 }
             }
 
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf(
                     if (state.branches.isNotEmpty()) "Branches (${state.branches.size})" else "Branches",
                     if (state.tags.isNotEmpty()) "Tags (${state.tags.size})" else "Tags",
@@ -1118,9 +1067,8 @@ private fun BranchTagRow(
                     strokeWidth = 2.dp,
                 )
             } else {
-                IconButton(
+                LitHubIconButton(
                     onClick = onDeleteClick,
-                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.DeleteOutline,
@@ -1133,71 +1081,6 @@ private fun BranchTagRow(
         }
     }
 }
-
-@Composable
-internal fun EditTopicsDialog(
-    initialTopics: List<String>,
-    isSaving: Boolean,
-    onSave: (List<String>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var topicsInput by remember(initialTopics) {
-        mutableStateOf(initialTopics.joinToString(", "))
-    }
-    LitHubAlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("Edit repository topics") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Enter comma-separated topic names (lowercase letters, digits, hyphens).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LitHubOutlinedTextField(
-                    value = topicsInput,
-                    onValueChange = { topicsInput = it },
-                    label = { Text("Topics") },
-                    placeholder = { Text("android, kotlin, jetpack-compose") },
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val parsed = topicsInput
-                        .split(",", " ", "\n")
-                        .map { it.trim().lowercase() }
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                    onSave(parsed)
-                },
-                enabled = !isSaving,
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isSaving,
-            ) {
-                Text(stringResource(R.string.repo_action_cancel))
-            }
-        },
-    )
-}
-
 
 // --- 3. Repo Issues & PRs Filter Bar + Repo Issues Sheet + New Issue Composer ---
 
@@ -1266,14 +1149,16 @@ private fun RepoListFilterBar(
                 )
             }
             if (searchQuery.isNotEmpty()) {
-                Icon(
-                    imageVector = LitHubIcons.Close,
-                    contentDescription = "Clear search",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable { onSearchQueryChange("") },
-                )
+                LitHubIconButton(
+                    onClick = { onSearchQueryChange("") },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
 
@@ -1439,52 +1324,6 @@ private fun RepoFilterChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-private fun RepoStateTabs(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                    )
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
-            }
-        }
-        LitHubHairlineDivider()
     }
 }
 
@@ -1698,6 +1537,7 @@ internal fun RepoIssuesScreen(
     onSortOptionChange: (RepoIssueSort) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onOpenIssue: (Int) -> Unit,
     onOpenComposer: () -> Unit,
@@ -1712,97 +1552,67 @@ internal fun RepoIssuesScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column {
-                                Text(
-                                    text = "Issues",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "$owner/$repoName",
-                                    style = LitHubMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
-                                Box {
-                                    Icon(
-                                        imageVector = LitHubIcons.Search,
-                                        contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
-                                        tint = if (state.hasActiveFilters) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                    if (state.hasActiveFilters) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                        )
-                                    }
-                                }
-                            }
-                            TextButton(
-                                onClick = onOpenComposer,
-                                modifier = Modifier.padding(end = 6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.Add,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "New",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
+        RepoSubpageScaffold(
+            title = "Issues",
+            subtitle = "$owner/$repoName",
+            onBack = onDismiss,
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            showTopBarDivider = true,
+            transientBackEnabled = isFilterExpanded && !state.isComposerOpen,
+            onTransientBack = { isFilterExpanded = false },
+            actions = {
+                IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
+                    Box {
+                        Icon(
+                            imageVector = LitHubIcons.Search,
+                            contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
+                            tint = if (state.hasActiveFilters) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        if (state.hasActiveFilters) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = onOpenComposer,
+                    modifier = Modifier.padding(end = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
                     )
-                    LitHubHairlineDivider()
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "New",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             },
-        ) { innerPadding ->
+        ) { _ ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                RepoStateTabs(
+                LitHubSegmentedControl(
                     options = listOf("Open", "Closed"),
                     selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
                     onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 AnimatedVisibility(
                     visible = isFilterExpanded,
@@ -1828,8 +1638,8 @@ internal fun RepoIssuesScreen(
                 }
 
                 when {
-                    state.isLoading -> LitHubListSkeleton(itemCount = 7)
-                    state.errorMessage != null -> Box(
+                    state.isLoading && state.issues.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                    state.errorMessage != null && state.issues.isEmpty() -> Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -1954,27 +1764,7 @@ internal fun RepoIssuesScreen(
                             }
                             if (state.isLoadingMore) {
                                 item(key = "issues_loading_more") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Text(
-                                                text = "Loading more…",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    LitHubPaginationLoadingFooter()
                                 }
                             }
                         }
@@ -2000,7 +1790,6 @@ internal fun RepoIssuesScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepoIssueRow(
     issue: IssueSummary,
@@ -2408,6 +2197,7 @@ internal fun RepoPullRequestsScreen(
     onSortOptionChange: (RepoIssueSort) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
     onOpenComposer: () -> Unit,
@@ -2422,93 +2212,64 @@ internal fun RepoPullRequestsScreen(
         state.availableLabels.associate { it.name to it.colorHex }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = stringResource(R.string.repo_back_cd),
-                            tint = MaterialTheme.colorScheme.onSurface,
+    RepoSubpageScaffold(
+        title = "Pull Requests",
+        subtitle = "$owner/$repoName",
+        onBack = onDismiss,
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        transientBackEnabled = isFilterExpanded && !state.isComposerOpen,
+        onTransientBack = { isFilterExpanded = false },
+        actions = {
+            IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
+                Box {
+                    Icon(
+                        imageVector = LitHubIcons.Search,
+                        contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
+                        tint = if (state.hasActiveFilters || isFilterExpanded) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    if (state.hasActiveFilters) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
                         )
                     }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = "Pull Requests",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "$owner/$repoName",
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
-                        Box {
-                            Icon(
-                                imageVector = LitHubIcons.Search,
-                                contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
-                                tint = if (state.hasActiveFilters || isFilterExpanded) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            if (state.hasActiveFilters) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
-                            }
-                        }
-                    }
-                    FilledTonalButton(
-                        onClick = onOpenComposer,
-                        shape = LitHubControlShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "New PR",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                },
-            )
+                }
+            }
+            FilledTonalButton(
+                onClick = onOpenComposer,
+                shape = LitHubControlShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "New PR",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         },
-    ) { innerPadding ->
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf("Open", "Closed"),
                 selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
                 onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
@@ -2538,8 +2299,8 @@ internal fun RepoPullRequestsScreen(
             }
 
             when {
-                state.isLoading -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null -> Box(
+                state.isLoading && state.pullRequests.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                state.errorMessage != null && state.pullRequests.isEmpty() -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -2622,27 +2383,7 @@ internal fun RepoPullRequestsScreen(
                         }
                         if (state.isLoadingMore) {
                             item(key = "prs_loading_more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Text(
-                                            text = "Loading more…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubPaginationLoadingFooter()
                             }
                         }
                     }
@@ -3018,7 +2759,6 @@ internal fun FlatBranchPickerField(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepoPullRequestRow(
     pr: PullRequestDetail,
@@ -3173,6 +2913,7 @@ internal fun RepoReleasesScreen(
     canManageReleases: Boolean = false,
     downloadsByUrlFlow: StateFlow<ImmutableMap<String, DownloadTask>>,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onDownloadAsset: (ReleaseAsset) -> Unit,
     onPauseDownload: (String) -> Unit = {},
@@ -3235,69 +2976,40 @@ internal fun RepoReleasesScreen(
             }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = stringResource(R.string.repo_back_cd),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = "Releases",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "$owner/$repoName",
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    if (canManageReleases) {
-                        FilledTonalButton(
-                            onClick = onOpenCreateRelease,
-                            shape = LitHubControlShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            modifier = Modifier.padding(end = 12.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "New release",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                },
-            )
+    RepoSubpageScaffold(
+        title = "Releases",
+        subtitle = "$owner/$repoName",
+        onBack = onDismiss,
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        actions = {
+            if (canManageReleases) {
+                FilledTonalButton(
+                    onClick = onOpenCreateRelease,
+                    shape = LitHubControlShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    modifier = Modifier.padding(end = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "New release",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         },
-    ) { innerPadding ->
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when {
                 state.isLoading && state.releases.isEmpty() -> LitHubListSkeleton(itemCount = 6)
@@ -3356,29 +3068,18 @@ internal fun RepoReleasesScreen(
                         }
                         if (state.isLoadingMore || state.loadMoreError != null) {
                             item(key = "releases-pagination-footer", contentType = "pagination-footer") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (state.isLoadingMore) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = "Loading more…",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    } else if (state.loadMoreError != null) {
+                                if (state.isLoadingMore) {
+                                    LitHubPaginationLoadingFooter(
+                                        textStyle = MaterialTheme.typography.labelMedium,
+                                        indicatorColor = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else if (state.loadMoreError != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3483,45 +3184,12 @@ private fun ReleaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
+                ReleaseTagBadgesRow(
+                    release = release,
+                    isLatest = isLatest,
+                    horizontalSpacing = 8.dp,
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RepoMicroTag(
-                        label = release.tagName,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f, fill = false),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.LocalOffer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        },
-                    )
-                    if (isLatest) {
-                        RepoMicroTag(
-                            label = "Latest",
-                            containerColor = extended.emeraldContainer,
-                            contentColor = extended.emerald,
-                        )
-                    } else if (release.isPrerelease) {
-                        RepoMicroTag(
-                            label = "Pre-release",
-                            containerColor = extended.amberContainer,
-                            contentColor = extended.amber,
-                        )
-                    } else if (release.isDraft) {
-                        RepoMicroTag(
-                            label = "Draft",
-                            containerColor = extended.surfaceInset,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
                 if (release.htmlUrl.isNotBlank()) {
                     val externalUrlOpener = LocalExternalUrlOpener.current
                     IconButton(
@@ -3728,75 +3396,84 @@ private fun ReleaseAssetRow(
             }
             when (activeTask?.status) {
                 DownloadStatus.QUEUED, DownloadStatus.RUNNING -> {
-                    IconButton(
-                        onClick = { onPauseDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.Pause,
-                            contentDescription = "Pause ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onPauseDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Pause,
+                                contentDescription = "Pause ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 DownloadStatus.PAUSED -> {
-                    IconButton(
-                        onClick = { onResumeDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.PlayCircle,
-                            contentDescription = "Resume ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onResumeDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.PlayCircle,
+                                contentDescription = "Resume ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 DownloadStatus.FAILED -> {
-                    IconButton(
-                        onClick = { onRetryDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.PlayCircle,
-                            contentDescription = "Retry ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onRetryDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.PlayCircle,
+                                contentDescription = "Retry ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -3823,9 +3500,8 @@ private fun ReleaseAssetRow(
                         }
                     }
                     if (asset.downloadUrl.isNotBlank()) {
-                        IconButton(
+                        LitHubIconButton(
                             onClick = { onOpenUrl(asset.downloadUrl) },
-                            modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,
@@ -4004,45 +3680,12 @@ private fun ReleaseDetailSheet(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
+                        ReleaseTagBadgesRow(
+                            release = release,
+                            isLatest = isLatest,
+                            horizontalSpacing = 6.dp,
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            RepoMicroTag(
-                                label = release.tagName,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f, fill = false),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.LocalOffer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                },
-                            )
-                            if (isLatest) {
-                                RepoMicroTag(
-                                    label = "Latest",
-                                    containerColor = extended.emeraldContainer,
-                                    contentColor = extended.emerald,
-                                )
-                            } else if (release.isPrerelease) {
-                                RepoMicroTag(
-                                    label = "Pre-release",
-                                    containerColor = extended.amberContainer,
-                                    contentColor = extended.amber,
-                                )
-                            } else if (release.isDraft) {
-                                RepoMicroTag(
-                                    label = "Draft",
-                                    containerColor = extended.surfaceInset,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        )
 
                         val metaLine = listOf(release.authorLogin, publishedRelative)
                             .filter { it.isNotBlank() }
@@ -4376,29 +4019,23 @@ internal fun RepoPeopleScreen(
     state: RepoPeopleSheetState,
     onSelectTab: (Int) -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                title = "People",
-                subtitle = repoFullName,
-                onBack = onDismiss,
-            )
-        },
-    ) { innerPadding ->
+    RepoSubpageScaffold(
+        title = "People",
+        subtitle = repoFullName,
+        onBack = onDismiss,
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf("Contributors", "Stargazers"),
                 selectedIndex = state.selectedTab,
                 onSelect = onSelectTab,
@@ -4589,6 +4226,7 @@ internal fun RepoForksScreen(
     state: RepoForksSheetState,
     onSelectSort: (RepoForksSort) -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onRepoClick: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
@@ -4598,24 +4236,17 @@ internal fun RepoForksScreen(
     val sortOptions = remember { RepoForksSort.entries }
     val sortLabels = remember { sortOptions.map { it.label } }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                title = "Forks",
-                subtitle = repoFullName,
-                onBack = onDismiss,
-            )
-        },
-    ) { innerPadding ->
+    RepoSubpageScaffold(
+        title = "Forks",
+        subtitle = repoFullName,
+        onBack = onDismiss,
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = sortLabels,
                 selectedIndex = sortOptions.indexOf(state.selectedSort).coerceAtLeast(0),
                 onSelect = { index -> onSelectSort(sortOptions[index]) },
@@ -4698,32 +4329,61 @@ internal fun RepoForksScreen(
                         }
                         if (state.isLoadingMore) {
                             item(key = "forks_loading_more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Text(
-                                            text = "Loading more…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubPaginationLoadingFooter()
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseTagBadgesRow(
+    release: ReleaseItem,
+    isLatest: Boolean,
+    horizontalSpacing: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+    ) {
+        RepoMicroTag(
+            label = release.tagName,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false),
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.LocalOffer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(12.dp),
+                )
+            },
+        )
+        if (isLatest) {
+            RepoMicroTag(
+                label = "Latest",
+                containerColor = extended.emeraldContainer,
+                contentColor = extended.emerald,
+            )
+        } else if (release.isPrerelease) {
+            RepoMicroTag(
+                label = "Pre-release",
+                containerColor = extended.amberContainer,
+                contentColor = extended.amber,
+            )
+        } else if (release.isDraft) {
+            RepoMicroTag(
+                label = "Draft",
+                containerColor = extended.surfaceInset,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

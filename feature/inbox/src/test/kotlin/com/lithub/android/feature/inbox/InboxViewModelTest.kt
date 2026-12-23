@@ -1,16 +1,23 @@
 package com.lithub.android.feature.inbox
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.NotificationBatchResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.PagedResult
+
+import com.lithub.android.core.model.LoadState
+import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -343,19 +350,126 @@ class InboxViewModelTest {
             assertEquals(listOf("1"), harness.repo.toggleSavedCalls)
             assertEquals("Saved 1 notification on this device", vm.uiState.value.snackbarMessage)
 
-            // Batch Done
+            // Batch Done -> stages pending batch, clears selection, supports undo, commits when committed
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            vm.batchMarkDone()
+            assertFalse(vm.uiState.value.isSelectionMode)
+            assertTrue(vm.uiState.value.selectedIds.isEmpty())
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertEquals(listOf("1", "2"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // Undo cancels bulk Done without remote calls and restores items
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            assertTrue("1" in vm.uiState.value.allVisibleIds())
+            assertTrue("2" in vm.uiState.value.allVisibleIds())
+
+            // Re-stage single-selected Batch Done and commit
             vm.enterSelectionMode("1")
             vm.batchMarkDone()
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(1, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            vm.commitPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
             assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
-            assertEquals("Marked 1 notification done", vm.uiState.value.snackbarMessage)
 
-            // Select All Visible & Batch Unsubscribe
+            // Select All Visible & Batch Unsubscribe -> stages pending batch, clears selection, commits
             vm.selectAllVisible()
             assertEquals(setOf("2", "3"), vm.uiState.value.selectedIds)
             vm.batchUnsubscribe()
-            assertEquals(listOf("2", "3"), harness.repo.unsubscribeCalls)
-            assertEquals("Unsubscribed from 2 threads", vm.uiState.value.snackbarMessage)
             assertFalse(vm.uiState.value.isSelectionMode)
+            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+
+            vm.commitPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("2", "3"), harness.repo.unsubscribeCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchDoneAndUnsubscribe_commitAfterUndoTimer_andCrossTypeCommitsPreviousBatch() = runBlocking {
+        val harness = createHarness(undoTimeoutMs = 40L, clockMs = { System.nanoTime() / 1_000_000L })
+        try {
+            val vm = harness.viewModel
+
+            // Stage bulk Done and verify automatic timer commit
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            vm.batchMarkDone()
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+
+            delay(120L)
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchUnsubscribe_withActiveDoneBatch_commitsPreviousBatchFirst() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val items = sampleNotifications()
+
+            // Stage single Done, then switch to selection mode and bulk unsubscribe
+            vm.requestMarkDone(items[0])
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+
+            vm.enterSelectionMode("2")
+            vm.toggleSelection("3")
+            assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
+
+            vm.batchUnsubscribe()
+            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(listOf("2", "3"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+
+            // Undo restores both unsubscribed items
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+            assertEquals(listOf("3", "2"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun moveToInbox_restoresDoneItemLocally_andShowsDeviceLocalSnackbar() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Item 4 starts in DONE
+            vm.selectFilter(InboxFilter.DONE)
+            assertEquals(listOf("4"), vm.uiState.value.allVisibleIds())
+            assertEquals(1, vm.uiState.value.doneCount)
+
+            vm.moveToInbox("4")
+            assertEquals(listOf("4"), harness.repo.unmarkDoneCalls)
+            assertEquals(0, vm.uiState.value.doneCount)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertEquals("Moved to inbox (this device)", vm.uiState.value.snackbarMessage)
+
+            // Item 4 is now back in ALL inbox
+            vm.selectFilter(InboxFilter.ALL)
+            assertTrue("4" in vm.uiState.value.allVisibleIds())
         } finally {
             harness.close()
         }
@@ -470,11 +584,519 @@ class InboxViewModelTest {
                 isSaved = false,
                 isDone = false,
             ),
+            NotificationItem(
+                id = "sub1",
+                repoFullName = "acme/app",
+                title = "Watched repo update #6",
+                subjectType = "Issue",
+                subjectNumber = 6,
+                reason = NotificationReason.SUBSCRIBED,
+                authorLogin = "frank",
+                updatedAtRelative = "7m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "tm1",
+                repoFullName = "acme/app",
+                title = "Team mentioned in #7",
+                subjectType = "PullRequest",
+                subjectNumber = 7,
+                reason = NotificationReason.TEAM_MENTION,
+                authorLogin = "grace",
+                updatedAtRelative = "8m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sec1",
+                repoFullName = "acme/app",
+                title = "Dependabot alert",
+                subjectType = "RepositoryVulnerabilityAlert",
+                subjectNumber = null,
+                reason = NotificationReason.SECURITY_ALERT,
+                authorLogin = "dependabot",
+                updatedAtRelative = "9m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "app1",
+                repoFullName = "acme/app",
+                title = "Deployment approval requested",
+                subjectType = "WorkflowRun",
+                subjectNumber = null,
+                reason = NotificationReason.APPROVAL_REQUESTED,
+                authorLogin = "heidi",
+                updatedAtRelative = "10m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "oth1",
+                repoFullName = "acme/app",
+                title = "Unknown reason update",
+                subjectType = "Issue",
+                subjectNumber = 8,
+                reason = NotificationReason.OTHER,
+                authorLogin = "ivan",
+                updatedAtRelative = "11m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
         )
 
         val (direct, other) = partitionFocusNotifications(items)
-        assertEquals(listOf("r1", "a1", "m1"), direct.map { it.id })
-        assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
+        assertEquals(listOf("r1", "a1", "m1", "tm1", "sec1", "app1"), direct.map { it.id })
+        assertEquals(listOf("c1", "s1", "cm1", "sub1", "oth1"), other.map { it.id })
+    }
+
+    @Test
+    fun mentionsFilter_includesMentionTeamMentionAndComment_andExcludesSubscribedSecurityAlertAndOther() {
+        val items = listOf(
+            NotificationItem(
+                id = "m1",
+                repoFullName = "acme/app",
+                title = "Direct mention",
+                subjectType = "Issue",
+                subjectNumber = 1,
+                reason = NotificationReason.MENTION,
+                authorLogin = "alice",
+                updatedAtRelative = "1m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "tm1",
+                repoFullName = "acme/app",
+                title = "Team mention",
+                subjectType = "PullRequest",
+                subjectNumber = 2,
+                reason = NotificationReason.TEAM_MENTION,
+                authorLogin = "bob",
+                updatedAtRelative = "2m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "cm1",
+                repoFullName = "acme/app",
+                title = "Comment on thread",
+                subjectType = "Issue",
+                subjectNumber = 3,
+                reason = NotificationReason.COMMENT,
+                authorLogin = "carol",
+                updatedAtRelative = "3m ago",
+                isUnread = false,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sub1",
+                repoFullName = "acme/app",
+                title = "Passive subscribed update",
+                subjectType = "Issue",
+                subjectNumber = 4,
+                reason = NotificationReason.SUBSCRIBED,
+                authorLogin = "dave",
+                updatedAtRelative = "4m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sec1",
+                repoFullName = "acme/app",
+                title = "Security alert",
+                subjectType = "RepositoryVulnerabilityAlert",
+                subjectNumber = null,
+                reason = NotificationReason.SECURITY_ALERT,
+                authorLogin = "dependabot",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "oth1",
+                repoFullName = "acme/app",
+                title = "Unknown reason",
+                subjectType = "Issue",
+                subjectNumber = 5,
+                reason = NotificationReason.OTHER,
+                authorLogin = "eve",
+                updatedAtRelative = "6m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+        )
+
+        val harness = createHarness(initialItems = items)
+        try {
+            val vm = harness.viewModel
+            vm.selectFilter(InboxFilter.MENTIONS)
+            assertEquals(listOf("m1", "tm1", "cm1"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun commitBatchInternal_partialFailure_clearsHiddenIdsOnceAndRestoresFailedItems() {
+        val fiveItems = (1..5).map { idx ->
+            NotificationItem(
+                id = "$idx",
+                repoFullName = "octocat/hello-world",
+                title = "Notification #$idx",
+                subjectType = "Issue",
+                subjectNumber = idx,
+                reason = NotificationReason.MENTION,
+                authorLogin = "alice",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+        }
+        val harness = createHarness(initialItems = fiveItems)
+        try {
+            harness.repo.failingIds = setOf("2", "4")
+            val vm = harness.viewModel
+
+            fiveItems.forEach { vm.requestMarkDone(it) }
+            assertEquals(emptyList<String>(), vm.uiState.value.allVisibleIds())
+
+            vm.commitPendingBatch()
+
+            assertEquals(1, harness.repo.doneRemoteBatchCallCount)
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("2", "4"), vm.uiState.value.allVisibleIds())
+            assertEquals(3, vm.uiState.value.doneCount)
+            assertEquals("2 notifications failed to update", vm.uiState.value.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchToggleSaved_and_batchMarkUnread_emitSingleObserveNotificationsUpdate() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            var emissions = 0
+            val emissionCollector = harness.scope.launch {
+                harness.repo.observeNotifications().collect { emissions++ }
+            }
+
+            // Select items 1 and 3 (both unsaved) -> batchToggleSaved should emit once
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("3")
+            val beforeSaved = emissions
+            vm.batchToggleSaved()
+            assertEquals(1, emissions - beforeSaved)
+            assertEquals(1, harness.repo.toggleSavedBatchCallCount)
+            assertEquals("Saved 2 notifications on this device", vm.uiState.value.snackbarMessage)
+
+            // Select items 1 and 2 -> batchMarkUnread should emit once
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            val beforeUnread = emissions
+            vm.batchMarkUnread()
+            assertEquals(1, emissions - beforeUnread)
+            assertEquals(1, harness.repo.markUnreadBatchCallCount)
+            assertEquals("Marked 2 notifications unread (this device)", vm.uiState.value.snackbarMessage)
+
+            emissionCollector.cancel()
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_whenEmpty_setsErrorMessage_marksNotEmpty_andDoesNotDuplicateSnackbar() {
+        val harness = createHarness(initialItems = emptyList())
+        try {
+            harness.repo.nextRefreshResult = Result.failure(java.net.UnknownHostException("api.github.com"))
+            harness.viewModel.refresh()
+
+            val state = harness.viewModel.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertNull(state.snackbarMessage)
+            assertFalse(state.isEmpty)
+            assertFalse(state.isLoading)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withCachedItems_preservesItems_andDoesNotDuplicateSnackbar() {
+        val harness = createHarness()
+        try {
+            harness.repo.nextRefreshResult = Result.failure(java.net.SocketTimeoutException("timeout"))
+            harness.viewModel.refresh()
+
+            val state = harness.viewModel.uiState.value
+            assertEquals("Request timed out. Try again.", state.errorMessage)
+            assertNull(state.snackbarMessage)
+            assertFalse(state.isEmpty)
+            assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun unreadFilter_hidesReadAndDoneNotifications_andUpdatesEmptyState() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            vm.selectFilter(InboxFilter.UNREAD)
+            assertEquals(listOf("1", "3"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.earlierNotifications.isEmpty())
+            assertFalse(vm.uiState.value.isEmpty)
+
+            // Marking both unread items read leaves UNREAD empty
+            vm.markRead("1")
+            vm.markRead("3")
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(vm.uiState.value.isEmpty)
+            assertEquals(0, vm.uiState.value.unreadCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun localSearch_filtersCaseInsensitivelyAcrossFields_andCombinesWithFilters() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // By title (case-insensitive)
+            vm.updateSearchQuery("ASSIGNED BUG")
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // By repository full name
+            vm.updateSearchQuery("octocat/hello")
+            assertEquals(listOf("1", "2"), vm.uiState.value.allVisibleIds())
+
+            // Combine with UNREAD filter
+            vm.selectFilter(InboxFilter.UNREAD)
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+
+            // By author login
+            vm.selectFilter(InboxFilter.ALL)
+            vm.updateSearchQuery("BOB")
+            assertEquals(listOf("2"), vm.uiState.value.allVisibleIds())
+
+            // By subject number with and without '#'
+            vm.updateSearchQuery("#10")
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+
+            vm.updateSearchQuery("30")
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // Combined repo + reason + search
+            vm.selectRepoFilter("octocat/hello-world")
+            vm.selectReasonFilter(NotificationReason.REVIEW_REQUESTED)
+            vm.updateSearchQuery("review")
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.hasActiveFilters)
+
+            // One-tap clearAllFilters restores full active list
+            vm.clearAllFilters()
+            assertEquals("", vm.uiState.value.searchQuery)
+            assertEquals(InboxFilter.ALL, vm.uiState.value.selectedFilter)
+            assertNull(vm.uiState.value.selectedRepo)
+            assertNull(vm.uiState.value.selectedReason)
+            assertFalse(vm.uiState.value.hasActiveFilters)
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun pagination_loadsNextPages_handlesRetryOnFailure_stopsAtEnd_andResetsOnRefresh() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val page2Item = NotificationItem(
+                id = "5",
+                repoFullName = "acme/backend",
+                title = "Older unread review #50",
+                subjectType = "PullRequest",
+                subjectNumber = 50,
+                reason = NotificationReason.REVIEW_REQUESTED,
+                authorLogin = "erin",
+                updatedAtRelative = "2d ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+            val page3Item = NotificationItem(
+                id = "6",
+                repoFullName = "acme/backend",
+                title = "Oldest mention #60",
+                subjectType = "Issue",
+                subjectNumber = 60,
+                reason = NotificationReason.MENTION,
+                authorLogin = "frank",
+                updatedAtRelative = "5d ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+
+            // First attempt for page 2 fails -> cached rows remain visible, loadMoreError is set
+            harness.repo.nextLoadMoreResult = { Result.failure(java.io.IOException("Offline")) }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2), harness.repo.loadMorePagesRequested)
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.loadMoreError != null)
+            assertFalse(vm.uiState.value.isLoadingMore)
+
+            // Passive scroll while in error state does not auto-spam network
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2), harness.repo.loadMorePagesRequested)
+
+            // Explicit retry re-requests page 2 and succeeds with hasNextPage = true
+            harness.repo.nextLoadMoreResult = { page ->
+                harness.repo.upsertNotifications(listOf(page2Item))
+                Result.success(PagedResult(items = listOf(page2Item), page = page, hasNextPage = true))
+            }
+            vm.retryLoadMore()
+            assertEquals(listOf(2, 2), harness.repo.loadMorePagesRequested)
+            assertNull(vm.uiState.value.loadMoreError)
+            assertTrue(vm.uiState.value.hasMorePages)
+            assertTrue("5" in vm.uiState.value.allVisibleIds())
+
+            // Local search matches newly loaded page 2 item
+            vm.updateSearchQuery("#50")
+            assertEquals(listOf("5"), vm.uiState.value.allVisibleIds())
+            vm.clearSearchQuery()
+
+            // Page 3 succeeds with hasNextPage = false -> stops further requests
+            harness.repo.nextLoadMoreResult = { page ->
+                harness.repo.upsertNotifications(listOf(page3Item))
+                Result.success(PagedResult(items = listOf(page3Item), page = page, hasNextPage = false))
+            }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3), harness.repo.loadMorePagesRequested)
+            assertFalse(vm.uiState.value.hasMorePages)
+            assertTrue(vm.uiState.value.hasLoadedAdditionalPage)
+            assertTrue("6" in vm.uiState.value.allVisibleIds())
+
+            // Additional loadMore call is a no-op once end is reached
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3), harness.repo.loadMorePagesRequested)
+
+            // Pull-to-refresh resets pagination so page 2 can be fetched again
+            vm.refresh()
+            assertTrue(vm.uiState.value.hasMorePages)
+            assertNull(vm.uiState.value.loadMoreError)
+            harness.repo.nextLoadMoreResult = { page ->
+                Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+            }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3, 2), harness.repo.loadMorePagesRequested)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withCachedNotifications_setsStaleContentAndEmitsNoDuplicateSnackbar() {
+        val harness = createHarness()
+        try {
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            val vm = harness.viewModel
+
+            vm.refresh()
+
+            val state = vm.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertEquals(
+                LoadState.StaleContent(
+                    data = Unit,
+                    errorMessage = "No internet connection.",
+                    isRefreshing = false,
+                ),
+                state.loadState,
+            )
+            assertNull(state.snackbarMessage)
+            assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withoutCachedNotifications_setsErrorLoadStateAndEmitsNoDuplicateSnackbar() {
+        val harness = createHarness(initialItems = emptyList())
+        try {
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            val vm = harness.viewModel
+
+            vm.refresh()
+
+            val state = vm.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertEquals(LoadState.Error("No internet connection."), state.loadState)
+            assertNull(state.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun dismissNotificationPrompt_persistsDismissalState() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            assertFalse(vm.uiState.value.notificationPromptDismissed)
+
+            vm.dismissNotificationPrompt()
+
+            assertTrue(vm.uiState.value.notificationPromptDismissed)
+            assertNull(vm.uiState.value.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun dismissNotificationPrompt_onFailure_showsRetrySnackbar_andRetriesSuccessfully() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            harness.repo.failNextPromptDismissal = true
+
+            vm.dismissNotificationPrompt()
+
+            assertFalse(vm.uiState.value.notificationPromptDismissed)
+            assertEquals("Couldn't save notification preference", vm.uiState.value.snackbarMessage)
+            assertEquals("Retry", vm.uiState.value.snackbarActionLabel)
+
+            // Retry succeeds once transient DataStore failure resolves
+            vm.onSnackbarAction()
+
+            assertTrue(vm.uiState.value.notificationPromptDismissed)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertNull(vm.uiState.value.snackbarActionLabel)
+        } finally {
+            harness.close()
+        }
     }
 
     private fun InboxUiState.allVisibleIds(): List<String> =
@@ -496,30 +1118,93 @@ class InboxViewModelTest {
         initialItems: List<NotificationItem>,
     ) : LitHubRepository by unimplementedRepo {
         private val itemsFlow = MutableStateFlow(initialItems)
+        private val promptDismissedFlow = MutableStateFlow(false)
+        var failNextPromptDismissal: Boolean = false
 
         val doneRemoteCalls = mutableListOf<String>()
+        val unmarkDoneCalls = mutableListOf<String>()
         val unsubscribeCalls = mutableListOf<String>()
         val toggleSavedCalls = mutableListOf<String>()
         val markReadCalls = mutableListOf<String>()
         val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
+        var nextRefreshResult: Result<Unit> = Result.success(Unit)
+
+        var doneRemoteBatchCallCount: Int = 0
+        var unsubscribeBatchCallCount: Int = 0
+        var toggleSavedBatchCallCount: Int = 0
+        var markReadBatchCallCount: Int = 0
+        var markUnreadBatchCallCount: Int = 0
+        var muteBatchCallCount: Int = 0
+        var failingIds: Set<String> = emptySet()
+
+        val loadMorePagesRequested = mutableListOf<Int>()
+        var nextLoadMoreResult: (Int) -> Result<PagedResult<NotificationItem>> = { page ->
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+        }
+
+        fun upsertNotifications(items: List<NotificationItem>) {
+            itemsFlow.update { current ->
+                val byId = current.associateBy { it.id }.toMutableMap()
+                items.forEach { byId[it.id] = it }
+                byId.values.toList()
+            }
+        }
 
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
 
+        override fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = promptDismissedFlow
+
+        override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
+            if (failNextPromptDismissal) {
+                failNextPromptDismissal = false
+                throw IllegalStateException("Simulated DataStore write failure")
+            }
+            promptDismissedFlow.value = dismissed
+        }
+
         override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> {
             doneRemoteCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult {
+            doneRemoteBatchCallCount++
+            return runFakeBatch(threadIds, doneRemoteCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
+        }
+
+        override suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> {
+            unmarkDoneCalls += notificationId
+            itemsFlow.update { list ->
+                list.map { if (it.id == notificationId) it.copy(isDone = false) else it }
+            }
+            return Result.success(Unit)
+        }
+
         override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> {
             unsubscribeCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
+        }
+
+        override suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult {
+            unsubscribeBatchCallCount++
+            return runFakeBatch(threadIds, unsubscribeCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
         }
 
         override suspend fun toggleNotificationSaved(notificationId: String) {
@@ -529,31 +1214,105 @@ class InboxViewModelTest {
             }
         }
 
+        override suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
+            toggleSavedBatchCallCount++
+            val uniqueIds = notificationIds.distinct()
+            toggleSavedCalls += uniqueIds
+            val idSet = uniqueIds.toSet()
+            itemsFlow.update { list ->
+                list.map { if (it.id in idSet) it.copy(isSaved = !it.isSaved) else it }
+            }
+        }
+
         override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> {
             markReadCalls += notificationId
+            if (notificationId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $notificationId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = false) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult {
+            markReadBatchCallCount++
+            return runFakeBatch(notificationIds, markReadCalls) { item ->
+                item.copy(isUnread = false)
+            }
+        }
+
         override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> {
             markUnreadCalls += notificationId
+            if (notificationId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $notificationId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = true) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult {
+            markUnreadBatchCallCount++
+            return runFakeBatch(notificationIds, markUnreadCalls) { item ->
+                item.copy(isUnread = true)
+            }
+        }
+
         override suspend fun muteNotificationThread(threadId: String): Result<Unit> {
             muteCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
         }
 
-        override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
+        override suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult {
+            muteBatchCallCount++
+            return runFakeBatch(threadIds, muteCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
+        }
+
+        private fun runFakeBatch(
+            ids: List<String>,
+            recordedCalls: MutableList<String>,
+            transform: (NotificationItem) -> NotificationItem,
+        ): NotificationBatchResult {
+            val uniqueIds = ids.distinct()
+            recordedCalls += uniqueIds
+            val succeeded = uniqueIds.filter { it !in failingIds }
+            val failed = uniqueIds.filter { it in failingIds }
+            if (succeeded.isNotEmpty()) {
+                val succeededSet = succeeded.toSet()
+                itemsFlow.update { list ->
+                    list.map { if (it.id in succeededSet) transform(it) else it }
+                }
+            }
+            return NotificationBatchResult(
+                succeededIds = succeeded,
+                failedCount = failed.size,
+                lastError = failed.lastOrNull()?.let { IllegalStateException("Failed $it") },
+            )
+        }
+
+        override suspend fun refreshAll(): Result<Unit> = nextRefreshResult
+
+        override suspend fun loadMoreNotifications(
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<NotificationItem>> {
+            loadMorePagesRequested += page
+            return nextLoadMoreResult(page)
+        }
+
+        var refreshResult: Result<Unit>
+            get() = nextRefreshResult
+            set(value) { nextRefreshResult = value }
     }
 
     companion object {

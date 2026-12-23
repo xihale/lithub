@@ -1,5 +1,6 @@
 package com.lithub.android.feature.today
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,11 +13,12 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.FollowingFeedProcessor
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.fallbackMessage
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
@@ -26,11 +28,15 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -112,11 +119,15 @@ data class TodayUiState(
     val isLoadingTracked: Boolean = false,
     val isRefreshingTracked: Boolean = false,
     val trackedError: GitHubError? = null,
+    val trackedErrorMessage: String? = null,
+    val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = LoadState.Loading,
     val quickFeedbackMessage: String? = null,
     val quickFeedbackError: GitHubError? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: GitHubError? = null,
+    val errorMessage: String? = null,
+    val feedLoadState: LoadState<Unit> = LoadState.Loading,
 ) {
     val openPrCount: Int get() = activePullRequests.size
 }
@@ -244,9 +255,25 @@ private data class TodayFeedLocalState(
 )
 
 @HiltViewModel
-class TodayViewModel @Inject constructor(
+class TodayViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val initialTrackedDelayMs: Long = 350L,
+    private val initialFollowingDelayMs: Long = 450L,
 ) : ViewModel() {
+
+    @Inject
+    constructor(repository: LitHubRepository) : this(
+        repository = repository,
+        customScope = null,
+        ioDispatcher = Dispatchers.IO,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val feedLocalState = MutableStateFlow(TodayFeedLocalState())
     private val trackedLocalState = MutableStateFlow(TrackedLocalState())
@@ -255,7 +282,8 @@ class TodayViewModel @Inject constructor(
     private var maintainedReposFetchJob: Job? = null
     private var currentTrackedFilter: TrackedFilter = TrackedFilter.ASSIGNED
     private var currentTrackedKind: TrackedItemKind = TrackedItemKind.ALL
-    private var currentTrackedWatchedRepos: List<String> = emptyList()
+    internal var currentTrackedWatchedRepos: List<String> = emptyList()
+        private set
     private var watchedReposMutationVersion: Long = 0L
     private var hasStartedInitialTrackedLoad: Boolean = false
     private val _sheetState = MutableStateFlow(TodaySheetState())
@@ -268,9 +296,17 @@ class TodayViewModel @Inject constructor(
     private var loadMoreFollowingJob: Job? = null
 
     private val repoPairFlow = combine(
-        repository.observePinnedRepos(),
         repository.observeAllRepos(),
-    ) { pinned, all -> pinned to all }
+        repository.observePinnedRepoIds(),
+    ) { allRepos, pinnedIds ->
+        val pinnedRepos = if (pinnedIds.isEmpty()) {
+            emptyList()
+        } else {
+            val byId = allRepos.associateBy { it.id }
+            pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+        }
+        pinnedRepos to allRepos
+    }
 
     private val activityTripleFlow = combine(
         repository.observeActivityEvents(),
@@ -278,8 +314,16 @@ class TodayViewModel @Inject constructor(
         repository.observeFollowingFeedPreferences(),
     ) { activity, following, prefs -> Triple(activity, following, prefs) }
 
+    private val trackedWatchedReposSharedFlow: SharedFlow<List<String>> =
+        repository.observeTrackedWatchedRepos()
+            .shareIn(
+                scope = scope,
+                started = SharingStarted.Eagerly,
+                replay = 1,
+            )
+
     private val effectiveWatchedReposFlow = combine(
-        repository.observeTrackedWatchedRepos(),
+        trackedWatchedReposSharedFlow,
         localWatchedReposOverride,
     ) { persisted, override ->
         override ?: persisted
@@ -349,9 +393,40 @@ class TodayViewModel @Inject constructor(
             activity.isNotEmpty() ||
             rawFollowing.isNotEmpty() ||
             trackedItems.isNotEmpty()
+        val trackedErrorMessage = trackedLocal.error?.fallbackMessage()
+        val feedErrorMessage = local.error?.fallbackMessage()
         val isLoading = !hasAnyContent &&
             (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
             local.error == null
+        val trackedImmutable = trackedItems.toImmutableList()
+        val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = when {
+            trackedLocal.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
+            trackedImmutable.isEmpty() && trackedErrorMessage != null -> LoadState.Error(trackedErrorMessage)
+            trackedImmutable.isEmpty() -> LoadState.Empty
+            trackedErrorMessage != null -> LoadState.StaleContent(
+                data = trackedImmutable,
+                errorMessage = trackedErrorMessage,
+                isRefreshing = trackedLocal.isRefreshing,
+            )
+            else -> LoadState.Content(
+                data = trackedImmutable,
+                isRefreshing = trackedLocal.isRefreshing,
+            )
+        }
+        val feedLoadState: LoadState<Unit> = when {
+            isLoading -> LoadState.Loading
+            !hasAnyContent && feedErrorMessage != null -> LoadState.Error(feedErrorMessage)
+            !hasAnyContent -> LoadState.Empty
+            feedErrorMessage != null -> LoadState.StaleContent(
+                data = Unit,
+                errorMessage = feedErrorMessage,
+                isRefreshing = local.isRefreshing,
+            )
+            else -> LoadState.Content(
+                data = Unit,
+                isRefreshing = local.isRefreshing,
+            )
+        }
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
             visiblePullRequests = visiblePrs.toImmutableList(),
@@ -366,7 +441,7 @@ class TodayViewModel @Inject constructor(
             followingFeedPreferences = feedPrefs,
             trackedFilter = trackedFilter,
             trackedKind = trackedKind,
-            trackedItems = trackedItems.toImmutableList(),
+            trackedItems = trackedImmutable,
             trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
             maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
             isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
@@ -374,23 +449,27 @@ class TodayViewModel @Inject constructor(
             isLoadingTracked = trackedLocal.isLoading,
             isRefreshingTracked = trackedLocal.isRefreshing,
             trackedError = trackedLocal.error,
+            trackedErrorMessage = trackedErrorMessage,
+            trackedLoadState = trackedLoadState,
             quickFeedbackMessage = local.quickFeedbackMessage,
             quickFeedbackError = local.quickFeedbackError,
             isLoading = isLoading,
             isRefreshing = local.isRefreshing,
             error = local.error,
+            errorMessage = feedErrorMessage,
+            feedLoadState = feedLoadState,
         )
     }
         .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = TodayUiState(),
         )
 
     init {
-        viewModelScope.launch {
+        scope.launch {
             repository.observeFollowingFeedPreferences().collect { prefs ->
                 followingFeedPrefsState.value = prefs
                 recomputeFollowingFeedEvents(prefs = prefs)
@@ -399,14 +478,14 @@ class TodayViewModel @Inject constructor(
         // Defer network fetch past cold-start first frame so OkHttp/Auth init
         // never competes with first-frame composition or local DB cache emission.
         loadFollowingEventsDeferred()
-        viewModelScope.launch {
-            repository.observeTrackedWatchedRepos().collect { watchedRepos ->
+        scope.launch {
+            trackedWatchedReposSharedFlow.collect { watchedRepos ->
                 if (localWatchedReposOverride.value == null) {
                     currentTrackedWatchedRepos = watchedRepos
                 }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             combine(
                 repository.observeTrackedFilter(),
                 repository.observeTrackedKind(),
@@ -420,7 +499,7 @@ class TodayViewModel @Inject constructor(
                     loadTrackedItems(
                         filter = filter,
                         kind = kind,
-                        delayMs = if (isInitial) 350L else 0L,
+                        delayMs = if (isInitial) initialTrackedDelayMs else 0L,
                     )
                 }
         }
@@ -451,7 +530,7 @@ class TodayViewModel @Inject constructor(
             emptyList()
         }
         trackedFetchJob?.cancel()
-        trackedFetchJob = viewModelScope.launch(Dispatchers.IO) {
+        trackedFetchJob = scope.launch(ioDispatcher) {
             val snapshot = repository.getCachedTrackedItemsSnapshot(
                 filter = filter,
                 kind = kind,
@@ -514,10 +593,19 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun retryTrackedItems() {
+        loadTrackedItems(
+            filter = currentTrackedFilter,
+            kind = currentTrackedKind,
+            delayMs = 0L,
+            forceRefresh = true,
+        )
+    }
+
     fun selectTrackedFilter(filter: TrackedFilter) {
         if (filter == currentTrackedFilter) return
         currentTrackedFilter = filter
-        viewModelScope.launch {
+        scope.launch {
             repository.setTrackedFilter(filter)
         }
     }
@@ -525,7 +613,7 @@ class TodayViewModel @Inject constructor(
     fun selectTrackedKind(kind: TrackedItemKind) {
         if (kind == currentTrackedKind) return
         currentTrackedKind = kind
-        viewModelScope.launch {
+        scope.launch {
             repository.setTrackedKind(kind)
         }
     }
@@ -559,7 +647,7 @@ class TodayViewModel @Inject constructor(
                 )
             }
         }
-        maintainedReposFetchJob = viewModelScope.launch(Dispatchers.IO) {
+        maintainedReposFetchJob = scope.launch(ioDispatcher) {
             val result = repository.fetchMaintainedRepos(forceRefresh = forceRefresh)
             result
                 .onSuccess { repos ->
@@ -624,7 +712,7 @@ class TodayViewModel @Inject constructor(
         val version = ++watchedReposMutationVersion
         currentTrackedWatchedRepos = normalized
         localWatchedReposOverride.value = normalized
-        viewModelScope.launch {
+        scope.launch {
             repository.saveTrackedWatchedRepos(normalized)
             if (version == watchedReposMutationVersion) {
                 localWatchedReposOverride.value = null
@@ -641,7 +729,7 @@ class TodayViewModel @Inject constructor(
     }
 
     fun togglePinTrackedItem(item: TrackedItemSummary) {
-        viewModelScope.launch {
+        scope.launch {
             val nowPinned = repository.toggleManualTrackedItem(item.toKey())
             trackedLocalState.update { current ->
                 val list = current.items ?: return@update current
@@ -667,8 +755,8 @@ class TodayViewModel @Inject constructor(
     }
 
     private fun loadFollowingEventsDeferred() {
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(450)
+        scope.launch(ioDispatcher) {
+            if (initialFollowingDelayMs > 0L) delay(initialFollowingDelayMs)
             repository.getReceivedEvents()
                 .onSuccess { events ->
                     feedLocalState.update { current ->
@@ -693,7 +781,7 @@ class TodayViewModel @Inject constructor(
 
     fun refresh() {
         if (feedLocalState.value.isRefreshing) return
-        viewModelScope.launch {
+        scope.launch {
             feedLocalState.update { it.copy(isRefreshing = true, error = null) }
             val refreshResult = repository.refreshAll(force = true)
             loadTrackedItems(
@@ -724,7 +812,6 @@ class TodayViewModel @Inject constructor(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
                             error = classified,
-                            quickFeedbackError = classified,
                         )
                     }
                 }
@@ -733,13 +820,6 @@ class TodayViewModel @Inject constructor(
 
     fun toggleShowAllPrs() {
         feedLocalState.update { it.copy(showAllPrs = !it.showAllPrs) }
-    }
-
-    fun toggleTheme(currentlyDark: Boolean) {
-        viewModelScope.launch {
-            val nextMode = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
-            repository.setThemeMode(nextMode)
-        }
     }
 
     fun openQuickActions() {
@@ -802,7 +882,7 @@ class TodayViewModel @Inject constructor(
         val parts = repoFullName.split("/")
         if (parts.size != 2) return
 
-        viewModelScope.launch {
+        scope.launch {
             _sheetState.update { it.copy(isSubmittingIssue = true) }
             repository.createIssue(
                 owner = parts[0],
@@ -868,7 +948,7 @@ class TodayViewModel @Inject constructor(
         val name = state.repoNameDraft.trim()
         if (name.isEmpty() || state.isCreatingRepo) return
 
-        viewModelScope.launch {
+        scope.launch {
             _sheetState.update { it.copy(isCreatingRepo = true) }
             repository.createRepository(
                 CreateRepoRequest(
@@ -930,7 +1010,7 @@ class TodayViewModel @Inject constructor(
     fun pinRepo(repoId: String) {
         val current = uiState.value.pinnedRepos.map { it.id }
         if (repoId in current) return
-        viewModelScope.launch {
+        scope.launch {
             repository.setPinnedRepoIds(current + repoId)
         }
     }
@@ -938,7 +1018,7 @@ class TodayViewModel @Inject constructor(
     fun unpinRepo(repoId: String) {
         val current = uiState.value.pinnedRepos.map { it.id }
         if (repoId !in current) return
-        viewModelScope.launch {
+        scope.launch {
             repository.setPinnedRepoIds(current.filterNot { it == repoId })
         }
     }
@@ -950,7 +1030,7 @@ class TodayViewModel @Inject constructor(
         val tmp = current[index - 1]
         current[index - 1] = current[index]
         current[index] = tmp
-        viewModelScope.launch {
+        scope.launch {
             repository.setPinnedRepoIds(current)
         }
     }
@@ -962,14 +1042,14 @@ class TodayViewModel @Inject constructor(
         val tmp = current[index + 1]
         current[index + 1] = current[index]
         current[index] = tmp
-        viewModelScope.launch {
+        scope.launch {
             repository.setPinnedRepoIds(current)
         }
     }
 
     fun clearPinnedRepos() {
         if (uiState.value.pinnedRepos.isEmpty()) return
-        viewModelScope.launch {
+        scope.launch {
             repository.setPinnedRepoIds(emptyList())
         }
     }
@@ -1044,7 +1124,7 @@ class TodayViewModel @Inject constructor(
         val next = transform(followingFeedPrefsState.value).normalized()
         followingFeedPrefsState.value = next
         recomputeFollowingFeedEvents(prefs = next)
-        viewModelScope.launch {
+        scope.launch {
             repository.setFollowingFeedPreferences(next)
         }
     }
@@ -1107,7 +1187,7 @@ class TodayViewModel @Inject constructor(
         }
         val nextPage = current.currentPage.coerceAtLeast(1) + 1
         loadMoreFollowingJob?.cancel()
-        loadMoreFollowingJob = viewModelScope.launch {
+        loadMoreFollowingJob = scope.launch {
             _followingFeedState.update {
                 it.copy(isLoadingMore = true, loadMoreError = null)
             }
@@ -1157,7 +1237,7 @@ class TodayViewModel @Inject constructor(
     private fun loadFollowingFeedPage1(forceRefresh: Boolean) {
         followingFeedJob?.cancel()
         loadMoreFollowingJob?.cancel()
-        followingFeedJob = viewModelScope.launch {
+        followingFeedJob = scope.launch {
             _followingFeedState.update { state ->
                 state.copy(
                     isLoading = !forceRefresh && state.events.isEmpty(),

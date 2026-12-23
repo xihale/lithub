@@ -166,22 +166,30 @@
     <string name="settings_switch_account_cd">切换账号</string>
 
     <string name="settings_group_core">核心与个性化</string>
+    <string name="settings_group_personalize">个性化</string>
+    <string name="settings_group_account_app">账号与应用</string>
     <string name="settings_group_connectivity">连接与安全</string>
     <string name="settings_group_maintenance">维护与信息</string>
+    <string name="settings_advanced_title">高级与关于</string>
+    <string name="settings_advanced_subtitle">连接加速、诊断信息与应用版本</string>
 
-    <string name="settings_cat_zen_title">专注模式</string>
-    <string name="settings_cat_zen_desc">降噪免打扰、极简界面、沉浸阅读与专注筛选</string>
+    <string name="settings_cat_zen_title">专注与禅模式</string>
+    <string name="settings_cat_zen_desc">专注防打扰、极简界面、沉浸阅读与专注筛选</string>
     <string name="settings_cat_appearance_title">外观与显示</string>
     <string name="settings_cat_appearance_desc">主题、纯黑 OLED、动态取色、语言、动效与触感反馈</string>
+    <string name="settings_cat_appearance_reading_title">外观与阅读</string>
+    <string name="settings_cat_appearance_reading_desc">主题、字号、代码高亮、深色图表与语言</string>
     <string name="settings_cat_widgets_desc">实时预览、刷新并将 LitHub 小组件添加到主屏幕</string>
     <string name="settings_cat_reading_title">阅读与 Markdown</string>
     <string name="settings_cat_reading_desc">SVG 深色适配、代码主题、字号、自动换行与外链打开方式</string>
     <string name="settings_cat_accounts_title">账号与快捷回复</string>
-    <string name="settings_cat_accounts_desc">已登录的 GitHub 账号、本地快捷回复与退出登录</string>
-    <string name="settings_cat_network_title">网络与端点</string>
-    <string name="settings_cat_network_desc">GitHub 主机、DNS over HTTPS (DoH) 与 SNI 优化</string>
+    <string name="settings_cat_accounts_desc">已登录的 GitHub 账号、快捷回复与退出登录</string>
+    <string name="settings_cat_network_title">连接与诊断</string>
+    <string name="settings_cat_network_desc">加密 DNS、连接隐私、GitHub 服务器与诊断</string>
     <string name="settings_cat_sync_title">同步与离线</string>
     <string name="settings_cat_sync_desc">后台刷新计划、手动同步与待处理离线队列</string>
+    <string name="settings_cat_sync_storage_title">同步与存储</string>
+    <string name="settings_cat_sync_storage_desc">后台刷新计划、离线队列与本地缓存</string>
     <string name="settings_cat_privacy_title">隐私与安全</string>
     <string name="settings_cat_privacy_desc">生物识别应用锁、锁定超时与防截屏保护</string>
     <string name="settings_cat_storage_title">存储与缓存</string>
@@ -308,6 +316,7 @@
     <string name="settings_in_memory_subtitle">%1$d 个缓存仓库 · %2$d 个缓存 PR</string>
     <string name="settings_section_maintenance">维护</string>
     <string name="settings_clear_cache_dialog_title">清除本地缓存？</string>
+    <string name="settings_action_clear">清除</string>
     <string name="settings_clear_cache_title">清除本地缓存</string>
     <string name="settings_clear_cache_desc">释放磁盘空间，不会退出登录</string>
     <string name="settings_refresh_storage_title">刷新存储统计</string>

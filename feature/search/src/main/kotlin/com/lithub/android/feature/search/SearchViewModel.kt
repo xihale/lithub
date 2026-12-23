@@ -8,6 +8,7 @@ import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.fallbackMessage
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
@@ -294,11 +295,13 @@ data class SearchUiState(
     val isTopicsLoading: Boolean = false,
     val isLoadingMoreTopics: Boolean = false,
     val hasMoreTopics: Boolean = false,
-    val topicsError: GitHubError? = null,
+    val topicsError: String? = null,
+    val topicsGitHubError: GitHubError? = null,
     val trendingSort: TrendingSortOption = TrendingSortOption.ACTIVE,
     val trendingRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isTrendingLoading: Boolean = true,
-    val trendingError: GitHubError? = null,
+    val trendingError: String? = null,
+    val trendingGitHubError: GitHubError? = null,
     val trendingPagination: ScopePaginationState = ScopePaginationState(),
 ) {
     val activePagination: ScopePaginationState
@@ -359,6 +362,7 @@ class SearchViewModel private constructor(
     private var topicSearchJob: Job? = null
     private var loadMoreTopicsJob: Job? = null
     private var topicCatalogPage: Int = 1
+    private var lastFailedTopicsAppend: Boolean = false
     private var discoveryStarted: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
@@ -530,8 +534,9 @@ class SearchViewModel private constructor(
 
     fun onTopicSearchQueryChange(newQuery: String) {
         loadMoreTopicsJob?.cancel()
-        _uiState.update { it.copy(topicSearchQuery = newQuery, topicsError = null) }
+        _uiState.update { it.copy(topicSearchQuery = newQuery, topicsError = null, topicsGitHubError = null) }
         val trimmed = newQuery.trim()
+        lastFailedTopicsAppend = false
         if (trimmed.isEmpty()) {
             topicSearchJob?.cancel()
             topicCatalogPage = 1
@@ -542,6 +547,7 @@ class SearchViewModel private constructor(
                     isLoadingMoreTopics = false,
                     hasMoreTopics = cachedFeaturedHasNext,
                     topicsError = null,
+                    topicsGitHubError = null,
                 )
             }
             return
@@ -556,8 +562,13 @@ class SearchViewModel private constructor(
     }
 
     fun retryTopics() {
+        val state = _uiState.value
+        if (lastFailedTopicsAppend && state.hasMoreTopics) {
+            loadMoreTopics()
+            return
+        }
         loadMoreTopicsJob?.cancel()
-        val trimmed = _uiState.value.topicSearchQuery.trim()
+        val trimmed = state.topicSearchQuery.trim()
         if (trimmed.isEmpty()) {
             loadFeaturedTopics()
         } else {
@@ -621,9 +632,9 @@ class SearchViewModel private constructor(
         isFeaturedFeed: Boolean,
     ) {
         if (append) {
-            _uiState.update { it.copy(isLoadingMoreTopics = true, topicsError = null) }
+            _uiState.update { it.copy(isLoadingMoreTopics = true, topicsError = null, topicsGitHubError = null) }
         } else {
-            _uiState.update { it.copy(isTopicsLoading = true, topicsError = null) }
+            _uiState.update { it.copy(isTopicsLoading = true, topicsError = null, topicsGitHubError = null) }
         }
         val result = repository.searchTopicsPaged(
             query = query,
@@ -634,6 +645,7 @@ class SearchViewModel private constructor(
             onSuccess = { paged ->
                 val mapped = paged.items.map { it.toExploreTopic() }
                 topicCatalogPage = paged.page
+                lastFailedTopicsAppend = false
                 _uiState.update { state ->
                     val merged = if (append) {
                         mergeDistinctBy(state.topicCatalogItems, mapped) { it.id }
@@ -659,20 +671,20 @@ class SearchViewModel private constructor(
                         isLoadingMoreTopics = false,
                         hasMoreTopics = paged.hasNextPage,
                         topicsError = null,
+                        topicsGitHubError = null,
                     )
                 }
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
+                lastFailedTopicsAppend = append
+                val classified = GitHubErrorFormatter.classify(error)
                 _uiState.update { state ->
                     state.copy(
                         isTopicsLoading = false,
                         isLoadingMoreTopics = false,
-                        topicsError = if (isFeaturedFeed && state.topicCatalogItems.isNotEmpty()) {
-                            null
-                        } else {
-                            GitHubErrorFormatter.classify(error)
-                        },
+                        topicsError = classified.fallbackMessage(),
+                        topicsGitHubError = classified,
                     )
                 }
             },
@@ -862,6 +874,7 @@ class SearchViewModel private constructor(
                     trendingRepos = cached.items,
                     isTrendingLoading = false,
                     trendingError = null,
+                    trendingGitHubError = null,
                     trendingPagination = cached.pagination,
                 )
             }
@@ -877,12 +890,13 @@ class SearchViewModel private constructor(
                     it.copy(
                         isTrendingLoading = true,
                         trendingError = null,
+                        trendingGitHubError = null,
                         trendingPagination = ScopePaginationState(),
                     )
                 }
             } else {
                 _uiState.update {
-                    it.copy(trendingError = null)
+                    it.copy(trendingError = null, trendingGitHubError = null)
                 }
             }
             try {
@@ -912,23 +926,22 @@ class SearchViewModel private constructor(
                         trendingRepos = items,
                         isTrendingLoading = false,
                         trendingError = null,
+                        trendingGitHubError = null,
                         trendingPagination = pagination,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val classified = GitHubErrorFormatter.classify(e)
                 _uiState.update {
                     if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
                         return@update it
                     }
                     it.copy(
                         isTrendingLoading = false,
-                        trendingError = if (keepExistingItems) {
-                            it.trendingError
-                        } else {
-                            GitHubErrorFormatter.classify(e)
-                        },
+                        trendingError = classified.fallbackMessage(),
+                        trendingGitHubError = classified,
                     )
                 }
             }

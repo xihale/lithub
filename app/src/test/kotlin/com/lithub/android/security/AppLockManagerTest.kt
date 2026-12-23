@@ -1,10 +1,51 @@
 package com.lithub.android.security
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppLockManagerTest {
+
+    @Test
+    fun `freshly constructed manager starts in Loading rather than Unlocked before initial config loads`() {
+        val manager = AppLockManager(elapsedRealtimeProvider = { 1_000L })
+
+        assertEquals(
+            "Cold start must stay in Loading before onConfigChanged runs",
+            AppLockState.Loading,
+            manager.lockState.value,
+        )
+
+        // Calling unlock before initial config loads must not bypass cold-start locking
+        manager.unlock()
+        assertEquals(AppLockState.Loading, manager.lockState.value)
+
+        // Foregrounding before initial config loads must not transition out of Loading
+        manager.onProcessForegrounded()
+        assertEquals(AppLockState.Loading, manager.lockState.value)
+
+        // Once initial config loads with lock enabled, manager transitions directly to Locked
+        manager.onConfigChanged(enabled = true, timeoutSeconds = 60)
+        assertEquals(AppLockState.Locked, manager.lockState.value)
+        assertTrue(manager.isLocked.value)
+
+        // Unlocking after config loads transitions to Unlocked
+        manager.unlock()
+        assertEquals(AppLockState.Unlocked, manager.lockState.value)
+        assertFalse(manager.isLocked.value)
+    }
+
+    @Test
+    fun `freshly constructed manager transitions from Loading to Unlocked when biometric lock is disabled`() {
+        val manager = AppLockManager(elapsedRealtimeProvider = { 1_000L })
+
+        assertEquals(AppLockState.Loading, manager.lockState.value)
+
+        manager.onConfigChanged(enabled = false, timeoutSeconds = 60)
+        assertEquals(AppLockState.Unlocked, manager.lockState.value)
+        assertFalse(manager.isLocked.value)
+    }
 
     @Test
     fun `cold start locks when biometric lock is enabled and survives until unlocked`() {

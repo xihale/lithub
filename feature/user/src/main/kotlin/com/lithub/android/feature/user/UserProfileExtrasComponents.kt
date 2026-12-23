@@ -5,16 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,23 +36,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+
+import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
@@ -64,14 +59,13 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 
 // ---------------------------------------------------------------------------
-// B5: Gist Editor Dialog, Delete Confirmation & Comments Section
+// B5: Gist Editor Dialog & Delete Confirmation
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -213,201 +207,16 @@ internal fun DeleteGistConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
-    LitHubAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.user_delete_gist_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.user_delete_gist_message, label),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = !isDeleting,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                if (isDeleting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onError,
-                    )
-                } else {
-                    Text(stringResource(R.string.user_action_delete))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isDeleting,
-            ) {
-                Text(stringResource(R.string.user_action_cancel))
-            }
-        },
+    LitHubConfirmationDialog(
+        title = stringResource(R.string.user_delete_gist_title),
+        message = stringResource(R.string.user_delete_gist_message, label),
+        confirmLabel = stringResource(R.string.user_action_delete),
+        isDestructive = true,
+        isLoading = isDeleting,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
-
-@Composable
-internal fun GistCommentsSection(
-    comments: ImmutableList<GistCommentItem>,
-    isLoading: Boolean,
-    errorMessage: GitHubError?,
-    onRetry: () -> Unit,
-    onSwitchToCode: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val uriHandler = LocalUriHandler.current
-
-    when {
-        isLoading && comments.isEmpty() -> {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                LitHubCommentLoadingCard()
-            }
-        }
-        errorMessage != null && comments.isEmpty() -> {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                LitHubCommentErrorCard(
-                    message = errorMessage.asString(),
-                    onRetry = onRetry,
-                )
-            }
-        }
-        comments.isEmpty() -> {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.ChatBubbleOutline,
-                        contentDescription = null,
-                        tint = extended.textTertiary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.user_no_comments_yet),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.user_quote_line_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                }
-            }
-        }
-        else -> {
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
-            ) {
-                itemsIndexed(
-                    items = comments,
-                    key = { index, item -> "${item.id}_$index" },
-                ) { index, comment ->
-                    GistCommentRow(
-                        comment = comment,
-                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
-                    )
-                    if (index < comments.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GistCommentRow(
-    comment: GistCommentItem,
-    onLinkClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val author = comment.authorLogin.ifBlank { "ghost" }
-    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        LitHubAvatar(
-            avatarUrl = comment.authorAvatarUrl,
-            fallbackName = author,
-            size = 24.dp,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = author,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (relativeTime.isNotBlank()) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                    Text(
-                        text = relativeTime,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
-            LitHubMarkdown(
-                markdown = comment.body.trim(),
-                onLinkClick = onLinkClick,
-            )
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // B8: Organization Members & Teams Tabs
 // ---------------------------------------------------------------------------
@@ -418,6 +227,7 @@ internal fun LazyListScope.orgMembersTabItems(
     errorMessage: GitHubError?,
     hasMore: Boolean,
     isLoadingMore: Boolean,
+    loadMoreError: String? = null,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onUserClick: (String) -> Unit,
@@ -472,6 +282,7 @@ internal fun LazyListScope.orgMembersTabItems(
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
+                showButton = loadMoreError != null,
             )
         }
     }
@@ -492,23 +303,13 @@ internal fun LazyListScope.orgTeamsTabItems(
         }
         isScopeMissing && teams.isEmpty() -> {
             item(key = "org_teams_scope_hint", contentType = "empty") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = stringResource(R.string.user_teams_restricted_title),
-                        subtitle = errorMessage?.asString()
-                            ?: "Viewing organization teams requires membership and the read:org OAuth scope.",
-                        icon = LitHubIcons.Group,
-                    )
-                    OutlinedButton(onClick = onRetry) {
-                        Text(stringResource(R.string.user_action_retry))
-                    }
-                }
+                LitHubEmptyState(
+                    title = stringResource(R.string.user_teams_restricted_title),
+                    subtitle = errorMessage?.asString()
+                        ?: "You need to be a member of this organization to view its teams. If you are already a member, sign out and sign back in to refresh your organization permissions.",
+                    icon = LitHubIcons.Group,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
             }
         }
         errorMessage != null && teams.isEmpty() -> {

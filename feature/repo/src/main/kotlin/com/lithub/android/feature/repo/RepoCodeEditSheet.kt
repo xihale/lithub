@@ -44,6 +44,7 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -69,6 +70,7 @@ internal fun RepoCodeEditSheet(
     if (!state.isOpen) return
 
     val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
     val isDelete = state.mode == FileEditMode.DELETE
     val isCreate = state.mode == FileEditMode.CREATE
     val titleText = when (state.mode) {
@@ -85,7 +87,7 @@ internal fun RepoCodeEditSheet(
     }
 
     LitHubPredictiveBackContainer(
-        enabled = !state.isSubmitting,
+        enabled = true,
         onBack = {
             if (!state.isSubmitting) onDismiss()
         },
@@ -241,7 +243,10 @@ internal fun RepoCodeEditSheet(
                     ) {
                         LitHubFilterChip(
                             selected = state.commitTarget == FileCommitTarget.DIRECT,
-                            onClick = { onCommitTargetChange(FileCommitTarget.DIRECT) },
+                            onClick = {
+                                haptics.segmentTick()
+                                onCommitTargetChange(FileCommitTarget.DIRECT)
+                            },
                             enabled = !state.isSubmitting,
                             label = {
                                 Text(
@@ -260,7 +265,10 @@ internal fun RepoCodeEditSheet(
                         )
                         LitHubFilterChip(
                             selected = state.commitTarget == FileCommitTarget.NEW_BRANCH_PR,
-                            onClick = { onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR) },
+                            onClick = {
+                                haptics.segmentTick()
+                                onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR)
+                            },
                             enabled = !state.isSubmitting,
                             label = { Text("New branch & PR", maxLines = 1) },
                             leadingIcon = {
@@ -346,7 +354,10 @@ internal fun RepoCodeEditSheet(
                     Text(stringResource(R.string.repo_action_cancel))
                 }
                 Button(
-                    onClick = onSubmit,
+                    onClick = {
+                        haptics.confirm()
+                        onSubmit()
+                    },
                     enabled = !state.isSubmitting,
                     shape = LitHubControlShape,
                     colors = if (isDelete) {

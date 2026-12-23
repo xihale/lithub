@@ -21,16 +21,20 @@ import javax.net.ssl.SSLHandshakeException
 
 class GitHubErrorFormatterTest {
 
-    private fun httpException(code: Int, headers: Map<String, String> = emptyMap()): HttpException {
+    private fun httpException(
+        code: Int,
+        headers: Map<String, String> = emptyMap(),
+        body: String = "{}",
+    ): HttpException {
         val rawResponse = okhttp3.Response.Builder()
             .request(Request.Builder().url("https://api.github.com/user").build())
             .protocol(Protocol.HTTP_1_1)
             .code(code)
             .message("Error $code")
             .headers(Headers.Builder().apply { headers.forEach { (k, v) -> add(k, v) } }.build())
-            .body("{}".toResponseBody("application/json".toMediaType()))
+            .body(body.toResponseBody("application/json".toMediaType()))
             .build()
-        return HttpException(Response.error<Any>("{}".toResponseBody("application/json".toMediaType()), rawResponse))
+        return HttpException(Response.error<Any>(body.toResponseBody("application/json".toMediaType()), rawResponse))
     }
 
     @Test
@@ -98,5 +102,62 @@ class GitHubErrorFormatterTest {
         )
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(null))
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException()))
+    }
+
+    @Test
+    fun `classifies Retrofit HTTP 403 OAuth App org restriction from error body and cause chain`() {
+        val orgBody =
+            """{"message":"Although you appear to have the correct authorization credentials, the `MeloX-Third` organization has enabled OAuth App access restrictions."}"""
+        val http403 = httpException(code = 403, body = orgBody)
+
+        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(http403))
+        assertEquals(
+            GitHubError.OAuthOrgRestricted(orgName = "MeloX-Third"),
+            GitHubErrorFormatter.classify(http403),
+        )
+
+        val wrapped = IllegalStateException("Sync failed", http403)
+        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(wrapped))
+        assertEquals(
+            GitHubError.OAuthOrgRestricted(orgName = "MeloX-Third"),
+            GitHubErrorFormatter.classify(wrapped),
+        )
+
+        val generic403 = httpException(
+            code = 403,
+            body = """{"message":"Organization has enabled OAuth App access restrictions."}""",
+        )
+        assertEquals(
+            GitHubError.OAuthOrgRestricted(orgName = null),
+            GitHubErrorFormatter.classify(generic403),
+        )
+    }
+
+    @Test
+    fun `classifies HTTP 405 and 409 cleanly`() {
+        assertEquals(
+            GitHubError.MethodNotAllowed,
+            GitHubErrorFormatter.classify(httpException(405)),
+        )
+        assertEquals(
+            GitHubError.Conflict,
+            GitHubErrorFormatter.classify(httpException(409)),
+        )
+    }
+
+    @Test
+    fun `filters raw serialization error messages`() {
+        val cases = listOf(
+            "kotlinx.serialization.json.internal.JsonDecodingException: Unexpected JSON token at offset 12",
+            "Fields [id, login] are required for type with serial name 'UserDto', but they were missing",
+            "com.google.gson.JsonSyntaxException: Expected BEGIN_OBJECT but was STRING",
+            "Illegal input: Unexpected EOF",
+        )
+        cases.forEach { raw ->
+            assertEquals(
+                GitHubError.Unknown,
+                GitHubErrorFormatter.classify(IllegalStateException(raw)),
+            )
+        }
     }
 }

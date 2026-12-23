@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,12 +68,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -914,9 +912,10 @@ private fun MarkdownDetailsHeader(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val iconPx = with(LocalDensity.current) { 16.dp.roundToPx().coerceAtLeast(16) }
+    val reducedMotion = LitHubTheme.reducedMotion
     val chevronRotation = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatSpatialSpec,
         label = "detailsChevron",
     )
 
@@ -1429,7 +1428,7 @@ private fun LitHubMarkdownCodeBlock(
     val extended = LitHubTheme.extendedColors
     val codeTheme = LocalCodeTheme.current
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     var copied by remember(parsed.code) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -1442,22 +1441,35 @@ private fun LitHubMarkdownCodeBlock(
             LitHubSyntaxHighlighter.inferLanguage(lang).ifEmpty { lang }
         }
     }
-    val cachedHighlight = remember(parsed.code, resolvedLanguage, extended.isDark, codeTheme) {
-        if (parsed.code.isEmpty()) {
+    val previewInfo = remember(parsed.code) {
+        computeCodeBlockPreviewInfo(parsed.code)
+    }
+    val totalLineCount = previewInfo.totalLineCount
+    val isTruncatable = previewInfo.isTruncatable
+    var showAllLines by remember(parsed.code) { mutableStateOf(false) }
+    val activeCode = remember(parsed.code, previewInfo, showAllLines) {
+        selectCodeBlockSliceForHighlighting(
+            code = parsed.code,
+            previewInfo = previewInfo,
+            showAllLines = showAllLines,
+        )
+    }
+    val cachedHighlight = remember(activeCode, resolvedLanguage, extended.isDark, codeTheme) {
+        if (activeCode.isEmpty()) {
             AnnotatedString("")
         } else {
             LitHubSyntaxHighlighter.getCachedHighlightedCode(
-                code = parsed.code,
+                code = activeCode,
                 language = resolvedLanguage,
                 isDark = extended.isDark,
                 codeTheme = codeTheme,
             )
         }
     }
-    val plainText = remember(parsed.code) { AnnotatedString(parsed.code) }
+    val plainText = remember(activeCode) { AnnotatedString(activeCode) }
     val highlighted by produceState(
         initialValue = cachedHighlight ?: plainText,
-        parsed.code,
+        activeCode,
         resolvedLanguage,
         extended.isDark,
         codeTheme,
@@ -1467,10 +1479,10 @@ private fun LitHubMarkdownCodeBlock(
             return@produceState
         }
         value = plainText
-        if (parsed.code.isNotEmpty()) {
+        if (activeCode.isNotEmpty()) {
             value = withContext(Dispatchers.Default) {
                 LitHubSyntaxHighlighter.highlightCode(
-                    code = parsed.code,
+                    code = activeCode,
                     language = resolvedLanguage,
                     isDark = extended.isDark,
                     codeTheme = codeTheme,
@@ -1483,35 +1495,7 @@ private fun LitHubMarkdownCodeBlock(
     val contentHorizontalPad = if (isFullBleed) edgeHorizontalPadding else 12.dp
     val hasLanguage = !parsed.language.isNullOrBlank()
     val isSingleLine = !parsed.code.contains('\n')
-    val (totalLineCount, previewEndOffset) = remember(parsed.code) {
-        val code = parsed.code
-        if (code.isEmpty()) {
-            0 to -1
-        } else {
-            var lineCount = 1
-            var cutOffset = -1
-            var idx = 0
-            while (idx < code.length) {
-                if (code[idx] == '\n') {
-                    if (lineCount == CODE_BLOCK_INITIAL_MAX_LINES) {
-                        cutOffset = idx
-                    }
-                    lineCount++
-                }
-                idx++
-            }
-            lineCount to cutOffset
-        }
-    }
-    val isTruncatable = previewEndOffset >= 0 && totalLineCount > CODE_BLOCK_INITIAL_MAX_LINES
-    var showAllLines by remember(parsed.code) { mutableStateOf(false) }
-    val displayedText = remember(highlighted, isTruncatable, showAllLines, previewEndOffset) {
-        if (isTruncatable && !showAllLines && previewEndOffset < highlighted.length) {
-            highlighted.subSequence(0, previewEndOffset)
-        } else {
-            highlighted
-        }
-    }
+    val displayedText = cachedHighlight ?: highlighted
 
     val containerModifier = if (isFullBleed) {
         Modifier
@@ -1535,7 +1519,7 @@ private fun LitHubMarkdownCodeBlock(
                 .clip(CopyButtonShape)
                 .clickable(enabled = parsed.code.isNotEmpty()) {
                     if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.confirm()
                         copied = true
                     }
                 }
@@ -1661,7 +1645,54 @@ private fun LitHubMarkdownCodeBlock(
     }
 }
 
-private const val CODE_BLOCK_INITIAL_MAX_LINES = 120
+internal const val CODE_BLOCK_INITIAL_MAX_LINES = 120
+
+internal data class CodeBlockPreviewInfo(
+    val totalLineCount: Int,
+    val previewEndOffset: Int,
+    val isTruncatable: Boolean,
+)
+
+internal fun computeCodeBlockPreviewInfo(
+    code: String,
+    maxLines: Int = CODE_BLOCK_INITIAL_MAX_LINES,
+): CodeBlockPreviewInfo {
+    if (code.isEmpty()) {
+        return CodeBlockPreviewInfo(
+            totalLineCount = 0,
+            previewEndOffset = -1,
+            isTruncatable = false,
+        )
+    }
+    var lineCount = 1
+    var cutOffset = -1
+    var idx = 0
+    while (idx < code.length) {
+        if (code[idx] == '\n') {
+            if (lineCount == maxLines) {
+                cutOffset = idx
+            }
+            lineCount++
+        }
+        idx++
+    }
+    val isTruncatable = cutOffset >= 0 && lineCount > maxLines
+    return CodeBlockPreviewInfo(
+        totalLineCount = lineCount,
+        previewEndOffset = cutOffset,
+        isTruncatable = isTruncatable,
+    )
+}
+
+internal fun selectCodeBlockSliceForHighlighting(
+    code: String,
+    previewInfo: CodeBlockPreviewInfo,
+    showAllLines: Boolean,
+): String = if (previewInfo.isTruncatable && !showAllLines) {
+    code.substring(0, previewInfo.previewEndOffset)
+} else {
+    code
+}
 private const val TABLE_WIDTH_SAMPLE_ROWS = 6
 private const val TABLE_INITIAL_MAX_ROWS = 50
 private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
@@ -2254,7 +2285,6 @@ private fun LitHubMarkdownTable(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownTableRowView(
     cells: List<ParsedTableCell>,
@@ -2819,7 +2849,6 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
     return images
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownBlockImages(
     images: List<MarkdownBlockImageSpec>,

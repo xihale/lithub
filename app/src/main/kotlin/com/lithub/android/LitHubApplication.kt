@@ -100,6 +100,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         // Use a dedicated connection pool & dispatcher so image traffic cannot starve API calls.
         okHttpClient.get().newBuilder()
             .cache(null)
+            .authenticator(okhttp3.Authenticator.NONE)
             .connectionPool(ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
             .dispatcher(
                 Dispatcher().apply {
@@ -153,19 +154,23 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 }
             }
             delay(POST_STARTUP_SYNC_DELAY_MS)
-            val onboardingCompleted = runCatching { prefs.getOnboardingCompleted() }
-                .getOrDefault(false)
+            val isSignedIn = runCatching {
+                prefs.getFastSessionSnapshot().hasStoredCredentials ||
+                    !prefs.getAccessToken().isNullOrBlank()
+            }.getOrDefault(false)
             val enabled = runCatching { prefs.getBackgroundSyncEnabled() }
                 .getOrDefault(true)
             val intervalMinutes = runCatching { prefs.getBackgroundSyncIntervalMinutes() }
                 .getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
-            if (onboardingCompleted && enabled) {
-                syncScheduler.get().schedulePeriodicSync(
-                    intervalMinutes = intervalMinutes,
-                    replaceExisting = false,
-                )
-            } else {
-                syncScheduler.get().cancelPeriodicSync()
+            runCatching {
+                if (isSignedIn && enabled) {
+                    syncScheduler.get().schedulePeriodicSync(
+                        intervalMinutes = intervalMinutes,
+                        replaceExisting = false,
+                    )
+                } else {
+                    syncScheduler.get().cancelPeriodicSync()
+                }
             }
             val dnsAutoEnabled = runCatching { prefs.getDnsAutoRefreshEnabled() }.getOrDefault(true)
             val dnsAutoInterval = runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }

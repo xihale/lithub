@@ -9,6 +9,8 @@
     <string name="designsystem_error_rate_limited">GitHub rate limit reached. Try again shortly.</string>
     <string name="designsystem_error_forbidden">You don\'t have permission to access this resource.</string>
     <string name="designsystem_error_not_found">Not found on GitHub.</string>
+    <string name="designsystem_error_method_not_allowed">This action isn\'t allowed on GitHub.</string>
+    <string name="designsystem_error_conflict">This resource has a conflict or is out of date. Refresh and try again.</string>
     <string name="designsystem_error_validation_failed">GitHub rejected this request. Please check your input.</string>
     <string name="designsystem_error_server_unavailable">GitHub is temporarily unavailable. Try again shortly.</string>
     <string name="designsystem_error_oauth_org_restricted_named">%1$s restricts OAuth App access. Request org approval or sign in with a classic PAT.</string>
@@ -18,6 +20,7 @@
     <!-- LitHubErrorState -->
     <string name="designsystem_error_title">Something went wrong</string>
     <string name="designsystem_error_retry">Try again</string>
+    <string name="designsystem_sync_failed">Sync failed</string>
 
     <!-- LitHubActivityHeatmap -->
     <string name="designsystem_heatmap_contributions_last_year">%1$s contributions in the last year</string>

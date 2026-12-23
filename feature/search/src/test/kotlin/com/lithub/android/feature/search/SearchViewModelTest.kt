@@ -16,7 +16,6 @@ import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -586,6 +585,61 @@ class SearchViewModelTest {
         assertTrue(extSuggestions.any { it.insertText == "*.kt" })
     }
 
+    @Test
+    fun explorePullToRefreshFailure_preservesCachedReposAndExposesTrendingError() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.ensureDiscoveryLoaded()
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.trendingRepos.isNotEmpty() }
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+            assertNull(vm.uiState.value.trendingError)
+
+            repo.failNextRepoCall = true
+            vm.retryTrending()
+            awaitIdle { vm.uiState.value.trendingError != null }
+
+            val failedState = vm.uiState.value
+            assertEquals(1, failedState.trendingRepos.size)
+            assertEquals("Network timeout", failedState.trendingError)
+            assertFalse(failedState.isTrendingLoading)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun featuredTopicsPaginationFailure_exposesTopicsErrorAndRetriesPagination() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.ensureDiscoveryLoaded()
+            awaitIdle { !vm.uiState.value.isTopicsLoading && vm.uiState.value.hasMoreTopics }
+            assertTrue(vm.uiState.value.topicCatalogItems.isNotEmpty())
+            assertNull(vm.uiState.value.topicsError)
+
+            repo.failNextTopicsPage = 2
+            vm.loadMoreTopics()
+            awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError != null }
+
+            val failedState = vm.uiState.value
+            assertEquals("Network timeout", failedState.topicsError)
+            assertTrue(failedState.topicCatalogItems.isNotEmpty())
+            assertTrue(failedState.hasMoreTopics)
+
+            vm.retryTopics()
+            awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError == null && !vm.uiState.value.hasMoreTopics }
+
+            val recoveredState = vm.uiState.value
+            assertNull(recoveredState.topicsError)
+            assertFalse(recoveredState.hasMoreTopics)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
     private suspend fun awaitIdle(predicate: () -> Boolean) {
         repeat(50) {
             if (predicate()) return
@@ -606,6 +660,8 @@ private class FakeSearchRepository : LitHubRepository {
     var lastIssueQuery: String? = null
     var lastIssueSort: String? = null
     var failNextRepoPage: Boolean = false
+    var failNextRepoCall: Boolean = false
+    var failNextTopicsPage: Int? = null
     var repoPagedCallCount: Int = 0
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
@@ -630,6 +686,10 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<TopicSearchItem>> {
         lastTopicsQuery = query
+        if (failNextTopicsPage == page) {
+            failNextTopicsPage = null
+            return Result.failure(IllegalStateException("Network timeout"))
+        }
         val items = if (query == SearchViewModel.FEATURED_TOPICS_QUERY) {
             listOf(
                 TopicSearchItem(
@@ -672,6 +732,10 @@ private class FakeSearchRepository : LitHubRepository {
         lastRepoPagedQuery = query
         lastTrendingQuery = query
         lastTrendingSort = sort
+        if (failNextRepoCall) {
+            failNextRepoCall = false
+            return Result.failure(IllegalStateException("Network timeout"))
+        }
         if (failNextRepoPage && page > 1) {
             failNextRepoPage = false
             return Result.failure(IllegalStateException("Network timeout"))
@@ -875,7 +939,6 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? = null
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = null
     override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = emptyList()
-    override fun observeThemeMode(): Flow<ThemeMode> = flowOf(ThemeMode.SYSTEM)
     override suspend fun setThemeMode(mode: ThemeMode) {}
     override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
     override suspend fun setCodeTheme(theme: CodeTheme) {}
@@ -887,12 +950,17 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
     override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> = TODO()
     override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> = TODO()
-    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String): Result<Unit> = TODO()
+    override suspend fun mergePullRequest(
+        repoFullName: String,
+        prNumber: Int,
+        mergeMethod: String,
+        commitTitle: String?,
+        commitMessage: String?,
+    ): Result<Unit> = TODO()
     override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
     override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
     override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
-    override suspend fun syncWithGitHub(): Result<Unit> = Result.success(Unit)
     override suspend fun clearLocalData() {}
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
     override suspend fun getUserRepos(username: String, sort: String): Result<List<RepoSummary>> = TODO()
@@ -921,14 +989,15 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
     override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
     override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
-    override suspend fun getRepoPullRequests(owner: String, repo: String, state: String): Result<List<PullRequestDetail>> = TODO()
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
     override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
     override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
+    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> = TODO()
     override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
+    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
     override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
     override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
-    override suspend fun createPullRequestInlineComment(repoFullName: String, prNumber: Int, body: String, commitId: String, path: String, line: Int, side: String): Result<InlineReviewComment> = TODO()
     override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
     override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = TODO()
     override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = TODO()
@@ -946,7 +1015,6 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
     override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
-    override suspend fun addIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<CommentReaction> = TODO()
     override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
     override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
     override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()

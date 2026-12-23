@@ -34,6 +34,12 @@ sealed interface GitHubError {
     data object NotFound : GitHubError
 
     @Serializable
+    data object MethodNotAllowed : GitHubError
+
+    @Serializable
+    data object Conflict : GitHubError
+
+    @Serializable
     data object ValidationFailed : GitHubError
 
     @Serializable
@@ -49,6 +55,32 @@ sealed interface GitHubError {
     data object Unknown : GitHubError
 }
 
+/**
+ * Canonical English fallback message for non-UI contexts (such as [LoadState] and logs).
+ * UI code should prefer `GitHubError.asString()` from `:core:designsystem` for localized text.
+ */
+fun GitHubError.fallbackMessage(): String = when (this) {
+    GitHubError.NoInternet -> "No internet connection."
+    GitHubError.Timeout -> "Request timed out. Try again."
+    GitHubError.SslError -> "Secure connection failed."
+    GitHubError.NetworkError -> "Network error. Check your connection."
+    GitHubError.SessionExpired -> "Session expired. Please sign in again."
+    GitHubError.RateLimited -> "GitHub API rate limit reached. Try again later."
+    GitHubError.Forbidden -> "Access denied by GitHub."
+    GitHubError.NotFound -> "Requested resource was not found."
+    GitHubError.MethodNotAllowed -> "This action is not allowed."
+    GitHubError.Conflict -> "Action conflicted with the current state. Refresh and try again."
+    GitHubError.ValidationFailed -> "GitHub rejected this request."
+    GitHubError.ServerUnavailable -> "GitHub is temporarily unavailable."
+    is GitHubError.OAuthOrgRestricted -> if (orgName != null) {
+        "Organization \"$orgName\" restricts OAuth app access. Ask an org owner to approve this app, or use a Personal Access Token."
+    } else {
+        "Organization restricts OAuth app access. Ask an org owner to approve this app, or use a Personal Access Token."
+    }
+    is GitHubError.CustomMessage -> message
+    GitHubError.Unknown -> "Something went wrong. Try again."
+}
+
 object GitHubErrorFormatter {
 
     private val rawHttpRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
@@ -58,14 +90,23 @@ object GitHubErrorFormatter {
         val code: Int,
         val rateLimitRemaining: String? = null,
         val retryAfter: String? = null,
+        val errorBody: String? = null,
     )
 
     fun classify(error: Throwable?): GitHubError {
         if (error == null) return GitHubError.Unknown
 
+        val oauthRestrictionMessage = extractOAuthAppRestrictionMessage(error)
+        if (oauthRestrictionMessage != null) {
+            return classifyOAuthAppRestriction(oauthRestrictionMessage)
+        }
+
         val httpInfo = extractHttpInfo(error)
         if (httpInfo != null) {
-            return classifyHttpCode(httpInfo, error.message)
+            val combinedMessage = listOfNotNull(error.message, httpInfo.errorBody)
+                .joinToString("\n")
+                .ifBlank { null }
+            return classifyHttpCode(httpInfo, combinedMessage)
         }
 
         val rootCause = findNetworkCause(error)
@@ -80,9 +121,6 @@ object GitHubErrorFormatter {
 
         val message = error.message?.trim().orEmpty()
         if (message.isNotEmpty()) {
-            if (isOAuthAppRestrictionMessage(message)) {
-                return classifyOAuthAppRestriction(message)
-            }
             val match = rawHttpRegex.find(message)
             if (match != null) {
                 val parsedCode = match.groupValues[1].toIntOrNull()
@@ -98,15 +136,27 @@ object GitHubErrorFormatter {
         return GitHubError.Unknown
     }
 
-    fun isOAuthAppRestrictionError(error: Throwable?): Boolean {
+    fun isOAuthAppRestrictionError(error: Throwable?): Boolean =
+        extractOAuthAppRestrictionMessage(error) != null
+
+    private fun extractOAuthAppRestrictionMessage(error: Throwable?): String? {
         var current: Throwable? = error
         var depth = 0
-        while (current != null && depth < 4) {
-            if (isOAuthAppRestrictionMessage(current.message)) return true
+        while (current != null && depth < 5) {
+            val message = current.message
+            if (isOAuthAppRestrictionMessage(message)) {
+                return message
+            }
+            if (isRetrofitHttpException(current.javaClass)) {
+                val body = extractRetrofitErrorBody(current)
+                if (isOAuthAppRestrictionMessage(body)) {
+                    return body
+                }
+            }
             current = current.cause
             depth++
         }
-        return false
+        return null
     }
 
     private fun isOAuthAppRestrictionMessage(message: String?): Boolean =
@@ -131,11 +181,15 @@ object GitHubErrorFormatter {
             }
         }
         404 -> GitHubError.NotFound
+        405 -> GitHubError.MethodNotAllowed
+        409 -> GitHubError.Conflict
         422 -> GitHubError.ValidationFailed
         429 -> GitHubError.RateLimited
         in 500..599 -> GitHubError.ServerUnavailable
         else -> GitHubError.Unknown
     }
+
+    fun httpStatusCode(error: Throwable): Int? = extractHttpInfo(error)?.code
 
     private fun extractHttpInfo(error: Throwable): HttpErrorInfo? {
         var current: Throwable? = error
@@ -164,10 +218,12 @@ object GitHubErrorFormatter {
                                 .invoke(h, "Retry-After") as? String
                         }.getOrNull()
                     }
+                    val errorBody = extractRetrofitErrorBody(current, response)
                     return HttpErrorInfo(
                         code = code,
                         rateLimitRemaining = rateLimitRemaining,
                         retryAfter = retryAfter,
+                        errorBody = errorBody,
                     )
                 }
             }
@@ -175,6 +231,29 @@ object GitHubErrorFormatter {
             depth++
         }
         return null
+    }
+
+    private fun extractRetrofitErrorBody(
+        httpException: Throwable,
+        existingResponse: Any? = null,
+    ): String? {
+        val response = existingResponse ?: runCatching {
+            httpException.javaClass.getMethod("response").invoke(httpException)
+        }.getOrNull() ?: return null
+        val errorBody = runCatching {
+            response.javaClass.getMethod("errorBody").invoke(response)
+        }.getOrNull() ?: return null
+
+        val peeked = runCatching {
+            val source = errorBody.javaClass.getMethod("source").invoke(errorBody) ?: return@runCatching null
+            val peekSource = source.javaClass.getMethod("peek").invoke(source) ?: return@runCatching null
+            peekSource.javaClass.getMethod("readUtf8").invoke(peekSource) as? String
+        }.getOrNull()
+        if (!peeked.isNullOrBlank()) return peeked
+
+        return runCatching {
+            errorBody.javaClass.getMethod("string").invoke(errorBody) as? String
+        }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     private fun isRetrofitHttpException(clazz: Class<*>): Boolean {
@@ -213,7 +292,21 @@ object GitHubErrorFormatter {
     private fun looksLikeRawTechnicalMessage(message: String): Boolean {
         val trimmed = message.trim()
         if (rawHttpRegex.containsMatchIn(trimmed)) return true
-        if (trimmed.contains("java.net.") || trimmed.contains("javax.net.") || trimmed.contains("okhttp3.")) {
+        if (trimmed.contains("java.net.") ||
+            trimmed.contains("javax.net.") ||
+            trimmed.contains("okhttp3.") ||
+            trimmed.contains("kotlinx.serialization.") ||
+            trimmed.contains("com.google.gson.") ||
+            trimmed.contains("com.squareup.moshi.") ||
+            trimmed.contains("SerializationException", ignoreCase = true) ||
+            trimmed.contains("JsonDecodingException", ignoreCase = true) ||
+            trimmed.contains("MalformedJsonException", ignoreCase = true) ||
+            trimmed.contains("Unexpected JSON token", ignoreCase = true) ||
+            trimmed.contains("Expected BEGIN_OBJECT", ignoreCase = true) ||
+            trimmed.contains("Expected start of the", ignoreCase = true) ||
+            (trimmed.contains("Fields [") && trimmed.contains("are required")) ||
+            trimmed.startsWith("Illegal input:", ignoreCase = true)
+        ) {
             return true
         }
         if (trimmed.startsWith("Failed to connect to", ignoreCase = true) ||
