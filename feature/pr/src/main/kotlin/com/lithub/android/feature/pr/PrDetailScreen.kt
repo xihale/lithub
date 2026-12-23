@@ -59,7 +59,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -117,7 +116,7 @@ import com.lithub.android.core.designsystem.component.litHubOverlayContainerColo
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubPillShape
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
@@ -378,12 +377,14 @@ fun PrDetailScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(
+            LitHubSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = if (pr == null) Modifier.navigationBarsPadding() else Modifier,
-            ) { data ->
-                LitHubSnackbar(snackbarData = data)
-            }
+                windowInsets = if (pr == null || hideBottomChrome) {
+                    WindowInsets.navigationBars
+                } else {
+                    WindowInsets(0, 0, 0, 0)
+                },
+            )
         },
         bottomBar = {
             AnimatedVisibility(

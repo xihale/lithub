@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.profile.signOutConfirmationContent
@@ -1154,14 +1155,16 @@ fun StorageSettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
 
     if (showClearDialog) {
-        LitHubDestructiveConfirmDialog(
+        LitHubConfirmationDialog(
             title = "Clear local cache?",
             message = "This removes cached HTTP responses, images, and offline repository snapshots " +
                 "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
                 "Your signed-in accounts and preferences will be kept.",
             confirmLabel = "Clear",
+            isDestructive = true,
             onConfirm = {
                 showClearDialog = false
+                haptics.segmentTick()
                 callbacks.onClearCache()
             },
             onDismiss = { showClearDialog = false },

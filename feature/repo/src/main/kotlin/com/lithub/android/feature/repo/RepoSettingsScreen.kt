@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -888,43 +889,24 @@ fun RepoSettingsScreen(
 
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
-        LitHubAlertDialog(
-            onDismissRequest = { showArchiveConfirmDialog = false },
-            title = {
-                Text(if (nextArchived) "Archive repository?" else "Unarchive repository?")
+        LitHubConfirmationDialog(
+            title = if (nextArchived) "Archive repository?" else "Unarchive repository?",
+            message = if (nextArchived) {
+                "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
+            } else {
+                "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
             },
-            text = {
-                Text(
-                    if (nextArchived) {
-                        "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
-                    } else {
-                        "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
-                    },
+            confirmLabel = if (nextArchived) "Archive" else "Unarchive",
+            isDestructive = nextArchived,
+            onConfirm = {
+                showArchiveConfirmDialog = false
+                applySetting(
+                    fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
+                    request = UpdateRepoSettingsRequest(isArchived = nextArchived),
+                    successMessage = if (nextArchived) "Repository archived" else "Repository unarchived",
                 )
             },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (nextArchived) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        contentColor = if (nextArchived) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    onClick = {
-                        showArchiveConfirmDialog = false
-                        applySetting(
-                            fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
-                            request = UpdateRepoSettingsRequest(isArchived = nextArchived),
-                            successMessage = if (nextArchived) "Repository archived" else "Repository unarchived",
-                        )
-                    },
-                ) {
-                    Text(if (nextArchived) "Archive" else "Unarchive")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showArchiveConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showArchiveConfirmDialog = false },
         )
     }
 }

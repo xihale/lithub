@@ -90,6 +90,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -162,60 +163,6 @@ private fun RepoMicroTag(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-internal fun RepoSegmentedControl(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(LitHubCodeShape)
-            .background(extended.surfaceInset)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 42.dp)
-                    .clip(LitHubControlShape)
-                    .then(
-                        if (selected) {
-                            Modifier
-                                .background(extended.cardSurface)
-                                .border(0.5.dp, extended.cardBorder, LitHubControlShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 8.dp, horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -929,7 +876,7 @@ internal fun BranchTagSwitcherSheet(
                 }
             }
 
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf(
                     if (state.branches.isNotEmpty()) "Branches (${state.branches.size})" else "Branches",
                     if (state.tags.isNotEmpty()) "Tags (${state.tags.size})" else "Tags",
@@ -1373,52 +1320,6 @@ private fun RepoFilterChip(
 }
 
 @Composable
-private fun RepoStateTabs(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                    )
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
-            }
-        }
-        LitHubHairlineDivider()
-    }
-}
-
-@Composable
 private fun RepoLabelFilterPickerContent(
     selectedLabel: String?,
     availableLabels: List<RepoLabel>,
@@ -1729,10 +1630,11 @@ internal fun RepoIssuesScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                RepoStateTabs(
+                LitHubSegmentedControl(
                     options = listOf("Open", "Closed"),
                     selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
                     onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 AnimatedVisibility(
                     visible = isFilterExpanded,
@@ -2417,7 +2319,7 @@ internal fun RepoPullRequestsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf("Open", "Closed"),
                 selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
                 onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
@@ -4209,7 +4111,7 @@ internal fun RepoPeopleScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = listOf("Contributors", "Stargazers"),
                 selectedIndex = state.selectedTab,
                 onSelect = onSelectTab,
@@ -4426,7 +4328,7 @@ internal fun RepoForksScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            RepoSegmentedControl(
+            LitHubSegmentedControl(
                 options = sortLabels,
                 selectedIndex = sortOptions.indexOf(state.selectedSort).coerceAtLeast(0),
                 onSelect = { index -> onSelectSort(sortOptions[index]) },

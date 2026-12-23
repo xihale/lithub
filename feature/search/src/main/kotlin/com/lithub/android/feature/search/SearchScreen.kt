@@ -53,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -118,7 +117,8 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -678,14 +678,10 @@ fun SearchCodeScreen(
             )
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
@@ -1116,75 +1112,6 @@ private fun ScopeFilterRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FilterOptionPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leadingIcon: ImageVector? = null,
-) {
-    val extended = LitHubTheme.extendedColors
-    val motionScheme = MaterialTheme.motionScheme
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            extended.surfaceInset
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillFg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        } else {
-            extended.cardBorder
-        },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "filterPillBorder",
-    )
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = bg,
-        modifier = modifier.height(34.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = fg,
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = fg,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 @Composable
 private fun RepoSortRow(
     activeSort: RepoSortOption,
@@ -1218,10 +1145,19 @@ private fun RepoSortRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(RepoSortOption.entries, key = { it.name }, contentType = { "repo_sort" }) { option ->
-                FilterOptionPill(
-                    label = option.label,
-                    selected = option == activeSort,
+                val isSelected = option == activeSort
+                LitHubFilterChip(
+                    selected = isSelected,
                     onClick = { onSelectSort(option) },
+                    label = {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                    },
                 )
             }
         }
@@ -1245,11 +1181,25 @@ private fun UserFilterRow(
             style = MaterialTheme.typography.labelMedium,
             color = extended.textTertiary,
         )
-        FilterOptionPill(
-            label = "Organizations only",
+        LitHubFilterChip(
             selected = organizationsOnly,
-            leadingIcon = LitHubIcons.Business,
             onClick = onToggleOrganizationsOnly,
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.Business,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = "Organizations only",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            },
         )
     }
 }
@@ -1274,10 +1224,19 @@ private fun IssuePrFilterAndSortSection(
             key = { "state:${it.name}" },
             contentType = { "issue_state_filter" },
         ) { filter ->
-            FilterOptionPill(
-                label = filter.label,
-                selected = filter == activeStateFilter,
+            val isSelected = filter == activeStateFilter
+            LitHubFilterChip(
+                selected = isSelected,
                 onClick = { onSelectStateFilter(filter) },
+                label = {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                },
             )
         }
 
@@ -1305,10 +1264,19 @@ private fun IssuePrFilterAndSortSection(
             key = { "sort:${it.name}" },
             contentType = { "issue_sort" },
         ) { option ->
-            FilterOptionPill(
-                label = option.label,
-                selected = option == activeSort,
+            val isSelected = option == activeSort
+            LitHubFilterChip(
+                selected = isSelected,
                 onClick = { onSelectSort(option) },
+                label = {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                },
             )
         }
     }
@@ -2304,10 +2272,19 @@ private fun ExploreDiscoveryFeed(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TrendingSortOption.entries.forEach { option ->
-                    FilterOptionPill(
-                        label = option.label,
-                        selected = option == trendingSort,
+                    val isSelected = option == trendingSort
+                    LitHubFilterChip(
+                        selected = isSelected,
                         onClick = { onSelectTrendingSort(option) },
+                        label = {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                            )
+                        },
                     )
                 }
             }

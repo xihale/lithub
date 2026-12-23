@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,7 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -562,6 +566,8 @@ fun LitHubSnackbar(
     snackbarData: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
+    val extended = LitHubTheme.extendedColors
+    val colorScheme = MaterialTheme.colorScheme
     key(snackbarData) {
         val dismissState = rememberSwipeToDismissBoxState(
             positionalThreshold = { totalDistance -> totalDistance * 0.3f },
@@ -578,15 +584,45 @@ fun LitHubSnackbar(
         ) {
             Snackbar(
                 snackbarData = snackbarData,
-                modifier = Modifier.padding(12.dp),
-                shape = SnackbarDefaults.shape,
-                containerColor = SnackbarDefaults.color,
-                contentColor = SnackbarDefaults.contentColor,
-                actionColor = SnackbarDefaults.actionColor,
-                actionContentColor = SnackbarDefaults.actionContentColor,
-                dismissActionContentColor = SnackbarDefaults.dismissActionContentColor,
+                modifier = Modifier.border(0.5.dp, extended.cardBorder, RectangleShape),
+                shape = RectangleShape,
+                containerColor = litHubFloatingBarContainerColor(),
+                contentColor = colorScheme.onSurface,
+                actionColor = colorScheme.primary,
+                actionContentColor = colorScheme.primary,
+                dismissActionContentColor = colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/**
+ * Shared floating snackbar host that applies gesture inset clearance, standard `16.dp`
+ * horizontal / `12.dp` vertical margins, optional [bottomClearance] above floating bottom docks,
+ * and swipe-dismissible [LitHubSnackbar] rendering.
+ *
+ * When hosted inside a `Scaffold(snackbarHost = ...)` that already displays a bottom bar owning
+ * the navigation bar inset, pass `windowInsets = WindowInsets(0, 0, 0, 0)` to avoid double insets.
+ */
+@Composable
+fun LitHubSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    bottomClearance: Dp = 0.dp,
+    windowInsets: WindowInsets = WindowInsets.navigationBars,
+) {
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier
+            .windowInsetsPadding(windowInsets)
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = 12.dp + bottomClearance,
+            ),
+    ) { data ->
+        LitHubSnackbar(snackbarData = data)
     }
 }
 
