@@ -10,25 +10,36 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -37,6 +48,7 @@ import androidx.glance.unit.ColorProvider as FixedColorProvider
 import com.lithub.android.MainActivity
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.ContributionCalendarCacheEntry
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.ContributionCalendar
@@ -49,6 +61,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
 import java.util.Locale
@@ -79,6 +92,116 @@ internal suspend fun resolveWidgetAccountKey(
     runCatching { preferences.getAccessToken() }
     preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
     return StoredAccount.buildAccountKey(preferences.host, login)
+}
+
+internal data class ContributionCalendarSnapshot(
+    val isSignedIn: Boolean = false,
+    val loadError: Boolean = false,
+    val userLogin: String = "",
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val calendar: ContributionCalendar = ContributionCalendar(),
+)
+
+internal suspend fun loadContributionCalendarSnapshot(
+    context: Context,
+): ContributionCalendarSnapshot {
+    val entryPoint = try {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            LitHubWidgetEntryPoint::class.java,
+        )
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        return ContributionCalendarSnapshot(
+            isSignedIn = false,
+            loadError = true,
+            themeMode = ThemeMode.SYSTEM,
+        )
+    }
+    val repo = entryPoint.repository()
+    val prefs = entryPoint.preferences()
+    return loadContributionCalendarSnapshot(
+        readThemeMode = { prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM },
+        readUserLogin = { prefs.cachedUserFlow.firstOrNull()?.login },
+        resolveAccountKey = { login -> resolveWidgetAccountKey(prefs, login) },
+        readCachedEntry = { accountKey -> prefs.getCachedContributionCalendarEntry(accountKey) },
+        fetchCalendar = { login -> repo.getUserContributionCalendar(login) },
+        saveCachedEntry = { accountKey, calendar ->
+            prefs.saveCachedContributionCalendarEntry(accountKey, calendar)
+        },
+    )
+}
+
+internal suspend fun loadContributionCalendarSnapshot(
+    readThemeMode: suspend () -> ThemeMode,
+    readUserLogin: suspend () -> String?,
+    resolveAccountKey: suspend (login: String) -> String,
+    readCachedEntry: suspend (accountKey: String) -> ContributionCalendarCacheEntry?,
+    fetchCalendar: suspend (login: String) -> Result<ContributionCalendar>,
+    saveCachedEntry: suspend (accountKey: String, calendar: ContributionCalendar) -> Unit,
+    ttlMs: Long = ContributionCalendarCacheEntry.DEFAULT_TTL_MS,
+    nowMs: Long = System.currentTimeMillis(),
+): ContributionCalendarSnapshot {
+    var resolvedThemeMode = ThemeMode.SYSTEM
+    var resolvedSignedIn = false
+    return try {
+        resolvedThemeMode = readThemeMode()
+        val userLogin = readUserLogin()
+        if (userLogin.isNullOrBlank()) {
+            return ContributionCalendarSnapshot(
+                isSignedIn = false,
+                themeMode = resolvedThemeMode,
+            )
+        }
+        resolvedSignedIn = true
+
+        val accountKey = resolveAccountKey(userLogin)
+        val cachedEntry = readCachedEntry(accountKey)
+        var calendar = cachedEntry?.calendar
+        var networkFailed = false
+        val shouldFetch = cachedEntry == null ||
+            cachedEntry.calendar.isEmpty ||
+            !cachedEntry.isFresh(ttlMs = ttlMs, nowMs = nowMs)
+        if (shouldFetch) {
+            val fetchResult = try {
+                fetchCalendar(userLogin)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            val fetched = fetchResult.getOrNull()
+            if (fetched != null && !fetched.isEmpty) {
+                calendar = fetched
+                try {
+                    saveCachedEntry(accountKey, fetched)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    // Best-effort cache write; widget can still render fetched data.
+                }
+            } else if (fetchResult.isFailure) {
+                networkFailed = true
+            }
+        }
+
+        ContributionCalendarSnapshot(
+            isSignedIn = true,
+            loadError = networkFailed && (calendar == null || calendar.isEmpty),
+            userLogin = userLogin,
+            themeMode = resolvedThemeMode,
+            calendar = calendar ?: ContributionCalendar(),
+        )
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        ContributionCalendarSnapshot(
+            isSignedIn = resolvedSignedIn,
+            loadError = true,
+            themeMode = resolvedThemeMode,
+        )
+    }
 }
 
 class RefreshAllWidgetsAction : ActionCallback {
@@ -323,6 +446,181 @@ internal fun EditorialErrorState(
                 fontSize = 12.sp,
             ),
         )
+    }
+}
+
+@Composable
+internal fun EditorialStatusCard(
+    context: Context,
+    themeMode: ThemeMode,
+    palette: LitHubWidgetPalette,
+    isError: Boolean,
+    onRetry: Action = actionRunCallback<RefreshAllWidgetsAction>(),
+    onOpenApp: Action = actionStartActivity(tabIntent(context, "today")),
+) {
+    EditorialWidgetCard(themeMode = themeMode) {
+        if (isError) {
+            EditorialErrorState(
+                context = context,
+                palette = palette,
+                onRetry = onRetry,
+            )
+        } else {
+            EditorialSignedOutState(
+                context = context,
+                palette = palette,
+                onOpenApp = onOpenApp,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EditorialListHeader(
+    context: Context,
+    title: String,
+    count: Int,
+    palette: LitHubWidgetPalette,
+    onHeaderClick: Action,
+    onRefresh: Action,
+) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .clickable(onHeaderClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                maxLines = 1,
+                style = TextStyle(
+                    color = palette.secondaryInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+            if (count > 0) {
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                Text(
+                    text = count.toString(),
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = palette.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
+        Box(
+            modifier = GlanceModifier
+                .size(34.dp)
+                .clickable(onRefresh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_refresh),
+                contentDescription = context.getString(R.string.widget_refresh),
+                colorFilter = ColorFilter.tint(palette.mutedInk),
+                modifier = GlanceModifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EditorialEmptyState(
+    title: String,
+    palette: LitHubWidgetPalette,
+    onClick: Action,
+    titleFontSize: TextUnit = 14.sp,
+    subtitle: String? = null,
+) {
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .clickable(onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_check),
+            contentDescription = title,
+            colorFilter = ColorFilter.tint(palette.accent),
+            modifier = GlanceModifier.size(22.dp),
+        )
+        Spacer(modifier = GlanceModifier.height(6.dp))
+        Text(
+            text = title,
+            maxLines = 1,
+            style = TextStyle(
+                color = palette.primaryInk,
+                fontSize = titleFontSize,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = subtitle,
+                maxLines = 1,
+                style = TextStyle(
+                    color = palette.mutedInk,
+                    fontSize = 11.sp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EditorialStatusDotRow(
+    title: String,
+    subtitle: String?,
+    dotColor: ColorProvider,
+    palette: LitHubWidgetPalette,
+    onClick: Action,
+    showSubtitle: Boolean,
+) {
+    Row(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .clickable(onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = GlanceModifier
+                .size(8.dp)
+                .cornerRadius(4.dp)
+                .background(dotColor),
+        ) {}
+        Spacer(modifier = GlanceModifier.width(10.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = title,
+                maxLines = 1,
+                style = TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+            if (showSubtitle && !subtitle.isNullOrBlank()) {
+                Spacer(modifier = GlanceModifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = palette.mutedInk,
+                        fontSize = 11.sp,
+                    ),
+                )
+            }
+        }
     }
 }
 
