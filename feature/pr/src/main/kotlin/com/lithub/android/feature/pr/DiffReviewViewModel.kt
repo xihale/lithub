@@ -1004,15 +1004,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun toggleResolveComment(commentId: String) {
-        val targetThread = uiState.value.threadsByFile.values
-            .asSequence()
-            .flatten()
-            .firstOrNull { thread -> thread.comments.any { it.id == commentId } }
-            ?: return
-        toggleResolveThread(targetThread.threadId)
-    }
-
     fun openFileTreeSheet() {
         localState.update { it.copy(isFileTreeSheetOpen = true) }
     }

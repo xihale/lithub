@@ -51,7 +51,6 @@ data class IssueDetailUiState(
     val isSavingEdit: Boolean = false,
     val isUpdatingState: Boolean = false,
     val reactionCounts: ImmutableMap<String, Int> = persistentMapOf(),
-    val userReactedContents: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -138,7 +137,6 @@ class IssueDetailViewModel @Inject constructor(
                     isSavingEdit = false,
                     isUpdatingState = false,
                     reactionCounts = persistentMapOf(),
-                    userReactedContents = persistentSetOf(),
                     activeTriagePicker = null,
                     isLoadingTriageOptions = false,
                     triageLoadError = null,
@@ -817,44 +815,6 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
-                        )
-                    }
-                }
-        }
-    }
-
-    fun addReaction(content: String) {
-        val state = _uiState.value
-        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
-
-        val alreadyReacted = content in state.userReactedContents
-        if (alreadyReacted) {
-            _uiState.update { it.copy(snackbarMessage = "Already reacted") }
-            return
-        }
-
-        // Optimistic update
-        _uiState.update { current ->
-            val updatedCounts = current.reactionCounts.toMutableMap()
-            updatedCounts[content] = (updatedCounts[content] ?: 0) + 1
-            current.copy(
-                reactionCounts = updatedCounts.toImmutableMap(),
-                userReactedContents = (current.userReactedContents + content).toImmutableSet(),
-            )
-        }
-
-        viewModelScope.launch {
-            repository.addIssueReaction(state.owner, state.repo, state.issueNumber, content)
-                .onFailure { error ->
-                    // Revert optimistic update on failure
-                    _uiState.update { current ->
-                        val reverted = current.reactionCounts.toMutableMap()
-                        val next = (reverted[content] ?: 1) - 1
-                        if (next <= 0) reverted.remove(content) else reverted[content] = next
-                        current.copy(
-                            reactionCounts = reverted.toImmutableMap(),
-                            userReactedContents = (current.userReactedContents - content).toImmutableSet(),
                             snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }

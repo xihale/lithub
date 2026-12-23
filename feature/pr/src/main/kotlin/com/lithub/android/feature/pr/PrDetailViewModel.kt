@@ -22,13 +22,10 @@ import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -98,8 +95,6 @@ data class PrDetailUiState(
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
     val isTracked: Boolean = false,
-    val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
-    val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
@@ -185,8 +180,6 @@ private data class PrLocalOverrides(
     val checkJobLogsError: String? = null,
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
-    val descriptionReactions: Map<String, Int> = emptyMap(),
-    val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
@@ -326,8 +319,6 @@ class PrDetailViewModel @Inject constructor(
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
             isTracked = isCurrentTracked,
-            descriptionReactions = local.descriptionReactions.toImmutableMap(),
-            descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
             isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
@@ -694,46 +685,6 @@ class PrDetailViewModel @Inject constructor(
 
     fun toggleChecksExpanded() {
         localState.update { it.copy(checksExpanded = !it.checksExpanded) }
-    }
-
-    fun toggleDescriptionReaction(rawContent: String) {
-        val apiContent = reactionKeyToApiContent(rawContent)
-        val alreadyReacted = apiContent in localState.value.descriptionViewerReactions
-        if (alreadyReacted) {
-            localState.update { it.copy(snackbarMessage = "Already reacted") }
-            return
-        }
-        val (owner, repo) = repoOwnerAndName() ?: return
-        val number = uiState.value.pr?.number ?: prKey.value?.prNumber ?: return
-
-        localState.update { state ->
-            val next = state.descriptionReactions.toMutableMap()
-            next[apiContent] = (next[apiContent] ?: 0) + 1
-            state.copy(
-                descriptionReactions = next,
-                descriptionViewerReactions = state.descriptionViewerReactions + apiContent,
-            )
-        }
-
-        viewModelScope.launch {
-            repository.addIssueReaction(
-                owner = owner,
-                repo = repo,
-                number = number,
-                content = apiContent,
-            ).onFailure { error ->
-                localState.update { state ->
-                    val reverted = state.descriptionReactions.toMutableMap()
-                    val nextCount = (reverted[apiContent] ?: 1) - 1
-                    if (nextCount <= 0) reverted.remove(apiContent) else reverted[apiContent] = nextCount
-                    state.copy(
-                        descriptionReactions = reverted,
-                        descriptionViewerReactions = state.descriptionViewerReactions - apiContent,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
-                    )
-                }
-            }
-        }
     }
 
     fun toggleCommentReaction(comment: TimelineComment, rawContent: String) {

@@ -2818,28 +2818,6 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to post comment on issue #%d", number)
     }
 
-    override suspend fun addIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        content: String,
-    ): Result<Unit> = runCatching {
-        val token = preferences.getAccessToken()
-        require(!token.isNullOrBlank()) { "Sign in to GitHub to add reactions" }
-        val response = apiService.createIssueReaction(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            request = GitHubCreateReactionRequestDto(content = content.trim()),
-        )
-        if (!response.isSuccessful) {
-            error("Failed to add reaction (HTTP ${response.code()})")
-        }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to add reaction on #%d", number)
-    }
-
     override suspend fun updatePullRequest(
         repoFullName: String,
         prNumber: Int,

@@ -1605,14 +1605,6 @@ interface GitHubApiService {
         @Body request: GitHubUpdateIssueRequestDto,
     ): GitHubIssueDto
 
-    @POST("repos/{owner}/{repo}/issues/{issue_number}/reactions")
-    suspend fun createIssueReaction(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("issue_number") issueNumber: Int,
-        @Body request: GitHubCreateReactionRequestDto,
-    ): Response<Unit>
-
     @PATCH("repos/{owner}/{repo}/pulls/{pull_number}")
     suspend fun updatePullRequest(
         @Path("owner") owner: String,

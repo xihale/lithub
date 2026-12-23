@@ -293,7 +293,6 @@ interface LitHubRepository {
         milestone: Int? = null,
     ): Result<IssueDetail>
     suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment>
-    suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit>
     suspend fun updatePullRequest(
         repoFullName: String,
         prNumber: Int,
