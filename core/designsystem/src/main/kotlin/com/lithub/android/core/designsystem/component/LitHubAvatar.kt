@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -94,57 +96,72 @@ fun LitHubAvatar(
         (size.value * 0.42f).coerceIn(10f, 32f).sp
     }
 
-    val clickableModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
-    } else {
-        Modifier
-    }
-
     var imageLoaded by remember(resolvedUrl) { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(bgColor)
-            .then(clickableModifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!imageLoaded) {
-            Text(
-                text = initial,
-                style = TextStyle(
-                    color = fgColor,
-                    fontFamily = LitHubSansFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = fontSize,
-                    lineHeight = fontSize,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
+    val avatarContent: @Composable (Modifier) -> Unit = { visualModifier ->
+        Box(
+            modifier = visualModifier
+                .size(size)
+                .clip(CircleShape)
+                .background(bgColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!imageLoaded) {
+                Text(
+                    text = initial,
+                    style = TextStyle(
+                        color = fgColor,
+                        fontFamily = LitHubSansFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = fontSize,
+                        lineHeight = fontSize,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
                     ),
-                ),
-                maxLines = 1,
-            )
-        }
-
-        if (resolvedUrl != null) {
-            val request = remember(resolvedUrl, sizePx, context) {
-                ImageRequest.Builder(context)
-                    .data(resolvedUrl)
-                    .size(sizePx, sizePx)
-                    .crossfade(150)
-                    .build()
+                    maxLines = 1,
+                )
             }
-            AsyncImage(
-                model = request,
-                contentDescription = fallbackName,
-                contentScale = ContentScale.Crop,
-                onSuccess = { imageLoaded = true },
-                onError = { imageLoaded = false },
-                modifier = Modifier.fillMaxSize(),
-            )
+
+            if (resolvedUrl != null) {
+                val request = remember(resolvedUrl, sizePx, context) {
+                    ImageRequest.Builder(context)
+                        .data(resolvedUrl)
+                        .size(sizePx, sizePx)
+                        .crossfade(150)
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = fallbackName,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { imageLoaded = true },
+                    onError = { imageLoaded = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+    }
+
+    if (onClick != null) {
+        Box(
+            modifier = modifier
+                .sizeIn(
+                    minWidth = LitHubMinTouchTargetSize,
+                    minHeight = LitHubMinTouchTargetSize,
+                )
+                .clip(CircleShape)
+                .clickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            avatarContent(Modifier)
+        }
+    } else {
+        avatarContent(modifier)
     }
 }

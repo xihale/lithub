@@ -1,5 +1,10 @@
 package com.lithub.android.widget
 
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,14 +58,73 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.R
+import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.SettingsSegmentedRow
+
+/**
+ * Validates `EXTRA_APPWIDGET_ID`, enables edge-to-edge rendering, collects all four `LitHubTheme`
+ * preference flows, and invokes [content] with the resolved `appWidgetId` and `darkTheme` flag.
+ */
+internal fun ComponentActivity.setWidgetConfigContent(
+    userPreferencesDataStore: UserPreferencesDataStore,
+    content: @Composable (appWidgetId: Int, darkTheme: Boolean) -> Unit,
+) {
+    setResult(Activity.RESULT_CANCELED)
+
+    val appWidgetId = intent?.extras?.getInt(
+        AppWidgetManager.EXTRA_APPWIDGET_ID,
+        AppWidgetManager.INVALID_APPWIDGET_ID,
+    ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        finish()
+        return
+    }
+
+    enableEdgeToEdge()
+
+    setContent {
+        val themeMode by userPreferencesDataStore.themeMode
+            .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+        val dynamicColor by userPreferencesDataStore.dynamicColor
+            .collectAsStateWithLifecycle(initialValue = false)
+        val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
+            .collectAsStateWithLifecycle(initialValue = false)
+        val themeContrast by userPreferencesDataStore.themeContrast
+            .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
+        val reducedMotionEnabled by userPreferencesDataStore.reducedMotionEnabled
+            .collectAsStateWithLifecycle(initialValue = false)
+        val hapticFeedbackEnabled by userPreferencesDataStore.hapticFeedbackEnabled
+            .collectAsStateWithLifecycle(initialValue = true)
+
+        val darkTheme = when (themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        }
+
+        LitHubTheme(
+            darkTheme = darkTheme,
+            dynamicColor = dynamicColor,
+            pureBlackDarkMode = pureBlackDarkMode,
+            themeContrast = ThemeContrast.fromStorageValue(themeContrast),
+            reducedMotion = reducedMotionEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+        ) {
+            content(appWidgetId, darkTheme)
+        }
+    }
+}
 
 /**
  * Shared flat, edge-to-edge editorial scaffold for Glance widget configuration activities,

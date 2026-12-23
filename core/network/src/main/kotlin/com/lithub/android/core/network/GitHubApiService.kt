@@ -132,9 +132,15 @@ data class GitHubNotificationDto(
 )
 
 @Serializable
+data class GitHubPullRequestBranchRepoDto(
+    @SerialName("full_name") val fullName: String = "",
+)
+
+@Serializable
 data class GitHubPullRequestBranchDto(
     val ref: String = "",
     val sha: String = "",
+    val repo: GitHubPullRequestBranchRepoDto? = null,
 )
 
 @Serializable
@@ -368,6 +374,7 @@ data class GitHubPullRequestReviewDto(
 data class GitHubMergePullRequestRequestDto(
     @SerialName("merge_method") val mergeMethod: String,
     @SerialName("commit_title") val commitTitle: String? = null,
+    @SerialName("commit_message") val commitMessage: String? = null,
 )
 
 @Serializable
@@ -744,25 +751,6 @@ data class GitHubUpdatePullRequestRequestDto(
 )
 
 @Serializable
-data class GitHubCreatePullRequestCommentRequestDto(
-    val body: String,
-    @SerialName("commit_id") val commitId: String,
-    val path: String,
-    val line: Int,
-    val side: String,
-)
-
-@Serializable
-data class GitHubPullRequestReviewCommentDto(
-    val id: Long = 0,
-    val user: GitHubOwnerDto = GitHubOwnerDto(),
-    val body: String = "",
-    val path: String = "",
-    val line: Int? = null,
-    @SerialName("created_at") val createdAt: String = "",
-)
-
-@Serializable
 data class GitHubCreateRepoRequestDto(
     val name: String,
     val description: String = "",
@@ -998,7 +986,8 @@ interface GitHubApiService {
     @GET("notifications")
     suspend fun getNotifications(
         @Query("all") all: Boolean = false,
-        @Query("per_page") perPage: Int = 30,
+        @Query("per_page") perPage: Int = 50,
+        @Query("page") page: Int = 1,
     ): List<GitHubNotificationDto>
 
     @GET("user/repos")
@@ -1027,15 +1016,6 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
     ): GitHubReadmeDto
-
-    @GET("repos/{owner}/{repo}/pulls")
-    suspend fun getPullRequests(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Query("state") state: String = "open",
-        @Query("per_page") perPage: Int = 10,
-        @Query("page") page: Int = 1,
-    ): List<GitHubPullRequestDto>
 
     @GET("repos/{owner}/{repo}/pulls")
     suspend fun getPullRequestsPaged(
@@ -1169,15 +1149,6 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 20,
         @Query("page") page: Int = 1,
     ): Response<GitHubSearchIssuesResponseDto>
-
-    @GET("search/commits")
-    suspend fun searchCommits(
-        @Query("q") query: String,
-        @Query("sort") sort: String? = null,
-        @Query("order") order: String? = null,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GitHubSearchCommitsResponseDto
 
     @GET("search/commits")
     suspend fun searchCommitsPaged(
@@ -1501,6 +1472,23 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 25,
         @Query("page") page: Int = 1,
+        @Query("actor") actor: String? = null,
+        @Query("branch") branch: String? = null,
+        @Query("event") event: String? = null,
+        @Query("status") status: String? = null,
+    ): Response<GitHubWorkflowRunsResponseDto>
+
+    @GET("repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs")
+    suspend fun getWorkflowRunsByWorkflowPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("workflow_id") workflowId: Long,
+        @Query("per_page") perPage: Int = 25,
+        @Query("page") page: Int = 1,
+        @Query("actor") actor: String? = null,
+        @Query("branch") branch: String? = null,
+        @Query("event") event: String? = null,
+        @Query("status") status: String? = null,
     ): Response<GitHubWorkflowRunsResponseDto>
 
     @GET("repos/{owner}/{repo}/actions/runs/{runId}/jobs")
@@ -1605,12 +1593,28 @@ interface GitHubApiService {
         @Body request: GitHubUpdateIssueRequestDto,
     ): GitHubIssueDto
 
+    @GET("repos/{owner}/{repo}/issues/{issue_number}/reactions")
+    suspend fun getIssueReactions(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubReactionItemDto>
+
     @POST("repos/{owner}/{repo}/issues/{issue_number}/reactions")
     suspend fun createIssueReaction(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Path("issue_number") issueNumber: Int,
         @Body request: GitHubCreateReactionRequestDto,
+    ): Response<Unit>
+
+    @DELETE("repos/{owner}/{repo}/issues/{issue_number}/reactions/{reaction_id}")
+    suspend fun deleteIssueReaction(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Path("reaction_id") reactionId: Long,
     ): Response<Unit>
 
     @PATCH("repos/{owner}/{repo}/pulls/{pull_number}")
@@ -1628,14 +1632,6 @@ interface GitHubApiService {
         @Path("pull_number") pullNumber: Int,
         @Query("per_page") perPage: Int = 50,
     ): List<GitHubCommitDto>
-
-    @POST("repos/{owner}/{repo}/pulls/{pull_number}/comments")
-    suspend fun createPullRequestComment(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("pull_number") pullNumber: Int,
-        @Body request: GitHubCreatePullRequestCommentRequestDto,
-    ): GitHubPullRequestReviewCommentDto
 
     @PUT("notifications/threads/{thread_id}/subscription")
     suspend fun setNotificationThreadSubscription(
@@ -1808,7 +1804,7 @@ interface GitHubApiService {
         @Path("issue_number") issueNumber: Int,
         @Query("per_page") perPage: Int = 100,
         @Query("page") page: Int = 1,
-    ): List<JsonObject>
+    ): Response<List<JsonObject>>
 
     @GET("repos/{owner}/{repo}/pulls/{pull_number}/reviews")
     suspend fun getPullRequestReviews(

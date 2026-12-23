@@ -473,6 +473,8 @@ interface UserPreferencesStore : AuthSessionStore {
         )
     val onboardingCompleted: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
+    val inboxNotificationPromptDismissed: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setCodeTheme(theme: CodeTheme)
     suspend fun setDynamicColor(enabled: Boolean) {}
@@ -501,6 +503,8 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setDnsOptimizationSnapshotJson(json: String) {}
     suspend fun getOnboardingCompleted(): Boolean = false
     suspend fun setOnboardingCompleted(completed: Boolean) {}
+    suspend fun getInboxNotificationPromptDismissed(): Boolean = false
+    suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
     suspend fun getWidgetRepo(widgetId: Int): String? = null
     suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
     suspend fun getViewerStarListsCacheJson(): String? = null
@@ -530,8 +534,6 @@ interface UserPreferencesStore : AuthSessionStore {
         repo: com.lithub.android.core.model.RepoSummary,
         updatedAtEpochMs: Long = System.currentTimeMillis(),
     ) {}
-    fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> =
-        kotlinx.coroutines.flow.flowOf(null)
     suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? = null
     suspend fun saveCachedContributionCalendarEntry(
         accountKey: String,

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -67,6 +67,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -97,6 +98,7 @@ data class RepoSettingsUiState(
     val settings: RepoSettings? = null,
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
     val savingField: String? = null,
     val errorMessage: String? = null,
@@ -135,12 +137,18 @@ class RepoSettingsViewModel @Inject constructor(
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
         loadJob?.cancel()
-        loadSettings(state.owner, state.repo)
+        loadSettings(state.owner, state.repo, isRefresh = state.settings != null)
     }
 
-    private fun loadSettings(owner: String, repo: String) {
+    private fun loadSettings(owner: String, repo: String, isRefresh: Boolean = false) {
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh,
+                    isRefreshing = isRefresh,
+                    errorMessage = if (isRefresh) it.errorMessage else null,
+                )
+            }
             val (settingsResult, branchesResult) = coroutineScope {
                 val settingsDeferred = async { repository.getRepoSettings(owner, repo) }
                 val branchesDeferred = async { repository.getRepoBranches(owner, repo) }
@@ -151,7 +159,7 @@ class RepoSettingsViewModel @Inject constructor(
             ) {
                 return@launch
             }
-            val branches = branchesResult.getOrDefault(emptyList()).toImmutableList()
+            val branches = branchesResult.getOrDefault(_uiState.value.branches).toImmutableList()
             settingsResult.fold(
                 onSuccess = { settings ->
                     _uiState.update {
@@ -159,6 +167,7 @@ class RepoSettingsViewModel @Inject constructor(
                             settings = settings,
                             branches = branches,
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
                             errorMessage = null,
                         )
@@ -169,8 +178,13 @@ class RepoSettingsViewModel @Inject constructor(
                         it.copy(
                             branches = branches,
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = if (isRefresh && it.settings != null) {
+                                it.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
                         )
                     }
                 },
@@ -262,7 +276,7 @@ class RepoSettingsViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RepoSettingsScreen(
     owner: String,
@@ -312,36 +326,30 @@ fun RepoSettingsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                title = "Settings",
-                subtitle = "$owner/$repo",
-                onBack = onDismiss,
-                actions = {
-                    IconButton(
-                        onClick = viewModel::refresh,
-                        enabled = !uiState.isLoading && !uiState.isSaving,
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Sync,
-                            contentDescription = "Refresh settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
+    RepoSubpageScaffold(
+        title = "Settings",
+        subtitle = "$owner/$repo",
+        onBack = onDismiss,
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = viewModel::refresh,
+        modifier = modifier,
+        actions = {
+            IconButton(
+                onClick = viewModel::refresh,
+                enabled = !uiState.isLoading && !uiState.isRefreshing && !uiState.isSaving,
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Sync,
+                    contentDescription = "Refresh settings",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
-    ) { innerPadding ->
+    ) { _ ->
         when {
             uiState.isLoading && settings == null -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = navBarBottom + 24.dp),
                 ) {
                     item { LitHubListSkeleton(itemCount = 6) }
@@ -352,7 +360,6 @@ fun RepoSettingsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding())
                         .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -369,9 +376,7 @@ fun RepoSettingsScreen(
                 val extended = LitHubTheme.extendedColors
 
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 28.dp),
                 ) {
                     if (settings.isArchived) {
@@ -889,43 +894,24 @@ fun RepoSettingsScreen(
 
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
-        LitHubAlertDialog(
-            onDismissRequest = { showArchiveConfirmDialog = false },
-            title = {
-                Text(if (nextArchived) "Archive repository?" else "Unarchive repository?")
+        LitHubConfirmationDialog(
+            title = if (nextArchived) "Archive repository?" else "Unarchive repository?",
+            message = if (nextArchived) {
+                "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
+            } else {
+                "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
             },
-            text = {
-                Text(
-                    if (nextArchived) {
-                        "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
-                    } else {
-                        "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
-                    },
+            confirmLabel = if (nextArchived) "Archive" else "Unarchive",
+            isDestructive = nextArchived,
+            onConfirm = {
+                showArchiveConfirmDialog = false
+                applySetting(
+                    fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
+                    request = UpdateRepoSettingsRequest(isArchived = nextArchived),
+                    successMessage = if (nextArchived) "Repository archived" else "Repository unarchived",
                 )
             },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (nextArchived) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        contentColor = if (nextArchived) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    onClick = {
-                        showArchiveConfirmDialog = false
-                        applySetting(
-                            fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
-                            request = UpdateRepoSettingsRequest(isArchived = nextArchived),
-                            successMessage = if (nextArchived) "Repository archived" else "Repository unarchived",
-                        )
-                    },
-                ) {
-                    Text(if (nextArchived) "Archive" else "Unarchive")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showArchiveConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showArchiveConfirmDialog = false },
         )
     }
 }
@@ -1031,7 +1017,6 @@ private fun RepoSettingsValueRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepoSettingsTopicsRow(
     topics: List<String>,
@@ -1111,13 +1096,18 @@ private fun RepoSettingsToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val haptics = rememberLitHubHaptics()
+    val handleCheckedChange: (Boolean) -> Unit = { next ->
+        if (next) haptics.toggleOn() else haptics.toggleOff()
+        onCheckedChange(next)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .alpha(if (enabled) 1f else 0.55f)
             .clickable(enabled = enabled, role = Role.Switch) {
-                onCheckedChange(!checked)
+                handleCheckedChange(!checked)
             }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1150,7 +1140,7 @@ private fun RepoSettingsToggleRow(
         } else {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = handleCheckedChange,
                 enabled = enabled,
             )
         }

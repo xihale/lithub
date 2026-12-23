@@ -18,6 +18,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -69,6 +70,7 @@ data class UserProfileUiState(
     val reposPage: Int = 1,
     val hasMoreRepos: Boolean = false,
     val isLoadingMoreRepos: Boolean = false,
+    val reposLoadMoreError: String? = null,
 
     val events: ImmutableList<GitHubEventItem> = persistentListOf(),
     val contributionCalendar: ContributionCalendar = ContributionCalendar(),
@@ -132,6 +134,7 @@ data class UserProfileUiState(
     val orgMembersPage: Int = 1,
     val hasMoreOrgMembers: Boolean = false,
     val isLoadingMoreOrgMembers: Boolean = false,
+    val orgMembersLoadMoreError: String? = null,
     val orgTeams: ImmutableList<OrgTeamSummary> = persistentListOf(),
     val isLoadingOrgTeams: Boolean = false,
     val orgTeamsLoaded: Boolean = false,
@@ -160,9 +163,21 @@ private fun computeSortedRepos(
 }
 
 @HiltViewModel
-class UserProfileViewModel @Inject constructor(
-    private val repository: LitHubRepository,
-) : ViewModel() {
+class UserProfileViewModel : ViewModel {
+
+    private val repository: LitHubRepository
+
+    @Inject
+    constructor(repository: LitHubRepository) : super() {
+        this.repository = repository
+    }
+
+    internal constructor(
+        repository: LitHubRepository,
+        viewModelScope: CoroutineScope,
+    ) : super(viewModelScope) {
+        this.repository = repository
+    }
 
     private val _uiState = MutableStateFlow(UserProfileUiState())
     val uiState: StateFlow<UserProfileUiState> = _uiState.asStateFlow()
@@ -413,13 +428,14 @@ class UserProfileViewModel @Inject constructor(
             current.copy(
                 repoSort = sort,
                 sortedRepos = computeSortedRepos(current.repos, sort),
+                reposLoadMoreError = null,
             )
         }
     }
 
     fun toggleFollow() {
         val currentProfile = _uiState.value.profile ?: return
-        if (currentProfile.isCurrentUser || _uiState.value.isFollowPending) return
+        if (currentProfile.isCurrentUser || isOrgProfile(currentProfile) || _uiState.value.isFollowPending) return
 
         val willFollow = !currentProfile.isFollowing
         val optimisticFollowers = (currentProfile.followers + if (willFollow) 1 else -1).coerceAtLeast(0)
@@ -887,7 +903,7 @@ class UserProfileViewModel @Inject constructor(
         val state = _uiState.value
         if (username.isEmpty() || !state.hasMoreOrgMembers || state.isLoadingMoreOrgMembers || state.isLoadingOrgMembers) return
         val nextPage = state.orgMembersPage + 1
-        _uiState.update { it.copy(isLoadingMoreOrgMembers = true) }
+        _uiState.update { it.copy(isLoadingMoreOrgMembers = true, orgMembersLoadMoreError = null) }
         viewModelScope.launch {
             repository.getOrgMembersPaged(username, page = nextPage).fold(
                 onSuccess = { paged ->
@@ -900,16 +916,19 @@ class UserProfileViewModel @Inject constructor(
                             orgMembersPage = paged.page,
                             hasMoreOrgMembers = paged.hasNextPage,
                             isLoadingMoreOrgMembers = false,
+                            orgMembersLoadMoreError = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    val message = GitHubErrorFormatter.format(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreOrgMembers = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            orgMembersLoadMoreError = message,
+                            snackbarMessage = message,
                         )
                     }
                 },
@@ -923,7 +942,7 @@ class UserProfileViewModel @Inject constructor(
         if (username.isEmpty() || !state.hasMoreRepos || state.isLoadingMoreRepos || state.isLoadingRepos) return
         val nextPage = state.reposPage + 1
         val apiSort = if (state.repoSort == UserRepoSort.NAME) "full_name" else "updated"
-        _uiState.update { it.copy(isLoadingMoreRepos = true) }
+        _uiState.update { it.copy(isLoadingMoreRepos = true, reposLoadMoreError = null) }
         viewModelScope.launch {
             repository.getUserReposPaged(username, sort = apiSort, page = nextPage).fold(
                 onSuccess = { paged ->
@@ -939,16 +958,19 @@ class UserProfileViewModel @Inject constructor(
                             reposPage = paged.page,
                             hasMoreRepos = paged.hasNextPage,
                             isLoadingMoreRepos = false,
+                            reposLoadMoreError = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    val message = GitHubErrorFormatter.format(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreRepos = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            reposLoadMoreError = message,
+                            snackbarMessage = message,
                         )
                     }
                 },
@@ -1191,7 +1213,14 @@ class UserProfileViewModel @Inject constructor(
 
     private suspend fun fetchRepos(username: String, sort: UserRepoSort, force: Boolean) {
         if (!force && _uiState.value.reposLoaded) return
-        _uiState.update { it.copy(isLoadingRepos = true, reposError = null, isLoadingMoreRepos = false) }
+        _uiState.update {
+            it.copy(
+                isLoadingRepos = true,
+                reposError = null,
+                isLoadingMoreRepos = false,
+                reposLoadMoreError = null,
+            )
+        }
         val apiSort = if (sort == UserRepoSort.NAME) "full_name" else "updated"
         repository.getUserReposPaged(username, sort = apiSort, page = 1).fold(
             onSuccess = { paged ->
@@ -1208,6 +1237,7 @@ class UserProfileViewModel @Inject constructor(
                         reposPage = paged.page,
                         hasMoreRepos = paged.hasNextPage,
                         isLoadingMoreRepos = false,
+                        reposLoadMoreError = null,
                     )
                 }
             },
@@ -1220,6 +1250,7 @@ class UserProfileViewModel @Inject constructor(
                         reposError = GitHubErrorFormatter.format(error),
                         hasMoreRepos = false,
                         isLoadingMoreRepos = false,
+                        reposLoadMoreError = null,
                     )
                 }
             },
@@ -1458,7 +1489,14 @@ class UserProfileViewModel @Inject constructor(
 
     private suspend fun fetchOrgMembers(org: String, force: Boolean) {
         if (!force && _uiState.value.orgMembersLoaded) return
-        _uiState.update { it.copy(isLoadingOrgMembers = true, orgMembersError = null, isLoadingMoreOrgMembers = false) }
+        _uiState.update {
+            it.copy(
+                isLoadingOrgMembers = true,
+                orgMembersError = null,
+                isLoadingMoreOrgMembers = false,
+                orgMembersLoadMoreError = null,
+            )
+        }
         repository.getOrgMembersPaged(org, page = 1).fold(
             onSuccess = { paged ->
                 if (!activeUsername.equals(org, ignoreCase = true)) return
@@ -1471,6 +1509,7 @@ class UserProfileViewModel @Inject constructor(
                         orgMembersPage = paged.page,
                         hasMoreOrgMembers = paged.hasNextPage,
                         isLoadingMoreOrgMembers = false,
+                        orgMembersLoadMoreError = null,
                     )
                 }
             },
@@ -1483,6 +1522,7 @@ class UserProfileViewModel @Inject constructor(
                         orgMembersError = GitHubErrorFormatter.format(error),
                         hasMoreOrgMembers = false,
                         isLoadingMoreOrgMembers = false,
+                        orgMembersLoadMoreError = null,
                     )
                 }
             },
@@ -1528,7 +1568,7 @@ class UserProfileViewModel @Inject constructor(
                     it.copy(
                         isLoadingOrgTeams = false,
                         orgTeamsError = if (isScopeOrForbidden) {
-                            "Teams require organization membership and the read:org OAuth scope. Sign out and sign back in to grant read:org access."
+                            "You need to be a member of this organization to view its teams. If you are already a member, sign out and sign back in to refresh your organization permissions."
                         } else {
                             formatted
                         },
