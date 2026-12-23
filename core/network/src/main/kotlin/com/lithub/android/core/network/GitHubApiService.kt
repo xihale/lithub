@@ -1755,7 +1755,7 @@ interface GitHubApiService {
         @Path("issue_number") issueNumber: Int,
         @Query("per_page") perPage: Int = 100,
         @Query("page") page: Int = 1,
-    ): List<JsonObject>
+    ): Response<List<JsonObject>>
 
     @GET("repos/{owner}/{repo}/pulls/{pull_number}/reviews")
     suspend fun getPullRequestReviews(

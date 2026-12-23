@@ -136,6 +136,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -556,6 +557,7 @@ fun PrDetailScreen(
                         } else {
                             0
                         }
+                        val loadingMoreTrailingCount = if (uiState.isLoadingMoreTimeline) 1 else 0
                         val targetOffsetFromEnd = remember(
                             targetCommentId,
                             displayEvents,
@@ -563,6 +565,7 @@ fun PrDetailScreen(
                             unmatchedComments,
                             loadedPr.comments,
                             lowSignalTrailingCount,
+                            loadingMoreTrailingCount,
                         ) {
                             if (targetCommentId == null || targetCommentId <= 0L) {
                                 null
@@ -579,12 +582,16 @@ fun PrDetailScreen(
                                     }
                                 }
                                 if (primaryIdx >= 0) {
-                                    (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size
+                                    (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size + loadingMoreTrailingCount
                                 } else {
                                     val unmatchedIdx = unmatchedComments.indexOfFirst {
                                         it.databaseId == targetCommentId || it.id == targetCommentId.toString()
                                     }
-                                    if (unmatchedIdx >= 0) unmatchedComments.size - unmatchedIdx else null
+                                    if (unmatchedIdx >= 0) {
+                                        (unmatchedComments.size - unmatchedIdx) + loadingMoreTrailingCount
+                                    } else {
+                                        null
+                                    }
                                 }
                             } else {
                                 val commentIdx = loadedPr.comments.indexOfFirst {
@@ -592,6 +599,28 @@ fun PrDetailScreen(
                                 }
                                 if (commentIdx >= 0) loadedPr.comments.size - commentIdx else null
                             }
+                        }
+                        LaunchedEffect(
+                            listState,
+                            uiState.timelineHasMore,
+                            uiState.isLoadingMoreTimeline,
+                            uiState.isLoadingTimeline,
+                        ) {
+                            if (!uiState.timelineHasMore || uiState.isLoadingMoreTimeline || uiState.isLoadingTimeline) {
+                                return@LaunchedEffect
+                            }
+                            snapshotFlow {
+                                val layoutInfo = listState.layoutInfo
+                                val totalItems = layoutInfo.totalItemsCount
+                                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                totalItems > 0 && lastVisibleIndex >= (totalItems - 5).coerceAtLeast(0)
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearEnd ->
+                                    if (nearEnd) {
+                                        viewModel.loadNextTimelinePage()
+                                    }
+                                }
                         }
                         LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
                             val target = targetCommentId ?: return@LaunchedEffect
@@ -799,7 +828,13 @@ fun PrDetailScreen(
                                         LitHubZenDisclosureRow(
                                             label = "$count timeline ${if (count == 1) "event" else "events"}",
                                             expanded = timelineEventsExpanded,
-                                            onToggle = { timelineEventsExpanded = !timelineEventsExpanded },
+                                            onToggle = {
+                                                val nextExpanded = !timelineEventsExpanded
+                                                timelineEventsExpanded = nextExpanded
+                                                if (nextExpanded && uiState.timelineHasMore && !uiState.isLoadingMoreTimeline) {
+                                                    viewModel.loadNextTimelinePage()
+                                                }
+                                            },
                                         )
                                     }
                                     if (timelineEventsExpanded) {
@@ -855,6 +890,22 @@ fun PrDetailScreen(
                                             onUserClick = onUserClick,
                                             onOpenUrl = onOpenUrl,
                                         )
+                                    }
+                                }
+
+                                if (uiState.isLoadingMoreTimeline) {
+                                    item(key = "pr-timeline-loading-more", contentType = "timeline-loading") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
                                     }
                                 }
                             } else if (loadedPr.comments.isEmpty()) {

@@ -27,6 +27,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -82,6 +83,10 @@ data class PrDetailUiState(
     val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
     val reviewerSummaries: ImmutableList<PrReviewSummary> = persistentListOf(),
     val isLoadingTimeline: Boolean = false,
+    val timelineCurrentPage: Int = 0,
+    val timelineLastPage: Int? = null,
+    val timelineHasMore: Boolean = false,
+    val isLoadingMoreTimeline: Boolean = false,
     // A6: Check run drilldown
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: ImmutableList<CheckRunAnnotation> = persistentListOf(),
@@ -170,6 +175,10 @@ private data class PrLocalOverrides(
     val timelineEvents: List<PrTimelineEvent> = emptyList(),
     val reviews: List<PrReviewSummary> = emptyList(),
     val isLoadingTimeline: Boolean = false,
+    val timelineCurrentPage: Int = 0,
+    val timelineLastPage: Int? = null,
+    val timelineHasMore: Boolean = false,
+    val isLoadingMoreTimeline: Boolean = false,
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
     val isLoadingCheckAnnotations: Boolean = false,
@@ -221,15 +230,30 @@ private data class PrLocalOverrides(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class PrDetailViewModel @Inject constructor(
+class PrDetailViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        externalScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = externalScope ?: viewModelScope
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
+    private var loadMoreTimelineJob: Job? = null
     private var reviewsJob: Job? = null
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
@@ -308,6 +332,10 @@ class PrDetailViewModel @Inject constructor(
             timelineEvents = filteredTimeline.toImmutableList(),
             reviewerSummaries = deduplicatedReviewers.toImmutableList(),
             isLoadingTimeline = local.isLoadingTimeline,
+            timelineCurrentPage = local.timelineCurrentPage,
+            timelineLastPage = local.timelineLastPage,
+            timelineHasMore = local.timelineHasMore,
+            isLoadingMoreTimeline = local.isLoadingMoreTimeline,
             selectedCheckRun = local.selectedCheckRun,
             checkAnnotations = local.checkAnnotations.toImmutableList(),
             isLoadingCheckAnnotations = local.isLoadingCheckAnnotations,
@@ -359,8 +387,8 @@ class PrDetailViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
             initialValue = PrDetailUiState(),
         )
 
@@ -369,6 +397,7 @@ class PrDetailViewModel @Inject constructor(
         if (prKey.value != next) {
             detailJob?.cancel()
             timelineJob?.cancel()
+            loadMoreTimelineJob?.cancel()
             reviewsJob?.cancel()
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
@@ -378,7 +407,7 @@ class PrDetailViewModel @Inject constructor(
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
-            detailJob = viewModelScope.launch {
+            detailJob = scope.launch {
                 val cachedFromRepository = repository.observePullRequest(repoFullName, prNumber).first()
                 if (prKey.value != next) return@launch
                 val seeded = cachedFromRepository ?: snapshot
@@ -410,7 +439,7 @@ class PrDetailViewModel @Inject constructor(
                     )
                 }
             }
-            loadTimelineAndReviews(repoFullName, prNumber)
+            loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
         }
     }
 
@@ -418,7 +447,7 @@ class PrDetailViewModel @Inject constructor(
         val key = prKey.value ?: return
         if (localState.value.isRefreshing) return
         detailJob?.cancel()
-        detailJob = viewModelScope.launch {
+        detailJob = scope.launch {
             localState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
@@ -444,10 +473,45 @@ class PrDetailViewModel @Inject constructor(
                 )
             }
         }
-        loadTimelineAndReviews(key.repoFullName, key.prNumber)
+        loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
     }
 
-    private fun loadTimelineAndReviews(repoFullName: String, prNumber: Int) {
+    fun loadNextTimelinePage() {
+        val key = prKey.value ?: return
+        val local = localState.value
+        if (!local.timelineHasMore || local.isLoadingTimeline || local.isLoadingMoreTimeline) return
+        val parts = key.repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+        val owner = parts[0]
+        val repo = parts[1]
+        val nextPage = local.timelineCurrentPage.coerceAtLeast(1) + 1
+
+        loadMoreTimelineJob?.cancel()
+        loadMoreTimelineJob = scope.launch {
+            localState.update { it.copy(isLoadingMoreTimeline = true) }
+            repository.getIssueTimelinePaged(owner, repo, key.prNumber, page = nextPage)
+                .onSuccess { pageResult ->
+                    if (prKey.value == key) {
+                        localState.update {
+                            it.copy(
+                                timelineEvents = mergeTimelineEvents(it.timelineEvents, pageResult.items),
+                                timelineCurrentPage = pageResult.page,
+                                timelineLastPage = pageResult.lastPage ?: it.timelineLastPage,
+                                timelineHasMore = pageResult.hasNextPage,
+                                isLoadingMoreTimeline = false,
+                            )
+                        }
+                    }
+                }
+                .onFailure {
+                    if (prKey.value == key) {
+                        localState.update { it.copy(isLoadingMoreTimeline = false) }
+                    }
+                }
+        }
+    }
+
+    private fun loadTimelineAndReviews(repoFullName: String, prNumber: Int, isRefresh: Boolean = false) {
         val parts = repoFullName.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
         val owner = parts[0]
@@ -455,12 +519,27 @@ class PrDetailViewModel @Inject constructor(
         val expectedKey = PrKey(repoFullName, prNumber)
 
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
-            localState.update { it.copy(isLoadingTimeline = true) }
-            repository.getIssueTimeline(owner, repo, prNumber)
-                .onSuccess { events ->
+        loadMoreTimelineJob?.cancel()
+        timelineJob = scope.launch {
+            localState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            val result = if (isRefresh) {
+                repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1) }
+            } else {
+                repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1)
+            }
+            result
+                .onSuccess { pageResult ->
                     if (prKey.value == expectedKey) {
-                        localState.update { it.copy(timelineEvents = events, isLoadingTimeline = false) }
+                        localState.update {
+                            it.copy(
+                                timelineEvents = pageResult.items,
+                                isLoadingTimeline = false,
+                                timelineCurrentPage = pageResult.page,
+                                timelineLastPage = pageResult.lastPage,
+                                timelineHasMore = pageResult.hasNextPage,
+                                isLoadingMoreTimeline = false,
+                            )
+                        }
                     }
                 }
                 .onFailure {
@@ -470,13 +549,69 @@ class PrDetailViewModel @Inject constructor(
                 }
         }
         reviewsJob?.cancel()
-        reviewsJob = viewModelScope.launch {
-            repository.getPullRequestReviews(owner, repo, prNumber)
+        reviewsJob = scope.launch {
+            val reviewResult = if (isRefresh) {
+                repository.withForceRefresh { repository.getPullRequestReviews(owner, repo, prNumber) }
+            } else {
+                repository.getPullRequestReviews(owner, repo, prNumber)
+            }
+            reviewResult
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
                         localState.update { it.copy(reviews = reviews) }
                     }
                 }
+        }
+    }
+
+    private fun refreshTimelineTail(
+        repoFullName: String,
+        prNumber: Int,
+        refreshReviews: Boolean = false,
+    ) {
+        val parts = repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+        val owner = parts[0]
+        val repo = parts[1]
+        val expectedKey = PrKey(repoFullName, prNumber)
+        val current = localState.value
+        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+
+        timelineJob?.cancel()
+        timelineJob = scope.launch {
+            repository.withForceRefresh {
+                repository.getIssueTimelinePaged(owner, repo, prNumber, page = targetPage)
+            }.onSuccess { pageResult ->
+                if (prKey.value == expectedKey) {
+                    localState.update { state ->
+                        val updatedLastPage = pageResult.lastPage
+                            ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
+                        val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
+                        state.copy(
+                            timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items),
+                            timelineCurrentPage = if (fetchedCurrentTail) {
+                                maxOf(state.timelineCurrentPage, pageResult.page)
+                            } else {
+                                state.timelineCurrentPage
+                            },
+                            timelineLastPage = updatedLastPage,
+                            timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
+                        )
+                    }
+                }
+            }
+        }
+        if (refreshReviews) {
+            reviewsJob?.cancel()
+            reviewsJob = scope.launch {
+                repository.withForceRefresh {
+                    repository.getPullRequestReviews(owner, repo, prNumber)
+                }.onSuccess { reviews ->
+                    if (prKey.value == expectedKey) {
+                        localState.update { it.copy(reviews = reviews) }
+                    }
+                }
+            }
         }
     }
 
@@ -605,7 +740,7 @@ class PrDetailViewModel @Inject constructor(
         if (!state.canTriage || localState.value.isUpdatingLock) return
         val (owner, repo) = repoOwnerAndName() ?: return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingLock = true) }
             repository.lockIssue(owner, repo, pr.number, lockReason = reason)
                 .onSuccess {
@@ -617,7 +752,7 @@ class PrDetailViewModel @Inject constructor(
                             snackbarMessage = "Locked conversation on PR #${pr.number}",
                         )
                     }
-                    loadTimelineAndReviews(key.repoFullName, key.prNumber)
+                    refreshTimelineTail(key.repoFullName, key.prNumber)
                 }
                 .onFailure { error ->
                     localState.update {
@@ -659,7 +794,7 @@ class PrDetailViewModel @Inject constructor(
         if (!state.canTriage || localState.value.isUpdatingLock) return
         val (owner, repo) = repoOwnerAndName() ?: return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingLock = true) }
             repository.unlockIssue(owner, repo, pr.number)
                 .onSuccess {
@@ -670,7 +805,7 @@ class PrDetailViewModel @Inject constructor(
                             snackbarMessage = "Unlocked conversation on PR #${pr.number}",
                         )
                     }
-                    loadTimelineAndReviews(key.repoFullName, key.prNumber)
+                    refreshTimelineTail(key.repoFullName, key.prNumber)
                 }
                 .onFailure { error ->
                     localState.update {
@@ -1210,7 +1345,7 @@ class PrDetailViewModel @Inject constructor(
         if (body.isEmpty() || localState.value.isPostingComment) return
 
         localState.update { it.copy(isPostingComment = true) }
-        viewModelScope.launch {
+        scope.launch {
             repository.postPullRequestComment(repoName, number, body)
                 .onSuccess {
                     localState.update {
@@ -1222,7 +1357,7 @@ class PrDetailViewModel @Inject constructor(
                             snackbarMessage = "Comment posted to #$number",
                         )
                     }
-                    loadTimelineAndReviews(repoName, number)
+                    refreshTimelineTail(repoName, number)
                 }
                 .onFailure { error ->
                     localState.update {
@@ -1259,7 +1394,7 @@ class PrDetailViewModel @Inject constructor(
         val number = pr.number
         val method = localState.value.selectedMergeMethod
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isMerging = true) }
             repository.mergePullRequest(
                 repoFullName = repoName,
@@ -1275,7 +1410,7 @@ class PrDetailViewModel @Inject constructor(
                         snackbarMessage = "Merged #$number (${method.label})",
                     )
                 }
-                loadTimelineAndReviews(repoName, number)
+                refreshTimelineTail(repoName, number)
             }.onFailure { error ->
                 localState.update {
                     it.copy(
@@ -1300,7 +1435,7 @@ class PrDetailViewModel @Inject constructor(
         val nextApiState = if (currentState == PrState.CLOSED) "open" else "closed"
         val nextPrState = if (nextApiState == "open") PrState.OPEN else PrState.CLOSED
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingState = true) }
             repository.updatePullRequest(
                 repoFullName = repoName,
@@ -1318,7 +1453,7 @@ class PrDetailViewModel @Inject constructor(
                         },
                     )
                 }
-                loadTimelineAndReviews(repoName, number)
+                refreshTimelineTail(repoName, number)
             }.onFailure { error ->
                 localState.update {
                     it.copy(
@@ -1381,7 +1516,7 @@ class PrDetailViewModel @Inject constructor(
             }
             PrReviewAction.APPROVE -> {
                 if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
+                scope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,
                         prNumber = number,
@@ -1394,7 +1529,7 @@ class PrDetailViewModel @Inject constructor(
                                 snackbarMessage = "Approved PR #$number",
                             )
                         }
-                        loadTimelineAndReviews(repoName, number)
+                        refreshTimelineTail(repoName, number, refreshReviews = true)
                     }.onFailure { error ->
                         localState.update {
                             it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
@@ -1404,7 +1539,7 @@ class PrDetailViewModel @Inject constructor(
             }
             PrReviewAction.REQUEST_CHANGES -> {
                 if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
+                scope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,
                         prNumber = number,
@@ -1417,7 +1552,7 @@ class PrDetailViewModel @Inject constructor(
                                 snackbarMessage = "Requested changes on #$number",
                             )
                         }
-                        loadTimelineAndReviews(repoName, number)
+                        refreshTimelineTail(repoName, number, refreshReviews = true)
                     }.onFailure { error ->
                         localState.update {
                             it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
@@ -1435,6 +1570,16 @@ class PrDetailViewModel @Inject constructor(
     companion object {
         const val DESCRIPTION_REACTION_ID = "pr-description"
         private const val MAX_JOB_LOG_LINES = 1000
+
+        internal fun createForTest(
+            repository: LitHubRepository,
+            authRepository: AuthRepository,
+            scope: CoroutineScope,
+        ): PrDetailViewModel = PrDetailViewModel(
+            repository = repository,
+            authRepository = authRepository,
+            externalScope = scope,
+        )
     }
 }
 

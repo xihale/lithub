@@ -664,6 +664,7 @@ data class PagedResult<T>(
     val items: List<T>,
     val page: Int,
     val hasNextPage: Boolean,
+    val lastPage: Int? = null,
 )
 
 @Serializable
