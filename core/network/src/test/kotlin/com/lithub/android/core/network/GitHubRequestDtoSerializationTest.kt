@@ -75,26 +75,6 @@ class GitHubRequestDtoSerializationTest {
     }
 
     @Test
-    fun `create pull request comment encodes all required fields`() {
-        val raw = json.encodeToString(
-            GitHubCreatePullRequestCommentRequestDto(
-                body = "Looks good",
-                commitId = "abc123",
-                path = "src/Main.kt",
-                line = 42,
-                side = "RIGHT",
-            ),
-        )
-        val obj = json.decodeFromString<JsonObject>(raw)
-
-        assertEquals("Looks good", obj.getValue("body").jsonPrimitive.content)
-        assertEquals("abc123", obj.getValue("commit_id").jsonPrimitive.content)
-        assertEquals("src/Main.kt", obj.getValue("path").jsonPrimitive.content)
-        assertEquals(42, obj.getValue("line").jsonPrimitive.int)
-        assertEquals("RIGHT", obj.getValue("side").jsonPrimitive.content)
-    }
-
-    @Test
     fun `set labels request always encodes labels even when empty`() {
         val emptyRaw = json.encodeToString(GitHubSetLabelsRequestDto(labels = emptyList()))
         val emptyObj = json.decodeFromString<JsonObject>(emptyRaw)

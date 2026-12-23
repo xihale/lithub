@@ -27,7 +27,6 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -130,7 +129,6 @@ interface LitHubRepository {
     fun observeNotifications(): Flow<List<NotificationItem>>
     fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>>
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
-    fun observeRecentActivity(): Flow<List<ActivityEvent>> = observeActivityEvents()
     fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = flowOf(emptyList())
     fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
         flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
@@ -143,7 +141,6 @@ interface LitHubRepository {
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
-    fun observeThemeMode(): Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>
     suspend fun setCodeTheme(theme: CodeTheme)
@@ -215,7 +212,6 @@ interface LitHubRepository {
     ): Result<CodeFile>
     suspend fun refreshAll(): Result<Unit>
     suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAll()
-    suspend fun syncWithGitHub(): Result<Unit>
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
     suspend fun clearLocalData()
     fun trimMemory(level: Int) {}
@@ -273,11 +269,6 @@ interface LitHubRepository {
         state: String = "open",
         includePullRequests: Boolean = false,
     ): Result<List<IssueSummary>>
-    suspend fun getRepoPullRequests(
-        owner: String,
-        repo: String,
-        state: String = "open",
-    ): Result<List<PullRequestDetail>>
 
     // --- Issues & PR Write Actions ---
     suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail>
@@ -301,15 +292,6 @@ interface LitHubRepository {
         state: String? = null,
     ): Result<PullRequestDetail>
     suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>>
-    suspend fun createPullRequestInlineComment(
-        repoFullName: String,
-        prNumber: Int,
-        body: String,
-        commitId: String,
-        path: String,
-        line: Int,
-        side: String = "RIGHT",
-    ): Result<InlineReviewComment>
     suspend fun muteNotificationThread(threadId: String): Result<Unit>
     suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
         runFallbackNotificationBatch(threadIds) { muteNotificationThread(it) }
@@ -356,12 +338,6 @@ interface LitHubRepository {
         repo: String,
         commentId: Long,
     ): Result<List<CommentReaction>>
-    suspend fun addIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        content: String,
-    ): Result<CommentReaction>
     suspend fun deleteIssueCommentReaction(
         owner: String,
         repo: String,

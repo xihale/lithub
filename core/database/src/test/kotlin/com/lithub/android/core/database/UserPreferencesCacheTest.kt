@@ -304,12 +304,10 @@ class UserPreferencesCacheTest {
         val trackedItemsDecodes = AtomicInteger(0)
         val manualTrackedDecodes = AtomicInteger(0)
         val watchedReposDecodes = AtomicInteger(0)
-        val calendarDecodes = AtomicInteger(0)
         val observers = DecodeObservers(
             onDecodeTrackedItemsMap = { trackedItemsDecodes.incrementAndGet() },
             onDecodeManualTrackedItems = { manualTrackedDecodes.incrementAndGet() },
             onDecodeWatchedRepos = { watchedReposDecodes.incrementAndGet() },
-            onDecodeContributionCalendar = { calendarDecodes.incrementAndGet() },
         )
 
         withStore("unrelated_pref_dedupe", observers) { store, _ ->
@@ -330,10 +328,7 @@ class UserPreferencesCacheTest {
             val cachedEntryEmissions = AtomicInteger(0)
             val manualEmissions = AtomicInteger(0)
             val watchedEmissions = AtomicInteger(0)
-            val calEmissions = AtomicInteger(0)
-            val calEntryEmissions = AtomicInteger(0)
-
-            val initialSignals = List(6) { CompletableDeferred<Unit>() }
+            val initialSignals = List(4) { CompletableDeferred<Unit>() }
             val jobs = listOf(
                 launch {
                     store.observeCachedTrackedItems().collect {
@@ -364,18 +359,6 @@ class UserPreferencesCacheTest {
                         initialSignals[3].complete(Unit)
                     }
                 },
-                launch {
-                    store.observeCachedContributionCalendar("octocat").collect {
-                        calEmissions.incrementAndGet()
-                        initialSignals[4].complete(Unit)
-                    }
-                },
-                launch {
-                    store.observeCachedContributionCalendarEntry(acct).collect {
-                        calEntryEmissions.incrementAndGet()
-                        initialSignals[5].complete(Unit)
-                    }
-                },
             )
 
             try {
@@ -386,7 +369,6 @@ class UserPreferencesCacheTest {
                 val trackedDecodesBefore = trackedItemsDecodes.get()
                 val manualDecodesBefore = manualTrackedDecodes.get()
                 val watchedDecodesBefore = watchedReposDecodes.get()
-                val calendarDecodesBefore = calendarDecodes.get()
 
                 // Mutate multiple unrelated preference keys.
                 store.setThemeMode(ThemeMode.DARK)
@@ -405,14 +387,11 @@ class UserPreferencesCacheTest {
                 assertEquals(trackedDecodesBefore, trackedItemsDecodes.get())
                 assertEquals(manualDecodesBefore, manualTrackedDecodes.get())
                 assertEquals(watchedDecodesBefore, watchedReposDecodes.get())
-                assertEquals(calendarDecodesBefore, calendarDecodes.get())
 
                 assertEquals(1, cachedListEmissions.get())
                 assertEquals(1, cachedEntryEmissions.get())
                 assertEquals(1, manualEmissions.get())
                 assertEquals(1, watchedEmissions.get())
-                assertEquals(1, calEmissions.get())
-                assertEquals(1, calEntryEmissions.get())
             } finally {
                 jobs.forEach { it.cancel() }
             }
@@ -530,8 +509,6 @@ class UserPreferencesCacheTest {
                 accountKey = "github.com/octocat",
             ).first(),
         )
-        assertNull(store.observeCachedContributionCalendar("octocat").first())
-        assertNull(store.observeCachedContributionCalendarEntry("github.com/octocat").first())
     }
 
     @Test

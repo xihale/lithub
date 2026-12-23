@@ -19,7 +19,6 @@ interface AuthRepository {
     suspend fun saveCustomClientId(clientId: String)
     suspend fun switchAccount(login: String, host: String? = null): Boolean = false
     suspend fun removeAccount(login: String, host: String? = null): Boolean = false
-    suspend fun clearAccountData() {}
     suspend fun signOut()
 
     companion object {

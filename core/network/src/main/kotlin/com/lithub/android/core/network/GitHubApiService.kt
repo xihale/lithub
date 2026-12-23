@@ -744,25 +744,6 @@ data class GitHubUpdatePullRequestRequestDto(
 )
 
 @Serializable
-data class GitHubCreatePullRequestCommentRequestDto(
-    val body: String,
-    @SerialName("commit_id") val commitId: String,
-    val path: String,
-    val line: Int,
-    val side: String,
-)
-
-@Serializable
-data class GitHubPullRequestReviewCommentDto(
-    val id: Long = 0,
-    val user: GitHubOwnerDto = GitHubOwnerDto(),
-    val body: String = "",
-    val path: String = "",
-    val line: Int? = null,
-    @SerialName("created_at") val createdAt: String = "",
-)
-
-@Serializable
 data class GitHubCreateRepoRequestDto(
     val name: String,
     val description: String = "",
@@ -1029,15 +1010,6 @@ interface GitHubApiService {
     ): GitHubReadmeDto
 
     @GET("repos/{owner}/{repo}/pulls")
-    suspend fun getPullRequests(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Query("state") state: String = "open",
-        @Query("per_page") perPage: Int = 10,
-        @Query("page") page: Int = 1,
-    ): List<GitHubPullRequestDto>
-
-    @GET("repos/{owner}/{repo}/pulls")
     suspend fun getPullRequestsPaged(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
@@ -1169,15 +1141,6 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 20,
         @Query("page") page: Int = 1,
     ): Response<GitHubSearchIssuesResponseDto>
-
-    @GET("search/commits")
-    suspend fun searchCommits(
-        @Query("q") query: String,
-        @Query("sort") sort: String? = null,
-        @Query("order") order: String? = null,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GitHubSearchCommitsResponseDto
 
     @GET("search/commits")
     suspend fun searchCommitsPaged(
@@ -1620,14 +1583,6 @@ interface GitHubApiService {
         @Path("pull_number") pullNumber: Int,
         @Query("per_page") perPage: Int = 50,
     ): List<GitHubCommitDto>
-
-    @POST("repos/{owner}/{repo}/pulls/{pull_number}/comments")
-    suspend fun createPullRequestComment(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("pull_number") pullNumber: Int,
-        @Body request: GitHubCreatePullRequestCommentRequestDto,
-    ): GitHubPullRequestReviewCommentDto
 
     @PUT("notifications/threads/{thread_id}/subscription")
     suspend fun setNotificationThreadSubscription(

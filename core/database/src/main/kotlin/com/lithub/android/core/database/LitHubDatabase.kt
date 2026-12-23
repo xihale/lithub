@@ -70,9 +70,6 @@ interface RepoDao {
     @Query("SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC")
     fun observeAll(): Flow<List<RepoEntity>>
 
-    @Query("SELECT * FROM repos WHERE isPinned = 1 ORDER BY starsCount DESC")
-    fun observePinned(): Flow<List<RepoEntity>>
-
     @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
 

@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -747,40 +746,12 @@ class UserPreferencesDataStore internal constructor(
         )
     }.distinctUntilChanged()
 
-    fun observeCachedContributionCalendar(login: String): Flow<ContributionCalendar?> {
-        val normalized = login.trim()
-        if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data
-            .map { prefs -> prefs[Keys.WIDGET_CONTRIBUTION_CACHE] }
-            .distinctUntilChanged()
-            .map { raw ->
-                decodeObservers.onDecodeContributionCalendar()
-                ContributionCalendarCacheCodec.decode(raw, normalized)
-            }
-            .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
-    }
-
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
         val normalized = login.trim()
         if (normalized.isEmpty()) return
         val accountKey = _activeAccountKey.value?.takeIf { it.isNotBlank() }
             ?: StoredAccount.buildAccountKey(cachedHost, normalized)
         saveCachedContributionCalendarEntry(accountKey, calendar)
-    }
-
-    override fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> {
-        val normalized = accountKey.trim()
-        if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data
-            .map { prefs -> prefs[Keys.WIDGET_CONTRIBUTION_CACHE] }
-            .distinctUntilChanged()
-            .map { raw ->
-                decodeObservers.onDecodeContributionCalendar()
-                ContributionCalendarCacheCodec.decodeEntry(raw, normalized)
-            }
-            .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? {
