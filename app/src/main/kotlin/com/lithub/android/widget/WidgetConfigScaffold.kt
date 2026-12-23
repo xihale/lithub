@@ -2,9 +2,12 @@ package com.lithub.android.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
-import androidx.activity.ComponentActivity
+import android.content.ComponentName
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -70,13 +74,21 @@ import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.SettingsSegmentedRow
+import com.lithub.android.security.AppLockManager
+import com.lithub.android.security.AppLockOverlay
+import com.lithub.android.security.AppLockState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
- * Validates `EXTRA_APPWIDGET_ID`, enables edge-to-edge rendering, collects all four `LitHubTheme`
- * preference flows, and invokes [content] with the resolved `appWidgetId` and `darkTheme` flag.
+ * Validates `EXTRA_APPWIDGET_ID` ownership against [expectedProvider], attaches [appLockManager],
+ * enforces `FLAG_SECURE` when privacy screen is enabled, enables edge-to-edge rendering, collects
+ * `LitHubTheme` preference flows, and invokes [content] only when [appLockManager] is unlocked.
  */
-internal fun ComponentActivity.setWidgetConfigContent(
+internal fun AppCompatActivity.setWidgetConfigContent(
     userPreferencesDataStore: UserPreferencesDataStore,
+    appLockManager: AppLockManager,
+    expectedProvider: ComponentName,
     content: @Composable (appWidgetId: Int, darkTheme: Boolean) -> Unit,
 ) {
     setResult(Activity.RESULT_CANCELED)
@@ -86,9 +98,18 @@ internal fun ComponentActivity.setWidgetConfigContent(
         AppWidgetManager.INVALID_APPWIDGET_ID,
     ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
-    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+    if (!isOwnedAppWidgetId(AppWidgetManager.getInstance(this), appWidgetId, expectedProvider)) {
         finish()
         return
+    }
+
+    appLockManager.attachToProcessLifecycle()
+    lifecycleScope.launch {
+        userPreferencesDataStore.privacyScreenEnabled
+            .distinctUntilChanged()
+            .collect { enabled ->
+                applyPrivacyScreenFlag(window, enabled)
+            }
     }
 
     enableEdgeToEdge()
@@ -106,6 +127,7 @@ internal fun ComponentActivity.setWidgetConfigContent(
             .collectAsStateWithLifecycle(initialValue = false)
         val hapticFeedbackEnabled by userPreferencesDataStore.hapticFeedbackEnabled
             .collectAsStateWithLifecycle(initialValue = true)
+        val lockState by appLockManager.lockState.collectAsStateWithLifecycle()
 
         val darkTheme = when (themeMode) {
             ThemeMode.DARK -> true
@@ -121,8 +143,52 @@ internal fun ComponentActivity.setWidgetConfigContent(
             reducedMotion = reducedMotionEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
         ) {
-            content(appWidgetId, darkTheme)
+            when (lockState) {
+                AppLockState.Loading -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {}
+                }
+
+                AppLockState.Locked -> {
+                    AppLockOverlay(
+                        activity = this@setWidgetConfigContent,
+                        onUnlocked = { appLockManager.unlock() },
+                    )
+                }
+
+                AppLockState.Unlocked -> {
+                    content(appWidgetId, darkTheme)
+                }
+            }
         }
+    }
+}
+
+internal fun isOwnedAppWidgetId(
+    appWidgetManager: AppWidgetManager,
+    appWidgetId: Int,
+    expectedProvider: ComponentName,
+): Boolean {
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return false
+    val activeIds = runCatching {
+        appWidgetManager.getAppWidgetIds(expectedProvider)
+    }.getOrNull()
+    if (activeIds != null && appWidgetId in activeIds) {
+        return true
+    }
+    val provider = runCatching {
+        appWidgetManager.getAppWidgetInfo(appWidgetId)?.provider
+    }.getOrNull()
+    return provider == expectedProvider
+}
+
+internal fun applyPrivacyScreenFlag(window: Window, enabled: Boolean) {
+    if (enabled) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 }
 

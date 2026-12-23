@@ -2,9 +2,10 @@ package com.lithub.android.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,12 +57,14 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.security.AppLockManager
+import com.lithub.android.security.AppLockState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class WidgetConfigActivity : ComponentActivity() {
+class WidgetConfigActivity : AppCompatActivity() {
 
     @Inject
     lateinit var repository: LitHubRepository
@@ -69,9 +72,16 @@ class WidgetConfigActivity : ComponentActivity() {
     @Inject
     lateinit var userPreferencesDataStore: UserPreferencesDataStore
 
+    @Inject
+    lateinit var appLockManager: AppLockManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setWidgetConfigContent(userPreferencesDataStore) { appWidgetId, darkTheme ->
+        setWidgetConfigContent(
+            userPreferencesDataStore = userPreferencesDataStore,
+            appLockManager = appLockManager,
+            expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
+        ) { appWidgetId, darkTheme ->
             val allRepos by repository.observeAllRepos()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val pinnedRepoIds by repository.observePinnedRepoIds()
@@ -119,11 +129,28 @@ class WidgetConfigActivity : ComponentActivity() {
         }
     }
 
-    private fun saveSelectionAndFinish(
+    private fun isOwnedSpotlightWidgetId(appWidgetId: Int): Boolean =
+        isOwnedAppWidgetId(
+            appWidgetManager = AppWidgetManager.getInstance(this),
+            appWidgetId = appWidgetId,
+            expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
+        )
+
+    internal fun saveSelectionAndFinish(
         appWidgetId: Int,
         selectedRepoFullName: String?,
     ) {
+        if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
+            setResult(Activity.RESULT_CANCELED)
+            finish()
+            return
+        }
         lifecycleScope.launch {
+            if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
+                setResult(Activity.RESULT_CANCELED)
+                finish()
+                return@launch
+            }
             runCatching {
                 val normalized = selectedRepoFullName?.let(LitHubWidgetLogic::normalizeOwnerRepo)
                 userPreferencesDataStore.setWidgetRepo(appWidgetId, normalized)

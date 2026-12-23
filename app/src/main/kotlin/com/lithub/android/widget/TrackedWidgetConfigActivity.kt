@@ -2,9 +2,10 @@ package com.lithub.android.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,12 +38,14 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.security.AppLockManager
+import com.lithub.android.security.AppLockState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class TrackedWidgetConfigActivity : ComponentActivity() {
+class TrackedWidgetConfigActivity : AppCompatActivity() {
 
     @Inject
     lateinit var repository: LitHubRepository
@@ -50,9 +53,16 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
     @Inject
     lateinit var userPreferencesDataStore: UserPreferencesDataStore
 
+    @Inject
+    lateinit var appLockManager: AppLockManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setWidgetConfigContent(userPreferencesDataStore) { appWidgetId, darkTheme ->
+        setWidgetConfigContent(
+            userPreferencesDataStore = userPreferencesDataStore,
+            appLockManager = appLockManager,
+            expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
+        ) { appWidgetId, darkTheme ->
             var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
             var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
             var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -124,13 +134,30 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
         }
     }
 
-    private fun saveAndFinish(
+    private fun isOwnedTrackedWidgetId(appWidgetId: Int): Boolean =
+        isOwnedAppWidgetId(
+            appWidgetManager = AppWidgetManager.getInstance(this),
+            appWidgetId = appWidgetId,
+            expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
+        )
+
+    internal fun saveAndFinish(
         appWidgetId: Int,
         filter: TrackedFilter,
         kind: TrackedItemKind,
         watchedRepos: List<String>?,
     ) {
+        if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedTrackedWidgetId(appWidgetId)) {
+            setResult(Activity.RESULT_CANCELED)
+            finish()
+            return
+        }
         lifecycleScope.launch {
+            if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedTrackedWidgetId(appWidgetId)) {
+                setResult(Activity.RESULT_CANCELED)
+                finish()
+                return@launch
+            }
             runCatching {
                 userPreferencesDataStore.setWidgetTrackedFilter(appWidgetId, filter)
                 userPreferencesDataStore.setWidgetTrackedKind(appWidgetId, kind)
