@@ -85,6 +85,7 @@ data class RepoSecurityUiState(
     val alerts: ImmutableList<SecurityAlertItem> = persistentListOf(),
     val selectedSeverity: String? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
     val isPermissionOrDisabledError: Boolean = false,
@@ -117,20 +118,21 @@ class RepoSecurityViewModel @Inject constructor(
     fun refresh() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
-        loadAlerts(state.owner, state.repo)
+        loadAlerts(state.owner, state.repo, isRefresh = state.hasLoaded)
     }
 
     fun selectSeverity(severity: String?) {
         _uiState.update { it.copy(selectedSeverity = severity) }
     }
 
-    private fun loadAlerts(owner: String, repo: String) {
+    private fun loadAlerts(owner: String, repo: String, isRefresh: Boolean = false) {
         loadJob?.cancel()
         _uiState.update {
             it.copy(
-                isLoading = true,
-                errorMessage = null,
-                isPermissionOrDisabledError = false,
+                isLoading = !isRefresh,
+                isRefreshing = isRefresh,
+                errorMessage = if (isRefresh) it.errorMessage else null,
+                isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
             )
         }
         loadJob = viewModelScope.launch {
@@ -147,6 +149,7 @@ class RepoSecurityViewModel @Inject constructor(
                         it.copy(
                             alerts = sorted,
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
                             errorMessage = null,
                             isPermissionOrDisabledError = false,
@@ -157,11 +160,15 @@ class RepoSecurityViewModel @Inject constructor(
                     val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
                     _uiState.update {
                         if (it.owner != owner || it.repo != repo) return@update it
+                        val preserveExisting = isRefresh && it.alerts.isNotEmpty()
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
-                            isPermissionOrDisabledError = isPermissionOrDisabled,
-                            errorMessage = if (isPermissionOrDisabled) {
+                            isPermissionOrDisabledError = if (preserveExisting) it.isPermissionOrDisabledError else isPermissionOrDisabled,
+                            errorMessage = if (preserveExisting) {
+                                it.errorMessage
+                            } else if (isPermissionOrDisabled) {
                                 "Dependabot alerts are either disabled for this repository or your account does not have permission to view security alerts."
                             } else {
                                 GitHubErrorFormatter.format(error)
@@ -224,69 +231,61 @@ fun RepoSecuritySheet(
         uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
     }
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = "Security alerts",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "$owner/$repo · Dependabot",
-                                    style = LitHubMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { runCatching { uriHandler.openUri(dependabotWebUrl) } }) {
-                                Icon(
-                                    imageVector = LitHubIcons.OpenInNew,
-                                    contentDescription = "Open Dependabot alerts in GitHub",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
+    RepoSubpageScaffold(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = viewModel::refresh,
+        contentModifier = Modifier
+            .navigationBarsPadding()
+            .imePadding(),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Security alerts",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "$owner/$repo · Dependabot",
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { runCatching { uriHandler.openUri(dependabotWebUrl) } }) {
+                            Icon(
+                                imageVector = LitHubIcons.OpenInNew,
+                                contentDescription = "Open Dependabot alerts in GitHub",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
+            }
+        },
+    ) { _ ->
+        Column(modifier = Modifier.fillMaxSize()) {
                 if (uiState.alerts.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -380,7 +379,6 @@ fun RepoSecuritySheet(
                         }
                     }
                 }
-            }
             }
         }
     }

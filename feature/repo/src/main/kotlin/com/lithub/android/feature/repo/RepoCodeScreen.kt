@@ -139,6 +139,7 @@ internal fun CodeBrowserScreen(
     onNavigateToPath: (String) -> Unit,
     onOpenItem: (RepoContentItem) -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
     onCopyFile: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
     initialFilePath: String? = null,
@@ -170,11 +171,6 @@ internal fun CodeBrowserScreen(
         scrollChromeState.show()
     }
 
-    LitHubBackHandler(
-        enabled = explicitImmersiveActive,
-        onBack = { isExplicitImmersive = false },
-    )
-
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -186,12 +182,13 @@ internal fun CodeBrowserScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollChromeState.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    RepoSubpageScaffold(
+        isRefreshing = browserState.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
+        contentModifier = if (hideTopChrome) Modifier.statusBarsPadding() else Modifier,
+        transientBackEnabled = explicitImmersiveActive,
+        onTransientBack = { isExplicitImmersive = false },
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -462,12 +459,9 @@ internal fun CodeBrowserScreen(
             )
             }
         },
-    ) { innerPadding ->
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedFile == null && initialFilePath.isNullOrBlank() && browserState.currentPath.isNotEmpty()) {
                 CodeBreadcrumbBar(

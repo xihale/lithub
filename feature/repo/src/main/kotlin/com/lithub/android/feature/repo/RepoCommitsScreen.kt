@@ -114,6 +114,7 @@ internal fun RepoCommitsScreen(
     activeBranch: String,
     state: RepoCommitsSheetState,
     onRetryCommits: () -> Unit,
+    onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onSelectCommit: (String) -> Unit,
     onCloseCommitDetail: () -> Unit,
@@ -174,12 +175,21 @@ internal fun RepoCommitsScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollChromeState.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    RepoSubpageScaffold(
+        isRefreshing = state.isRefreshing,
+        onRefresh = {
+            onRefresh()
+            if (selectedSha != null && canComment) {
+                powerViewModel.loadCommitComments(
+                    owner = resolvedOwner,
+                    repo = resolvedRepo,
+                    sha = selectedSha,
+                    force = true,
+                )
+            }
+        },
+        modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
+        contentModifier = if (hideTopChrome) Modifier.statusBarsPadding() else Modifier,
         topBar = {
             ZenAutoHideHeader(state = scrollChromeState) {
                 Box(modifier = Modifier.statusBarsPadding()) {
@@ -287,12 +297,9 @@ internal fun RepoCommitsScreen(
                 )
             }
         },
-    ) { innerPadding ->
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
                 val baseWebUrl = remember(resolvedOwner, resolvedRepo) {
@@ -330,8 +337,8 @@ internal fun RepoCommitsScreen(
                 )
             } else {
                 when {
-                    state.isLoading -> LitHubListSkeleton(itemCount = 7)
-                    state.errorMessage != null -> Box(
+                    state.isLoading && state.commits.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                    state.errorMessage != null && state.commits.isEmpty() -> Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),

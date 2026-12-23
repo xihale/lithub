@@ -97,6 +97,7 @@ data class RepoSettingsUiState(
     val settings: RepoSettings? = null,
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
     val savingField: String? = null,
     val errorMessage: String? = null,
@@ -135,12 +136,18 @@ class RepoSettingsViewModel @Inject constructor(
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
         loadJob?.cancel()
-        loadSettings(state.owner, state.repo)
+        loadSettings(state.owner, state.repo, isRefresh = state.settings != null)
     }
 
-    private fun loadSettings(owner: String, repo: String) {
+    private fun loadSettings(owner: String, repo: String, isRefresh: Boolean = false) {
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh,
+                    isRefreshing = isRefresh,
+                    errorMessage = if (isRefresh) it.errorMessage else null,
+                )
+            }
             val (settingsResult, branchesResult) = coroutineScope {
                 val settingsDeferred = async { repository.getRepoSettings(owner, repo) }
                 val branchesDeferred = async { repository.getRepoBranches(owner, repo) }
@@ -151,7 +158,7 @@ class RepoSettingsViewModel @Inject constructor(
             ) {
                 return@launch
             }
-            val branches = branchesResult.getOrDefault(emptyList()).toImmutableList()
+            val branches = branchesResult.getOrDefault(_uiState.value.branches).toImmutableList()
             settingsResult.fold(
                 onSuccess = { settings ->
                     _uiState.update {
@@ -159,6 +166,7 @@ class RepoSettingsViewModel @Inject constructor(
                             settings = settings,
                             branches = branches,
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
                             errorMessage = null,
                         )
@@ -169,8 +177,13 @@ class RepoSettingsViewModel @Inject constructor(
                         it.copy(
                             branches = branches,
                             isLoading = false,
+                            isRefreshing = false,
                             hasLoaded = true,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = if (isRefresh && it.settings != null) {
+                                it.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
                         )
                     }
                 },
@@ -312,36 +325,30 @@ fun RepoSettingsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LitHubTopAppBar(
-                title = "Settings",
-                subtitle = "$owner/$repo",
-                onBack = onDismiss,
-                actions = {
-                    IconButton(
-                        onClick = viewModel::refresh,
-                        enabled = !uiState.isLoading && !uiState.isSaving,
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Sync,
-                            contentDescription = "Refresh settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
+    RepoSubpageScaffold(
+        title = "Settings",
+        subtitle = "$owner/$repo",
+        onBack = onDismiss,
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = viewModel::refresh,
+        modifier = modifier,
+        actions = {
+            IconButton(
+                onClick = viewModel::refresh,
+                enabled = !uiState.isLoading && !uiState.isRefreshing && !uiState.isSaving,
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Sync,
+                    contentDescription = "Refresh settings",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
-    ) { innerPadding ->
+    ) { _ ->
         when {
             uiState.isLoading && settings == null -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = navBarBottom + 24.dp),
                 ) {
                     item { LitHubListSkeleton(itemCount = 6) }
@@ -352,7 +359,6 @@ fun RepoSettingsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding())
                         .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -369,9 +375,7 @@ fun RepoSettingsScreen(
                 val extended = LitHubTheme.extendedColors
 
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 28.dp),
                 ) {
                     if (settings.isArchived) {

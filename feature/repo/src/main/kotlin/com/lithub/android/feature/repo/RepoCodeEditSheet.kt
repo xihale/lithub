@@ -81,7 +81,7 @@ internal fun RepoCodeEditSheet(
     }
 
     LitHubPredictiveBackContainer(
-        enabled = !state.isSubmitting,
+        enabled = true,
         onBack = {
             if (!state.isSubmitting) onDismiss()
         },
