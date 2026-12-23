@@ -77,6 +77,12 @@ sealed interface LitHubRoute : NavKey {
 
     @Serializable
     data class Search(val query: String? = null) : LitHubRoute
+
+    @Serializable
+    data object Settings : LitHubRoute
+
+    @Serializable
+    data object SavedReplies : LitHubRoute
 }
 
 @Serializable

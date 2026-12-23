@@ -2,11 +2,6 @@ package com.lithub.android.profile
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,14 +24,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -59,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -71,14 +60,11 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -86,7 +72,6 @@ import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
@@ -95,13 +80,9 @@ import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
-import com.lithub.android.profile.settings.SettingsCallbacks
-import com.lithub.android.profile.settings.SettingsDisplayState
-import com.lithub.android.profile.settings.SettingsNavigationHost
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -116,15 +97,14 @@ fun ProfileScreen(
     onOpenInbox: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onAddAccount: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAccountSwitcher by rememberSaveable { mutableStateOf(false) }
-    var showSavedRepliesSheet by rememberSaveable { mutableStateOf(false) }
 
     val signedInUser = uiState.signedInUser
     val zenMode = LitHubTheme.zenMode
@@ -139,9 +119,6 @@ fun ProfileScreen(
         snackbarHostState.showSnackbar(message)
         viewModel.clearStatusMessage()
     }
-
-    val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     Box(
         modifier = modifier
@@ -176,7 +153,7 @@ fun ProfileScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { showSettings = true }) {
+                            IconButton(onClick = onOpenSettings) {
                                 Icon(
                                     imageVector = LitHubIcons.Settings,
                                     contentDescription = "Settings",
@@ -316,127 +293,6 @@ fun ProfileScreen(
         }
         }
 
-        LaunchedEffect(showSettings) {
-            if (showSettings) {
-                viewModel.refreshCacheStats()
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showSettings,
-            enter = LitHubMotion.containerEnter(),
-            exit = LitHubMotion.containerExit(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LitHubPredictiveBackContainer(
-                enabled = showSettings && !showAccountSwitcher && !showSavedRepliesSheet,
-                dismissHandlesExit = true,
-                onBack = { showSettings = false },
-            ) {
-                SettingsNavigationHost(
-                    state = SettingsDisplayState(
-                        zenMode = uiState.zenMode,
-                        themeMode = uiState.themeMode,
-                        pureBlackDarkMode = uiState.pureBlackDarkMode,
-                        hideStatusBar = uiState.hideStatusBar,
-                        dynamicColor = uiState.dynamicColor,
-                        themeContrast = uiState.themeContrast,
-                        reducedMotionEnabled = uiState.reducedMotionEnabled,
-                        hapticFeedbackEnabled = uiState.hapticFeedbackEnabled,
-                        defaultStartTab = uiState.defaultStartTab,
-                        appLanguageTag = uiState.appLanguageTag,
-                        svgDarkModeAdaptation = uiState.svgDarkModeAdaptation,
-                        codeTheme = uiState.codeTheme,
-                        codeFontSizeSp = uiState.codeFontSizeSp,
-                        codeWordWrapDefault = uiState.codeWordWrapDefault,
-                        openLinksInCustomTabs = uiState.openLinksInCustomTabs,
-                        backgroundSyncEnabled = uiState.backgroundSyncEnabled,
-                        backgroundSyncIntervalMinutes = uiState.backgroundSyncIntervalMinutes,
-                        isSyncing = uiState.isSyncing,
-                        isReplayingPending = uiState.isReplayingPending,
-                        pendingActionsCount = uiState.pendingActionsCount,
-                        cachedRepoCount = uiState.cachedRepoCount,
-                        cachedPrCount = uiState.cachedPrCount,
-                        unreadNotificationCount = uiState.unreadNotificationCount,
-                        dohEnabled = uiState.dohEnabled,
-                        sniDisguiseEnabled = uiState.sniDisguiseEnabled,
-                        dnsOnlyMode = uiState.dnsOnlyMode,
-                        dnsAutoRefreshEnabled = uiState.dnsAutoRefreshEnabled,
-                        dnsAutoRefreshIntervalMinutes = uiState.dnsAutoRefreshIntervalMinutes,
-                        dnsSnapshot = uiState.dnsSnapshot,
-                        activeHost = uiState.activeHost,
-                        activeApiBaseUrl = uiState.activeApiBaseUrl,
-                        biometricLockEnabled = uiState.biometricLockEnabled,
-                        biometricLockTimeoutSeconds = uiState.biometricLockTimeoutSeconds,
-                        privacyScreenEnabled = uiState.privacyScreenEnabled,
-                        cacheStorageStats = uiState.cacheStorageStats,
-                        activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
-                        activeAccountDisplayName = uiState.profileDetail?.name ?: signedInUser?.name,
-                        activeAccountAvatarUrl = uiState.profileDetail?.avatarUrl ?: signedInUser?.avatarUrl,
-                        accountCount = uiState.accounts.size.coerceAtLeast(if (signedInUser != null) 1 else 0),
-                        savedRepliesCount = uiState.savedReplies.size,
-                    ),
-                    callbacks = SettingsCallbacks(
-                        onBack = { showSettings = false },
-                        onSelectTheme = viewModel::setThemeMode,
-                        onTogglePureBlackDarkMode = viewModel::setPureBlackDarkMode,
-                        onToggleHideStatusBar = viewModel::setHideStatusBar,
-                        onToggleDynamicColor = viewModel::setDynamicColor,
-                        onSelectThemeContrast = viewModel::setThemeContrast,
-                        onToggleReducedMotion = viewModel::setReducedMotionEnabled,
-                        onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
-                        onSelectDefaultStartTab = viewModel::setDefaultStartTab,
-                        onSelectAppLanguage = viewModel::setAppLanguageTag,
-                        onSelectSvgDarkModeAdaptation = viewModel::setSvgDarkModeAdaptation,
-                        onSelectCodeTheme = viewModel::selectCodeTheme,
-                        onChangeCodeFontSizeSp = viewModel::setCodeFontSizeSp,
-                        onToggleCodeWordWrapDefault = viewModel::setCodeWordWrapDefault,
-                        onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
-                        onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-                        onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
-                        onReplayPendingActions = viewModel::replayPendingActions,
-                        onSyncNow = viewModel::syncNow,
-                        onToggleDoh = viewModel::setDohEnabled,
-                        onToggleSniDisguise = viewModel::setSniDisguiseEnabled,
-                        onRefreshDnsNodes = viewModel::refreshDnsNodes,
-                        onToggleDnsOnlyMode = viewModel::setDnsOnlyMode,
-                        onToggleDnsAutoRefresh = viewModel::setDnsAutoRefreshEnabled,
-                        onSelectDnsAutoRefreshInterval = viewModel::setDnsAutoRefreshIntervalMinutes,
-                        onCopyDnsNodeIps = viewModel::copyDnsNodeIps,
-                        onToggleBiometricLock = viewModel::setBiometricLockEnabled,
-                        onSelectBiometricTimeout = viewModel::setBiometricLockTimeoutSeconds,
-                        onTogglePrivacyScreen = viewModel::setPrivacyScreenEnabled,
-                        onRefreshCacheStats = viewModel::refreshCacheStats,
-                        onClearCache = viewModel::clearLocalCache,
-                        onOpenSavedReplies = { showSavedRepliesSheet = true },
-                        onOpenAccountSwitcher = { showAccountSwitcher = true },
-                        onSignOut = {
-                            showSettings = false
-                            viewModel.signOut()
-                        },
-                        onOpenUrl = onOpenUrl,
-                        onToggleZenMode = viewModel::setZenModeEnabled,
-                        onToggleZenHideSocialMetrics = viewModel::setZenHideSocialMetrics,
-                        onToggleZenMinimalistUi = viewModel::setZenMinimalistUi,
-                        onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
-                        onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
-                        onApplyZenPreset = viewModel::applyZenPreset,
-                    ),
-                )
-            }
-        }
-
-        if (showSavedRepliesSheet) {
-            SavedRepliesScreen(
-                savedReplies = uiState.savedReplies,
-                onSaveReply = { title, body ->
-                    viewModel.saveSavedReply(title = title, body = body)
-                },
-                onDeleteReply = viewModel::deleteSavedReply,
-                onDismiss = { showSavedRepliesSheet = false },
-            )
-        }
-
         if (showAccountSwitcher) {
             val effectiveAccounts = uiState.accounts.ifEmpty {
                 listOfNotNull(
@@ -456,16 +312,12 @@ fun ProfileScreen(
                 activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
                 activeAccountKey = uiState.activeAccountKey,
                 onSelectAccount = { login, host ->
-                    showSettings = false
                     viewModel.switchAccount(login = login, host = host)
                 },
                 onRemoveAccount = { login, host ->
                     viewModel.removeAccount(login = login, host = host)
                 },
-                onAddAccount = {
-                    showSettings = false
-                    onAddAccount()
-                },
+                onAddAccount = onAddAccount,
                 onDismiss = { showAccountSwitcher = false },
             )
         }
@@ -1049,178 +901,6 @@ private fun RecentRepositoriesBand(
                 onClick = { onOpenRepo(repo.owner, repo.name) },
                 onOwnerClick = { onOpenOwner(repo.owner) },
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SavedRepliesScreen(
-    savedReplies: List<SavedReply>,
-    onSaveReply: (title: String, body: String) -> Unit,
-    onDeleteReply: (Long) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
-
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                LitHubTopAppBar(
-                    title = "Saved Replies",
-                    subtitle = "Saved on this device",
-                    onBack = onDismiss,
-                    actions = {
-                        Text(
-                            text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
-                            style = LitHubMetaTextStyle.tabularNumbers(),
-                            color = extended.textTertiary,
-                            modifier = Modifier.padding(end = 16.dp),
-                        )
-                    },
-                )
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    if (savedReplies.isEmpty()) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
-                            shape = RoundedCornerShape(0.dp),
-                            color = extended.segmentedTrack,
-                        ) {
-                            Text(
-                                text = "No saved replies yet. Create reusable snippets below for quick issue and PR comments.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(
-                                count = savedReplies.size,
-                                key = { index -> savedReplies[index].id },
-                                contentType = { "saved_reply" },
-                            ) { index ->
-                                val reply = savedReplies[index]
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(0.dp),
-                                    color = extended.cardSurface,
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Text(
-                                                text = reply.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = reply.body,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        IconButton(onClick = { onDeleteReply(reply.id) }) {
-                                            Icon(
-                                                imageVector = LitHubIcons.DeleteOutline,
-                                                contentDescription = "Delete ${reply.title}",
-                                                tint = extended.textTertiary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(extended.cardSurface)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LitHubOutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Reply title") },
-                        placeholder = { Text("e.g. LGTM / Request logs") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    LitHubOutlinedTextField(
-                        value = body,
-                        onValueChange = { body = it },
-                        label = { Text("Reply body") },
-                        placeholder = { Text("Markdown comment template…") },
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = {
-                            onSaveReply(title.trim(), body.trim())
-                            title = ""
-                            body = ""
-                        },
-                        enabled = title.isNotBlank() && body.isNotBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    ) {
-                        Text(
-                            text = "Add saved reply",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                    }
-                }
-            }
         }
     }
 }
