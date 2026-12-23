@@ -25,7 +25,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -415,6 +414,7 @@ internal fun LazyListScope.orgMembersTabItems(
     errorMessage: String?,
     hasMore: Boolean,
     isLoadingMore: Boolean,
+    loadMoreError: String? = null,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onUserClick: (String) -> Unit,
@@ -469,6 +469,7 @@ internal fun LazyListScope.orgMembersTabItems(
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
+                showButton = loadMoreError != null,
             )
         }
     }
@@ -489,23 +490,13 @@ internal fun LazyListScope.orgTeamsTabItems(
         }
         isScopeMissing && teams.isEmpty() -> {
             item(key = "org_teams_scope_hint", contentType = "empty") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = "Teams access restricted",
-                        subtitle = errorMessage
-                            ?: "Viewing organization teams requires membership and the read:org OAuth scope.",
-                        icon = LitHubIcons.Group,
-                    )
-                    OutlinedButton(onClick = onRetry) {
-                        Text("Retry")
-                    }
-                }
+                LitHubEmptyState(
+                    title = "Teams access restricted",
+                    subtitle = errorMessage
+                        ?: "You need to be a member of this organization to view its teams. If you are already a member, sign out and sign back in to refresh your organization permissions.",
+                    icon = LitHubIcons.Group,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
             }
         }
         errorMessage != null && teams.isEmpty() -> {

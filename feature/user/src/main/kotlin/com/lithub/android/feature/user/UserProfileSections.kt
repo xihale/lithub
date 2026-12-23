@@ -273,7 +273,7 @@ internal fun UserProfileHeroCard(
                 }
             }
 
-            if (!profile.isCurrentUser) {
+            if (!profile.isCurrentUser && !isOrganization) {
                 FollowActionButton(
                     isFollowing = profile.isFollowing,
                     isPending = isFollowPending,
@@ -936,6 +936,7 @@ internal fun LazyListScope.repositoriesTabItems(
     onRepoClick: (owner: String, repo: String) -> Unit,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
+    loadMoreError: String? = null,
     onLoadMore: () -> Unit = {},
 ) {
     item(key = "repo_sort_bar", contentType = "sort_bar") {
@@ -1053,6 +1054,7 @@ internal fun LazyListScope.repositoriesTabItems(
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
+                showButton = loadMoreError != null,
             )
         }
     }
