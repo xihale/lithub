@@ -15,7 +15,6 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
@@ -729,13 +728,6 @@ class TodayViewModel @Inject constructor(
 
     fun toggleShowAllPrs() {
         feedLocalState.update { it.copy(showAllPrs = !it.showAllPrs) }
-    }
-
-    fun toggleTheme(currentlyDark: Boolean) {
-        viewModelScope.launch {
-            val nextMode = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
-            repository.setThemeMode(nextMode)
-        }
     }
 
     fun openQuickActions() {
