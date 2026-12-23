@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -123,6 +125,8 @@ internal fun RepoCommitsScreen(
     onCloseCommitDetail: () -> Unit,
     onRetryCommitDetail: () -> Unit,
     onCopySha: (String) -> Unit,
+    onOpenCommitInBrowser: (String) -> Unit = {},
+    onOpenBranchSwitcher: (() -> Unit)? = null,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
     isDirectCommitDetail: Boolean = false,
@@ -202,7 +206,11 @@ internal fun RepoCommitsScreen(
                             IconButton(onClick = handleBack) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = if (selectedSha != null && !isDirectCommitDetail) "Back to commits" else "Back",
+                                    contentDescription = if (selectedSha != null && !isDirectCommitDetail && state.returnSubpage == null) {
+                                        "Back to commits"
+                                    } else {
+                                        "Back"
+                                    },
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -238,6 +246,21 @@ internal fun RepoCommitsScreen(
                         },
                         actions = {
                             if (selectedSha != null) {
+                                if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            onOpenCommitInBrowser(
+                                                "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha",
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.OpenInNew,
+                                            contentDescription = "Open commit in browser",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                                 IconButton(onClick = { onCopySha(selectedSha) }) {
                                     Icon(
                                         imageVector = LitHubIcons.ContentCopy,
@@ -246,25 +269,57 @@ internal fun RepoCommitsScreen(
                                     )
                                 }
                             } else {
+                                val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
                                 Row(
-                                    modifier = Modifier.padding(end = 16.dp),
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(LitHubControlShape)
+                                        .then(
+                                            if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
+                                                Modifier.clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = "Switch branch or tag",
+                                                    onClick = onOpenBranchSwitcher,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.AccountTree,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (canSwitchBranch) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
                                         text = activeBranch,
                                         style = LitHubMonoMetaTextStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (canSwitchBranch) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.widthIn(max = 140.dp),
                                     )
+                                    if (canSwitchBranch) {
+                                        Icon(
+                                            imageVector = LitHubIcons.KeyboardArrowDown,
+                                            contentDescription = "Switch branch or tag",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
                                 }
                             }
                         },

@@ -112,6 +112,16 @@ class GitHubErrorFormatterTest {
     }
 
     @Test
+    fun `detects HTTP 404 not found errors cleanly`() {
+        assertEquals(true, GitHubErrorFormatter.isNotFoundError(httpException(404)))
+        assertEquals(true, GitHubErrorFormatter.isNotFoundError(RuntimeException("HTTP 404 Not Found")))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(httpException(403)))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(httpException(500)))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(UnknownHostException("api.github.com")))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(null))
+    }
+
+    @Test
     fun `formats Retrofit HTTP 403 OAuth App org restriction from error body and cause chain`() {
         val orgBody =
             """{"message":"Although you appear to have the correct authorization credentials, the `MeloX-Third` organization has enabled OAuth App access restrictions."}"""

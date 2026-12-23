@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -138,9 +139,12 @@ internal fun CodeBrowserScreen(
     repoName: String,
     branch: String,
     browserState: RepoCodeBrowserState,
+    canEditCode: Boolean = false,
     onNavigateUp: () -> Unit,
     onNavigateToPath: (String) -> Unit,
     onOpenItem: (RepoContentItem) -> Unit,
+    onOpenBranchSwitcher: (() -> Unit)? = null,
+    onOpenCommit: (String) -> Unit = {},
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onCopyFile: (String) -> Unit,
@@ -154,8 +158,6 @@ internal fun CodeBrowserScreen(
             ),
         )
     },
-    onOpenBranchSwitcher: () -> Unit = {},
-    onOpenCommit: (String) -> Unit = {},
     initialFilePath: String? = null,
     powerViewModel: RepoCodePowerViewModel = hiltViewModel(),
 ) {
@@ -276,7 +278,25 @@ internal fun CodeBrowserScreen(
                         val dirTitle = browserState.currentPath
                             .substringAfterLast('/', missingDelimiterValue = "")
                             .ifBlank { repoName }
-                        Column {
+                        val canSwitchBranch = onOpenBranchSwitcher != null && branch.isNotBlank()
+                        Column(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(LitHubControlShape)
+                                .then(
+                                    if (onOpenBranchSwitcher != null && branch.isNotBlank()) {
+                                        Modifier.clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "Switch branch or tag",
+                                            onClick = onOpenBranchSwitcher,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             Text(
                                 text = dirTitle,
                                 style = MaterialTheme.typography.titleLarge,
@@ -284,32 +304,39 @@ internal fun CodeBrowserScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Row(
-                                modifier = Modifier
-                                    .clip(LitHubControlShape)
-                                    .clickable(onClick = onOpenBranchSwitcher)
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.AccountTree,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(12.dp),
-                                )
+                            if (canSwitchBranch) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = branch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = LitHubIcons.KeyboardArrowDown,
+                                        contentDescription = "Switch branch or tag",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            } else {
                                 Text(
                                     text = branch,
                                     style = LitHubMonoMetaTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    imageVector = LitHubIcons.KeyboardArrowDown,
-                                    contentDescription = "Switch branch",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
@@ -371,7 +398,7 @@ internal fun CodeBrowserScreen(
                                 )
                             }
                         }
-                        if (!isBinaryImage) {
+                        if (canEditCode && !isBinaryImage) {
                             IconButton(
                                 onClick = {
                                     powerViewModel.openEditFileSheet(
@@ -446,18 +473,20 @@ internal fun CodeBrowserScreen(
                                         onOpenInBrowser(url)
                                     },
                                 )
-                                LitHubDropdownMenuItem(
-                                    text = "Delete file",
-                                    leadingIcon = LitHubIcons.DeleteOutline,
-                                    destructive = true,
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        powerViewModel.openDeleteFileSheet(
-                                            path = selectedFile.path,
-                                            knownSha = knownSha,
-                                        )
-                                    },
-                                )
+                                if (canEditCode) {
+                                    LitHubDropdownMenuItem(
+                                        text = "Delete file",
+                                        leadingIcon = LitHubIcons.DeleteOutline,
+                                        destructive = true,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            powerViewModel.openDeleteFileSheet(
+                                                path = selectedFile.path,
+                                                knownSha = knownSha,
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -476,16 +505,18 @@ internal fun CodeBrowserScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                powerViewModel.openCreateFileSheet(browserState.currentPath)
-                            },
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Add,
-                                contentDescription = "New file",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        if (canEditCode) {
+                            IconButton(
+                                onClick = {
+                                    powerViewModel.openCreateFileSheet(browserState.currentPath)
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Add,
+                                    contentDescription = "New file",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 },
@@ -675,44 +706,46 @@ internal fun CodeBrowserScreen(
     }
 
     // B3: Quick File Create / Edit / Delete + Commit / New Branch PR Sheet
-    RepoCodeEditSheet(
-        baseBranch = branch,
-        state = powerState.editSheet,
-        onPathChange = powerViewModel::updateEditPath,
-        onContentChange = powerViewModel::updateEditContent,
-        onCommitMessageChange = powerViewModel::updateEditCommitMessage,
-        onCommitTargetChange = powerViewModel::updateEditCommitTarget,
-        onNewBranchNameChange = powerViewModel::updateEditNewBranchName,
-        onPrTitleChange = powerViewModel::updateEditPrTitle,
-        onPrBodyChange = powerViewModel::updateEditPrBody,
-        onSubmit = {
-            powerViewModel.submitFileEdit(
-                owner = owner,
-                repo = repoName,
-                baseBranch = branch,
-            ) { mode, path, committedDirectly ->
-                if (committedDirectly) {
-                    when (mode) {
-                        FileEditMode.CREATE -> onNavigateToPath(browserState.currentPath)
-                        FileEditMode.EDIT -> onOpenItem(
-                            RepoContentItem(
-                                name = path.substringAfterLast('/'),
-                                path = path,
-                                type = "file",
-                            ),
-                        )
-                        FileEditMode.DELETE -> {
-                            val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
-                            onNavigateToPath(parentDir)
+    if (canEditCode) {
+        RepoCodeEditSheet(
+            baseBranch = branch,
+            state = powerState.editSheet,
+            onPathChange = powerViewModel::updateEditPath,
+            onContentChange = powerViewModel::updateEditContent,
+            onCommitMessageChange = powerViewModel::updateEditCommitMessage,
+            onCommitTargetChange = powerViewModel::updateEditCommitTarget,
+            onNewBranchNameChange = powerViewModel::updateEditNewBranchName,
+            onPrTitleChange = powerViewModel::updateEditPrTitle,
+            onPrBodyChange = powerViewModel::updateEditPrBody,
+            onSubmit = {
+                powerViewModel.submitFileEdit(
+                    owner = owner,
+                    repo = repoName,
+                    baseBranch = branch,
+                ) { mode, path, committedDirectly ->
+                    if (committedDirectly) {
+                        when (mode) {
+                            FileEditMode.CREATE -> onNavigateToPath(browserState.currentPath)
+                            FileEditMode.EDIT -> onOpenItem(
+                                RepoContentItem(
+                                    name = path.substringAfterLast('/'),
+                                    path = path,
+                                    type = "file",
+                                ),
+                            )
+                            FileEditMode.DELETE -> {
+                                val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
+                                onNavigateToPath(parentDir)
+                            }
                         }
                     }
                 }
-            }
-        },
-        onDismiss = powerViewModel::requestDismissEditSheet,
-        onKeepEditing = powerViewModel::keepEditingEditSheet,
-        onConfirmDiscard = powerViewModel::dismissEditSheet,
-    )
+            },
+            onDismiss = powerViewModel::requestDismissEditSheet,
+            onKeepEditing = powerViewModel::keepEditingEditSheet,
+            onConfirmDiscard = powerViewModel::dismissEditSheet,
+        )
+    }
 
     // B4: Single-File Commit History Sheet
     if (powerState.isFileHistoryOpen) {

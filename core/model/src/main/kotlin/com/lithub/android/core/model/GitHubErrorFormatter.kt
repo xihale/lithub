@@ -61,6 +61,22 @@ object GitHubErrorFormatter {
         return DEFAULT_MESSAGE
     }
 
+    fun isNotFoundError(error: Throwable?): Boolean {
+        if (error == null) return false
+        val httpInfo = extractHttpInfo(error)
+        if (httpInfo != null) {
+            return httpInfo.code == 404
+        }
+        val message = error.message?.trim().orEmpty()
+        if (message.isNotEmpty()) {
+            val match = rawHttpRegex.find(message)
+            if (match != null) {
+                return match.groupValues[1].toIntOrNull() == 404
+            }
+        }
+        return false
+    }
+
     fun isOAuthAppRestrictionError(error: Throwable?): Boolean =
         extractOAuthAppRestrictionMessage(error) != null
 

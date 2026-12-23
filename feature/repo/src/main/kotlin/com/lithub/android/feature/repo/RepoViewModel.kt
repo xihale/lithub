@@ -46,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -336,6 +337,7 @@ data class RepoUiState(
     val forksSheet: RepoForksSheetState = RepoForksSheetState(),
     val topics: ImmutableList<String> = persistentListOf(),
     val isUpdatingTopics: Boolean = false,
+    val transientNotice: String? = null,
 ) {
     val effectiveForksCount: Int
         get() = (repo?.forksCount ?: 0) + extraForks
@@ -352,11 +354,24 @@ data class RepoUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class RepoViewModel @Inject constructor(
+class RepoViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
     private val downloadController: FileDownloadController,
-) : ViewModel() {
+    viewModelScope: CoroutineScope,
+) : ViewModel(viewModelScope) {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+        downloadController: FileDownloadController,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        downloadController = downloadController,
+        viewModelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    )
 
     val downloadsByUrl: StateFlow<ImmutableMap<String, DownloadTask>> = downloadController.observeDownloads()
         .map { tasks ->
@@ -406,6 +421,7 @@ class RepoViewModel @Inject constructor(
         val errorMessage: String? = null,
         val topics: ImmutableList<String> = persistentListOf(),
         val isUpdatingTopics: Boolean = false,
+        val transientNotice: String? = null,
     )
 
     private data class SheetStates(
@@ -563,6 +579,7 @@ class RepoViewModel @Inject constructor(
             forksSheet = sheets.forksSheet,
             topics = overrides.topics,
             isUpdatingTopics = overrides.isUpdatingTopics,
+            transientNotice = overrides.transientNotice,
         )
     }.combine(authRepository.authState) { state, authState ->
         val signedInLogin = (authState as? AuthState.SignedIn)?.user?.login
@@ -1394,14 +1411,31 @@ class RepoViewModel @Inject constructor(
             localOverrides.update { it.copy(isLoadingReadme = false) }
         }
         val currentState = sheetStates.value
-        if (currentState.activeSubpage == RepoActiveSubpage.CODE) {
-            val activeFile = currentState.codeBrowser.selectedFile
-            if (activeFile != null) {
-                openCodeFile(path = activeFile.path, refOverride = trimmed)
-            } else {
-                loadDirectory(path = currentState.codeBrowser.currentPath, refOverride = trimmed)
+        when (currentState.activeSubpage) {
+            RepoActiveSubpage.CODE -> {
+                val activeFile = currentState.codeBrowser.selectedFile
+                if (activeFile != null) {
+                    openCodeFile(path = activeFile.path, refOverride = trimmed)
+                } else {
+                    val currentPath = currentState.codeBrowser.currentPath
+                    loadDirectory(
+                        path = currentPath,
+                        refOverride = trimmed,
+                        fallbackToRootOnNotFound = currentPath.isNotBlank(),
+                    )
+                }
             }
+            RepoActiveSubpage.COMMITS -> {
+                if (currentState.commitsSheet.selectedCommitSha == null) {
+                    loadCommits(trimmed)
+                }
+            }
+            else -> Unit
         }
+    }
+
+    fun consumeTransientNotice() {
+        localOverrides.update { it.copy(transientNotice = null) }
     }
 
     fun createBranch(
@@ -1662,7 +1696,11 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadDirectory(path: String, refOverride: String? = null) {
+    fun loadDirectory(
+        path: String,
+        refOverride: String? = null,
+        fallbackToRootOnNotFound: Boolean = false,
+    ) {
         val key = repoKey.value ?: return
         val branch = refOverride?.ifBlank { null }
             ?: localOverrides.value.activeBranch?.ifBlank { null }
@@ -1741,6 +1779,16 @@ class RepoViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    if (fallbackToRootOnNotFound && cleanPath.isNotEmpty() && GitHubErrorFormatter.isNotFoundError(error)) {
+                        val refLabel = branch?.ifBlank { null } ?: uiState.value.activeBranch.ifBlank { "selected branch" }
+                        localOverrides.update {
+                            it.copy(
+                                transientNotice = "\"$cleanPath\" not found on $refLabel. Showing repository root.",
+                            )
+                        }
+                        loadDirectory(path = "", refOverride = branch, fallbackToRootOnNotFound = false)
+                        return@launchLatest
+                    }
                     sheetStates.update {
                         it.copy(
                             codeBrowser = it.codeBrowser.copy(
@@ -2820,6 +2868,7 @@ class RepoViewModel @Inject constructor(
                     selectedCommitSha = null,
                     commitDetail = null,
                     detailErrorMessage = null,
+                    returnSubpage = null,
                 ),
             )
         }
@@ -2931,15 +2980,21 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun openCommitDetail(sha: String, isRefresh: Boolean = false) {
+    fun openCommitDetail(
+        sha: String,
+        isRefresh: Boolean = false,
+        returnSubpage: RepoActiveSubpage? = null,
+    ) {
         val key = repoKey.value ?: return
         launchLatest("commitDetail") {
             sheetStates.update {
                 val previousSubpage = it.activeSubpage
-                val nextReturnSubpage = if (previousSubpage != RepoActiveSubpage.COMMITS) {
-                    previousSubpage
-                } else {
-                    it.commitsSheet.returnSubpage
+                val resolvedReturnSubpage = returnSubpage ?: when {
+                    previousSubpage != RepoActiveSubpage.COMMITS && previousSubpage != RepoActiveSubpage.NONE ->
+                        previousSubpage
+                    it.commitsSheet.selectedCommitSha == sha ->
+                        it.commitsSheet.returnSubpage
+                    else -> null
                 }
                 it.copy(
                     activeSubpage = RepoActiveSubpage.COMMITS,
@@ -2953,6 +3008,7 @@ class RepoViewModel @Inject constructor(
                         isLoadingDetail = !isRefresh,
                         isRefreshing = isRefresh,
                         detailErrorMessage = if (isRefresh) it.commitsSheet.detailErrorMessage else null,
+                        returnSubpage = resolvedReturnSubpage,
                     ),
                 )
             }
