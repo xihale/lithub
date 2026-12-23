@@ -1494,6 +1494,7 @@ private fun LitHubAppShell(
                                 prNumber = route.number,
                                 targetCommentId = route.targetCommentId,
                                 onBack = popBack,
+                                onRepoClick = onOpenRepo,
                                 onOpenDiff = onOpenDiff,
                                 onUserClick = onOpenUser,
                                 onOpenUrl = onOpenUrl,

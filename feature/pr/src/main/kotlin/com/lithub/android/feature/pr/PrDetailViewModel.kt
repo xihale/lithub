@@ -1234,14 +1234,9 @@ class PrDetailViewModel @Inject constructor(
 
     fun openCommentSheet(replyTo: String? = null) {
         localState.update { state ->
-            val initialDraft = if (replyTo != null && state.commentDraft.isBlank()) {
-                "@$replyTo "
-            } else {
-                state.commentDraft
-            }
             state.copy(
                 replyToAuthor = replyTo,
-                commentDraft = initialDraft,
+                commentDraft = appendReplyMention(state.commentDraft, replyTo),
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }

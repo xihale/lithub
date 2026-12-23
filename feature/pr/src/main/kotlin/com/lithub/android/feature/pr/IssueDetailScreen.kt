@@ -22,31 +22,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -56,9 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -72,26 +61,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -99,15 +78,12 @@ import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
-import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -125,11 +101,8 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.TimelineComment
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -234,16 +207,14 @@ fun IssueDetailScreen(
                 forceHidden = explicitImmersiveActive,
             ) {
             Box(modifier = Modifier.statusBarsPadding()) {
-                IssueDetailTopBar(
-                    owner = owner,
-                    repo = repo,
-                    issueNumber = issueNumber,
-                    isOpen = uiState.isOpen,
-                    hasIssue = uiState.issue != null,
-                    viewerCanEdit = uiState.issue?.viewerCanEdit == true,
-                    isLocked = uiState.issue?.locked == true,
-                    isUpdatingState = uiState.isUpdatingState,
-                    isUpdatingLock = uiState.isUpdatingLock,
+                val extendedTopBar = LitHubTheme.extendedColors
+                val viewerCanEdit = uiState.issue?.viewerCanEdit == true
+                val isLocked = uiState.issue?.locked == true
+                ThreadDetailTopBar(
+                    repoFullName = "$owner/$repo",
+                    number = issueNumber,
+                    hasEntity = uiState.issue != null,
+                    entityLabel = "issue",
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
@@ -258,11 +229,75 @@ fun IssueDetailScreen(
                         externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
                     },
                     onToggleTracked = viewModel::toggleTracked,
-                    onEditClick = viewModel::openEditSheet,
-                    onToggleStateClick = viewModel::toggleIssueState,
-                    onLockClick = viewModel::openLockDialog,
-                    onUnlockClick = viewModel::unlockIssue,
-                )
+                ) { dismiss ->
+                    if (viewerCanEdit) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extendedTopBar.hairline,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        LitHubDropdownMenuItem(
+                            text = "Edit Issue",
+                            leadingIcon = LitHubIcons.Edit,
+                            onClick = {
+                                dismiss()
+                                viewModel.openEditSheet()
+                            },
+                        )
+                        if (uiState.isOpen) {
+                            LitHubDropdownMenuItem(
+                                text = "Close as completed",
+                                leadingIcon = LitHubIcons.CheckCircleOutline,
+                                leadingIconTint = extendedTopBar.purple,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("completed")
+                                },
+                            )
+                            LitHubDropdownMenuItem(
+                                text = "Close as not planned",
+                                leadingIcon = LitHubIcons.Close,
+                                leadingIconTint = extendedTopBar.coral,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("not_planned")
+                                },
+                            )
+                            LitHubDropdownMenuItem(
+                                text = "Close as duplicate",
+                                leadingIcon = LitHubIcons.Close,
+                                leadingIconTint = extendedTopBar.amber,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("duplicate")
+                                },
+                            )
+                        } else {
+                            LitHubDropdownMenuItem(
+                                text = "Reopen Issue",
+                                leadingIcon = LitHubIcons.CheckCircleOutline,
+                                leadingIconTint = extendedTopBar.emerald,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState(null)
+                                },
+                            )
+                        }
+                        LitHubDropdownMenuItem(
+                            text = if (isLocked) "Unlock conversation" else "Lock conversation…",
+                            leadingIcon = LitHubIcons.Key,
+                            enabled = !uiState.isUpdatingLock,
+                            onClick = {
+                                dismiss()
+                                if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
+                            },
+                        )
+                    }
+                }
             }
             }
         },
@@ -343,7 +378,7 @@ fun IssueDetailScreen(
                         baseWebUrl = baseWebUrl,
                     )
                     val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
-                    val collapseLowSignal = false
+                    val collapseLowSignal = zenMode.isMinimalistUiActive
                     val commentsById = remember(issue.comments) {
                         issue.comments.associateBy { it.id }
                     }
@@ -541,9 +576,10 @@ fun IssueDetailScreen(
                                     } else {
                                         MaterialTheme.colorScheme.background
                                     }
-                                    IssueCommentCard(
+                                    ThreadCommentCard(
                                         comment = effectiveComment,
-                                        issueAuthor = issue.author,
+                                        threadAuthor = issue.author,
+                                        stateKeyPrefix = "issue-comment",
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
@@ -551,15 +587,15 @@ fun IssueDetailScreen(
                                         isHighlighted = highlightedCommentId != null &&
                                             (effectiveComment.databaseId == highlightedCommentId ||
                                                 effectiveComment.id == highlightedCommentId.toString()),
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
+                                        onToggleReaction = { apiContent ->
+                                            viewModel.toggleCommentReaction(effectiveComment, apiContent)
+                                        },
                                         onReplyClick = { viewModel.startReply(effectiveComment.authorLogin) },
                                         onQuoteReplyClick = { viewModel.quoteReply(effectiveComment.body) },
                                         onEditClick = { viewModel.openEditComment(effectiveComment) },
                                         onDeleteClick = { viewModel.requestDeleteComment(effectiveComment) },
-                                        onToggleReaction = { apiContent ->
-                                            viewModel.toggleCommentReaction(effectiveComment, apiContent)
-                                        },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
                                     )
                                 } else {
                                     PrTimelineEventRow(
@@ -618,9 +654,10 @@ fun IssueDetailScreen(
                                     } else {
                                         MaterialTheme.colorScheme.background
                                     }
-                                    IssueCommentCard(
+                                    ThreadCommentCard(
                                         comment = comment,
-                                        issueAuthor = issue.author,
+                                        threadAuthor = issue.author,
+                                        stateKeyPrefix = "issue-comment",
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
@@ -628,15 +665,15 @@ fun IssueDetailScreen(
                                         isHighlighted = highlightedCommentId != null &&
                                             (comment.databaseId == highlightedCommentId ||
                                                 comment.id == highlightedCommentId.toString()),
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
+                                        onToggleReaction = { apiContent ->
+                                            viewModel.toggleCommentReaction(comment, apiContent)
+                                        },
                                         onReplyClick = { viewModel.startReply(comment.authorLogin) },
                                         onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
                                         onEditClick = { viewModel.openEditComment(comment) },
                                         onDeleteClick = { viewModel.requestDeleteComment(comment) },
-                                        onToggleReaction = { apiContent ->
-                                            viewModel.toggleCommentReaction(comment, apiContent)
-                                        },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
                                     )
                                 }
                             }
@@ -661,9 +698,10 @@ fun IssueDetailScreen(
                                 } else {
                                     MaterialTheme.colorScheme.background
                                 }
-                                IssueCommentCard(
+                                ThreadCommentCard(
                                     comment = comment,
-                                    issueAuthor = issue.author,
+                                    threadAuthor = issue.author,
+                                    stateKeyPrefix = "issue-comment",
                                     canEditOrDelete = canEditOrDelete,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
@@ -671,15 +709,15 @@ fun IssueDetailScreen(
                                     isHighlighted = highlightedCommentId != null &&
                                         (comment.databaseId == highlightedCommentId ||
                                             comment.id == highlightedCommentId.toString()),
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
+                                    onToggleReaction = { apiContent ->
+                                        viewModel.toggleCommentReaction(comment, apiContent)
+                                    },
                                     onReplyClick = { viewModel.startReply(comment.authorLogin) },
                                     onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
                                     onEditClick = { viewModel.openEditComment(comment) },
                                     onDeleteClick = { viewModel.requestDeleteComment(comment) },
-                                    onToggleReaction = { apiContent ->
-                                        viewModel.toggleCommentReaction(comment, apiContent)
-                                    },
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
                                 )
                             }
                         }
@@ -702,7 +740,7 @@ fun IssueDetailScreen(
             onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
             modifier = Modifier.fillMaxSize(),
         ) {
-            IssueCommentFullscreenComposer(
+            CommentFullscreenComposer(
                 subtitle = "$owner/$repo#$issueNumber",
                 draft = uiState.commentDraft,
                 isPosting = uiState.isPostingComment,
@@ -773,229 +811,6 @@ fun IssueDetailScreen(
             isSubmitting = uiState.isUpdatingLock,
             onDismiss = viewModel::dismissLockDialog,
             onConfirm = viewModel::lockIssue,
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun IssueDetailTopBar(
-    owner: String,
-    repo: String,
-    issueNumber: Int,
-    isOpen: Boolean,
-    hasIssue: Boolean,
-    viewerCanEdit: Boolean,
-    isLocked: Boolean,
-    isUpdatingState: Boolean,
-    isUpdatingLock: Boolean,
-    isTracked: Boolean = false,
-    showImmersiveToggle: Boolean = false,
-    onEnterImmersive: () -> Unit = {},
-    onBack: () -> Unit,
-    onRepoClick: () -> Unit,
-    onCopyRef: () -> Unit = {},
-    onOpenInBrowser: () -> Unit = {},
-    onToggleTracked: () -> Unit = {},
-    onEditClick: () -> Unit,
-    onToggleStateClick: (String?) -> Unit,
-    onLockClick: () -> Unit,
-    onUnlockClick: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(LitHubControlShape)
-                    .combinedClickable(
-                        onClick = onRepoClick,
-                        onLongClick = onCopyRef,
-                        onLongClickLabel = "Copy issue reference",
-                    )
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "$owner/$repo",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                    ).tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = " #$issueNumber",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ).tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
-            if (showImmersiveToggle) {
-                IconButton(
-                    onClick = onEnterImmersive,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Zen,
-                        contentDescription = "Immersive reading",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            if (hasIssue) {
-                IconButton(
-                    onClick = onToggleTracked,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.PushPin,
-                        contentDescription = if (isTracked) "Untrack issue" else "Track issue",
-                        tint = if (isTracked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.MoreVert,
-                            contentDescription = "Issue actions",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    LitHubDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        offset = DpOffset((-12).dp, 4.dp),
-                    ) {
-                        LitHubDropdownMenuItem(
-                            text = "Open in browser",
-                            leadingIcon = LitHubIcons.OpenInNew,
-                            onClick = {
-                                menuExpanded = false
-                                onOpenInBrowser()
-                            },
-                        )
-                        if (viewerCanEdit) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = extended.hairline,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
-                            LitHubDropdownMenuItem(
-                                text = "Edit Issue",
-                                leadingIcon = LitHubIcons.Edit,
-                                onClick = {
-                                    menuExpanded = false
-                                    onEditClick()
-                                },
-                            )
-                            if (isOpen) {
-                                LitHubDropdownMenuItem(
-                                    text = "Close as completed",
-                                    leadingIcon = LitHubIcons.CheckCircleOutline,
-                                    leadingIconTint = extended.purple,
-                                    enabled = !isUpdatingState,
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleStateClick("completed")
-                                    },
-                                )
-                                LitHubDropdownMenuItem(
-                                    text = "Close as not planned",
-                                    leadingIcon = LitHubIcons.Close,
-                                    leadingIconTint = extended.coral,
-                                    enabled = !isUpdatingState,
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleStateClick("not_planned")
-                                    },
-                                )
-                                LitHubDropdownMenuItem(
-                                    text = "Close as duplicate",
-                                    leadingIcon = LitHubIcons.Close,
-                                    leadingIconTint = extended.amber,
-                                    enabled = !isUpdatingState,
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleStateClick("duplicate")
-                                    },
-                                )
-                            } else {
-                                LitHubDropdownMenuItem(
-                                    text = "Reopen Issue",
-                                    leadingIcon = LitHubIcons.CheckCircleOutline,
-                                    leadingIconTint = extended.emerald,
-                                    enabled = !isUpdatingState,
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggleStateClick(null)
-                                    },
-                                )
-                            }
-                            LitHubDropdownMenuItem(
-                                text = if (isLocked) "Unlock conversation" else "Lock conversation…",
-                                leadingIcon = LitHubIcons.Key,
-                                enabled = !isUpdatingLock,
-                                onClick = {
-                                    menuExpanded = false
-                                    if (isLocked) onUnlockClick() else onLockClick()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(extended.hairline),
         )
     }
 }
@@ -1154,155 +969,6 @@ private fun IssueHeaderCard(
 }
 
 @Composable
-private fun IssueCommentCard(
-    comment: TimelineComment,
-    issueAuthor: String,
-    canEditOrDelete: Boolean,
-    baseRawImageUrl: String?,
-    baseWebUrl: String?,
-    surfaceColor: Color = Color.Unspecified,
-    isHighlighted: Boolean = false,
-    onUserClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onReplyClick: () -> Unit,
-    onQuoteReplyClick: () -> Unit,
-    onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onToggleReaction: (String) -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(comment.createdAtRelative) { formatRelativeTime(comment.createdAtRelative) }
-    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
-        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
-    }
-    val isIssueAuthor = remember(comment.authorLogin, issueAuthor) {
-        issueAuthor.isNotBlank() && comment.authorLogin.equals(issueAuthor, ignoreCase = true)
-    }
-    val roleLabel = remember(comment.authorRole, isIssueAuthor) {
-        comment.authorRole.ifBlank { if (isIssueAuthor) "Author" else "" }
-    }
-    val isHighlightedRole = remember(roleLabel) {
-        roleLabel.equals("Author", ignoreCase = true) ||
-            roleLabel.equals("Owner", ignoreCase = true) ||
-            roleLabel.equals("Maintainer", ignoreCase = true)
-    }
-
-    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
-        surfaceColor
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val targetSurface by animateColorAsState(
-        targetValue = if (isHighlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            resolvedSurface
-        },
-        animationSpec = tween(durationMillis = 360),
-        label = "issueCommentHighlight",
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(targetSurface),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = commentAvatarUrl,
-                    fallbackName = comment.authorLogin,
-                    size = 24.dp,
-                    onClick = { onUserClick(comment.authorLogin) },
-                )
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = comment.authorLogin,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable { onUserClick(comment.authorLogin) },
-                    )
-                    if (roleLabel.isNotBlank()) {
-                        Text(
-                            text = roleLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isHighlightedRole) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.textTertiary
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                    if (relativeTime.isNotBlank()) {
-                        Text(
-                            text = "· $relativeTime",
-                            style = LitHubMetaTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-
-                CommentOverflowMenu(
-                    canEditOrDelete = canEditOrDelete,
-                    onQuoteReply = onQuoteReplyClick,
-                    onEdit = onEditClick,
-                    onDelete = onDeleteClick,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            CollapsibleLitHubMarkdown(
-                markdown = comment.body,
-                stateKey = "issue-comment-${comment.id}",
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                contentHorizontalPadding = 16.dp,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(onClick = onReplyClick),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extended.textTertiary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun IssueFloatingCommentBar(
     draft: String,
     isPosting: Boolean,
@@ -1332,265 +998,6 @@ private fun IssueFloatingCommentBar(
         onExpand = onExpand,
         modifier = modifier,
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IssueCommentFullscreenComposer(
-    subtitle: String,
-    draft: String,
-    isPosting: Boolean,
-    cursorToStartRequestId: Int = 0,
-    onDraftChange: (String) -> Unit,
-    onCollapse: () -> Unit,
-    onSend: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val focusRequester = remember { FocusRequester() }
-    val scrollState = rememberScrollState()
-    var isPreview by remember { mutableStateOf(false) }
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = draft,
-                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
-            ),
-        )
-    }
-    LaunchedEffect(Unit) {
-        if (!isPreview) {
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-    LaunchedEffect(draft, cursorToStartRequestId) {
-        if (textFieldValue.text != draft) {
-            textFieldValue = TextFieldValue(
-                text = draft,
-                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
-            )
-        }
-    }
-    val canSubmit = draft.isNotBlank() && !isPosting
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = textFieldValue.text
-        val start = textFieldValue.selection.start.coerceIn(0, text.length)
-        val end = textFieldValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        textFieldValue = TextFieldValue(text = updated, selection = TextRange(nextCursor))
-        onDraftChange(updated)
-        isPreview = false
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isPosting) onCollapse() },
-                            enabled = !isPosting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Collapse editor",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "Comment",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = subtitle,
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                isPreview = false
-                                onSend()
-                            },
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isPosting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = "Send",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = "Write",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
-                    )
-                    Text(
-                        text = "Preview",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
-                    )
-                }
-                LitHubHairlineDivider()
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .clickable(enabled = !isPosting && !isPreview) {
-                        runCatching { focusRequester.requestFocus() }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                if (isPreview) {
-                    if (draft.isBlank()) {
-                        Text(
-                            text = "Nothing to preview.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = extended.textTertiary,
-                        )
-                    } else {
-                        LitHubMarkdown(markdown = draft)
-                    }
-                } else {
-                    if (draft.isEmpty()) {
-                        Text(
-                            text = "Write a comment in Markdown…",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = extended.textTertiary,
-                        )
-                    }
-                    BasicTextField(
-                        value = textFieldValue,
-                        onValueChange = { next ->
-                            textFieldValue = next
-                            if (next.text != draft) {
-                                onDraftChange(next.text)
-                            }
-                        },
-                        enabled = !isPosting,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 240.dp)
-                            .focusRequester(focusRequester),
-                    )
-                }
-            }
-
-            LitHubHairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val shortcuts = listOf(
-                        "H" to ("## " to 3),
-                        "B" to ("****" to 2),
-                        "`" to ("``" to 1),
-                        ">" to ("> " to 2),
-                        "Task" to ("- [ ] " to 6),
-                        "Code" to ("```\n\n```" to 4),
-                    )
-                    shortcuts.forEach { (label, insertion) ->
-                        val (snippet, offset) = insertion
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable(enabled = !isPosting) {
-                                    insertMarkdown(snippet, offset)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "Markdown",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
