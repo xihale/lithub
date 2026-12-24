@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -87,15 +88,18 @@ class PrDetailViewModelMergeAndBranchTest {
             allowSquashMerge = true,
             allowRebaseMerge = false,
         )
+        val settingsStarted = CompletableDeferred<Unit>()
         val releaseSettings = CompletableDeferred<Unit>()
         val harness = createHarness(
             pr = pr,
             repoSettingsResult = Result.success(settings),
+            repoSettingsStarted = settingsStarted,
             repoSettingsGate = releaseSettings,
         )
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
             harness.awaitState { it.pr != null && it.isLoadingRepoSettings }
+            withTimeout(2_000L) { settingsStarted.await() }
 
             harness.vm.openMergeSheet()
             harness.awaitState { it.isMergeSheetOpen && it.isLoadingMergeSettings }
@@ -386,6 +390,7 @@ class PrDetailViewModelMergeAndBranchTest {
         repoSettingsResult: Result<RepoSettings>,
         mergeResult: Result<Unit> = Result.success(Unit),
         deleteBranchResult: Result<Unit> = Result.success(Unit),
+        repoSettingsStarted: CompletableDeferred<Unit>? = null,
         repoSettingsGate: CompletableDeferred<Unit>? = null,
     ): Harness {
         val mergeCalls = mutableListOf<MergeCall>()
@@ -416,6 +421,7 @@ class PrDetailViewModelMergeAndBranchTest {
                 Result.success(emptyList<com.lithub.android.core.model.PrReviewSummary>())
             override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> {
                 repoSettingsCalls.incrementAndGet()
+                repoSettingsStarted?.complete(Unit)
                 repoSettingsGate?.await()
                 return repoSettingsResult
             }
