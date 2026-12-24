@@ -128,7 +128,7 @@ class PrReviewSubmissionTest {
     )
 
     @Test
-    fun prDetail_performReviewAction_opensSheetPreselectedWithoutSubmitting() {
+    fun prDetail_openReviewSheet_opensSheetPreselectedWithoutSubmitting() {
         val repo = FakePrRepository(samplePr())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
@@ -136,7 +136,7 @@ class PrReviewSubmissionTest {
         try {
             vm.bind("acme/lithub", 418)
 
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.APPROVE, vm.uiState.value.selectedReviewOption)
             assertTrue(repo.submittedReviews.isEmpty())
@@ -144,7 +144,7 @@ class PrReviewSubmissionTest {
             vm.dismissReviewSheet()
             assertFalse(vm.uiState.value.isReviewSheetOpen)
 
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.REQUEST_CHANGES, vm.uiState.value.selectedReviewOption)
             assertTrue(repo.submittedReviews.isEmpty())
@@ -165,11 +165,11 @@ class PrReviewSubmissionTest {
         val c2 = scope.launch { vmClosed.uiState.collect {} }
         try {
             vmNonReviewer.bind("acme/lithub", 418)
-            vmNonReviewer.performReviewAction(PrReviewAction.APPROVE)
+            vmNonReviewer.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertFalse(vmNonReviewer.uiState.value.isReviewSheetOpen)
 
             vmClosed.bind("acme/lithub", 418)
-            vmClosed.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vmClosed.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             assertFalse(vmClosed.uiState.value.isReviewSheetOpen)
         } finally {
             c1.cancel()
@@ -186,7 +186,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             vm.submitReview()
 
             assertEquals(1, repo.submittedReviews.size)
@@ -209,7 +209,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             vm.updateReviewSummaryDraft("   ")
             vm.submitReview()
             assertTrue(repo.submittedReviews.isEmpty())
@@ -243,7 +243,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             vm.updateReviewSummaryDraft("Guard token refresh")
 
             vm.submitReview()

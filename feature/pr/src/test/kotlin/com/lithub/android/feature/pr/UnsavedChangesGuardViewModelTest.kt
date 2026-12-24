@@ -41,44 +41,6 @@ class UnsavedChangesGuardViewModelTest {
     // --- DiffReviewViewModel tests ---
 
     @Test
-    fun diffReview_unmodifiedMentionPrefixIsClean_andUserTextTriggersGuard() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val repo = FakePrRepository(diffFiles = sampleDiffFiles())
-        val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
-        val collector = scope.launch { vm.uiState.collect {} }
-        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
-        try {
-            vm.bind("octocat/hello", 42)
-            assertEquals(2, vm.uiState.value.files.size)
-
-            // Unmodified "@alice " prefix should NOT be considered dirty
-            vm.openLineComposer(lineNumber = 10, replyTo = "alice")
-            assertEquals("@alice ", vm.composerDraft.value)
-            assertFalse(vm.hasUnsavedDraft.value)
-
-            // Clean dismiss closes immediately
-            vm.dismissLineComposer()
-            assertNull(vm.uiState.value.activeComposerLine)
-            assertFalse(vm.uiState.value.showDiscardDialog)
-
-            // Reopen with prefix and add user text -> dirty
-            vm.openLineComposer(lineNumber = 10, replyTo = "alice")
-            vm.updateComposerDraft("@alice looks good")
-            assertTrue(vm.hasUnsavedDraft.value)
-
-            // Reverting back to "@alice " -> clean again
-            vm.updateComposerDraft("@alice ")
-            assertFalse(vm.hasUnsavedDraft.value)
-            assertTrue(vm.requestNavigateBack())
-            assertFalse(vm.uiState.value.showDiscardDialog)
-        } finally {
-            dirtyCollector.cancel()
-            collector.cancel()
-            scope.cancel()
-        }
-    }
-
-    @Test
     fun diffReview_dirtyDraftInterceptsFileSwitchLineSwitchDismissAndBack_replaysOnDiscard() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val repo = FakePrRepository(diffFiles = sampleDiffFiles())

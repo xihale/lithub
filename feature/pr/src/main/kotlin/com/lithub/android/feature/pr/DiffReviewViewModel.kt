@@ -103,9 +103,6 @@ data class DiffReviewUiState(
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
 
-    val currentFileThreads: ImmutableList<PullRequestReviewThread>
-        get() = currentFile?.let { threadsByFile[it.path] } ?: persistentListOf()
-
     val hasPendingReview: Boolean
         get() = pendingReview != null
 
@@ -116,12 +113,6 @@ data class DiffReviewUiState(
                 threads.sumOf { thread -> thread.comments.count { it.isPending } }
             }
             return maxOf(active.commentCount, localPendingComments)
-        }
-
-    val activeComposerLineRange: IntRange?
-        get() = activeComposerLine?.let { end ->
-            val start = composerStartLine ?: end
-            minOf(start, end)..maxOf(start, end)
         }
 
     val viewedCount: Int
@@ -152,7 +143,6 @@ internal sealed interface PendingDiffDiscardAction {
     data object PreviousFile : PendingDiffDiscardAction
     data object NextFile : PendingDiffDiscardAction
     data class ClickDiffLine(val lineNumber: Int, val side: String) : PendingDiffDiscardAction
-    data class OpenLineComposer(val lineNumber: Int, val replyTo: String?) : PendingDiffDiscardAction
     data class OpenThreadReply(val threadId: String) : PendingDiffDiscardAction
     data object DismissLineComposer : PendingDiffDiscardAction
     data object DismissThreadReply : PendingDiffDiscardAction
@@ -796,7 +786,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 performNextFile()
             }
             is PendingDiffDiscardAction.ClickDiffLine -> performDiffLineClick(action.lineNumber, action.side)
-            is PendingDiffDiscardAction.OpenLineComposer -> performOpenLineComposer(action.lineNumber, action.replyTo)
             is PendingDiffDiscardAction.OpenThreadReply -> performOpenThreadReply(action.threadId)
             PendingDiffDiscardAction.DismissLineComposer -> performDismissLineComposer()
             PendingDiffDiscardAction.DismissThreadReply -> performDismissThreadReply()
@@ -980,24 +969,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    private fun performOpenLineComposer(lineNumber: Int, replyTo: String?) {
-        val draft = if (replyTo != null) "@$replyTo " else ""
-        _composerDraft.value = draft
-        _composerInitialDraft.value = draft
-        _replyDraft.value = ""
-        localState.update { state ->
-            state.copy(
-                activeComposerLine = lineNumber,
-                composerStartLine = null,
-                composerSide = "RIGHT",
-                isSelectingRange = false,
-                rangeAnchorLine = null,
-                activeReplyThreadId = null,
-                pendingDiscardAction = null,
-            )
-        }
-    }
-
     private fun performDismissLineComposer() {
         _composerDraft.value = ""
         _composerInitialDraft.value = ""
@@ -1073,17 +1044,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             return
         }
         performDiffLineClick(lineNumber, side)
-    }
-
-    fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
-        if (isSubmittingDraft()) return
-        if (hasUnsavedDraft()) {
-            localState.update {
-                it.copy(pendingDiscardAction = PendingDiffDiscardAction.OpenLineComposer(lineNumber, replyTo))
-            }
-            return
-        }
-        performOpenLineComposer(lineNumber, replyTo)
     }
 
     fun dismissLineComposer() {

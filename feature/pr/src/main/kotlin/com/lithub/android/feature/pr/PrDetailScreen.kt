@@ -252,7 +252,6 @@ fun PrDetailScreen(
     val effectiveRepo = pr?.repoFullName ?: repoFullName
     val effectiveNumber = pr?.number ?: prNumber
     val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val defaultSpatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     var lastNonNullPr by remember { mutableStateOf(pr) }
     if (pr != null) {
@@ -1551,8 +1550,6 @@ private fun PrChecksCard(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "checks_chevron",
     )
-    val expandSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    val expandFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     val remaining = (summary.total - summary.passed).coerceAtLeast(1)
     val (statusIcon, statusTint, trailingStatusText) = when (summary.status) {

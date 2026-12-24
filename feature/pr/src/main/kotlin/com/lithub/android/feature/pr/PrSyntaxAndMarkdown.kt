@@ -257,8 +257,6 @@ internal fun buildSuggestionMarkdownBlock(lines: List<String>): String {
     return "```suggestion\n$body\n```"
 }
 
-internal const val COLLAPSIBLE_COMMENT_BODY_THRESHOLD = 1_200
-
 @Composable
 internal fun CollapsibleLitHubMarkdown(
     markdown: String,
