@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -96,6 +97,7 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubGuardedPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -115,6 +117,7 @@ import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedChangesGuardState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -1124,7 +1127,6 @@ internal fun RepoIssuesScreen(
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingIssue,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1135,7 +1137,6 @@ internal fun RepoIssuesScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_issue" },
@@ -1408,15 +1409,23 @@ private fun RepoIssueRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewIssueComposerContent(
+internal fun NewIssueComposerContent(
     repoFullName: String,
     isSubmitting: Boolean,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var title by remember { mutableStateOf("") }
-    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
+    val hasUnsavedChanges = title.isNotEmpty() || bodyValue.text.isNotEmpty()
+    val guardState = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDiscard = onCancel,
+    )
     val bodyFocusRequester = remember { FocusRequester() }
     val bodyScrollState = rememberScrollState()
     val canSubmit = title.isNotBlank() && !isSubmitting
@@ -1434,18 +1443,22 @@ private fun NewIssueComposerContent(
         bodyFocusRequester.requestFocus()
     }
 
-    Scaffold(
+    LitHubGuardedPredictiveBackContainer(
+        state = guardState,
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        navigationIcon = {
+                            IconButton(
+                                onClick = guardState::requestDismiss,
+                                enabled = !isSubmitting,
+                            ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
                                 contentDescription = "Close",
@@ -1638,6 +1651,7 @@ private fun NewIssueComposerContent(
             }
         }
     }
+    }
 }
 
 // --- 4. Repo Pull Requests Sheet ---
@@ -1689,7 +1703,6 @@ internal fun RepoPullRequestsScreen(
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingPr,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1700,7 +1713,6 @@ internal fun RepoPullRequestsScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_pr" },
@@ -1786,7 +1798,7 @@ internal fun RepoPullRequestsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CreatePullRequestSheetContent(
+internal fun CreatePullRequestSheetContent(
     repoFullName: String,
     defaultBranch: String,
     activeBranch: String,
@@ -1806,28 +1818,40 @@ private fun CreatePullRequestSheetContent(
             if (activeBranch.isNotBlank() && none { it == activeBranch }) add(activeBranch)
         }.distinct()
     }
-
-    var baseBranch by remember(defaultBranch) { mutableStateOf(defaultBranch) }
-    var headBranch by remember {
-        mutableStateOf(
-            branchNames.firstOrNull { it != defaultBranch }
-                ?: activeBranch.takeIf { it.isNotBlank() && it != defaultBranch }
-                ?: "",
-        )
+    val initialHeadBranch = remember(branchNames, defaultBranch, activeBranch) {
+        branchNames.firstOrNull { it != defaultBranch }
+            ?: activeBranch.takeIf { it.isNotBlank() && it != defaultBranch }
+            ?: ""
     }
-    var hasUserPickedHead by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var isDraft by remember { mutableStateOf(false) }
+
+    var baseBranch by rememberSaveable(defaultBranch) { mutableStateOf(defaultBranch) }
+    var headBranch by rememberSaveable(defaultBranch) { mutableStateOf(initialHeadBranch) }
+    var autoSelectedHeadBranch by rememberSaveable(defaultBranch) { mutableStateOf(initialHeadBranch) }
+    var hasUserPickedHead by rememberSaveable(defaultBranch) { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var isDraft by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(branchNames, baseBranch) {
         if (!hasUserPickedHead && (headBranch.isBlank() || headBranch == baseBranch)) {
             val candidate = branchNames.firstOrNull { it != baseBranch }
             if (candidate != null) {
                 headBranch = candidate
+                autoSelectedHeadBranch = candidate
             }
         }
     }
+
+    val hasUnsavedChanges = title.isNotEmpty() ||
+        body.isNotEmpty() ||
+        isDraft ||
+        baseBranch != defaultBranch ||
+        (hasUserPickedHead && headBranch != autoSelectedHeadBranch)
+    val guardState = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDiscard = onCancel,
+    )
 
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
     val canSubmit = title.isNotBlank() &&
@@ -1836,20 +1860,24 @@ private fun CreatePullRequestSheetContent(
         !sameBranchError &&
         !isSubmitting
 
-    Scaffold(
+    LitHubGuardedPredictiveBackContainer(
+        state = guardState,
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = guardState::requestDismiss,
+                                enabled = !isSubmitting,
+                            ) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
                                 contentDescription = stringResource(R.string.repo_back_cd),
@@ -2029,6 +2057,7 @@ private fun CreatePullRequestSheetContent(
                 }
             }
         }
+    }
     }
 }
 
@@ -3179,7 +3208,7 @@ private fun ReleaseDetailSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReleaseComposerSheet(
+internal fun ReleaseComposerSheet(
     editingRelease: ReleaseItem?,
     isSaving: Boolean,
     isGeneratingNotes: Boolean,
@@ -3187,16 +3216,31 @@ private fun ReleaseComposerSheet(
     onSave: (tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var tagName by remember(editingRelease) { mutableStateOf(editingRelease?.tagName.orEmpty()) }
-    var releaseName by remember(editingRelease) { mutableStateOf(editingRelease?.name.orEmpty()) }
-    var releaseBody by remember(editingRelease) { mutableStateOf(editingRelease?.body.orEmpty()) }
-    var isDraft by remember(editingRelease) { mutableStateOf(editingRelease?.isDraft ?: false) }
-    var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
-    val isEditing = editingRelease != null
+    val initialTagName = editingRelease?.tagName.orEmpty()
+    val initialReleaseName = editingRelease?.name.orEmpty()
+    val initialReleaseBody = editingRelease?.body.orEmpty()
+    val initialIsDraft = editingRelease?.isDraft ?: false
+    val initialIsPrerelease = editingRelease?.isPrerelease ?: false
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = { if (!isSaving) onDismiss() },
+    var tagName by rememberSaveable(editingRelease?.id) { mutableStateOf(initialTagName) }
+    var releaseName by rememberSaveable(editingRelease?.id) { mutableStateOf(initialReleaseName) }
+    var releaseBody by rememberSaveable(editingRelease?.id) { mutableStateOf(initialReleaseBody) }
+    var isDraft by rememberSaveable(editingRelease?.id) { mutableStateOf(initialIsDraft) }
+    var isPrerelease by rememberSaveable(editingRelease?.id) { mutableStateOf(initialIsPrerelease) }
+    val isEditing = editingRelease != null
+    val hasUnsavedChanges = tagName != initialTagName ||
+        releaseName != initialReleaseName ||
+        releaseBody != initialReleaseBody ||
+        isDraft != initialIsDraft ||
+        isPrerelease != initialIsPrerelease
+    val guardState = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSaving,
+        onDiscard = onDismiss,
+    )
+
+    LitHubGuardedPredictiveBackContainer(
+        state = guardState,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -3209,7 +3253,7 @@ private fun ReleaseComposerSheet(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         navigationIcon = {
                             IconButton(
-                                onClick = { if (!isSaving) onDismiss() },
+                                onClick = guardState::requestDismiss,
                                 enabled = !isSaving,
                             ) {
                                 Icon(

@@ -90,8 +90,10 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesBackGuard
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedChangesGuardState
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -178,6 +180,23 @@ fun IssueDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
+        isSubmitting = uiState.isPostingComment,
+        onDiscard = {
+            viewModel.updateCommentDraft("")
+            onBack()
+        },
+    )
+
+    LitHubUnsavedChangesBackGuard(
+        state = commentDraftGuard,
+        enabled = !explicitImmersiveActive &&
+            !isCommentFullscreen &&
+            !uiState.isEditSheetOpen &&
+            uiState.editingCommentId == null,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
@@ -219,7 +238,7 @@ fun IssueDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestDismiss,
                     onRepoClick = { onRepoClick(owner, repo) },
                     onCopyRef = {
                         val ref = "$owner/$repo#$issueNumber"

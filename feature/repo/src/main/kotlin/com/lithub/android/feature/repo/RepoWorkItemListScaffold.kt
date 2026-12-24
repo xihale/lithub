@@ -71,7 +71,6 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -111,7 +110,6 @@ internal fun <T> RepoWorkItemListScaffold(
     hasMore: Boolean,
     isLoadingMore: Boolean,
     isComposerOpen: Boolean,
-    isComposerSubmitting: Boolean,
     onSelectFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
@@ -122,7 +120,6 @@ internal fun <T> RepoWorkItemListScaffold(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onDismissComposer: () -> Unit,
     onDismiss: () -> Unit,
     itemKey: (T) -> Any,
     itemContentType: (T) -> Any?,
@@ -281,11 +278,7 @@ internal fun <T> RepoWorkItemListScaffold(
         }
 
         if (isComposerOpen) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = { if (!isComposerSubmitting) onDismissComposer() },
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 composerContent()
             }
         }

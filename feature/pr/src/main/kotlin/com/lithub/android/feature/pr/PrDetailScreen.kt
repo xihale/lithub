@@ -120,6 +120,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesBackGuard
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
@@ -131,6 +132,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedChangesGuardState
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -232,6 +234,20 @@ fun PrDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = hasCommentDraft,
+        isSubmitting = uiState.isPostingComment,
+        onDiscard = {
+            viewModel.updateCommentDraft("")
+            onBack()
+        },
+    )
+
+    LitHubUnsavedChangesBackGuard(
+        state = commentDraftGuard,
+        enabled = !explicitImmersiveActive && !isCommentFullscreen && uiState.editingCommentId == null,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
@@ -279,7 +295,7 @@ fun PrDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestDismiss,
                     onRepoClick = {
                         val parts = effectiveRepo.split("/")
                         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {

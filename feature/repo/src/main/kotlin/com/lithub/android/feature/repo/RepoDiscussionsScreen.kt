@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,19 +59,22 @@ import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubGuardedPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesBackGuard
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialogHost
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedChangesGuardState
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -609,15 +613,25 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var detailCommentDraft by rememberSaveable(uiState.activeDiscussionNumber) { mutableStateOf("") }
 
     LaunchedEffect(owner, repo) {
         viewModel.bind(owner, repo)
     }
 
+    val detailCommentGuard = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = uiState.activeDiscussionNumber != null && detailCommentDraft.isNotBlank(),
+        isSubmitting = uiState.isSubmittingComment,
+        onDiscard = {
+            detailCommentDraft = ""
+            viewModel.closeDetail()
+        },
+    )
+
     val onBack: () -> Unit = {
         if (uiState.activeDiscussionNumber != null) {
-            viewModel.closeDetail()
+            detailCommentGuard.requestDismiss()
         } else {
             onDismiss()
         }
@@ -631,7 +645,7 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                 .navigationBarsPadding()
                 .imePadding(),
             transientBackEnabled = uiState.activeDiscussionNumber != null && !showCreateDialog,
-            onTransientBack = viewModel::closeDetail,
+            onTransientBack = detailCommentGuard::requestDismiss,
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     DiscussionsSheetHeader(
@@ -685,6 +699,8 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
                         onSubmitComment = viewModel::submitComment,
                         onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        commentDraft = detailCommentDraft,
+                        onCommentDraftChange = { detailCommentDraft = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -693,40 +709,31 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
             }
         }
 
+        LitHubUnsavedChangesDialogHost(state = detailCommentGuard)
+
         if (showCreateDialog) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = {
+            CreateDiscussionComposerContent(
+                repoFullName = "$owner/$repo",
+                categories = uiState.categories,
+                initialCategoryId = uiState.selectedCategoryId,
+                isSubmitting = uiState.isCreatingDiscussion,
+                errorMessage = uiState.actionBannerError,
+                isScopeError = uiState.actionBannerIsScopeError,
+                onDismiss = {
                     if (!uiState.isCreatingDiscussion) {
                         viewModel.dismissActionBanner()
                         showCreateDialog = false
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                CreateDiscussionComposerContent(
-                    repoFullName = "$owner/$repo",
-                    categories = uiState.categories,
-                    initialCategoryId = uiState.selectedCategoryId,
-                    isSubmitting = uiState.isCreatingDiscussion,
-                    errorMessage = uiState.actionBannerError,
-                    isScopeError = uiState.actionBannerIsScopeError,
-                    onDismiss = {
-                        if (!uiState.isCreatingDiscussion) {
-                            viewModel.dismissActionBanner()
-                            showCreateDialog = false
-                        }
-                    },
-                    onCreate = { categoryId, title, body ->
-                        viewModel.createDiscussion(
-                            categoryId = categoryId,
-                            title = title,
-                            body = body,
-                            onSuccess = { showCreateDialog = false },
-                        )
-                    },
-                )
-            }
+                onCreate = { categoryId, title, body ->
+                    viewModel.createDiscussion(
+                        categoryId = categoryId,
+                        title = title,
+                        body = body,
+                        onSuccess = { showCreateDialog = false },
+                    )
+                },
+            )
         }
     }
 }
@@ -1048,7 +1055,7 @@ private fun DiscussionListRow(discussion: DiscussionSummary, onClick: () -> Unit
 }
 
 @Composable
-private fun DiscussionDetailBody(
+internal fun DiscussionDetailBody(
     owner: String,
     repo: String,
     uiState: RepoDiscussionsUiState,
@@ -1058,11 +1065,34 @@ private fun DiscussionDetailBody(
     onSubmitComment: (String, () -> Unit) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    commentDraft: String? = null,
+    onCommentDraftChange: ((String) -> Unit)? = null,
+    onRequestClose: (() -> Unit)? = null,
 ) {
     val detail = uiState.activeDetail
     val extended = LitHubTheme.extendedColors
-    var commentDraft by remember(uiState.activeDiscussionNumber) { mutableStateOf("") }
+    var localCommentDraft by rememberSaveable(uiState.activeDiscussionNumber) { mutableStateOf("") }
+    val activeCommentDraft = commentDraft ?: localCommentDraft
+    val updateCommentDraft: (String) -> Unit = { updated ->
+        if (onCommentDraftChange != null) {
+            onCommentDraftChange(updated)
+        } else {
+            localCommentDraft = updated
+        }
+    }
     val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
+
+    if (commentDraft == null && onRequestClose != null) {
+        val localDraftGuard = rememberLitHubUnsavedChangesGuardState(
+            hasUnsavedChanges = activeCommentDraft.isNotBlank(),
+            isSubmitting = uiState.isSubmittingComment,
+            onDiscard = {
+                updateCommentDraft("")
+                onRequestClose()
+            },
+        )
+        LitHubUnsavedChangesBackGuard(state = localDraftGuard)
+    }
 
     val isCategoryAnswerable = remember(detail?.summary?.categoryName, uiState.categories) {
         val catName = detail?.summary?.categoryName
@@ -1177,15 +1207,15 @@ private fun DiscussionDetailBody(
                 }
 
                 DiscussionCommentComposer(
-                    draft = commentDraft,
-                    onDraftChange = { commentDraft = it },
+                    draft = activeCommentDraft,
+                    onDraftChange = updateCommentDraft,
                     replyingTo = uiState.replyingToComment,
                     onCancelReply = { onReplyTo(null) },
                     isSubmitting = uiState.isSubmittingComment,
                     focusRequester = commentFocusRequester,
                     onSubmit = {
-                        onSubmitComment(commentDraft) {
-                            commentDraft = ""
+                        onSubmitComment(activeCommentDraft) {
+                            updateCommentDraft("")
                         }
                     },
                 )
@@ -1569,7 +1599,7 @@ private fun DiscussionCommentComposer(
 }
 
 @Composable
-private fun CreateDiscussionComposerContent(
+internal fun CreateDiscussionComposerContent(
     repoFullName: String,
     categories: List<DiscussionCategory>,
     initialCategoryId: String?,
@@ -1580,34 +1610,52 @@ private fun CreateDiscussionComposerContent(
     onCreate: (categoryId: String, title: String, body: String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var selectedCategoryId by remember(categories, initialCategoryId) {
-        mutableStateOf(
-            initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
-                ?: categories.firstOrNull()?.id.orEmpty(),
-        )
+    val initialSelectedCategoryId = remember(categories, initialCategoryId) {
+        initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
+            ?: categories.firstOrNull()?.id.orEmpty()
     }
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable(initialCategoryId) {
+        mutableStateOf(initialSelectedCategoryId)
+    }
+    LaunchedEffect(categories, initialSelectedCategoryId) {
+        if (selectedCategoryId.isEmpty() && initialSelectedCategoryId.isNotEmpty()) {
+            selectedCategoryId = initialSelectedCategoryId
+        }
+    }
+    var title by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    val hasUnsavedChanges = title.isNotEmpty() ||
+        body.isNotEmpty() ||
+        (initialSelectedCategoryId.isNotEmpty() && selectedCategoryId != initialSelectedCategoryId)
+    val guardState = rememberLitHubUnsavedChangesGuardState(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDiscard = onDismiss,
+    )
     val canSubmit = !isSubmitting &&
         categories.isNotEmpty() &&
         selectedCategoryId.isNotBlank() &&
         title.isNotBlank() &&
         body.isNotBlank()
 
-    Scaffold(
+    LitHubGuardedPredictiveBackContainer(
+        state = guardState,
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onDismiss() },
-                            enabled = !isSubmitting,
-                        ) {
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = guardState::requestDismiss,
+                                enabled = !isSubmitting,
+                            ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
                                 contentDescription = "Close",
@@ -1745,6 +1793,7 @@ private fun CreateDiscussionComposerContent(
                 )
             }
         }
+    }
     }
 }
 
