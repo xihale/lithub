@@ -103,6 +103,8 @@ data class PrDetailUiState(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelineError: GitHubError? = null,
+    val timelineLoadMoreError: GitHubError? = null,
     // A6: Check run drilldown
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: ImmutableList<CheckRunAnnotation> = persistentListOf(),
@@ -256,6 +258,8 @@ private data class PrLocalOverrides(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelineError: GitHubError? = null,
+    val timelineLoadMoreError: GitHubError? = null,
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
     val isLoadingCheckAnnotations: Boolean = false,
@@ -467,6 +471,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             timelineLastPage = local.timelineLastPage,
             timelineHasMore = local.timelineHasMore,
             isLoadingMoreTimeline = local.isLoadingMoreTimeline,
+            timelineError = local.timelineError,
+            timelineLoadMoreError = local.timelineLoadMoreError,
             selectedCheckRun = local.selectedCheckRun,
             checkAnnotations = local.checkAnnotations.toImmutableList(),
             isLoadingCheckAnnotations = local.isLoadingCheckAnnotations,
@@ -641,6 +647,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         loadRepoSettings(key.repoFullName)
     }
 
+    fun retryTimeline() {
+        val key = prKey.value ?: return
+        if (localState.value.isLoadingTimeline) return
+        loadTimeline(key.repoFullName, key.prNumber, isRefresh = false)
+    }
+
     fun loadNextTimelinePage() {
         val key = prKey.value ?: return
         val local = localState.value
@@ -653,7 +665,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
         loadMoreTimelineJob?.cancel()
         loadMoreTimelineJob = scope.launch {
-            localState.update { it.copy(isLoadingMoreTimeline = true) }
+            localState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
             repository.getIssueTimelinePaged(owner, repo, key.prNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     if (prKey.value == key) {
@@ -664,19 +676,25 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 timelineLastPage = pageResult.lastPage ?: it.timelineLastPage,
                                 timelineHasMore = pageResult.hasNextPage,
                                 isLoadingMoreTimeline = false,
+                                timelineLoadMoreError = null,
                             )
                         }
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (prKey.value == key) {
-                        localState.update { it.copy(isLoadingMoreTimeline = false) }
+                        localState.update {
+                            it.copy(
+                                isLoadingMoreTimeline = false,
+                                timelineLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
                     }
                 }
         }
     }
 
-    private fun loadTimelineAndReviews(repoFullName: String, prNumber: Int, isRefresh: Boolean = false) {
+    private fun loadTimeline(repoFullName: String, prNumber: Int, isRefresh: Boolean = false) {
         val parts = repoFullName.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
         val owner = parts[0]
@@ -686,7 +704,14 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
         timelineJob = scope.launch {
-            localState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            localState.update {
+                it.copy(
+                    isLoadingTimeline = true,
+                    isLoadingMoreTimeline = false,
+                    timelineError = null,
+                    timelineLoadMoreError = null,
+                )
+            }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1) }
             } else {
@@ -703,16 +728,33 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 timelineLastPage = pageResult.lastPage,
                                 timelineHasMore = pageResult.hasNextPage,
                                 isLoadingMoreTimeline = false,
+                                timelineError = null,
+                                timelineLoadMoreError = null,
                             )
                         }
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (prKey.value == expectedKey) {
-                        localState.update { it.copy(isLoadingTimeline = false) }
+                        localState.update {
+                            it.copy(
+                                isLoadingTimeline = false,
+                                timelineError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
                     }
                 }
         }
+    }
+
+    private fun loadTimelineAndReviews(repoFullName: String, prNumber: Int, isRefresh: Boolean = false) {
+        val parts = repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+        val owner = parts[0]
+        val repo = parts[1]
+        val expectedKey = PrKey(repoFullName, prNumber)
+
+        loadTimeline(repoFullName, prNumber, isRefresh)
         reviewsJob?.cancel()
         reviewsJob = scope.launch {
             val reviewResult = if (isRefresh) {

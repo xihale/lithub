@@ -125,6 +125,7 @@
     <string name="pr_commits_title">Commits</string>
     <string name="pr_commits_count">Commits (%1$d)</string>
     <string name="pr_unable_load_commits">Unable to load commits</string>
+    <string name="pr_unable_load_timeline">Unable to load timeline</string>
     <string name="pr_no_commits_found">No commits found on this pull request.</string>
     <string name="pr_suggested_change">Suggested change</string>
     <string name="pr_delete_selected_lines">Delete selected line(s)</string>

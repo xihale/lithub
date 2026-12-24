@@ -66,6 +66,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -73,6 +74,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -110,6 +112,7 @@ internal fun <T> RepoWorkItemListScaffold(
     errorMessage: GitHubError?,
     hasMore: Boolean,
     isLoadingMore: Boolean,
+    loadMoreError: GitHubError?,
     isComposerOpen: Boolean,
     isComposerSubmitting: Boolean,
     onSelectFilter: (String) -> Unit,
@@ -237,8 +240,9 @@ internal fun <T> RepoWorkItemListScaffold(
                             hasMore,
                             isLoading,
                             isLoadingMore,
+                            loadMoreError,
                         ) {
-                            if (!hasMore || isLoading || isLoadingMore || items.isEmpty()) {
+                            if (!hasMore || isLoading || isLoadingMore || loadMoreError != null || items.isEmpty()) {
                                 return@LaunchedEffect
                             }
                             snapshotFlow {
@@ -272,6 +276,14 @@ internal fun <T> RepoWorkItemListScaffold(
                             if (isLoadingMore) {
                                 item(key = loadingMoreKey) {
                                     LitHubPaginationLoadingFooter()
+                                }
+                            } else if (loadMoreError != null) {
+                                item(key = "${loadingMoreKey}_error") {
+                                    LitHubInlineStatusPill(
+                                        message = loadMoreError.asString(),
+                                        onRetry = onLoadMore,
+                                        retryLabel = stringResource(R.string.repo_action_retry),
+                                    )
                                 }
                             }
                         }
