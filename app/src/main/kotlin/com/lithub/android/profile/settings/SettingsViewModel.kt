@@ -170,11 +170,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     private val countsBundleFlow = combine(
-        repository.observeAllRepos().map { it.size }.distinctUntilChanged(),
-        repository.observeActivePullRequests().map { it.size }.distinctUntilChanged(),
-        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
-        repository.observeSavedReplies().map { it.size }.distinctUntilChanged(),
-        repository.observePendingActions().map { it.size }.distinctUntilChanged(),
+        repository.observeRepoCount(),
+        repository.observeActivePullRequestCount(),
+        repository.observeUnreadNotificationCount(),
+        repository.observeSavedReplyCount(),
+        repository.observePendingActionCount(),
     ) { repoCount, prCount, unreadCount, savedRepliesCount, pendingActionsCount ->
         SettingsCountsBundle(
             cachedRepoCount = repoCount,

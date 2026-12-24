@@ -665,6 +665,8 @@ class TrackedItemsTest {
     private class NoOpRepoDao : RepoDao {
         override fun observeAll(): Flow<List<RepoEntity>> = flowOf(emptyList())
         override fun observeAllSummaries(): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> = flowOf(emptyList())
+        override fun observeCount(): Flow<Int> = flowOf(0)
+        override fun observeTopSummaries(limit: Int): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> = flowOf(emptyList())
         override fun observePinned(): Flow<List<RepoEntity>> = flowOf(emptyList())
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = emptyList()
@@ -677,6 +679,7 @@ class TrackedItemsTest {
 
     private class NoOpNotificationDao : NotificationDao {
         override fun observeAll(): Flow<List<NotificationEntity>> = flowOf(emptyList())
+        override fun observeUnreadCount(): Flow<Int> = flowOf(0)
         override suspend fun getAllOnce(): List<NotificationEntity> = emptyList()
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}

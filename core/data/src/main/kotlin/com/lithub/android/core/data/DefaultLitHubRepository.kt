@@ -788,6 +788,21 @@ class DefaultLitHubRepository private constructor(
             list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
         }.distinctUntilChanged()
 
+    override fun observeRepoCount(): Flow<Int> =
+        repoDao.observeCount().distinctUntilChanged()
+
+    override fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> {
+        val safeLimit = limit.coerceAtLeast(0)
+        if (safeLimit == 0) return flowOf(emptyList())
+        return combine(
+            repoDao.observeTopSummaries(safeLimit),
+            preferences.observePinnedRepoIds(),
+        ) { list, pinnedIds ->
+            val pinnedSet = pinnedIds.toSet()
+            list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
+        }.distinctUntilChanged()
+    }
+
     override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> =
         combine(
             repoDao.observeByFullName(owner, name),
@@ -801,6 +816,20 @@ class DefaultLitHubRepository private constructor(
             ?.map { list -> list.map { it.toModel() } }
             ?.distinctUntilChanged()
             ?: pullRequestsFlow
+
+    override fun observeActivePullRequestCount(): Flow<Int> =
+        (homeCacheDao?.observeActivePrCount()
+            ?: pullRequestsFlow.map { it.size })
+            .distinctUntilChanged()
+
+    override fun observeTopActivePullRequests(limit: Int): Flow<List<PullRequestDetail>> {
+        val safeLimit = limit.coerceAtLeast(0)
+        if (safeLimit == 0) return flowOf(emptyList())
+        return (homeCacheDao?.observeTopActivePrSummaries(safeLimit)
+            ?.map { list -> list.map { it.toModel() } }
+            ?: pullRequestsFlow.map { it.take(safeLimit) })
+            .distinctUntilChanged()
+    }
 
     override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> {
         val key = prCacheKey(repoFullName, number)
@@ -818,6 +847,9 @@ class DefaultLitHubRepository private constructor(
 
     override fun observeNotifications(): Flow<List<NotificationItem>> =
         notificationDao.observeAll().map { list -> list.map { it.toModel() } }.distinctUntilChanged()
+
+    override fun observeUnreadNotificationCount(): Flow<Int> =
+        notificationDao.observeUnreadCount().distinctUntilChanged()
 
     override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> {
         val key = prCacheKey(repoFullName, prNumber)
@@ -5326,6 +5358,10 @@ class DefaultLitHubRepository private constructor(
             ?.distinctUntilChanged()
             ?: flowOf(emptyList())
 
+    override fun observeSavedReplyCount(): Flow<Int> =
+        savedReplyDao?.observeCount()?.distinctUntilChanged()
+            ?: flowOf(0)
+
     override suspend fun saveSavedReply(
         title: String,
         body: String,
@@ -5369,6 +5405,10 @@ class DefaultLitHubRepository private constructor(
             }
             ?.distinctUntilChanged()
             ?: flowOf(emptyList())
+
+    override fun observePendingActionCount(): Flow<Int> =
+        offlinePendingActionDao?.observeCount()?.distinctUntilChanged()
+            ?: flowOf(0)
 
     override suspend fun enqueuePendingAction(
         actionType: String,

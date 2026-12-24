@@ -579,16 +579,18 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     }
 
     private val metaBundleFlow = combine(
-        repository.observeAllRepos(),
-        repository.observeActivePullRequests(),
-        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
-    ) { allRepos, prs, unread ->
+        repository.observeRepoCount(),
+        repository.observeActivePullRequestCount(),
+        repository.observeTopActivePullRequests(limit = 3),
+        repository.observeUnreadNotificationCount(),
+        repository.observeTopRepos(limit = 5),
+    ) { repoCount, prCount, topPrs, unread, topRepos ->
         ProfileMetaBundle(
-            cachedRepoCount = allRepos.size,
-            cachedPrCount = prs.size,
-            activePullRequests = prs.take(3),
+            cachedRepoCount = repoCount,
+            cachedPrCount = prCount,
+            activePullRequests = topPrs,
             unreadNotificationCount = unread,
-            recentRepos = allRepos.take(5),
+            recentRepos = topRepos,
         )
     }
 
@@ -596,7 +598,7 @@ class ProfileViewModel @VisibleForTesting internal constructor(
 
     private val localDataFlow = combine(
         repository.observeSavedReplies(),
-        repository.observePendingActions().map { it.size }.distinctUntilChanged(),
+        repository.observePendingActionCount(),
     ) { savedReplies, pendingCount ->
         latestSavedReplies.value = savedReplies
         LocalDataBundle(
