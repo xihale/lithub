@@ -94,6 +94,8 @@ fun LitHubFreePanCodeSurface(
     scrollToLineRequestId: Int = 0,
     resetScrollOnLinesChange: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
 ) {
     if (lines.isEmpty()) {
         Box(modifier = modifier)
@@ -114,6 +116,8 @@ fun LitHubFreePanCodeSurface(
             scrollToLineRequestId = scrollToLineRequestId,
             resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
+            overrideLineIndex = overrideLineIndex,
+            overrideLine = overrideLine,
             modifier = modifier,
         )
     } else {
@@ -130,6 +134,8 @@ fun LitHubFreePanCodeSurface(
             scrollToLineRequestId = scrollToLineRequestId,
             resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
+            overrideLineIndex = overrideLineIndex,
+            overrideLine = overrideLine,
             modifier = modifier,
         )
     }
@@ -149,6 +155,8 @@ private fun WrappedCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -253,8 +261,9 @@ private fun WrappedCodeSurface(
                             )
                         }
                     }
+                    val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                     Text(
-                        text = line,
+                        text = renderedLine,
                         style = LitHubCodeTextStyle,
                         color = plainTextColor,
                         softWrap = true,
@@ -282,6 +291,8 @@ private fun FreePan2DCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -614,8 +625,9 @@ private fun FreePan2DCodeSurface(
                                     ),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
+                                val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                                 Text(
-                                    text = line,
+                                    text = renderedLine,
                                     style = LitHubCodeTextStyle,
                                     color = plainTextColor,
                                     softWrap = false,

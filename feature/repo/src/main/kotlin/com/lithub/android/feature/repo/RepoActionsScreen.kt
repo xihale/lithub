@@ -1823,7 +1823,6 @@ private fun WorkflowJobLogsViewer(
         initialValue = StyledLogDisplayData.EMPTY,
         visibleRows,
         searchQuery,
-        targetOriginalLine,
         defaultColor,
         timestampColor,
         errorColor,
@@ -1834,8 +1833,6 @@ private fun WorkflowJobLogsViewer(
         groupBgColor,
         matchHighlightBg,
         matchHighlightFg,
-        activeMatchHighlightBg,
-        activeMatchHighlightFg,
     ) {
         if (visibleRows.isEmpty()) {
             value = StyledLogDisplayData.EMPTY
@@ -1847,11 +1844,10 @@ private fun WorkflowJobLogsViewer(
             val backgrounds = ArrayList<Color>(visibleRows.size)
             val lineNumbers = ArrayList<Int>(visibleRows.size)
             visibleRows.forEach { row ->
-                val isActiveTarget = targetOriginalLine == row.originalLineIndex
                 val (styled, bg) = styleVisibleLogRow(
                     row = row,
                     searchQuery = trimmedQuery,
-                    isActiveTarget = isActiveTarget,
+                    isActiveTarget = false,
                     defaultColor = defaultColor,
                     timestampColor = timestampColor,
                     errorColor = errorColor,
@@ -1879,7 +1875,7 @@ private fun WorkflowJobLogsViewer(
 
     val targetVisibleIndex = remember(visibleRows, targetOriginalLine) {
         targetOriginalLine?.let { target ->
-            visibleRows.indexOfFirst { it.originalLineIndex == target }.takeIf { it >= 0 }
+            findVisibleLogRowIndex(visibleRows, target)
         }
     }
     val readyScrollIndex = if (
@@ -1890,6 +1886,45 @@ private fun WorkflowJobLogsViewer(
         targetVisibleIndex
     } else {
         null
+    }
+    val activeTargetOverrideLine = remember(
+        visibleRows,
+        readyScrollIndex,
+        searchQuery,
+        defaultColor,
+        timestampColor,
+        errorColor,
+        errorBgColor,
+        warningColor,
+        warningBgColor,
+        groupColor,
+        groupBgColor,
+        matchHighlightBg,
+        matchHighlightFg,
+        activeMatchHighlightBg,
+        activeMatchHighlightFg,
+    ) {
+        val index = readyScrollIndex ?: return@remember null
+        val trimmedQuery = searchQuery.trim()
+        if (trimmedQuery.isEmpty()) return@remember null
+        val row = visibleRows.getOrNull(index) ?: return@remember null
+        styleVisibleLogRow(
+            row = row,
+            searchQuery = trimmedQuery,
+            isActiveTarget = true,
+            defaultColor = defaultColor,
+            timestampColor = timestampColor,
+            errorColor = errorColor,
+            errorBgColor = errorBgColor,
+            warningColor = warningColor,
+            warningBgColor = warningBgColor,
+            groupColor = groupColor,
+            groupBgColor = groupBgColor,
+            matchHighlightBg = matchHighlightBg,
+            matchHighlightFg = matchHighlightFg,
+            activeMatchHighlightBg = activeMatchHighlightBg,
+            activeMatchHighlightFg = activeMatchHighlightFg,
+        ).first
     }
 
     Column(
@@ -2106,6 +2141,8 @@ private fun WorkflowJobLogsViewer(
             lineNumbers = styledState.lineNumbers,
             lineBackgrounds = styledState.backgrounds,
             selectedLineRange = readyScrollIndex?.let { it..it },
+            overrideLineIndex = if (activeTargetOverrideLine != null) readyScrollIndex else null,
+            overrideLine = activeTargetOverrideLine,
             listState = logListState,
             scrollToLineIndex = readyScrollIndex,
             scrollToLineRequestId = scrollRequestId,
@@ -2136,7 +2173,7 @@ private data class StyledLogDisplayData(
     }
 }
 
-private fun styleVisibleLogRow(
+internal fun styleVisibleLogRow(
     row: VisibleLogRow,
     searchQuery: String,
     isActiveTarget: Boolean,
@@ -2197,8 +2234,8 @@ private fun styleVisibleLogRow(
                 pop()
             }
         }
-        val renderedText = toString()
         if (searchQuery.isNotEmpty()) {
+            val renderedText = toAnnotatedString().text
             val highlightSpan = SpanStyle(
                 background = if (isActiveTarget) activeMatchHighlightBg else matchHighlightBg,
                 color = if (isActiveTarget) activeMatchHighlightFg else matchHighlightFg,
