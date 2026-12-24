@@ -188,6 +188,22 @@ object GitHubDeepLinkParser {
                 }
             }
 
+            "compare" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoCompare(owner = owner, repo = repo)
+                } else {
+                    val rawSpec = segments.drop(3).joinToString("/").trim()
+                    parseCompareSpec(rawSpec)?.let { (base, head) ->
+                        LitHubRoute.RepoCompare(
+                            owner = owner,
+                            repo = repo,
+                            base = base,
+                            head = head,
+                        )
+                    }
+                }
+            }
+
             "discussions" -> {
                 if (segments.size == 3) {
                     LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
@@ -310,6 +326,34 @@ object GitHubDeepLinkParser {
     }
 
     private fun isValidCommitRef(ref: String): Boolean = ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+
+    private fun parseCompareSpec(rawSpec: String): Pair<String?, String>? {
+        if (rawSpec.isBlank() || ':' in rawSpec) return null
+        val separator =
+            when {
+                "..." in rawSpec -> "..."
+                ".." in rawSpec -> ".."
+                else -> null
+            }
+        if (separator == null) {
+            return if (isValidCompareRef(rawSpec)) null to rawSpec else null
+        }
+        val parts = rawSpec.split(separator)
+        if (parts.size != 2) return null
+        val base = parts[0].trim()
+        val head = parts[1].trim()
+        if (!isValidCompareRef(base) || !isValidCompareRef(head)) return null
+        return base to head
+    }
+
+    private fun isValidCompareRef(ref: String): Boolean {
+        if (ref.isEmpty()) return false
+        if (ref.startsWith('/') || ref.endsWith('/') || ref.startsWith('.') || ref.endsWith('.')) return false
+        if (".." in ref || "//" in ref || "@{" in ref) return false
+        return ref.all { ch ->
+            ch.isLetterOrDigit() || ch in setOf('_', '-', '.', '/', '+', '@', '~', '^')
+        }
+    }
 
     private fun decodeSegment(segment: String): String = runCatching {
         // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)

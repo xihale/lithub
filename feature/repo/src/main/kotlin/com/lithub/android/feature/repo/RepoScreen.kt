@@ -158,6 +158,7 @@ sealed interface RepoInitialDestination {
     data object Issues : RepoInitialDestination
     data object PullRequests : RepoInitialDestination
     data object Commits : RepoInitialDestination
+    data class Compare(val base: String? = null, val head: String? = null) : RepoInitialDestination
     data object Discussions : RepoInitialDestination
 }
 
@@ -337,6 +338,8 @@ fun RepoOverviewScreen(
     val isDirectCommits = initialDestination is RepoInitialDestination.Commits
     val isAtCommitsExit = isDirectCommitDetail ||
         (isDirectCommits && uiState.commitsSheet.selectedCommitSha == null)
+    val isDirectCompare = initialDestination is RepoInitialDestination.Compare
+    val isAtCompareExit = isDirectCompare
     val isDirectIssues = initialDestination is RepoInitialDestination.Issues
     val isAtIssuesExit = isDirectIssues && !uiState.issuesSheet.isComposerOpen
     val isDirectPullRequests = initialDestination is RepoInitialDestination.PullRequests
@@ -370,10 +373,13 @@ fun RepoOverviewScreen(
     val activeSubpage = when {
         uiState.activeSubpage == RepoActiveSubpage.COMMITS &&
             uiState.commitsSheet.selectedCommitSha != null -> RepoActiveSubpage.COMMITS
+        uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS &&
+            uiState.pullRequestsSheet.isComposerOpen -> RepoActiveSubpage.PULL_REQUESTS
         isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
         isDirectIssues -> RepoActiveSubpage.ISSUES
         isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
         isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
+        isDirectCompare -> RepoActiveSubpage.COMPARE
         isDirectActions -> RepoActiveSubpage.ACTIONS
         isDirectReleases -> RepoActiveSubpage.RELEASES
         uiState.activeSubpage == RepoActiveSubpage.CODE ||
@@ -417,6 +423,13 @@ fun RepoOverviewScreen(
                     viewModel.closeCommitDetail()
                 } else {
                     viewModel.dismissCommitsSheet()
+                }
+            }
+            RepoActiveSubpage.COMPARE -> {
+                if (isAtCompareExit) {
+                    onBack()
+                } else {
+                    viewModel.dismissCompare()
                 }
             }
             RepoActiveSubpage.ACTIONS -> {
@@ -743,6 +756,7 @@ fun RepoOverviewScreen(
         val handleSubpageBackInternally =
             activeSubpage != RepoActiveSubpage.NONE &&
                 !(isAtCommitsExit && activeSubpage == RepoActiveSubpage.COMMITS) &&
+                !(isAtCompareExit && activeSubpage == RepoActiveSubpage.COMPARE) &&
                 !(isAtIssuesExit && activeSubpage == RepoActiveSubpage.ISSUES) &&
                 !(isAtPullRequestsExit && activeSubpage == RepoActiveSubpage.PULL_REQUESTS) &&
                 !(isAtCodeExit && activeSubpage == RepoActiveSubpage.CODE) &&
@@ -906,7 +920,11 @@ fun RepoOverviewScreen(
                     }
                 }
 
-                RepoActiveSubpage.PULL_REQUESTS -> if (repo != null || isDirectPullRequests) {
+                RepoActiveSubpage.PULL_REQUESTS -> if (
+                    repo != null ||
+                    isDirectPullRequests ||
+                    uiState.pullRequestsSheet.isComposerOpen
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
@@ -935,9 +953,16 @@ fun RepoOverviewScreen(
                                         }
                                         onOpenPr(repoFullName, prNumber)
                                     },
-                                    onOpenComposer = viewModel::openPrComposer,
+                                    onOpenComposer = { viewModel.openPrComposer() },
                                     onDismissComposer = viewModel::dismissPrComposer,
                                     onRetryBranches = viewModel::loadPrComposerBranches,
+                                    onCompareBranches = { base, head ->
+                                        viewModel.openCompare(
+                                            baseRef = base,
+                                            headRef = head,
+                                            returnSubpage = RepoActiveSubpage.PULL_REQUESTS,
+                                        )
+                                    },
                                     onCreatePullRequest = { title, body, head, base, draft ->
                                         viewModel.createPullRequest(
                                             title = title,
@@ -1009,6 +1034,9 @@ fun RepoOverviewScreen(
                                     },
                                     onOpenCommitInBrowser = openExternalUrl,
                                     onOpenBranchSwitcher = viewModel::openBranchSheet,
+                                    onOpenCompare = {
+                                        viewModel.openCompare(returnSubpage = RepoActiveSubpage.COMMITS)
+                                    },
                                     onUserClick = { login ->
                                         if (!isDirectCommitDetail && !isDirectCommits) {
                                             viewModel.dismissCommitsSheet()
@@ -1020,6 +1048,57 @@ fun RepoOverviewScreen(
                                             onBack()
                                         } else {
                                             viewModel.dismissCommitsSheet()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                RepoActiveSubpage.COMPARE -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoCompareScreen(
+                                    owner = resolvedOwner,
+                                    repoName = resolvedName,
+                                    defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
+                                    state = uiState.compareSheet,
+                                    onSelectBase = viewModel::setCompareBase,
+                                    onSelectHead = viewModel::setCompareHead,
+                                    onSwapRefs = viewModel::swapCompareRefs,
+                                    onSelectTab = viewModel::selectCompareTab,
+                                    onSelectCommit = { sha ->
+                                        viewModel.openCommitDetail(
+                                            sha = sha,
+                                            returnSubpage = RepoActiveSubpage.COMPARE,
+                                        )
+                                    },
+                                    onCreatePullRequest = { base, head ->
+                                        viewModel.openPrComposer(
+                                            initialBase = base,
+                                            initialHead = head,
+                                            returnSubpage = RepoActiveSubpage.COMPARE,
+                                        )
+                                    },
+                                    onOpenInBrowser = openExternalUrl,
+                                    onRefresh = viewModel::refreshCompare,
+                                    onRetry = viewModel::retryCompare,
+                                    onUserClick = { login ->
+                                        if (!isDirectCompare) {
+                                            viewModel.dismissCompare()
+                                        }
+                                        onUserClick(login)
+                                    },
+                                    onDismiss = {
+                                        if (isDirectCompare) {
+                                            onBack()
+                                        } else {
+                                            viewModel.dismissCompare()
                                         }
                                     },
                                 )
@@ -1522,6 +1601,7 @@ fun RepoOverviewScreen(
                         }
                     }
                 },
+                onCompareRefs = { viewModel.openCompare() },
                 onRetry = viewModel::loadBranchesAndTags,
                 onDismiss = viewModel::dismissBranchSheet,
             )

@@ -784,6 +784,7 @@ internal fun BranchTagSwitcherSheet(
     onSelectRef: (String) -> Unit,
     onCreateBranch: (newBranchName: String, fromBranch: String) -> Unit = { _, _ -> },
     onDeleteBranch: (String) -> Unit = {},
+    onCompareRefs: (() -> Unit)? = null,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -815,19 +816,39 @@ internal fun BranchTagSwitcherSheet(
                     text = "Switch branch or tag",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
-                if (canManageBranches && state.selectedTab == 0) {
-                    TextButton(
-                        onClick = { showCreateBranchForm = !showCreateBranchForm },
-                        enabled = !state.isMutatingBranch,
-                    ) {
-                        Icon(
-                            imageVector = if (showCreateBranchForm) LitHubIcons.Close else LitHubIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (showCreateBranchForm) "Cancel" else "New branch")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (onCompareRefs != null) {
+                        TextButton(
+                            onClick = onCompareRefs,
+                            enabled = !state.isMutatingBranch,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.CompareArrows,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Compare")
+                        }
+                    }
+                    if (canManageBranches && state.selectedTab == 0) {
+                        TextButton(
+                            onClick = { showCreateBranchForm = !showCreateBranchForm },
+                            enabled = !state.isMutatingBranch,
+                        ) {
+                            Icon(
+                                imageVector = if (showCreateBranchForm) LitHubIcons.Close else LitHubIcons.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (showCreateBranchForm) "Cancel" else "New branch")
+                        }
                     }
                 }
             }
@@ -1663,6 +1684,7 @@ internal fun RepoPullRequestsScreen(
     onOpenComposer: () -> Unit,
     onDismissComposer: () -> Unit,
     onRetryBranches: () -> Unit,
+    onCompareBranches: ((base: String, head: String) -> Unit)? = null,
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1761,11 +1783,14 @@ internal fun RepoPullRequestsScreen(
                 repoFullName = "$owner/$repoName",
                 defaultBranch = defaultBranch.ifBlank { "main" },
                 activeBranch = activeBranch,
+                initialBaseBranch = state.initialBaseBranch,
+                initialHeadBranch = state.initialHeadBranch,
                 branches = state.branches,
                 isLoadingBranches = state.isLoadingBranches,
                 branchesError = state.branchesError,
                 isSubmitting = state.isCreatingPr,
                 onRetryBranches = onRetryBranches,
+                onCompareBranches = onCompareBranches,
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
             )
@@ -1790,32 +1815,42 @@ private fun CreatePullRequestSheetContent(
     repoFullName: String,
     defaultBranch: String,
     activeBranch: String,
+    initialBaseBranch: String? = null,
+    initialHeadBranch: String? = null,
     branches: List<RepoBranchItem>,
     isLoadingBranches: Boolean,
     branchesError: GitHubError?,
     isSubmitting: Boolean,
     onRetryBranches: () -> Unit,
+    onCompareBranches: ((base: String, head: String) -> Unit)? = null,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val branchNames = remember(branches, defaultBranch, activeBranch) {
+    val branchNames = remember(branches, defaultBranch, activeBranch, initialBaseBranch, initialHeadBranch) {
         buildList {
             branches.forEach { add(it.name) }
             if (defaultBranch.isNotBlank() && none { it == defaultBranch }) add(defaultBranch)
             if (activeBranch.isNotBlank() && none { it == activeBranch }) add(activeBranch)
+            if (!initialBaseBranch.isNullOrBlank() && none { it == initialBaseBranch }) add(initialBaseBranch)
+            if (!initialHeadBranch.isNullOrBlank() && none { it == initialHeadBranch }) add(initialHeadBranch)
         }.distinct()
     }
 
-    var baseBranch by remember(defaultBranch) { mutableStateOf(defaultBranch) }
-    var headBranch by remember {
+    var baseBranch by remember(defaultBranch, initialBaseBranch) {
+        mutableStateOf(initialBaseBranch?.takeIf { it.isNotBlank() } ?: defaultBranch)
+    }
+    var headBranch by remember(initialHeadBranch) {
         mutableStateOf(
-            branchNames.firstOrNull { it != defaultBranch }
-                ?: activeBranch.takeIf { it.isNotBlank() && it != defaultBranch }
+            initialHeadBranch?.takeIf { it.isNotBlank() }
+                ?: branchNames.firstOrNull { it != baseBranch }
+                ?: activeBranch.takeIf { it.isNotBlank() && it != baseBranch }
                 ?: "",
         )
     }
-    var hasUserPickedHead by remember { mutableStateOf(false) }
+    var hasUserPickedHead by remember(initialHeadBranch) {
+        mutableStateOf(!initialHeadBranch.isNullOrBlank())
+    }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var isDraft by remember { mutableStateOf(false) }
@@ -1953,6 +1988,26 @@ private fun CreatePullRequestSheetContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                     )
+                }
+
+                if (onCompareBranches != null &&
+                    baseBranch.isNotBlank() &&
+                    headBranch.isNotBlank() &&
+                    !sameBranchError
+                ) {
+                    TextButton(
+                        onClick = { onCompareBranches(baseBranch, headBranch) },
+                        enabled = !isSubmitting,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.CompareArrows,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Compare changes")
+                    }
                 }
             }
 

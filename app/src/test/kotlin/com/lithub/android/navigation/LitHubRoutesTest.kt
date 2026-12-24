@@ -24,4 +24,20 @@ class LitHubRoutesTest {
         val decodedSavedReplies = Json.decodeFromString<LitHubRoute>(encodedSavedReplies)
         assertEquals(LitHubRoute.SavedReplies, decodedSavedReplies)
     }
+
+    @Test
+    fun repoCompareRouteIsSerializableNavKey() {
+        val compareRoute = LitHubRoute.RepoCompare(
+            owner = "xihale",
+            repo = "lithub",
+            base = "v1.0.0",
+            head = "feature/auth",
+        )
+        val navKey: NavKey = compareRoute
+        assertTrue(navKey is LitHubRoute)
+
+        val encoded = Json.encodeToString<LitHubRoute>(compareRoute)
+        val decoded = Json.decodeFromString<LitHubRoute>(encoded)
+        assertEquals(compareRoute, decoded)
+    }
 }

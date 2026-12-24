@@ -13,7 +13,7 @@ import org.junit.Test
 
 class RepoSubpageHostAndRefreshTest {
     @Test
-    fun repoActiveSubpage_includesAllElevenFullScreenSubpagesAndNone() {
+    fun repoActiveSubpage_includesAllFullScreenSubpagesAndNone() {
         val expected =
             setOf(
                 RepoActiveSubpage.NONE,
@@ -21,6 +21,7 @@ class RepoSubpageHostAndRefreshTest {
                 RepoActiveSubpage.ISSUES,
                 RepoActiveSubpage.PULL_REQUESTS,
                 RepoActiveSubpage.COMMITS,
+                RepoActiveSubpage.COMPARE,
                 RepoActiveSubpage.ACTIONS,
                 RepoActiveSubpage.RELEASES,
                 RepoActiveSubpage.PEOPLE,
@@ -30,7 +31,7 @@ class RepoSubpageHostAndRefreshTest {
                 RepoActiveSubpage.SECURITY,
             )
 
-        assertEquals(12, RepoActiveSubpage.entries.size)
+        assertEquals(13, RepoActiveSubpage.entries.size)
         assertEquals(expected, RepoActiveSubpage.entries.toSet())
     }
 
@@ -40,6 +41,7 @@ class RepoSubpageHostAndRefreshTest {
         assertFalse(RepoIssuesSheetState().isRefreshing)
         assertFalse(RepoPullRequestsSheetState().isRefreshing)
         assertFalse(RepoCommitsSheetState().isRefreshing)
+        assertFalse(RepoCompareSheetState().isRefreshing)
         assertFalse(RepoActionsSheetState().isRefreshing)
         assertFalse(RepoReleasesSheetState().isRefreshing)
         assertFalse(RepoPeopleSheetState().isRefreshing)

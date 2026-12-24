@@ -967,6 +967,14 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.RepoIssues -> "https://github.com/${key.owner}/${key.repo}/issues"
     is LitHubRoute.RepoPullRequests -> "https://github.com/${key.owner}/${key.repo}/pulls"
     is LitHubRoute.RepoCommits -> "https://github.com/${key.owner}/${key.repo}/commits"
+    is LitHubRoute.RepoCompare -> when {
+        !key.base.isNullOrBlank() && !key.head.isNullOrBlank() ->
+            "https://github.com/${key.owner}/${key.repo}/compare/${key.base}...${key.head}"
+        !key.head.isNullOrBlank() ->
+            "https://github.com/${key.owner}/${key.repo}/compare/${key.head}"
+        else ->
+            "https://github.com/${key.owner}/${key.repo}/compare"
+    }
     is LitHubRoute.RepoDiscussions -> "https://github.com/${key.owner}/${key.repo}/discussions"
     is LitHubRoute.RepoReleases -> if (key.tag.isNullOrBlank()) {
         "https://github.com/${key.owner}/${key.repo}/releases"
@@ -1663,6 +1671,25 @@ private fun LitHubAppShell(
                                 owner = route.owner,
                                 name = route.repo,
                                 initialDestination = RepoInitialDestination.Commits,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoCompare> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Compare(
+                                    base = route.base,
+                                    head = route.head,
+                                ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,

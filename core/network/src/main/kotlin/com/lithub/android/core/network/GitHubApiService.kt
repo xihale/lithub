@@ -192,6 +192,7 @@ data class GitHubCompareCommitsDto(
     @SerialName("ahead_by") val aheadBy: Int = 0,
     @SerialName("behind_by") val behindBy: Int = 0,
     @SerialName("total_commits") val totalCommits: Int = 0,
+    val commits: List<GitHubCommitDto> = emptyList(),
     val files: List<GitHubPullRequestFileDto> = emptyList(),
 )
 

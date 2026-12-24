@@ -26,6 +26,10 @@ import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubCheckRunDto
 import com.lithub.android.core.network.GitHubCheckRunsResponseDto
+import com.lithub.android.core.network.GitHubCommitAuthorDto
+import com.lithub.android.core.network.GitHubCommitDto
+import com.lithub.android.core.network.GitHubCommitInnerDto
+import com.lithub.android.core.network.GitHubCompareCommitsDto
 import com.lithub.android.core.network.GitHubCreatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubCreateReactionRequestDto
 import com.lithub.android.core.network.GitHubEventDto
@@ -2921,6 +2925,123 @@ class DefaultLitHubRepositoryTest {
         val updated = repository.getRepoSettings("xihale", "lithub").getOrThrow()
         assertFalse(updated.allowMergeCommit)
         assertEquals(2, getRepoCalls.get())
+    }
+
+    @Test
+    fun `compareRefs url-encodes slashed refs and maps divergence, commits, and files`() = runBlocking {
+        var capturedBasehead: String? = null
+        val baseApi = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun compareCommits(
+                owner: String,
+                repo: String,
+                basehead: String,
+                perPage: Int,
+                page: Int,
+            ): Response<GitHubCompareCommitsDto> {
+                capturedBasehead = basehead
+                return Response.success(
+                    GitHubCompareCommitsDto(
+                        status = "diverged",
+                        aheadBy = 3,
+                        behindBy = 1,
+                        totalCommits = 3,
+                        commits = listOf(
+                            GitHubCommitDto(
+                                sha = "abcdef1234567890",
+                                commit = GitHubCommitInnerDto(
+                                    message = "Add compare screen\n\nDetailed body",
+                                    author = GitHubCommitAuthorDto(
+                                        name = "Alice",
+                                        date = "2026-04-01T12:00:00Z",
+                                    ),
+                                ),
+                                author = GitHubOwnerDto(
+                                    login = "alice",
+                                    avatarUrl = "https://avatars.githubusercontent.com/u/1",
+                                ),
+                            ),
+                        ),
+                        files = listOf(
+                            GitHubPullRequestFileDto(
+                                sha = "file1",
+                                filename = "feature/repo/RepoCompareScreen.kt",
+                                status = "added",
+                                additions = 120,
+                                deletions = 0,
+                                changes = 120,
+                                patch = "@@ -0,0 +1,2 @@\n+package com.lithub.android.feature.repo\n+fun compare() {}",
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val comparison = repository.compareRefs(
+            repoFullName = "xihale/lithub",
+            base = "release/1.0",
+            head = "feature/auth+ui",
+        ).getOrThrow()
+
+        assertEquals("release%2F1.0...feature%2Fauth%2Bui", capturedBasehead)
+        assertEquals("release/1.0", comparison.baseRef)
+        assertEquals("feature/auth+ui", comparison.headRef)
+        assertEquals("diverged", comparison.status)
+        assertEquals(3, comparison.aheadBy)
+        assertEquals(1, comparison.behindBy)
+        assertEquals(3, comparison.totalCommits)
+        assertEquals(1, comparison.commits.size)
+        assertEquals("abcdef1", comparison.commits.first().shortSha)
+        assertEquals("Add compare screen", comparison.commits.first().messageHeadline)
+        assertEquals("alice", comparison.commits.first().authorLogin)
+        assertEquals(1, comparison.files.size)
+        assertEquals("feature/repo/RepoCompareScreen.kt", comparison.files.first().path)
+        assertEquals(120, comparison.totalAdditions)
+        assertEquals(0, comparison.totalDeletions)
+        assertTrue(comparison.files.first().hunks.isNotEmpty())
+    }
+
+    @Test
+    fun `compareRefs validates blank refs and propagates 404 responses`() = runBlocking {
+        val baseApi = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun compareCommits(
+                owner: String,
+                repo: String,
+                basehead: String,
+                perPage: Int,
+                page: Int,
+            ): Response<GitHubCompareCommitsDto> = Response.error(
+                404,
+                """{"message":"Not Found"}""".toResponseBody("application/json".toMediaType()),
+            )
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        assertTrue(repository.compareRefs("xihale/lithub", "  ", "main").isFailure)
+        assertTrue(repository.compareRefs("invalid-repo", "main", "dev").isFailure)
+
+        val notFound = repository.compareRefs("xihale/lithub", "main", "nonexistent")
+        assertTrue(notFound.isFailure)
+        assertTrue(notFound.exceptionOrNull() is HttpException)
     }
 }
 

@@ -120,6 +120,7 @@ internal fun RepoCommitsScreen(
     onCopySha: (String) -> Unit,
     onOpenCommitInBrowser: (String) -> Unit = {},
     onOpenBranchSwitcher: (() -> Unit)? = null,
+    onOpenCompare: (() -> Unit)? = null,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
     isDirectCommitDetail: Boolean = false,
@@ -271,6 +272,15 @@ internal fun RepoCommitsScreen(
                                     )
                                 }
                             } else {
+                                if (onOpenCompare != null) {
+                                    IconButton(onClick = onOpenCompare) {
+                                        Icon(
+                                            imageVector = LitHubIcons.CompareArrows,
+                                            contentDescription = "Compare branches or tags",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                                 val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
                                 Row(
                                     modifier = Modifier
@@ -791,7 +801,7 @@ private fun CommitDetailDiffView(
 private const val DIFF_HUNK_INITIAL_MAX_LINES = 200
 
 @Composable
-private fun CommitDiffFileHeader(diffFile: DiffFile) {
+internal fun CommitDiffFileHeader(diffFile: DiffFile) {
     val extended = LitHubTheme.extendedColors
     val (badgeLabel, badgeContainer, badgeContent) = when (diffFile.status.lowercase(Locale.US)) {
         "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
@@ -848,7 +858,7 @@ private fun CommitDiffFileHeader(diffFile: DiffFile) {
 }
 
 @Composable
-private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark: Boolean, codeTheme: CodeTheme) {
+internal fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark: Boolean, codeTheme: CodeTheme) {
     val extended = LitHubTheme.extendedColors
     var showAllLines by remember(hunk) { mutableStateOf(false) }
     val hasMoreLines = !showAllLines && hunk.lines.size > DIFF_HUNK_INITIAL_MAX_LINES
