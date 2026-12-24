@@ -761,31 +761,31 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val repo = parts[1]
         val expectedKey = PrKey(repoFullName, prNumber)
         val current = localState.value
-        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+        val targetPage = resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
 
         timelineJob?.cancel()
         timelineJob = scope.launch {
-            repository.withForceRefresh {
-                repository.getIssueTimelinePaged(owner, repo, prNumber, page = targetPage)
-            }.onSuccess { pageResult ->
-                if (prKey.value == expectedKey) {
-                    localState.update { state ->
-                        val updatedLastPage = pageResult.lastPage
-                            ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
-                        val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
-                        state.copy(
-                            timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items),
-                            timelineCurrentPage = if (fetchedCurrentTail) {
-                                maxOf(state.timelineCurrentPage, pageResult.page)
-                            } else {
-                                state.timelineCurrentPage
-                            },
-                            timelineLastPage = updatedLastPage,
-                            timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
-                        )
+            fetchTimelineTailPage(repository, owner, repo, prNumber, targetPage)
+                .onSuccess { pageResult ->
+                    if (prKey.value == expectedKey) {
+                        localState.update { state ->
+                            val merged = mergeTimelineTailPage(
+                                existingEvents = state.timelineEvents,
+                                currentPage = state.timelineCurrentPage,
+                                lastPage = state.timelineLastPage,
+                                hasMore = state.timelineHasMore,
+                                targetPage = targetPage,
+                                pageResult = pageResult,
+                            )
+                            state.copy(
+                                timelineEvents = merged.timelineEvents,
+                                timelineCurrentPage = merged.timelineCurrentPage,
+                                timelineLastPage = merged.timelineLastPage,
+                                timelineHasMore = merged.timelineHasMore,
+                            )
+                        }
                     }
                 }
-            }
         }
         if (refreshReviews) {
             reviewsJob?.cancel()
@@ -1340,67 +1340,36 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
         val (owner, repo) = repoOwnerAndName() ?: return
         val local = localState.value
-        val alreadyLoaded = when (kind) {
-            TriagePickerKind.LABELS -> local.repoLabels.isNotEmpty()
-            TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> local.repoAssignees.isNotEmpty()
-            TriagePickerKind.MILESTONE -> local.repoMilestones.isNotEmpty()
-        }
+        val alreadyLoaded = hasLoadedTriageOptions(kind, local.repoLabels, local.repoAssignees, local.repoMilestones)
         if (alreadyLoaded && !force) return
         val expectedKey = prKey.value ?: return
 
         triageLoadJob?.cancel()
         triageLoadJob = scope.launch {
             localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-            when (kind) {
-                TriagePickerKind.LABELS -> {
-                    repository.getRepoLabels(owner, repo)
-                        .onSuccess { labels ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoLabels = labels, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+            val result = fetchTriageOptions(repository, owner, repo, kind)
+            if (prKey.value != expectedKey) return@launch
+            localState.update {
+                when (result) {
+                    is TriageOptionsFetchResult.Labels -> it.copy(
+                        repoLabels = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
-                    repository.getRepoAssignees(owner, repo)
-                        .onSuccess { users ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoAssignees = users, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+                    is TriageOptionsFetchResult.Assignees -> it.copy(
+                        repoAssignees = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.MILESTONE -> {
-                    repository.getRepoMilestones(owner, repo)
-                        .onSuccess { milestones ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoMilestones = milestones, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
+                    is TriageOptionsFetchResult.Milestones -> it.copy(
+                        repoMilestones = result.items,
+                        isLoadingTriageOptions = false,
+                    )
+
+                    is TriageOptionsFetchResult.Failure -> it.copy(
+                        isLoadingTriageOptions = false,
+                        triageLoadError = result.error,
+                    )
                 }
             }
         }
