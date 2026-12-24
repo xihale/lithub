@@ -69,7 +69,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -924,10 +924,7 @@ private fun DiscussionCategoryChip(label: String, selected: Boolean, onClick: ()
 @Composable
 private fun DiscussionListRow(discussion: DiscussionSummary, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(discussion.updatedAt, discussion.createdAt) {
-        val raw = discussion.updatedAt.ifBlank { discussion.createdAt }
-        if (raw.isNotBlank()) formatRelativeTime(raw) else ""
-    }
+    val relativeTime = rememberFormattedRelativeTime(discussion.updatedAt.ifBlank { discussion.createdAt })
 
     Column(
         modifier = Modifier
@@ -1236,9 +1233,7 @@ private fun CollapsibleDiscussionMarkdown(
 private fun DiscussionDetailHeader(detail: DiscussionDetail) {
     val extended = LitHubTheme.extendedColors
     val summary = detail.summary
-    val createdLabel = remember(summary.createdAt) {
-        if (summary.createdAt.isNotBlank()) formatRelativeTime(summary.createdAt) else ""
-    }
+    val createdLabel = rememberFormattedRelativeTime(summary.createdAt)
 
     Column(
         modifier = Modifier
@@ -1321,9 +1316,7 @@ private fun DiscussionCommentItem(
     onLinkClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val createdLabel = remember(comment.createdAt) {
-        if (comment.createdAt.isNotBlank()) formatRelativeTime(comment.createdAt) else ""
-    }
+    val createdLabel = rememberFormattedRelativeTime(comment.createdAt)
     val containerModifier = if (comment.isAnswer) {
         Modifier
             .fillMaxWidth()
@@ -1472,9 +1465,7 @@ private fun DiscussionCommentItem(
 
 @Composable
 private fun DiscussionReplyItem(owner: String, repo: String, reply: DiscussionComment, onLinkClick: (String) -> Unit) {
-    val createdLabel = remember(reply.createdAt) {
-        if (reply.createdAt.isNotBlank()) formatRelativeTime(reply.createdAt) else ""
-    }
+    val createdLabel = rememberFormattedRelativeTime(reply.createdAt)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(

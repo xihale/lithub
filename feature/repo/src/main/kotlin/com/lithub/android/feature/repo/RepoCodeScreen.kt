@@ -105,7 +105,6 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
-import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath

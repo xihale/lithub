@@ -110,7 +110,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -1920,8 +1920,9 @@ internal fun PrTimelineEventRow(
                 }
 
                 if (event.createdAt.isNotBlank()) {
+                    val eventRelativeTime = rememberFormattedRelativeTime(event.createdAt)
                     Text(
-                        text = event.createdAt,
+                        text = eventRelativeTime,
                         style = LitHubMetaTextStyle.tabularNumbers(),
                         color = extended.textTertiary,
                         maxLines = 1,
@@ -2601,9 +2602,7 @@ internal fun DetailCommentCard(
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(comment.createdAtRelative) {
-        formatRelativeTime(comment.createdAtRelative)
-    }
+    val relativeTime = rememberFormattedRelativeTime(comment.createdAtRelative)
     val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }

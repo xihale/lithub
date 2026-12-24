@@ -71,7 +71,6 @@
     <issue id="PluralsCandidate">
         <ignore regexp=".*app/src/main/res/values/strings\.xml$" />
         <ignore regexp=".*core/designsystem/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/inbox/src/main/res/values/strings\.xml$" />
         <ignore regexp=".*feature/pr/src/main/res/values/strings\.xml$" />
         <ignore regexp=".*feature/today/src/main/res/values/strings\.xml$" />
         <ignore regexp=".*feature/user/src/main/res/values/strings\.xml$" />

@@ -261,7 +261,7 @@ fun SignInScreen(
                             Spacer(modifier = Modifier.height(20.dp))
 
                             Text(
-                                text = "LitHub",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
@@ -438,7 +438,7 @@ fun SignInScreen(
                                                 ),
                                             ) {
                                                 Text(
-                                                    text = "Sign in with GitHub",
+                                                    text = stringResource(R.string.signin_with_github),
                                                     style = MaterialTheme.typography.titleSmall.copy(
                                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                                     ),
@@ -469,7 +469,7 @@ fun SignInScreen(
                                                             verticalAlignment = Alignment.CenterVertically,
                                                         ) {
                                                             Text(
-                                                                text = "GitHub Enterprise Server",
+                                                                text = stringResource(R.string.signin_enterprise_title),
                                                                 style = MaterialTheme.typography.labelLarge.copy(
                                                                     fontWeight = FontWeight.SemiBold,
                                                                 ),
@@ -481,7 +481,7 @@ fun SignInScreen(
                                                                 PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                                             ) {
                                                                 Text(
-                                                                    text = "Cancel",
+                                                                    text = stringResource(R.string.common_cancel),
                                                                     style = MaterialTheme.typography.labelMedium,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                 )
@@ -490,8 +490,16 @@ fun SignInScreen(
                                                         LitHubOutlinedTextField(
                                                             value = enterpriseHost,
                                                             onValueChange = { enterpriseHost = it },
-                                                            label = { Text("Server host") },
-                                                            placeholder = { Text("github.company.com") },
+                                                            label = {
+                                                                Text(stringResource(R.string.signin_server_host_label))
+                                                            },
+                                                            placeholder = {
+                                                                Text(
+                                                                    stringResource(
+                                                                        R.string.signin_server_host_placeholder,
+                                                                    ),
+                                                                )
+                                                            },
                                                             singleLine = true,
                                                             keyboardOptions = KeyboardOptions(
                                                                 keyboardType = KeyboardType.Uri,
@@ -518,8 +526,12 @@ fun SignInScreen(
                                                         LitHubOutlinedTextField(
                                                             value = enterpriseToken,
                                                             onValueChange = { enterpriseToken = it },
-                                                            label = { Text("Personal Access Token") },
-                                                            placeholder = { Text("ghp_... or github_pat_...") },
+                                                            label = {
+                                                                Text(stringResource(R.string.signin_pat_label))
+                                                            },
+                                                            placeholder = {
+                                                                Text(stringResource(R.string.signin_pat_placeholder))
+                                                            },
                                                             singleLine = true,
                                                             keyboardOptions = KeyboardOptions(
                                                                 keyboardType = KeyboardType.Password,
@@ -560,9 +572,9 @@ fun SignInScreen(
                                                                         },
                                                                         contentDescription =
                                                                         if (enterpriseTokenVisible) {
-                                                                            "Hide token"
+                                                                            stringResource(R.string.signin_hide_token_cd)
                                                                         } else {
-                                                                            "Show token"
+                                                                            stringResource(R.string.signin_show_token_cd)
                                                                         },
                                                                     )
                                                                 }
@@ -600,7 +612,7 @@ fun SignInScreen(
                                                             ),
                                                         ) {
                                                             Text(
-                                                                text = "Sign in to Enterprise",
+                                                                text = stringResource(R.string.signin_enterprise_submit),
                                                                 style = MaterialTheme.typography.titleSmall.copy(
                                                                     platformStyle =
                                                                     PlatformTextStyle(includeFontPadding = false),
@@ -622,7 +634,7 @@ fun SignInScreen(
                             modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
                         ) {
                             Text(
-                                text = "More options",
+                                text = stringResource(R.string.signin_more_options),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -648,7 +660,7 @@ fun SignInScreen(
                 if (effectiveClientId.isNotBlank()) {
                     viewModel.launchPkceAuth { uri ->
                         if (!launchUrlInCustomTabs(context, uri)) {
-                            viewModel.showMessage("No browser found")
+                            viewModel.showMessage(noBrowserMessage)
                         }
                     }
                 } else {
@@ -682,7 +694,7 @@ fun SignInScreen(
                         ClientIdSheetIntent.DEVICE_FLOW -> viewModel.startDeviceFlow(enteredId)
                         ClientIdSheetIntent.PKCE -> viewModel.launchPkceAuth(enteredId) { uri ->
                             if (!launchUrlInCustomTabs(context, uri)) {
-                                viewModel.showMessage("No browser found")
+                                viewModel.showMessage(noBrowserMessage)
                             }
                         }
                     }
@@ -847,7 +859,7 @@ private fun DeviceApprovalCard(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = "Copied",
+                    text = stringResource(R.string.signin_copied),
                     style = MaterialTheme.typography.labelSmall,
                     color = primary,
                 )
@@ -903,7 +915,11 @@ private fun DeviceApprovalCard(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = if (isCopied) "Copied" else "Copy",
+                            text = if (isCopied) {
+                                stringResource(R.string.signin_copied)
+                            } else {
+                                stringResource(R.string.signin_copy)
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
@@ -932,7 +948,7 @@ private fun DeviceApprovalCard(
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
-                    text = "Open GitHub",
+                    text = stringResource(R.string.signin_open_github),
                     style = MaterialTheme.typography.titleSmall.copy(
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -962,7 +978,7 @@ private fun DeviceApprovalCard(
                 shape = RoundedCornerShape(0.dp),
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.common_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -992,7 +1008,7 @@ private fun MoreSignInOptionsSheet(
                 .padding(bottom = 20.dp),
         ) {
             Text(
-                text = "More sign-in options",
+                text = stringResource(R.string.signin_more_options_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1001,17 +1017,17 @@ private fun MoreSignInOptionsSheet(
             LitHubGroupedCard {
                 OptionRow(
                     icon = LitHubIcons.OpenInNew,
-                    title = "Sign in with browser",
+                    title = stringResource(R.string.signin_with_browser),
                     onClick = onBrowserPkce,
                 )
                 OptionRow(
                     icon = LitHubIcons.Key,
-                    title = "Personal Access Token",
+                    title = stringResource(R.string.signin_pat_label),
                     onClick = onPersonalAccessToken,
                 )
                 OptionRow(
                     icon = LitHubIcons.Business,
-                    title = "GitHub Enterprise Server",
+                    title = stringResource(R.string.signin_enterprise_title),
                     onClick = onEnterpriseServer,
                 )
             }
@@ -1055,7 +1071,7 @@ private fun ClientIdDialog(
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = "GitHub Client ID")
+            Text(text = stringResource(R.string.signin_client_id_title))
         },
         text = {
             Column(
@@ -1063,16 +1079,15 @@ private fun ClientIdDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub " +
-                        "Settings → Developer settings → OAuth Apps.",
+                    text = stringResource(R.string.signin_client_id_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LitHubOutlinedTextField(
                     value = clientId,
                     onValueChange = { clientId = it },
-                    label = { Text("Client ID") },
-                    placeholder = { Text("Ov23li...") },
+                    label = { Text(stringResource(R.string.signin_client_id_label)) },
+                    placeholder = { Text(stringResource(R.string.signin_client_id_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1093,7 +1108,7 @@ private fun ClientIdDialog(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Sign in with Personal Access Token",
+                        text = stringResource(R.string.signin_with_pat),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -1102,7 +1117,7 @@ private fun ClientIdDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
         confirmButton = {
@@ -1110,7 +1125,7 @@ private fun ClientIdDialog(
                 onClick = { onSaveAndContinue(clientId.trim()) },
                 enabled = clientId.isNotBlank(),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.signin_save))
             }
         },
     )
@@ -1124,14 +1139,14 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = "Personal Access Token")
+            Text(text = stringResource(R.string.signin_pat_label))
         },
         text = {
             LitHubOutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
-                label = { Text("GitHub Token") },
-                placeholder = { Text("ghp_... or github_pat_...") },
+                label = { Text(stringResource(R.string.signin_github_token_label)) },
+                placeholder = { Text(stringResource(R.string.signin_pat_placeholder)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
@@ -1142,7 +1157,11 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
                     IconButton(onClick = { visible = !visible }) {
                         Icon(
                             imageVector = if (visible) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
-                            contentDescription = if (visible) "Hide token" else "Show token",
+                            contentDescription = if (visible) {
+                                stringResource(R.string.signin_hide_token_cd)
+                            } else {
+                                stringResource(R.string.signin_show_token_cd)
+                            },
                         )
                     }
                 },
@@ -1151,7 +1170,7 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
         confirmButton = {
@@ -1159,7 +1178,7 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
                 onClick = { onSubmit(token.trim()) },
                 enabled = token.isNotBlank(),
             ) {
-                Text("Sign in")
+                Text(stringResource(R.string.signin_action))
             }
         },
     )

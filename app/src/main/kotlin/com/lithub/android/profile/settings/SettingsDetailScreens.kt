@@ -49,6 +49,7 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
@@ -64,6 +65,7 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.onboarding.OnboardingPermissionHelper
 import com.lithub.android.profile.signOutConfirmationContent
+import java.time.Instant
 
 @Composable
 fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
@@ -938,14 +940,19 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
     }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
 
-    val refreshTimeLabel = remember(snapshot.lastRefreshedAtMs) {
-        formatRelativeRefreshTime(snapshot.lastRefreshedAtMs)
+    val refreshTimeLabel = if (snapshot.lastRefreshedAtMs > 0L) {
+        val lastRefreshedIso = remember(snapshot.lastRefreshedAtMs) {
+            Instant.ofEpochMilli(snapshot.lastRefreshedAtMs).toString()
+        }
+        rememberFormattedRelativeTime(lastRefreshedIso)
+    } else {
+        stringResource(R.string.settings_dns_never_refreshed)
     }
 
     val refreshSubtitle = when {
-        snapshot.isRefreshing -> "Checking encrypted DNS and testing server speed…"
-        state.dnsOnlyMode -> "$refreshTimeLabel · Encrypted DNS only (speed tests skipped)"
-        else -> "$refreshTimeLabel · Refresh addresses and test fastest GitHub servers"
+        snapshot.isRefreshing -> stringResource(R.string.settings_dns_refreshing_subtitle)
+        state.dnsOnlyMode -> stringResource(R.string.settings_dns_only_subtitle, refreshTimeLabel)
+        else -> stringResource(R.string.settings_dns_refresh_subtitle, refreshTimeLabel)
     }
 
     SettingsSubScreenScaffold(
@@ -1385,7 +1392,9 @@ fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallb
     var showSignOutDialog by remember { mutableStateOf(false) }
 
     if (showSignOutDialog) {
+        val context = LocalContext.current
         val copy = signOutConfirmationContent(
+            context = context,
             activeAccountLogin = state.activeAccountLogin,
             totalAccountCount = state.accountCount,
         )

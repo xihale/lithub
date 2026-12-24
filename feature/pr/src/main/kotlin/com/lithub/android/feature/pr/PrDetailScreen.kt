@@ -129,7 +129,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -1028,9 +1028,8 @@ private fun PrHeaderBlock(
     }
     val headBranch = remember(pr.sourceBranch) { pr.sourceBranch.trim() }
     val baseBranch = remember(pr.targetBranch) { pr.targetBranch.trim() }
-    val relativeCreatedAt = remember(pr.createdAtRelative) {
-        formatRelativeTime(pr.createdAtRelative)
-    }
+    val relativeCreatedAt = rememberFormattedRelativeTime(pr.createdAtRelative)
+    val relativeMergedAt = rememberFormattedRelativeTime(pr.mergedAt.orEmpty())
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -1149,23 +1148,31 @@ private fun PrHeaderBlock(
                         fallbackName = pr.authorLogin,
                         size = 20.dp,
                     )
+                    val authorDisplay = if (pr.authorRole.isNotBlank()) {
+                        "${pr.authorLogin} (${pr.authorRole})"
+                    } else {
+                        pr.authorLogin
+                    }
+                    val openedText = if (relativeCreatedAt.isNotBlank()) {
+                        stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeCreatedAt)
+                    } else {
+                        stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                    }
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                append(pr.authorLogin)
-                            }
-                            if (pr.authorRole.isNotBlank()) {
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(" (${pr.authorRole})")
-                                }
-                            }
                             withStyle(SpanStyle(color = extended.textTertiary)) {
-                                append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
+                                append(openedText)
+                            }
+                            val authorStart = openedText.indexOf(pr.authorLogin)
+                            if (authorStart >= 0) {
+                                addStyle(
+                                    style = SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    start = authorStart,
+                                    end = authorStart + pr.authorLogin.length,
+                                )
                             }
                         },
                         style = LitHubMetaTextStyle,
@@ -1175,12 +1182,18 @@ private fun PrHeaderBlock(
                 }
             }
 
-            val hasMergedMetadata = !pr.mergedBy.isNullOrBlank() || !pr.mergedAt.isNullOrBlank()
+            val hasMergedMetadata = !pr.mergedBy.isNullOrBlank() || relativeMergedAt.isNotBlank()
             if (effectiveState == PrState.MERGED && (hasMergedMetadata || canDeleteHeadBranch || isHeadBranchDeleted)) {
-                val mergedSummary = buildString {
-                    append("Merged")
-                    if (!pr.mergedBy.isNullOrBlank()) append(" by ${pr.mergedBy}")
-                    if (!pr.mergedAt.isNullOrBlank()) append(" ${pr.mergedAt}")
+                val mergedBy = pr.mergedBy?.takeIf { it.isNotBlank() }
+                val mergedSummary = when {
+                    mergedBy != null && relativeMergedAt.isNotBlank() ->
+                        stringResource(R.string.pr_merged_by_at, mergedBy, relativeMergedAt)
+                    mergedBy != null ->
+                        stringResource(R.string.pr_merged_by, mergedBy)
+                    relativeMergedAt.isNotBlank() ->
+                        stringResource(R.string.pr_merged_at, relativeMergedAt)
+                    else ->
+                        stringResource(R.string.pr_merged)
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1977,7 +1990,7 @@ private fun PrCommitsBottomSheet(
                             ) { index, commit ->
                                 val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
                                 val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
-                                val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
+                                val relativeDate = rememberFormattedRelativeTime(commit.authoredAt)
 
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(

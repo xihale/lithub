@@ -78,7 +78,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -703,7 +703,7 @@ private fun CompactActivityRow(
         "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
         else -> extended.textTertiary
     }
-    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(event.createdAt)
 
     Row(
         modifier = Modifier
@@ -846,8 +846,9 @@ private fun ProfileWorkRadarBand(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val relativeCreatedAt = rememberFormattedRelativeTime(pr.createdAtRelative)
                     Text(
-                        text = "${pr.repoFullName} #${pr.number} · ${pr.createdAtRelative}",
+                        text = "${pr.repoFullName} #${pr.number} · $relativeCreatedAt",
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         maxLines = 1,

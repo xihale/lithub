@@ -146,10 +146,14 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew :feature:user:testDebugUnitTest
   ```
 
-### Android Lint
+### Android Lint & Localization Guardrails
 - Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml`):
   ```bash
   ./gradlew :app:lintDebug
+  ```
+- Verify no new hardcoded Compose UI string literals were introduced (tracked against `config/i18n/hardcoded-compose-strings-baseline.txt`):
+  ```bash
+  ./gradlew checkHardcodedComposeStrings
   ```
 
 ### Full Check Suite
@@ -188,7 +192,7 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
 
 - **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
 - **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test testDebugUnitTest`.
-- **`lint`**: installs the same SDK platform, then runs `./gradlew :app:lintDebug`.
+- **`lint`**: installs the same SDK platform, then runs `./gradlew :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
 
 Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
 

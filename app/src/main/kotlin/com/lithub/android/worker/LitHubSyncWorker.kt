@@ -27,6 +27,8 @@ import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -244,8 +246,12 @@ class LitHubSyncWorker @AssistedInject constructor(
         }
 
         internal fun estimateNotificationTimestampMs(updatedAtRelative: String, nowMs: Long): Long {
-            val normalized = updatedAtRelative.trim().lowercase()
-            if (normalized.isEmpty()) return nowMs
+            val trimmed = updatedAtRelative.trim()
+            if (trimmed.isEmpty()) return nowMs
+
+            parseIsoTimestampMs(trimmed)?.let { return it }
+
+            val normalized = trimmed.lowercase()
             if (normalized == "just now") return nowMs
 
             val token = normalized.removeSuffix(" ago").trim()
@@ -262,6 +268,14 @@ class LitHubSyncWorker @AssistedInject constructor(
             } ?: return nowMs
 
             return (nowMs - offsetMs).coerceAtLeast(0L)
+        }
+
+        private fun parseIsoTimestampMs(raw: String): Long? {
+            if (raw.length < 10 || !raw[0].isDigit() || raw[4] != '-') return null
+            return runCatching { Instant.parse(raw).toEpochMilli() }
+                .recoverCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
+                .getOrNull()
+                ?.coerceAtLeast(0L)
         }
 
         internal fun reasonLabel(reason: NotificationReason): String = when (reason) {

@@ -372,4 +372,68 @@
     <string name="settings_cat_connection_desc">加密 DNS、连接隐私、GitHub 服务器与诊断</string>
     <string name="settings_cat_about_lithub_title">关于 LitHub</string>
     <string name="settings_cat_about_lithub_desc">应用版本、GitHub 状态与诊断</string>
+
+    <!-- Settings Hub & DNS Refresh -->
+    <string name="settings_advanced_about_label">高级与关于</string>
+    <string name="settings_advanced_about_subtitle">连接加速、网络诊断与应用版本</string>
+    <string name="settings_version_formatted">版本 %1$s</string>
+    <string name="settings_dns_never_refreshed">从未刷新</string>
+    <string name="settings_dns_refreshing_subtitle">正在检测加密 DNS 并测试服务器速度…</string>
+    <string name="settings_dns_only_subtitle">%1$s · 仅使用加密 DNS（跳过测速）</string>
+    <string name="settings_dns_refresh_subtitle">%1$s · 刷新解析地址并优选最快的 GitHub 服务器</string>
+
+    <!-- Account Confirmation Dialogs -->
+    <string name="account_confirm_sign_out_title_with_handle">退出登录 %1$s？</string>
+    <string name="account_confirm_sign_out_title">确定退出登录？</string>
+    <string name="account_confirm_remove_title">移除 %1$s？</string>
+    <string name="account_confirm_remove_last_message">移除 %1$s 将完全退出 LitHub。你需要重新登录才能访问此账号。</string>
+    <string name="account_confirm_remove_active_message">移除 %1$s 将删除其已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_remove_inactive_message">移除 %1$s 将从此设备删除其已保存的凭据，你当前的登录会话将保持不变。</string>
+    <string name="account_confirm_sign_out_multi_with_handle_message">退出 %1$s 将删除其已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_sign_out_multi_message">退出登录将删除当前账号已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_sign_out_single_with_handle_message">退出 %1$s 将完全退出 LitHub。你需要重新登录才能访问此账号。</string>
+    <string name="account_confirm_sign_out_single_message">退出登录将完全退出 LitHub。你需要重新登录才能继续使用。</string>
+    <string name="account_confirm_sign_out_action">退出登录</string>
+    <string name="account_confirm_remove_action">移除</string>
+
+    <!-- Saved Replies -->
+    <string name="saved_replies_title">快捷回复</string>
+    <string name="saved_replies_subtitle">仅保存在本设备</string>
+    <plurals name="saved_replies_count">
+        <item quantity="other">%1$d 条回复</item>
+    </plurals>
+    <string name="saved_replies_empty">还没有快捷回复。在下方创建常用片段，方便在 Issue 和 PR 中快速评论。</string>
+    <string name="saved_replies_delete_cd">删除 %1$s</string>
+    <string name="saved_replies_deleted_snackbar">已删除“%1$s”</string>
+    <string name="saved_replies_undo">撤销</string>
+    <string name="saved_replies_field_title">回复标题</string>
+    <string name="saved_replies_field_title_placeholder">例如：LGTM / 请求日志</string>
+    <string name="saved_replies_field_body">回复内容</string>
+    <string name="saved_replies_field_body_placeholder">Markdown 评论模板…</string>
+    <string name="saved_replies_add_action">添加快捷回复</string>
+
+    <!-- Sign In (Extended) -->
+    <string name="signin_with_github">使用 GitHub 登录</string>
+    <string name="signin_enterprise_title">GitHub 企业版服务器</string>
+    <string name="signin_server_host_label">服务器主机</string>
+    <string name="signin_server_host_placeholder">github.company.com</string>
+    <string name="signin_pat_label">个人访问令牌 (PAT)</string>
+    <string name="signin_pat_placeholder">ghp_… 或 github_pat_…</string>
+    <string name="signin_hide_token_cd">隐藏令牌</string>
+    <string name="signin_show_token_cd">显示令牌</string>
+    <string name="signin_enterprise_submit">登录企业版</string>
+    <string name="signin_more_options">更多方式</string>
+    <string name="signin_more_options_title">更多登录方式</string>
+    <string name="signin_with_browser">通过浏览器登录</string>
+    <string name="signin_copied">已复制</string>
+    <string name="signin_copy">复制</string>
+    <string name="signin_open_github">打开 GitHub</string>
+    <string name="signin_client_id_title">GitHub Client ID</string>
+    <string name="signin_client_id_desc">Client ID 用于标识自定义 GitHub OAuth 应用。可在 GitHub 的 Settings → Developer settings → OAuth Apps 中查看或创建。</string>
+    <string name="signin_client_id_label">Client ID</string>
+    <string name="signin_client_id_placeholder">Ov23li…</string>
+    <string name="signin_with_pat">使用个人访问令牌登录</string>
+    <string name="signin_save">保存</string>
+    <string name="signin_github_token_label">GitHub 令牌</string>
+    <string name="signin_action">登录</string>
 </resources>

@@ -372,4 +372,69 @@
     <string name="settings_cat_connection_desc">Encrypted DNS, connection privacy, GitHub server &amp; diagnostics</string>
     <string name="settings_cat_about_lithub_title">About LitHub</string>
     <string name="settings_cat_about_lithub_desc">App version, GitHub status &amp; diagnostics</string>
+
+    <!-- Settings Hub & DNS Refresh -->
+    <string name="settings_advanced_about_label">Advanced &amp; About</string>
+    <string name="settings_advanced_about_subtitle">Connection acceleration, diagnostics, and app version</string>
+    <string name="settings_version_formatted">Version %1$s</string>
+    <string name="settings_dns_never_refreshed">Never refreshed</string>
+    <string name="settings_dns_refreshing_subtitle">Checking encrypted DNS and testing server speed…</string>
+    <string name="settings_dns_only_subtitle">%1$s · Encrypted DNS only (speed tests skipped)</string>
+    <string name="settings_dns_refresh_subtitle">%1$s · Refresh addresses and test fastest GitHub servers</string>
+
+    <!-- Account Confirmation Dialogs -->
+    <string name="account_confirm_sign_out_title_with_handle">Sign out of %1$s?</string>
+    <string name="account_confirm_sign_out_title">Sign out?</string>
+    <string name="account_confirm_remove_title">Remove %1$s?</string>
+    <string name="account_confirm_remove_last_message">Removing %1$s will sign you out of LitHub completely. You\'ll need to sign in again to access this account.</string>
+    <string name="account_confirm_remove_active_message">Removing %1$s will delete its saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_remove_inactive_message">Removing %1$s will delete its saved credentials from this device. Your active session will remain signed in.</string>
+    <string name="account_confirm_sign_out_multi_with_handle_message">Signing out of %1$s will remove its saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_sign_out_multi_message">Signing out will remove the active account\'s saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_sign_out_single_with_handle_message">Signing out of %1$s will sign you out of LitHub completely. You\'ll need to sign in again to access this account.</string>
+    <string name="account_confirm_sign_out_single_message">Signing out will sign you out of LitHub completely. You\'ll need to sign in again to continue.</string>
+    <string name="account_confirm_sign_out_action">Sign out</string>
+    <string name="account_confirm_remove_action">Remove</string>
+
+    <!-- Saved Replies -->
+    <string name="saved_replies_title">Saved Replies</string>
+    <string name="saved_replies_subtitle">Saved on this device</string>
+    <plurals name="saved_replies_count">
+        <item quantity="one">%1$d reply</item>
+        <item quantity="other">%1$d replies</item>
+    </plurals>
+    <string name="saved_replies_empty">No saved replies yet. Create reusable snippets below for quick issue and PR comments.</string>
+    <string name="saved_replies_delete_cd">Delete %1$s</string>
+    <string name="saved_replies_deleted_snackbar">Deleted \"%1$s\"</string>
+    <string name="saved_replies_undo">Undo</string>
+    <string name="saved_replies_field_title">Reply title</string>
+    <string name="saved_replies_field_title_placeholder">e.g. LGTM / Request logs</string>
+    <string name="saved_replies_field_body">Reply body</string>
+    <string name="saved_replies_field_body_placeholder">Markdown comment template…</string>
+    <string name="saved_replies_add_action">Add saved reply</string>
+
+    <!-- Sign In (Extended) -->
+    <string name="signin_with_github">Sign in with GitHub</string>
+    <string name="signin_enterprise_title">GitHub Enterprise Server</string>
+    <string name="signin_server_host_label">Server host</string>
+    <string name="signin_server_host_placeholder">github.company.com</string>
+    <string name="signin_pat_label">Personal Access Token</string>
+    <string name="signin_pat_placeholder">ghp_… or github_pat_…</string>
+    <string name="signin_hide_token_cd">Hide token</string>
+    <string name="signin_show_token_cd">Show token</string>
+    <string name="signin_enterprise_submit">Sign in to Enterprise</string>
+    <string name="signin_more_options">More options</string>
+    <string name="signin_more_options_title">More sign-in options</string>
+    <string name="signin_with_browser">Sign in with browser</string>
+    <string name="signin_copied">Copied</string>
+    <string name="signin_copy">Copy</string>
+    <string name="signin_open_github">Open GitHub</string>
+    <string name="signin_client_id_title">GitHub Client ID</string>
+    <string name="signin_client_id_desc">A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub Settings → Developer settings → OAuth Apps.</string>
+    <string name="signin_client_id_label">Client ID</string>
+    <string name="signin_client_id_placeholder">Ov23li…</string>
+    <string name="signin_with_pat">Sign in with Personal Access Token</string>
+    <string name="signin_save">Save</string>
+    <string name="signin_github_token_label">GitHub Token</string>
+    <string name="signin_action">Sign in</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.lithub.android.worker
 
 import com.lithub.android.core.model.NotificationReason
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,5 +36,36 @@ class LitHubSyncWorkerTest {
                 LitHubSyncWorker.reasonLabel(reason).isNotBlank(),
             )
         }
+    }
+
+    @Test
+    fun `estimateNotificationTimestampMs parses ISO-8601 UTC and offset timestamps first`() {
+        val nowMs = 1_800_000_000_000L
+        val utcIso = "2026-04-10T12:30:00Z"
+        val offsetIso = "2026-04-10T20:30:00+08:00"
+        val expectedMs = Instant.parse(utcIso).toEpochMilli()
+
+        assertEquals(expectedMs, LitHubSyncWorker.estimateNotificationTimestampMs(utcIso, nowMs))
+        assertEquals(expectedMs, LitHubSyncWorker.estimateNotificationTimestampMs(offsetIso, nowMs))
+    }
+
+    @Test
+    fun `estimateNotificationTimestampMs falls back to legacy English relative timestamps`() {
+        val nowMs = 1_800_000_000_000L
+
+        assertEquals(nowMs, LitHubSyncWorker.estimateNotificationTimestampMs("Just now", nowMs))
+        assertEquals(
+            nowMs - TimeUnit.MINUTES.toMillis(5),
+            LitHubSyncWorker.estimateNotificationTimestampMs("5m ago", nowMs),
+        )
+        assertEquals(
+            nowMs - TimeUnit.HOURS.toMillis(2),
+            LitHubSyncWorker.estimateNotificationTimestampMs("2h ago", nowMs),
+        )
+        assertEquals(
+            nowMs - TimeUnit.DAYS.toMillis(3),
+            LitHubSyncWorker.estimateNotificationTimestampMs("3d ago", nowMs),
+        )
+        assertEquals(nowMs, LitHubSyncWorker.estimateNotificationTimestampMs("", nowMs))
     }
 }

@@ -118,6 +118,9 @@ jobs:
       - name: Run Android Lint
         run: ./gradlew :app:lintDebug
 
+      - name: Check for new hardcoded Compose UI strings
+        run: ./gradlew checkHardcodedComposeStrings
+
       - name: Upload Android Lint reports on failure
         if: failure()
         uses: actions/upload-artifact@v4

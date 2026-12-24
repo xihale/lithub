@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -381,17 +382,21 @@ fun InboxScreen(
         InboxFilter.SAVED -> if (zenMode.isHideSocialMetricsActive) {
             stringResource(R.string.inbox_subtitle_saved_device)
         } else {
-            stringResource(R.string.inbox_subtitle_saved_count_device, uiState.savedCount)
+            pluralStringResource(R.plurals.inbox_subtitle_saved_count_device, uiState.savedCount, uiState.savedCount)
         }
         InboxFilter.DONE -> if (zenMode.isHideSocialMetricsActive) {
             stringResource(R.string.inbox_subtitle_done)
         } else {
-            stringResource(R.string.inbox_subtitle_done_count, uiState.doneCount)
+            pluralStringResource(R.plurals.inbox_subtitle_done_count, uiState.doneCount, uiState.doneCount)
         }
         else -> when {
             uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive ->
                 stringResource(R.string.inbox_subtitle_new_items)
-            uiState.unreadCount > 0 -> stringResource(R.string.inbox_subtitle_unread_count, uiState.unreadCount)
+            uiState.unreadCount > 0 -> pluralStringResource(
+                R.plurals.inbox_subtitle_unread_count,
+                uiState.unreadCount,
+                uiState.unreadCount,
+            )
             else -> stringResource(R.string.inbox_subtitle_all_caught_up)
         }
     }
@@ -957,17 +962,16 @@ fun InboxScreen(
 
         if (showMarkAllReadConfirmDialog && uiState.unreadCount > 0) {
             val unreadCount = uiState.unreadCount
-            val unreadLabel = if (unreadCount == 1) {
-                "1 unread notification"
-            } else {
-                "$unreadCount unread notifications"
-            }
             LitHubAlertDialog(
                 onDismissRequest = { showMarkAllReadConfirmDialog = false },
-                title = { Text("Mark all notifications read?") },
+                title = { Text(stringResource(R.string.inbox_mark_all_read_dialog_title)) },
                 text = {
                     Text(
-                        "Mark $unreadLabel as read across your GitHub account? This action cannot be undone.",
+                        pluralStringResource(
+                            R.plurals.inbox_mark_all_read_dialog_message,
+                            unreadCount,
+                            unreadCount,
+                        ),
                     )
                 },
                 confirmButton = {
@@ -982,7 +986,7 @@ fun InboxScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showMarkAllReadConfirmDialog = false }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.inbox_action_cancel))
                     }
                 },
             )
@@ -1010,29 +1014,17 @@ private fun InboxUndoBar(
         PendingInboxActionType.DONE -> Triple(
             LitHubIcons.Check,
             extended.emerald,
-            if (batch.count == 1) {
-                stringResource(R.string.inbox_undo_marked_done_one)
-            } else {
-                stringResource(R.string.inbox_undo_marked_done_many, batch.count)
-            },
+            pluralStringResource(R.plurals.inbox_undo_marked_done, batch.count, batch.count),
         )
         PendingInboxActionType.MUTE -> Triple(
             LitHubIcons.NotificationsOff,
             extended.amber,
-            if (batch.count == 1) {
-                stringResource(R.string.inbox_undo_muted_one)
-            } else {
-                stringResource(R.string.inbox_undo_muted_many, batch.count)
-            },
+            pluralStringResource(R.plurals.inbox_undo_muted, batch.count, batch.count),
         )
         PendingInboxActionType.UNSUBSCRIBE -> Triple(
             LitHubIcons.VisibilityOff,
             extended.coral,
-            if (batch.count == 1) {
-                stringResource(R.string.inbox_undo_unsubscribed_one)
-            } else {
-                stringResource(R.string.inbox_undo_unsubscribed_many, batch.count)
-            },
+            pluralStringResource(R.plurals.inbox_undo_unsubscribed, batch.count, batch.count),
         )
     }
 
@@ -1199,7 +1191,7 @@ private fun InboxSelectionHeader(
                     text = if (selectedCount == 0) {
                         stringResource(R.string.inbox_select_notifications)
                     } else {
-                        stringResource(R.string.inbox_selected_count, selectedCount)
+                        pluralStringResource(R.plurals.inbox_selected_count, selectedCount, selectedCount)
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -1766,7 +1758,11 @@ private fun LazyListScope.notificationGroupSection(
             trailing = if (sectionUnread > 0 && !hideUnreadCount) {
                 {
                     Text(
-                        text = stringResource(R.string.inbox_subtitle_unread_count, sectionUnread),
+                        text = pluralStringResource(
+                            R.plurals.inbox_subtitle_unread_count,
+                            sectionUnread,
+                            sectionUnread,
+                        ),
                         style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.primary,
                     )

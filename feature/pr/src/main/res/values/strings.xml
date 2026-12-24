@@ -128,4 +128,14 @@
     <string name="pr_no_commits_found">No commits found on this pull request.</string>
     <string name="pr_suggested_change">Suggested change</string>
     <string name="pr_delete_selected_lines">Delete selected line(s)</string>
+    <string name="pr_issue_opened_by_time">%1$s opened %2$s</string>
+    <string name="pr_issue_opened_by">%1$s opened</string>
+    <string name="pr_issue_closed_by_at">Closed by %1$s %2$s</string>
+    <string name="pr_issue_closed_by">Closed by %1$s</string>
+    <string name="pr_issue_closed_at">Closed %1$s</string>
+    <string name="pr_issue_closed">Closed</string>
+    <string name="pr_merged_by_at">Merged by %1$s %2$s</string>
+    <string name="pr_merged_by">Merged by %1$s</string>
+    <string name="pr_merged_at">Merged %1$s</string>
+    <string name="pr_merged">Merged</string>
 </resources>
