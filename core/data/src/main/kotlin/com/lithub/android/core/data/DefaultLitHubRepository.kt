@@ -284,21 +284,6 @@ class DefaultLitHubRepository private constructor(
     @Volatile
     private var lastRefreshAllAtMs: Long = 0L
 
-    override fun observePinnedRepos(): Flow<List<RepoSummary>> =
-        combine(
-            preferences.observePinnedRepoIds(),
-            repoDao.observeAllSummaries(),
-        ) { pinnedIds, allRepos ->
-            if (pinnedIds.isEmpty()) {
-                emptyList()
-            } else {
-                val byId = allRepos.associateBy { it.id }
-                pinnedIds.mapNotNull { id ->
-                    byId[id]?.toModel()?.copy(isPinned = true)
-                }
-            }
-        }.distinctUntilChanged()
-
     override fun observePinnedRepoIds(): Flow<List<String>> =
         preferences.observePinnedRepoIds()
 
@@ -1413,14 +1398,6 @@ class DefaultLitHubRepository private constructor(
             persistViewerStarLists(updated)
         }
         created
-    }
-
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s done", notificationId) {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
-        if (hasToken) {
-            apiService.markNotificationThreadRead(notificationId)
-        }
-        notificationDao.markDone(notificationId)
     }
 
     override suspend fun toggleNotificationSaved(notificationId: String) {
@@ -2677,25 +2654,6 @@ class DefaultLitHubRepository private constructor(
         ).map { it.toCommentReaction() }
     }
 
-    override suspend fun addIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        content: String,
-    ): Result<Unit> = runCatchingLogged("Failed to add reaction on #%d", number) {
-        val token = preferences.getAccessToken()
-        require(!token.isNullOrBlank()) { "Sign in to GitHub to add reactions" }
-        val response = apiService.createIssueReaction(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            request = GitHubCreateReactionRequestDto(content = content.trim()),
-        )
-        if (!response.isSuccessful) {
-            error("Failed to add reaction (HTTP ${response.code()})")
-        }
-    }
-
     override suspend fun deleteIssueReaction(
         owner: String,
         repo: String,
@@ -2828,20 +2786,6 @@ class DefaultLitHubRepository private constructor(
             ?: error("Invalid repository name: $repoFullName")
         apiService.getPullRequestCommits(owner = owner, repo = repo, pullNumber = prNumber, perPage = 50)
             .map { it.toCommitSummary() }
-    }
-
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to mute notification thread %s", threadId) {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
-        if (hasToken) {
-            val response = apiService.setNotificationThreadSubscription(
-                threadId = threadId,
-                request = GitHubThreadSubscriptionRequestDto(ignored = true),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to mute notification thread (HTTP ${response.code()})")
-            }
-        }
-        notificationDao.markDone(threadId)
     }
 
     override suspend fun muteNotificationThreads(
@@ -3951,21 +3895,6 @@ class DefaultLitHubRepository private constructor(
     )
 
     // --- Inbox Remote Done / Unsubscribe / Background Sync ---
-
-    override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s done remotely", threadId) {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
-        if (hasToken) {
-            val response = apiService.markNotificationThreadDone(threadId)
-            when {
-                response.isSuccessful -> Unit
-                response.code() == 404 || response.code() == 405 -> {
-                    apiService.markNotificationThreadRead(threadId)
-                }
-                else -> throw HttpException(response)
-            }
-        }
-        notificationDao.markDone(threadId)
-    }
 
     override suspend fun markNotificationsDoneRemote(
         threadIds: List<String>,
@@ -5413,33 +5342,6 @@ class DefaultLitHubRepository private constructor(
     override fun observePendingActionCount(): Flow<Int> =
         offlinePendingActionDao?.observeCount()?.distinctUntilChanged()
             ?: flowOf(0)
-
-    override suspend fun enqueuePendingAction(
-        actionType: String,
-        targetKey: String,
-        payloadJson: String,
-        accountLogin: String?,
-    ): Result<Long> = runCatchingLogged("Failed to enqueue offline pending action %s (%s)", actionType, targetKey) {
-        val dao = offlinePendingActionDao ?: error("Offline pending actions storage is unavailable")
-        val cleanType = actionType.trim()
-        val cleanTarget = targetKey.trim()
-        require(cleanType.isNotEmpty()) { "Action type cannot be empty" }
-        require(cleanTarget.isNotEmpty()) { "Target key cannot be empty" }
-        val resolvedAccount = accountLogin?.trim()?.takeIf { it.isNotEmpty() }
-            ?: preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-            ?: preferences.cachedUserFlow.first()?.login.orEmpty()
-        dao.insert(
-            OfflinePendingActionEntity(
-                accountLogin = resolvedAccount,
-                actionType = cleanType,
-                targetKey = cleanTarget,
-                payloadJson = payloadJson,
-                status = OfflinePendingAction.STATUS_PENDING,
-                retryCount = 0,
-                createdAtMs = clock(),
-            ),
-        )
-    }
 
     override suspend fun replayPendingActions(): Result<Int> {
         val dao = offlinePendingActionDao ?: return Result.success(0)

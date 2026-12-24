@@ -168,7 +168,7 @@ class LitHubDatabaseProjectionBenchmarkTest {
         repeat(5) {
             repoDao.observeAll().first()
             repoDao.observeAllSummaries().first()
-            homeCacheDao.observeActivePrs().first()
+            homeCacheDao.getActivePrsOnce()
             homeCacheDao.observeActivePrSummaries().first()
         }
 
@@ -180,7 +180,7 @@ class LitHubDatabaseProjectionBenchmarkTest {
             repeat(iterations) { repoDao.observeAllSummaries().first() }
         }
         val fullPrNs = measureNanoTime {
-            repeat(iterations) { homeCacheDao.observeActivePrs().first() }
+            repeat(iterations) { homeCacheDao.getActivePrsOnce() }
         }
         val projectedPrNs = measureNanoTime {
             repeat(iterations) { homeCacheDao.observeActivePrSummaries().first() }
@@ -199,7 +199,7 @@ class LitHubDatabaseProjectionBenchmarkTest {
             projectedRepoNs < fullRepoNs,
         )
         assertTrue(
-            "Expected observeActivePrSummaries (${projectedPrNs}ns) to run faster than observeActivePrs (${fullPrNs}ns)",
+            "Expected observeActivePrSummaries (${projectedPrNs}ns) to run faster than getActivePrsOnce (${fullPrNs}ns)",
             projectedPrNs < fullPrNs,
         )
     }

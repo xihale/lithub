@@ -105,7 +105,6 @@ class DefaultLitHubRepositoryTest {
                     .take(limit)
                     .map { it.toSummaryProjection() }
             }
-        override fun observePinned(): Flow<List<RepoEntity>> = state.map { list -> list.filter { it.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner == owner && it.name == name } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -1538,7 +1537,7 @@ class DefaultLitHubRepositoryTest {
             apiService = seqApi,
         )
         val seqStartNs = System.nanoTime()
-        ids.forEach { id -> seqRepo.markNotificationDoneRemote(id) }
+        ids.forEach { id -> seqRepo.markNotificationsDoneRemote(listOf(id)) }
         val sequentialMs = (System.nanoTime() - seqStartNs) / 1_000_000.0
 
         val batchDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) }
@@ -1605,7 +1604,6 @@ class DefaultLitHubRepositoryTest {
             override fun observeCount(): Flow<Int> = repoState.map { it.size }
             override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
                 repoState.map { list -> list.take(limit).map { it.toSummaryProjection() } }
-            override fun observePinned(): Flow<List<RepoEntity>> = throw AssertionError("Unexpected observePinned()")
             override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
                 repoState.map { list ->
                     list.firstOrNull {
@@ -1623,7 +1621,6 @@ class DefaultLitHubRepositoryTest {
             override suspend fun deleteAll() { repoState.value = emptyList() }
         }
 
-        var observeActivePrsCalls = 0
         var observeActivePrSummariesCalls = 0
         var observeActivePrByKeyCalls = 0
         val prState = MutableStateFlow(
@@ -1653,10 +1650,6 @@ class DefaultLitHubRepositoryTest {
             ),
         )
         val countingHomeCacheDao = object : HomeCacheDao {
-            override fun observeActivePrs(): Flow<List<ActivePrEntity>> {
-                observeActivePrsCalls += 1
-                throw AssertionError("List paths must not call HomeCacheDao.observeActivePrs()")
-            }
             override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> {
                 observeActivePrSummariesCalls += 1
                 return prState.map { list -> list.map { it.toSummaryProjection() } }
@@ -1702,14 +1695,11 @@ class DefaultLitHubRepositoryTest {
         )
 
         val allRepos = repository.observeAllRepos().first()
-        val pinnedRepos = repository.observePinnedRepos().first()
         assertEquals(0, observeAllCalls)
-        assertEquals(2, observeAllSummariesCalls)
+        assertEquals(1, observeAllSummariesCalls)
         assertEquals(1, allRepos.size)
         assertEquals("", allRepos.first().readmePreview)
         assertTrue(allRepos.first().isPinned)
-        assertEquals(1, pinnedRepos.size)
-        assertEquals("", pinnedRepos.first().readmePreview)
 
         // Detail repo observer still reads full cached README.
         val detailRepo = repository.observeRepo("xihale", "lithub").first()
@@ -1718,7 +1708,6 @@ class DefaultLitHubRepositoryTest {
 
         // Active PR list observer uses summary projection with empty body.
         val activePrs = repository.observeActivePullRequests().first()
-        assertEquals(0, observeActivePrsCalls)
         assertEquals(1, observeActivePrSummariesCalls)
         assertEquals(1, activePrs.size)
         assertEquals("", activePrs.first().body)
@@ -1748,14 +1737,6 @@ class DefaultLitHubRepositoryTest {
             preferences = FakeUserPreferencesStore(),
             apiService = api,
         )
-
-        val doneCancelled = try {
-            repository.markNotificationDoneResult("thread-1")
-            false
-        } catch (_: CancellationException) {
-            true
-        }
-        assertTrue("markNotificationDoneResult should rethrow CancellationException", doneCancelled)
 
         val readCancelled = try {
             repository.markNotificationReadResult("thread-2")
@@ -2439,7 +2420,6 @@ class DefaultLitHubRepositoryTest {
                         .map { it.toSummaryProjection() }
                 }
             }
-            override fun observePinned(): Flow<List<RepoEntity>> = throw AssertionError("Unexpected observePinned()")
             override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
             override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
             override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -2450,8 +2430,6 @@ class DefaultLitHubRepositoryTest {
         }
 
         val strictHomeCacheDao = object : HomeCacheDao {
-            override fun observeActivePrs(): Flow<List<ActivePrEntity>> =
-                throw AssertionError("Must not call HomeCacheDao.observeActivePrs()")
             override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> =
                 throw AssertionError("Must not call HomeCacheDao.observeActivePrSummaries()")
             override fun observeActivePrCount(): Flow<Int> {

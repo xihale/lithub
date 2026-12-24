@@ -36,7 +36,6 @@ class PendingReviewLifecycleTest {
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = MutableStateFlow(emptyList())
         override fun observeCount(): Flow<Int> = MutableStateFlow(0)
         override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> = MutableStateFlow(emptyList())
-        override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null

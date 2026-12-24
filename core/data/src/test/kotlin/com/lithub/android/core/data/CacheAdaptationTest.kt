@@ -52,7 +52,6 @@ class CacheAdaptationTest {
         override fun observeCount(): Flow<Int> = state.map { it.size }
         override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.take(limit).map { it.toSummaryProjection() } }
-        override fun observePinned(): Flow<List<RepoEntity>> = state.map { it.filter { r -> r.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null

@@ -51,7 +51,6 @@ class Phase1WaveAContractTest {
         override fun observeCount(): Flow<Int> = state.map { it.size }
         override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.take(limit).map { it.toSummaryProjection() } }
-        override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -305,7 +304,7 @@ class Phase1WaveAContractTest {
     }
 
     @Test
-    fun `markNotificationDoneRemote falls back to markRead on 405 and marks local done`() = runBlocking {
+    fun `markNotificationsDoneRemote falls back to markRead on 405 and marks local done`() = runBlocking {
         var readFallbackCalled = false
         val notifDao = InMemoryNotificationDao().apply {
             state.value = listOf(
@@ -342,8 +341,9 @@ class Phase1WaveAContractTest {
             apiService = api,
         )
 
-        val result = repo.markNotificationDoneRemote("t1")
-        assertTrue(result.isSuccess)
+        val result = repo.markNotificationsDoneRemote(listOf("t1"))
+        assertEquals(listOf("t1"), result.succeededIds)
+        assertEquals(0, result.failedCount)
         assertTrue(readFallbackCalled)
         assertTrue(notifDao.state.value.first().isDone)
         assertFalse(notifDao.state.value.first().isUnread)

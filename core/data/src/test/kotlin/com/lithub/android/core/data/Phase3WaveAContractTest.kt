@@ -87,7 +87,6 @@ class Phase3WaveAContractTest {
             kotlinx.coroutines.flow.flow { state.collect { emit(it.size) } }
         override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
             kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.take(limit).map { it.toSummaryProjection() }) } }
-        override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
