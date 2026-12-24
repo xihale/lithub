@@ -1010,28 +1010,16 @@ class SearchViewModel private constructor(
                         page = page,
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.repos, paged.items) { it.id }
-                        } else {
-                            paged.items.toImmutableList()
-                        }
-                        state.copy(
-                            repos = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = paged.items,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.repos },
+                        keySelector = { it.id },
+                        updateItems = { state, items -> state.copy(repos = items) },
+                    )
                 }
                 SearchScope.USERS -> {
                     val qualified = buildQualifiedUserQuery(activeQuery, organizationsOnly)
@@ -1040,28 +1028,16 @@ class SearchViewModel private constructor(
                         page = page,
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.users, paged.items) { it.login }
-                        } else {
-                            paged.items.toImmutableList()
-                        }
-                        state.copy(
-                            users = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = paged.items,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.users },
+                        keySelector = { it.login },
+                        updateItems = { state, items -> state.copy(users = items) },
+                    )
                 }
                 SearchScope.ISSUES -> {
                     val qualified = buildQualifiedIssuePrQuery(activeQuery, issuePrStateFilter)
@@ -1072,28 +1048,16 @@ class SearchViewModel private constructor(
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
                     val mapped = paged.items.map { it.toIssueSearchItem() }
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.issues, mapped) { it.id }
-                        } else {
-                            mapped.toImmutableList()
-                        }
-                        state.copy(
-                            issues = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = mapped,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.issues },
+                        keySelector = { it.id },
+                        updateItems = { state, items -> state.copy(issues = items) },
+                    )
                 }
                 SearchScope.PULL_REQUESTS -> {
                     val qualified = buildQualifiedIssuePrQuery(activeQuery, issuePrStateFilter)
@@ -1104,28 +1068,16 @@ class SearchViewModel private constructor(
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
                     val mapped = paged.items.map { it.toPrSearchItem() }
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.pullRequests, mapped) { it.id }
-                        } else {
-                            mapped.toImmutableList()
-                        }
-                        state.copy(
-                            pullRequests = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = mapped,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.pullRequests },
+                        keySelector = { it.id },
+                        updateItems = { state, items -> state.copy(pullRequests = items) },
+                    )
                 }
                 SearchScope.CODE -> {
                     val paged = repository.searchCodePaged(
@@ -1133,28 +1085,16 @@ class SearchViewModel private constructor(
                         page = page,
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.codeMatches, paged.items) { it.id }
-                        } else {
-                            paged.items.toImmutableList()
-                        }
-                        state.copy(
-                            codeMatches = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = paged.items,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.codeMatches },
+                        keySelector = { it.id },
+                        updateItems = { state, items -> state.copy(codeMatches = items) },
+                    )
                 }
                 SearchScope.COMMITS -> {
                     val paged = repository.searchCommitsPaged(
@@ -1162,28 +1102,16 @@ class SearchViewModel private constructor(
                         page = page,
                         perPage = SEARCH_PAGE_SIZE,
                     ).getOrThrow()
-                    _uiState.update { state ->
-                        val merged = if (append) {
-                            mergeDistinctBy(state.commits, paged.items) { "${it.repoFullName}@${it.sha}" }
-                        } else {
-                            paged.items.toImmutableList()
-                        }
-                        state.copy(
-                            commits = merged,
-                            isLoading = false,
-                            error = null,
-                            hasSearched = true,
-                            paginationByScope = state.paginationByScope.withScopeState(
-                                scope = scope,
-                                value = ScopePaginationState(
-                                    currentPage = paged.page,
-                                    hasNextPage = paged.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                ),
-                            ),
-                        )
-                    }
+                    applyPagedScopeResult(
+                        scope = scope,
+                        incoming = paged.items,
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        append = append,
+                        existingItems = { it.commits },
+                        keySelector = { "${it.repoFullName}@${it.sha}" },
+                        updateItems = { state, items -> state.copy(commits = items) },
+                    )
                 }
             }
         } catch (e: CancellationException) {
@@ -1203,6 +1131,39 @@ class SearchViewModel private constructor(
                     )
                 }
             }
+        }
+    }
+
+    private fun <T, K> applyPagedScopeResult(
+        scope: SearchScope,
+        incoming: List<T>,
+        page: Int,
+        hasNextPage: Boolean,
+        append: Boolean,
+        existingItems: (SearchUiState) -> List<T>,
+        keySelector: (T) -> K,
+        updateItems: (SearchUiState, ImmutableList<T>) -> SearchUiState,
+    ) {
+        _uiState.update { state ->
+            val merged = if (append) {
+                mergeDistinctBy(existingItems(state), incoming, keySelector)
+            } else {
+                incoming.toImmutableList()
+            }
+            updateItems(state, merged).copy(
+                isLoading = false,
+                error = null,
+                hasSearched = true,
+                paginationByScope = state.paginationByScope.withScopeState(
+                    scope = scope,
+                    value = ScopePaginationState(
+                        currentPage = page,
+                        hasNextPage = hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                    ),
+                ),
+            )
         }
     }
 
