@@ -296,7 +296,7 @@ internal constructor(
                             message = statusErrorMessage.orEmpty(),
                             error = statusError,
                         )
-                    visibleAll.isEmpty() -> LoadState.Empty
+                    filtered.isEmpty() -> LoadState.Empty
                     statusError != null ->
                         LoadState.StaleContent(
                             data = Unit,
