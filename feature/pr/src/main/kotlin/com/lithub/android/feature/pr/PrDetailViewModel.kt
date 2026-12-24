@@ -282,6 +282,7 @@ private data class PrLocalOverrides(
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
+    val repoSettingsLoadedForRepo: String? = null,
     val isDeleteBranchDialogOpen: Boolean = false,
     val isDeletingHeadBranch: Boolean = false,
     val isHeadBranchDeleted: Boolean = false,
@@ -605,7 +606,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (localState.value.isRefreshing) return
         detailJob?.cancel()
         detailJob = scope.launch {
-            localState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            localState.update {
+                it.copy(
+                    isRefreshing = true,
+                    errorMessage = null,
+                    repoSettingsLoadedForRepo = null,
+                )
+            }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
             }
@@ -1668,13 +1675,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val repo = parts[1]
         val expectedKey = prKey.value
         repoSettingsJob?.cancel()
+        localState.update {
+            it.copy(
+                isLoadingRepoSettings = true,
+                isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
+            )
+        }
         repoSettingsJob = scope.launch {
-            localState.update {
-                it.copy(
-                    isLoadingRepoSettings = true,
-                    isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
-                )
-            }
             repository.getRepoSettings(owner, repo)
                 .onSuccess { settings ->
                     if (prKey.value != expectedKey) return@onSuccess
@@ -1691,6 +1698,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             deleteBranchOnMerge = settings.deleteBranchOnMerge,
                             isLoadingRepoSettings = false,
                             isLoadingMergeSettings = false,
+                            repoSettingsLoadedForRepo = repoFullName.trim().lowercase(),
                         )
                     }
                 }
@@ -1711,9 +1719,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val state = uiState.value
         val pr = state.pr ?: return
         if (!pr.viewerCanMerge || state.effectivePrState != PrState.OPEN) return
+        val normalizedRepo = pr.repoFullName.trim().lowercase()
+        var shouldLoadSettings = false
         _mergeCommitTitle.value = defaultMergeCommitTitle(pr)
         _mergeCommitMessage.value = ""
         localState.update { current ->
+            val hasFreshSettings = current.repoSettingsLoadedForRepo == normalizedRepo
+            val hasInFlightSettings = !hasFreshSettings &&
+                (repoSettingsJob?.isActive == true || current.isLoadingRepoSettings)
+            shouldLoadSettings = !hasFreshSettings && !hasInFlightSettings
             val allowed = current.allowedMergeMethods.ifEmpty { PrMergeMethod.entries }
             val nextSelected = if (current.selectedMergeMethod in allowed) {
                 current.selectedMergeMethod
@@ -1723,9 +1737,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             current.copy(
                 isMergeSheetOpen = true,
                 selectedMergeMethod = nextSelected,
+                isLoadingMergeSettings = hasInFlightSettings || shouldLoadSettings,
             )
         }
-        loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        if (shouldLoadSettings) {
+            loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        }
     }
 
     fun dismissMergeSheet() {
