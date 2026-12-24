@@ -549,6 +549,55 @@ interface SavedReplyDao {
 }
 
 @Entity(
+    tableName = "saved_inbox_filters",
+    indices = [
+        Index(value = ["sortOrder", "id"]),
+    ],
+)
+data class SavedInboxFilterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val baseFilter: String,
+    val repoFullName: String?,
+    val reason: String?,
+    val searchQuery: String,
+    val sortOrder: Int,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface SavedInboxFilterDao {
+    @Query("SELECT * FROM saved_inbox_filters ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<SavedInboxFilterEntity>>
+
+    @Query("SELECT * FROM saved_inbox_filters WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): SavedInboxFilterEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM saved_inbox_filters")
+    suspend fun getMaxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SavedInboxFilterEntity): Long
+
+    @Query("UPDATE saved_inbox_filters SET sortOrder = :sortOrder, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int, updatedAtMs: Long)
+
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>, updatedAtMs: Long) {
+        orderedIds.distinct().forEachIndexed { index, id ->
+            updateSortOrder(id = id, sortOrder = index, updatedAtMs = updatedAtMs)
+        }
+    }
+
+    @Query("DELETE FROM saved_inbox_filters WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_inbox_filters")
+    suspend fun deleteAll()
+}
+
+@Entity(
     tableName = "offline_pending_actions",
     indices = [
         Index(value = ["accountLogin", "status", "createdAtMs"]),
@@ -565,11 +614,7 @@ data class OfflinePendingActionEntity(
     val createdAtMs: Long,
 )
 
-data class OfflinePendingActionStatusUpdate(
-    val id: Long,
-    val status: String,
-    val retryCount: Int,
-)
+data class OfflinePendingActionStatusUpdate(val id: Long, val status: String, val retryCount: Int)
 
 @Dao
 interface OfflinePendingActionDao {
@@ -610,10 +655,7 @@ interface OfflinePendingActionDao {
     suspend fun deleteByIds(ids: List<Long>)
 
     @Transaction
-    suspend fun reconcileReplayResults(
-        deleteIds: List<Long>,
-        statusUpdates: List<OfflinePendingActionStatusUpdate>,
-    ) {
+    suspend fun reconcileReplayResults(deleteIds: List<Long>, statusUpdates: List<OfflinePendingActionStatusUpdate>) {
         if (deleteIds.isNotEmpty()) {
             deleteIds.chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
                 deleteByIds(chunk)
@@ -657,11 +699,12 @@ fun interface DatabaseCleaner {
         CacheMetadataEntity::class,
         SearchHistoryEntity::class,
         SavedReplyEntity::class,
+        SavedInboxFilterEntity::class,
         OfflinePendingActionEntity::class,
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -672,6 +715,7 @@ abstract class LitHubDatabase :
     abstract fun homeCacheDao(): HomeCacheDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun savedReplyDao(): SavedReplyDao
+    abstract fun savedInboxFilterDao(): SavedInboxFilterDao
     abstract fun offlinePendingActionDao(): OfflinePendingActionDao
     abstract fun downloadDao(): DownloadDao
 
@@ -688,8 +732,9 @@ abstract class LitHubDatabase :
 
     /**
      * Wipes only account-scoped Room tables (`repos`, `notifications`, `active_pull_requests`,
-     * `activity_events`, `following_events`, `cache_metadata`, `offline_pending_actions`)
-     * without deleting device-level `download_tasks`, `download_chunks`, or `saved_replies`.
+     * `activity_events`, `following_events`, `cache_metadata`, `offline_pending_actions`,
+     * `saved_inbox_filters`) without deleting device-level `download_tasks`, `download_chunks`,
+     * or `saved_replies`.
      * Must be called off the main thread.
      */
     override fun clearAccountScopedTables() {
@@ -714,6 +759,7 @@ abstract class LitHubDatabase :
             "following_events",
             "cache_metadata",
             "offline_pending_actions",
+            "saved_inbox_filters",
         )
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -973,7 +1019,9 @@ abstract class LitHubDatabase :
                 db.execSQL("DROP TABLE `repos`")
                 db.execSQL("ALTER TABLE `repos_new` RENAME TO `repos`")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)",
+                )
 
                 db.execSQL(
                     """
@@ -1022,12 +1070,45 @@ abstract class LitHubDatabase :
                 )
                 db.execSQL("DROP TABLE `active_pull_requests`")
                 db.execSQL("ALTER TABLE `active_pull_requests_new` RENAME TO `active_pull_requests`")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)",
+                )
 
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)",
+                )
+            }
+        }
+
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_inbox_filters` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `baseFilter` TEXT NOT NULL,
+                        `repoFullName` TEXT,
+                        `reason` TEXT,
+                        `searchQuery` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)",
+                )
             }
         }
     }

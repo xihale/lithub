@@ -47,9 +47,9 @@ class LitHubDatabaseIndexPlanTest {
         try {
             createV8DatabaseFile(dbFile)
 
-            // Open with Room using MIGRATION_8_9 and NO destructive fallback so schema mismatches fail fast.
+            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback so schema mismatches fail fast.
             val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(LitHubDatabase.MIGRATION_8_9)
+                .addMigrations(LitHubDatabase.MIGRATION_8_9, LitHubDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
             try {

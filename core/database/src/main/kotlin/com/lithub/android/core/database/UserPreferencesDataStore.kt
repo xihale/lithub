@@ -217,6 +217,8 @@ class UserPreferencesDataStore internal constructor(
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val INBOX_NOTIFICATION_PROMPT_DISMISSED =
             booleanPreferencesKey("inbox_notification_prompt_dismissed")
+        val INBOX_LAST_SELECTED_FILTER =
+            stringPreferencesKey("inbox_last_selected_filter")
         const val WIDGET_TRACKED_CACHE_PREFIX = "widget_tracked_cache_"
         const val WIDGET_SPOTLIGHT_CACHE_PREFIX = "widget_spotlight_cache_"
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
@@ -815,6 +817,24 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
+    override val inboxLastSelectedFilter: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[Keys.INBOX_LAST_SELECTED_FILTER]?.trim()?.takeIf(String::isNotBlank)
+    }.distinctUntilChanged()
+
+    override suspend fun getInboxLastSelectedFilter(): String? =
+        inboxLastSelectedFilter.first()
+
+    override suspend fun setInboxLastSelectedFilter(selection: String?) {
+        val clean = selection?.trim()?.takeIf(String::isNotBlank)
+        dataStore.edit { prefs ->
+            if (clean == null) {
+                prefs.remove(Keys.INBOX_LAST_SELECTED_FILTER)
+            } else {
+                prefs[Keys.INBOX_LAST_SELECTED_FILTER] = clean
+            }
+        }
+    }
+
     override suspend fun getBackgroundSyncEnabled(): Boolean = backgroundSyncEnabled.first()
 
     override suspend fun setBackgroundSyncEnabled(enabled: Boolean) {
@@ -1173,6 +1193,7 @@ class UserPreferencesDataStore internal constructor(
         remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
         remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
         remove(Keys.REPO_NODE_IDS_CACHE_JSON)
+        remove(Keys.INBOX_LAST_SELECTED_FILTER)
         val dynamicKeys = asMap().keys.filter { key ->
             key.name.startsWith(Keys.WIDGET_TRACKED_CACHE_PREFIX) ||
                 key.name.startsWith(Keys.WIDGET_SPOTLIGHT_CACHE_PREFIX)

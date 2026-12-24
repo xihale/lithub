@@ -157,8 +157,10 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.SavedInboxFilter
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -193,6 +195,8 @@ fun InboxScreen(
     var otherUpdatesExpanded by rememberSaveable { mutableStateOf(false) }
     var showSecondaryFilters by rememberSaveable { mutableStateOf(false) }
     var showMarkAllReadConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showManageFiltersSheet by rememberSaveable { mutableStateOf(false) }
+    var filterEditorDraft by remember { mutableStateOf<InboxFilterEditorDraft?>(null) }
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     val showSearchBar = !uiState.isSelectionMode && (isSearchExpanded || uiState.hasSearchQuery)
     val isFocusPartitionActive = zenMode.isFocusFilteringActive &&
@@ -533,11 +537,34 @@ fun InboxScreen(
 
                     InboxFilterSegmentedBar(
                         selectedFilter = uiState.selectedFilter,
+                        savedFilters = uiState.savedFilters,
+                        activePresetId = uiState.activePresetId,
                         onSelectFilter = { filter ->
-                            if (filter != uiState.selectedFilter && hapticFeedbackEnabled) {
+                            if ((filter != uiState.selectedFilter || uiState.activePresetId != null) &&
+                                hapticFeedbackEnabled
+                            ) {
                                 haptics.segmentTick()
                             }
                             viewModel.selectFilter(filter)
+                            if (uiState.activePresetId != null) {
+                                isSearchExpanded = false
+                            }
+                        },
+                        onSelectPreset = { preset ->
+                            if (preset.id != uiState.activePresetId && hapticFeedbackEnabled) {
+                                haptics.segmentTick()
+                            }
+                            viewModel.selectSavedFilter(preset)
+                        },
+                        onLongPressPreset = { preset ->
+                            filterEditorDraft = InboxFilterEditorDraft(
+                                editingId = preset.id,
+                                initialName = preset.name,
+                                baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
+                                repoFullName = preset.repoFullName,
+                                reason = preset.reason,
+                                searchQuery = preset.searchQuery,
+                            )
                         },
                         showFilterToggle = showFilterToggleInBar,
                         isFilterExpanded = showSecondaryFilterRow,
@@ -552,8 +579,21 @@ fun InboxScreen(
                             selectedRepo = uiState.selectedRepo,
                             selectedReason = uiState.selectedReason,
                             hasActiveFilters = uiState.hasActiveFilters,
+                            canSaveFilter = uiState.hasActiveFilters && uiState.activePresetId == null,
+                            hasSavedFilters = uiState.savedFilters.isNotEmpty(),
                             onSelectRepo = viewModel::selectRepoFilter,
                             onSelectReason = viewModel::selectReasonFilter,
+                            onSaveFilter = {
+                                filterEditorDraft = InboxFilterEditorDraft(
+                                    editingId = 0L,
+                                    initialName = viewModel.suggestPresetName(),
+                                    baseFilter = uiState.selectedFilter,
+                                    repoFullName = uiState.selectedRepo,
+                                    reason = uiState.selectedReason,
+                                    searchQuery = uiState.searchQuery,
+                                )
+                            },
+                            onManageFilters = { showManageFiltersSheet = true },
                             onClearAllFilters = {
                                 viewModel.clearAllFilters()
                                 isSearchExpanded = false
@@ -987,6 +1027,62 @@ fun InboxScreen(
                 },
             )
         }
+
+        if (showManageFiltersSheet) {
+            ManageInboxFiltersSheet(
+                savedFilters = uiState.savedFilters,
+                activePresetId = uiState.activePresetId,
+                onSelectPreset = { preset ->
+                    if (preset.id != uiState.activePresetId && hapticFeedbackEnabled) {
+                        haptics.segmentTick()
+                    }
+                    viewModel.selectSavedFilter(preset)
+                },
+                onCreateNew = {
+                    showManageFiltersSheet = false
+                    filterEditorDraft = InboxFilterEditorDraft(
+                        editingId = 0L,
+                        initialName = viewModel.suggestPresetName(),
+                        baseFilter = uiState.selectedFilter,
+                        repoFullName = uiState.selectedRepo,
+                        reason = uiState.selectedReason,
+                        searchQuery = uiState.searchQuery,
+                    )
+                },
+                onEditPreset = { preset ->
+                    showManageFiltersSheet = false
+                    filterEditorDraft = InboxFilterEditorDraft(
+                        editingId = preset.id,
+                        initialName = preset.name,
+                        baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
+                        repoFullName = preset.repoFullName,
+                        reason = preset.reason,
+                        searchQuery = preset.searchQuery,
+                    )
+                },
+                onMovePreset = viewModel::moveSavedFilter,
+                onDeletePreset = viewModel::deleteSavedFilter,
+                onDismiss = { showManageFiltersSheet = false },
+            )
+        }
+
+        filterEditorDraft?.let { draft ->
+            SaveInboxFilterDialog(
+                draft = draft,
+                availableRepos = uiState.availableRepos,
+                onDismiss = { filterEditorDraft = null },
+                onSave = { name, baseFilter, repoFullName, reason, searchQuery, editingId ->
+                    viewModel.savePreset(
+                        name = name,
+                        baseFilter = baseFilter,
+                        repoFullName = repoFullName,
+                        reason = reason,
+                        searchQuery = searchQuery,
+                        id = editingId,
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -1229,7 +1325,11 @@ private fun InboxSelectionHeader(
 @Composable
 private fun InboxFilterSegmentedBar(
     selectedFilter: InboxFilter,
+    savedFilters: ImmutableList<SavedInboxFilter> = persistentListOf(),
+    activePresetId: Long? = null,
     onSelectFilter: (InboxFilter) -> Unit,
+    onSelectPreset: (SavedInboxFilter) -> Unit = {},
+    onLongPressPreset: (SavedInboxFilter) -> Unit = {},
     showFilterToggle: Boolean = false,
     isFilterExpanded: Boolean = false,
     hasActiveSecondaryFilters: Boolean = false,
@@ -1252,46 +1352,23 @@ private fun InboxFilterSegmentedBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InboxFilter.entries.forEach { filter ->
-                    val selected = filter == selectedFilter
-                    val textColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = LitHubMotion.ColorSpec,
-                        label = "filterTextColor",
+                    val selected = activePresetId == null && filter == selectedFilter
+                    InboxFilterBarTab(
+                        label = filter.localizedLabel(),
+                        selected = selected,
+                        primaryColor = primaryColor,
+                        onClick = { onSelectFilter(filter) },
                     )
-                    val indicatorColor by animateColorAsState(
-                        targetValue = if (selected) primaryColor else Color.Transparent,
-                        animationSpec = LitHubMotion.ColorSpec,
-                        label = "filterIndicatorColor",
+                }
+                savedFilters.forEach { preset ->
+                    val selected = activePresetId == preset.id
+                    InboxFilterBarTab(
+                        label = preset.name,
+                        selected = selected,
+                        primaryColor = primaryColor,
+                        onClick = { onSelectPreset(preset) },
+                        onLongClick = { onLongPressPreset(preset) },
                     )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(IntrinsicSize.Max)
-                            .clickable { onSelectFilter(filter) }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = filter.localizedLabel(),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = textColor,
-                            maxLines = 1,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(indicatorColor, RoundedCornerShape(0.dp)),
-                        )
-                    }
                 }
             }
             if (showFilterToggle) {
@@ -1326,13 +1403,76 @@ private fun InboxFilterSegmentedBar(
 }
 
 @Composable
+private fun InboxFilterBarTab(
+    label: String,
+    selected: Boolean,
+    primaryColor: Color,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "filterTextColor",
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) primaryColor else Color.Transparent,
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "filterIndicatorColor",
+    )
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(IntrinsicSize.Max)
+            .then(clickModifier)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(indicatorColor, RoundedCornerShape(0.dp)),
+        )
+    }
+}
+
+@Composable
 private fun InboxSecondaryFilterRow(
     availableRepos: ImmutableList<String>,
     selectedRepo: String?,
     selectedReason: NotificationReason?,
     hasActiveFilters: Boolean,
+    canSaveFilter: Boolean,
+    hasSavedFilters: Boolean,
     onSelectRepo: (String?) -> Unit,
     onSelectReason: (NotificationReason?) -> Unit,
+    onSaveFilter: () -> Unit,
+    onManageFilters: () -> Unit,
     onClearAllFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1483,6 +1623,36 @@ private fun InboxSecondaryFilterRow(
                     )
                 }
             }
+        }
+
+        if (canSaveFilter) {
+            LitHubFilterChip(
+                selected = false,
+                onClick = onSaveFilter,
+                label = { Text(stringResource(R.string.inbox_filter_save)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+        }
+
+        if (hasSavedFilters || hasActiveFilters) {
+            LitHubFilterChip(
+                selected = false,
+                onClick = onManageFilters,
+                label = { Text(stringResource(R.string.inbox_filter_manage)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.Sort,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
         }
 
         if (hasActiveFilters) {
@@ -2512,7 +2682,7 @@ private fun InboxAllClearState(
 }
 
 @Composable
-private fun InboxFilter.localizedLabel(): String = when (this) {
+internal fun InboxFilter.localizedLabel(): String = when (this) {
     InboxFilter.ALL -> stringResource(R.string.inbox_filter_all)
     InboxFilter.UNREAD -> label
     InboxFilter.REVIEW -> stringResource(R.string.inbox_filter_review)
@@ -2529,7 +2699,7 @@ private fun reasonDisplayLabel(reason: NotificationReason, subjectType: String):
 }
 
 @Composable
-private fun NotificationReason.localizedFilterLabel(): String = when (this) {
+internal fun NotificationReason.localizedFilterLabel(): String = when (this) {
     NotificationReason.REVIEW_REQUESTED -> stringResource(R.string.inbox_reason_review_requested)
     NotificationReason.MENTION -> stringResource(R.string.inbox_reason_mentioned)
     NotificationReason.TEAM_MENTION -> "Team mentioned"
