@@ -7,7 +7,10 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.notification.LitHubLiveUpdateManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +92,7 @@ internal class ProfileAccountCoordinator(
     }
 
     fun syncNow(
+        onDuringRefreshAll: (suspend () -> Unit)? = null,
         onAfterRefreshAll: suspend () -> Unit = {},
     ) {
         if (_isSyncing.value) return
@@ -99,7 +103,23 @@ internal class ProfileAccountCoordinator(
                     stepLabel = "Fetching notifications, PRs, and repos…",
                     progress = 25,
                 )
-                val result = repository.refreshAll()
+                val result = coroutineScope {
+                    val refreshDeferred = async {
+                        try {
+                            repository.refreshAll()
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            Result.failure(t)
+                        }
+                    }
+                    if (onDuringRefreshAll != null) {
+                        launch {
+                            onDuringRefreshAll()
+                        }
+                    }
+                    refreshDeferred.await()
+                }
                 onAfterRefreshAll()
                 updateWidgets()
                 liveUpdateManager?.showSyncProgress(

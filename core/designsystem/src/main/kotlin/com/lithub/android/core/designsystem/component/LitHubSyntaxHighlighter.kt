@@ -262,13 +262,6 @@ object LitHubSyntaxHighlighter {
     }
 
     /**
-     * Returns true when [language] is highlighted by a built-in custom tokenizer
-     * rather than `dev.snipme.highlights.Highlights` (e.g. Typst).
-     */
-    fun usesCustomHighlighter(language: String?): Boolean =
-        inferLanguage(language) == "typst"
-
-    /**
      * Highlights [code] line-by-line using [Highlights] (or a built-in tokenizer
      * for languages like Typst) while preserving multi-line comment and string
      * state across lines.
@@ -353,21 +346,6 @@ object LitHubSyntaxHighlighter {
             synchronized(codeCacheLock) { codeCache[cacheKey] = result }
         }
         return result
-    }
-
-    /**
-     * Convenience single-line highlighter.
-     */
-    fun highlightLine(
-        line: String,
-        language: String?,
-        isDark: Boolean,
-        codeTheme: CodeTheme = CodeTheme.VITESSE,
-    ): AnnotatedString {
-        if (line.isEmpty()) return AnnotatedString("")
-        return highlightLines(code = line, language = language, isDark = isDark, codeTheme = codeTheme)
-            .firstOrNull()
-            ?: AnnotatedString(line)
     }
 
     private fun sliceHighlightsByLine(

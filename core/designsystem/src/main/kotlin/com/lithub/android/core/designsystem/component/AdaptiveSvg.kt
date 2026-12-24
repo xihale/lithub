@@ -1,8 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import coil3.Extras
 import coil3.request.ImageRequest
 import java.util.Locale
@@ -60,24 +58,6 @@ fun ImageRequest.Builder.svgDarkModeAdaptation(
     extras[SvgAdaptationModeExtraKey] = mode
     memoryCacheKeyExtra(SVG_CACHE_KEY_DARK, if (isDarkTheme) "1" else "0")
     memoryCacheKeyExtra(SVG_CACHE_KEY_MODE, mode.storageValue)
-}
-
-/**
- * Returns a hue-preserving luminance-inversion [ColorFilter] (equivalent to CSS
- * `invert(1) hue-rotate(180deg)`), useful as a Compose-level fallback for raster/complex assets.
- */
-fun smartInvertColorFilter(): ColorFilter {
-    // W3C Filter Effects hue-rotate(180deg) composed with RGB inversion (I - C):
-    // Keeps primary/semantic hues intact while flipping dark <-> light luminance.
-    val matrix = ColorMatrix(
-        floatArrayOf(
-            0.574f, -1.430f, -0.144f, 0f, 255f,
-            -0.426f, -0.430f, -0.144f, 0f, 255f,
-            -0.426f, -1.430f, 0.856f, 0f, 255f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    return ColorFilter.colorMatrix(matrix)
 }
 
 /**

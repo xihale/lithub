@@ -14,14 +14,22 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -76,16 +84,17 @@ class ProfileViewModelTest {
     }
 
     private class FakeProfileRepository(
-        var userProfileProvider: () -> Result<UserProfileDetail> = {
+        var refreshAllProvider: suspend () -> Result<Unit> = { Result.success(Unit) },
+        var userProfileProvider: suspend () -> Result<UserProfileDetail> = {
             Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
         },
-        var calendarProvider: () -> Result<ContributionCalendar> = {
+        var calendarProvider: suspend () -> Result<ContributionCalendar> = {
             Result.success(ContributionCalendar())
         },
-        var pinnedReposProvider: () -> Result<List<RepoSummary>> = {
+        var pinnedReposProvider: suspend () -> Result<List<RepoSummary>> = {
             Result.success(emptyList())
         },
-        var eventsProvider: () -> Result<List<GitHubEventItem>> = {
+        var eventsProvider: suspend () -> Result<List<GitHubEventItem>> = {
             Result.success(emptyList())
         },
     ) : LitHubRepository by unimplementedRepo {
@@ -94,6 +103,9 @@ class ProfileViewModelTest {
         override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
         override fun observeNotifications(): Flow<List<NotificationItem>> = MutableStateFlow(emptyList())
+
+        override suspend fun refreshAll(): Result<Unit> = refreshAllProvider()
+        override suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAllProvider()
 
         override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
             fetchCount.incrementAndGet()
@@ -126,6 +138,8 @@ class ProfileViewModelTest {
         authRepository: AuthRepository,
         fakeRepo: FakeProfileRepository,
         prefsAdapter: FakePreferencesAdapter,
+        computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        widgetUpdater: suspend () -> Unit = {},
     ): ProfileViewModel = ProfileViewModel(
         appContext = null,
         repository = fakeRepo,
@@ -133,7 +147,8 @@ class ProfileViewModelTest {
         prefsAdapter = prefsAdapter,
         liveUpdateManager = null,
         customScope = scope,
-        computeDispatcher = Dispatchers.Unconfined,
+        computeDispatcher = computeDispatcher,
+        widgetUpdater = widgetUpdater,
     )
 
     @Test
@@ -252,6 +267,165 @@ class ProfileViewModelTest {
             collector.cancel()
         } finally {
             scope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `syncNow overlaps refreshAll and fetchRemoteProfileData in virtual time and updates widgets after`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
+        val prefs = FakePreferencesAdapter(initialUser = user)
+        val order = mutableListOf<String>()
+        var initialLoadComplete = false
+        val fakeRepo = FakeProfileRepository(
+            refreshAllProvider = {
+                delay(300L)
+                order += "refreshAll"
+                Result.success(Unit)
+            },
+            userProfileProvider = {
+                if (initialLoadComplete) {
+                    delay(250L)
+                    order += "profile"
+                }
+                Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
+            },
+            calendarProvider = {
+                if (initialLoadComplete) delay(200L)
+                Result.success(ContributionCalendar())
+            },
+            pinnedReposProvider = {
+                if (initialLoadComplete) delay(150L)
+                Result.success(emptyList())
+            },
+            eventsProvider = {
+                if (initialLoadComplete) delay(100L)
+                Result.success(emptyList())
+            },
+        )
+        val vm = createViewModel(
+            scope = vmScope,
+            authRepository = authRepo,
+            fakeRepo = fakeRepo,
+            prefsAdapter = prefs,
+            computeDispatcher = dispatcher,
+            widgetUpdater = {
+                order += "widgets"
+            },
+        )
+        val collector = vmScope.launch { vm.uiState.collect {} }
+        try {
+            advanceUntilIdle()
+            initialLoadComplete = true
+            order.clear()
+            val startTime = currentTime
+
+            vm.syncNow()
+            runCurrent()
+            assertTrue("Expected isSyncing to be true while sync is running", vm.uiState.value.isSyncing)
+
+            advanceUntilIdle()
+            val elapsed = currentTime - startTime
+            assertFalse(vm.uiState.value.isSyncing)
+            assertEquals("Synced", vm.uiState.value.statusMessage)
+            assertEquals(listOf("profile", "refreshAll", "widgets"), order)
+            assertTrue(
+                "Expected parallel sync elapsed ($elapsed ms) to be less than sequential sum (550 ms)",
+                elapsed < 550L,
+            )
+            assertEquals(300L, elapsed)
+        } finally {
+            collector.cancel()
+            vmScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `syncNow fetches remote profile data after refreshAll when initial login was blank`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedOut)
+        val prefs = FakePreferencesAdapter(initialUser = null, initialActiveLogin = null, initialActiveKey = null)
+        val order = mutableListOf<String>()
+        val fakeRepo = FakeProfileRepository(
+            refreshAllProvider = {
+                delay(100L)
+                authRepo.stateFlow.value = AuthState.SignedIn(user)
+                prefs.cachedUserFlow.value = user
+                order += "refreshAll"
+                Result.success(Unit)
+            },
+            userProfileProvider = {
+                delay(100L)
+                order += "profile"
+                Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
+            },
+        )
+        val vm = createViewModel(
+            scope = vmScope,
+            authRepository = authRepo,
+            fakeRepo = fakeRepo,
+            prefsAdapter = prefs,
+            computeDispatcher = dispatcher,
+            widgetUpdater = {
+                order += "widgets"
+            },
+        )
+        val collector = vmScope.launch { vm.uiState.collect {} }
+        try {
+            advanceUntilIdle()
+            order.clear()
+
+            vm.syncNow()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isSyncing)
+            assertEquals("Synced", vm.uiState.value.statusMessage)
+            assertTrue("Expected profile fetch to run after refreshAll", order.indexOf("refreshAll") < order.indexOf("profile"))
+            assertTrue("Expected widgets to update after profile fetch", order.lastIndexOf("profile") < order.indexOf("widgets"))
+        } finally {
+            collector.cancel()
+            vmScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `syncNow sets Sync failed and resets isSyncing when refreshAll fails`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
+        val prefs = FakePreferencesAdapter(initialUser = user)
+        val fakeRepo = FakeProfileRepository(
+            refreshAllProvider = {
+                delay(100L)
+                Result.failure(IOException("sync failed"))
+            },
+        )
+        val vm = createViewModel(
+            scope = vmScope,
+            authRepository = authRepo,
+            fakeRepo = fakeRepo,
+            prefsAdapter = prefs,
+            computeDispatcher = dispatcher,
+        )
+        val collector = vmScope.launch { vm.uiState.collect {} }
+        try {
+            advanceUntilIdle()
+            vm.syncNow()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isSyncing)
+            assertEquals("Sync failed", vm.uiState.value.statusMessage)
+        } finally {
+            collector.cancel()
+            vmScope.cancel()
         }
     }
 }

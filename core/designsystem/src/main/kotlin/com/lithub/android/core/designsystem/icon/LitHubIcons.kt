@@ -10,7 +10,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -66,21 +65,6 @@ object LitHubIcons {
 
     val ArrowForward: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowForward
 
-    private var _arrowUpward: ImageVector? = null
-    val ArrowUpward: ImageVector
-        get() {
-            _arrowUpward?.let { return it }
-            return materialIcon(name = "LitHub.ArrowUpward") {
-                strokePath(strokeWidth = 2.15f) {
-                    moveTo(12.0f, 19.0f)
-                    verticalLineTo(5.5f)
-                    moveTo(6.25f, 11.25f)
-                    lineTo(12.0f, 5.5f)
-                    lineTo(17.75f, 11.25f)
-                }
-            }.also { _arrowUpward = it }
-        }
-
     private var _callSplit: ImageVector? = null
     val CallSplit: ImageVector
         get() {
@@ -117,50 +101,6 @@ object LitHubIcons {
                     close()
                 }
             }.also { _callSplit = it }
-        }
-
-    private var _chat: ImageVector? = null
-    val Chat: ImageVector
-        get() {
-            _chat?.let { return it }
-            return materialIcon(name = "LitHub.Chat", autoMirror = true) {
-                iconPath {
-                    moveTo(20.0f, 2.0f)
-                    lineTo(4.0f, 2.0f)
-                    curveToRelative(-1.1f, 0.0f, -1.99f, 0.9f, -1.99f, 2.0f)
-                    lineTo(2.0f, 22.0f)
-                    lineToRelative(4.0f, -4.0f)
-                    horizontalLineToRelative(14.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    lineTo(22.0f, 4.0f)
-                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                    moveTo(7.0f, 9.0f)
-                    horizontalLineToRelative(10.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    lineTo(7.0f, 11.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    close()
-                    moveTo(13.0f, 14.0f)
-                    lineTo(7.0f, 14.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    horizontalLineToRelative(6.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    close()
-                    moveTo(17.0f, 8.0f)
-                    lineTo(7.0f, 8.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    horizontalLineToRelative(10.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    close()
-                }
-            }.also { _chat = it }
         }
 
     private var _openInNew: ImageVector? = null
@@ -1816,8 +1756,6 @@ object LitHubIcons {
                 }
             }.also { _business = it }
         }
-
-    val LocationOn: ImageVector get() = Icons.Rounded.LocationOn
 
     val Edit: ImageVector get() = Icons.Rounded.Edit
 

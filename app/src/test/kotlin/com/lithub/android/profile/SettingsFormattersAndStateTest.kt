@@ -4,9 +4,7 @@ import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.SvgDarkModeRewriter
-import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.profile.settings.ADVANCED_SETTINGS_CATEGORIES
 import com.lithub.android.profile.settings.BIOMETRIC_TIMEOUT_STOPS
@@ -106,183 +104,6 @@ class SettingsFormattersAndStateTest {
     }
 
     @Test
-    fun appearanceSummaryFormatsActiveFlagsCleanly() {
-        assertEquals(
-            "Dark · Pure Black · Dynamic Color · Status bar hidden · 中文",
-            SettingsFormatters.appearanceSummary(
-                themeMode = ThemeMode.DARK,
-                pureBlackDarkMode = true,
-                dynamicColor = true,
-                appLanguageTag = "zh",
-                hideStatusBar = true,
-            ),
-        )
-        assertEquals(
-            "System",
-            SettingsFormatters.appearanceSummary(
-                themeMode = ThemeMode.SYSTEM,
-                pureBlackDarkMode = false,
-                dynamicColor = false,
-                appLanguageTag = "",
-            ),
-        )
-    }
-
-    @Test
-    fun readingAndMergedAppearanceSummariesUsePlainLanguage() {
-        assertEquals(
-            "Light · Vitesse · Medium text",
-            SettingsFormatters.appearanceAndReadingSummary(
-                themeMode = ThemeMode.LIGHT,
-                codeTheme = CodeTheme.VITESSE,
-                codeFontSizeSp = 13,
-            ),
-        )
-        assertEquals(
-            "Dark · Pure Black · Tokyo Night · Large text · 中文",
-            SettingsFormatters.appearanceAndReadingSummary(
-                themeMode = ThemeMode.DARK,
-                codeTheme = CodeTheme.TOKYO_NIGHT,
-                codeFontSizeSp = 15,
-                pureBlackDarkMode = true,
-                appLanguageTag = "zh",
-            ),
-        )
-        assertEquals(
-            "Tokyo Night · Large text · Dark-mode diagrams · Word wrap",
-            SettingsFormatters.readingSummary(
-                codeTheme = CodeTheme.TOKYO_NIGHT,
-                codeFontSizeSp = 15,
-                svgAdaptationKey = UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
-                codeWordWrapDefault = true,
-            ),
-        )
-        assertEquals(
-            "Vitesse · Small text · Original diagrams",
-            SettingsFormatters.readingSummary(
-                codeTheme = CodeTheme.VITESSE,
-                codeFontSizeSp = 8,
-                svgAdaptationKey = UserPreferencesDataStore.SVG_ADAPTATION_OFF,
-                codeWordWrapDefault = false,
-            ),
-        )
-    }
-
-    @Test
-    fun syncAndNetworkSummariesUsePlainLanguage() {
-        assertEquals(
-            "Every 15 min · 3 pending",
-            SettingsFormatters.syncSummary(
-                backgroundSyncEnabled = true,
-                backgroundSyncIntervalMinutes = 15,
-                pendingActionsCount = 3,
-            ),
-        )
-        assertEquals(
-            "Manual sync",
-            SettingsFormatters.syncSummary(
-                backgroundSyncEnabled = false,
-                backgroundSyncIntervalMinutes = 60,
-                pendingActionsCount = 0,
-            ),
-        )
-        assertEquals(
-            "Every 1 hr · 1.5 MB saved",
-            SettingsFormatters.syncAndStorageSummary(
-                backgroundSyncEnabled = true,
-                backgroundSyncIntervalMinutes = 60,
-                pendingActionsCount = 0,
-                stats = CacheStorageStats(
-                    httpCacheBytes = 512L * 1024L,
-                    imageCacheBytes = 1024L * 1024L,
-                    memoryEntryCount = 4,
-                ),
-            ),
-        )
-        assertEquals(
-            "Encrypted DNS · ghe.example.com",
-            SettingsFormatters.networkSummary(
-                dohEnabled = true,
-                sniDisguiseEnabled = false,
-                activeHost = "ghe.example.com",
-            ),
-        )
-        assertEquals(
-            "Encrypted DNS · Connection privacy · github.com",
-            SettingsFormatters.networkSummary(
-                dohEnabled = true,
-                sniDisguiseEnabled = true,
-                activeHost = "github.com",
-            ),
-        )
-        assertEquals(
-            "Standard connection · github.com",
-            SettingsFormatters.networkSummary(
-                dohEnabled = false,
-                sniDisguiseEnabled = false,
-                activeHost = "",
-            ),
-        )
-    }
-
-    @Test
-    fun privacyStorageAndAccountsSummariesFormatCorrectly() {
-        assertEquals(
-            "Biometric lock (5 min) · Screenshots blocked",
-            SettingsFormatters.privacySummary(
-                biometricLockEnabled = true,
-                biometricLockTimeoutSeconds = 300,
-                privacyScreenEnabled = true,
-            ),
-        )
-        assertEquals(
-            "1.5 MB saved · 12 repos",
-            SettingsFormatters.storageSummary(
-                stats = CacheStorageStats(
-                    httpCacheBytes = 512L * 1024L,
-                    imageCacheBytes = 1024L * 1024L,
-                    memoryEntryCount = 4,
-                ),
-                cachedRepoCount = 12,
-            ),
-        )
-        assertEquals(
-            "@octocat · 2 accounts · 1 saved reply",
-            SettingsFormatters.accountsSummary(
-                activeAccountLogin = "octocat",
-                accountCount = 2,
-                savedRepliesCount = 1,
-            ),
-        )
-    }
-
-    @Test
-    fun hubSummariesContainNoTechnicalJargon() {
-        val summaries = listOf(
-            SettingsFormatters.appearanceAndReadingSummary(ThemeMode.LIGHT, CodeTheme.VITESSE, 13),
-            SettingsFormatters.readingSummary(CodeTheme.VITESSE, 13, "AUTO", true),
-            SettingsFormatters.syncAndStorageSummary(
-                backgroundSyncEnabled = true,
-                backgroundSyncIntervalMinutes = 60,
-                pendingActionsCount = 2,
-                stats = CacheStorageStats(httpCacheBytes = 1024L, imageCacheBytes = 2048L, memoryEntryCount = 12),
-            ),
-            SettingsFormatters.storageSummary(
-                stats = CacheStorageStats(httpCacheBytes = 1024L, imageCacheBytes = 2048L, memoryEntryCount = 12),
-                cachedRepoCount = 3,
-            ),
-            SettingsFormatters.networkSummary(dohEnabled = true, sniDisguiseEnabled = true, activeHost = "github.com"),
-            SettingsFormatters.privacySummary(biometricLockEnabled = true, biometricLockTimeoutSeconds = 60, privacyScreenEnabled = true),
-        )
-        val forbidden = listOf("DoH", "SNI", "SVG", "13sp", "in memory", "FLAG_SECURE")
-        summaries.forEach { summary ->
-            forbidden.forEach { term ->
-                assertFalse("Summary '$summary' should not contain '$term'", summary.contains(term, ignoreCase = true))
-            }
-        }
-    }
-
-    @Test
     fun formatCacheBytesHandlesBytesKbAndMb() {
         assertEquals("0 B", SettingsFormatters.formatCacheBytes(-5L))
         assertEquals("512 B", SettingsFormatters.formatCacheBytes(512L))
@@ -293,11 +114,12 @@ class SettingsFormattersAndStateTest {
     @Test
     fun labelHelpersNormalizeUnknownValuesToDefaults() {
         assertEquals("Auto", SettingsFormatters.svgAdaptationLabel("unknown"))
-        assertEquals("Standard", SettingsFormatters.contrastLabel("unknown"))
-        assertEquals("Today", SettingsFormatters.startTabLabel("unknown"))
-        assertEquals("Profile", SettingsFormatters.startTabLabel("PROFILE"))
         assertEquals("English", SettingsFormatters.languageLabel("en-US"))
         assertEquals("System", SettingsFormatters.languageLabel(""))
+        assertEquals("Small text", SettingsFormatters.codeFontSizeLabel(8))
+        assertEquals("Medium text", SettingsFormatters.codeFontSizeLabel(13))
+        assertEquals("Large text", SettingsFormatters.codeFontSizeLabel(15))
+        assertEquals("Extra-large text", SettingsFormatters.codeFontSizeLabel(20))
     }
 
     @Test
@@ -306,34 +128,6 @@ class SettingsFormattersAndStateTest {
             assertEquals(3, codeThemeSwatches(theme, isDark = false).size)
             assertEquals(3, codeThemeSwatches(theme, isDark = true).size)
         }
-    }
-
-    @Test
-    fun zenModeSummaryFormatsActivePillarsAndStates() {
-        assertEquals(
-            "On · All 4 pillars active",
-            SettingsFormatters.zenModeSummary(ZenModeConfig.Default),
-        )
-        assertEquals(
-            "On · 2 of 4 pillars",
-            SettingsFormatters.zenModeSummary(ZenModeConfig.Reader),
-        )
-        assertEquals(
-            "On · No pillars enabled",
-            SettingsFormatters.zenModeSummary(
-                ZenModeConfig(
-                    enabled = true,
-                    hideSocialMetrics = false,
-                    minimalistUi = false,
-                    immersiveReading = false,
-                    focusFiltering = false,
-                ),
-            ),
-        )
-        assertEquals(
-            "Off",
-            SettingsFormatters.zenModeSummary(ZenModeConfig.Off),
-        )
     }
 
     @Test

@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @Immutable
@@ -112,14 +113,19 @@ internal class ProfileRemoteSectionLoader(
     val state: StateFlow<ProfileRemoteSectionsSnapshot> = _state.asStateFlow()
 
     private val generation = AtomicLong(0L)
+    private val activeFetchLogin = AtomicReference<String?>(null)
     private var fetchAllJob: Job? = null
     private var profileDetailJob: Job? = null
     private var calendarJob: Job? = null
     private var pinnedReposJob: Job? = null
     private var recentEventsJob: Job? = null
 
+    fun isFetching(login: String): Boolean =
+        fetchAllJob?.isActive == true && activeFetchLogin.get().equals(login, ignoreCase = true)
+
     fun clear(isSignedOut: Boolean = false) {
         generation.incrementAndGet()
+        activeFetchLogin.set(null)
         cancelJobs()
         val resetState = if (isSignedOut) LoadState.Empty else LoadState.Loading
         _state.value = ProfileRemoteSectionsSnapshot(
@@ -143,6 +149,7 @@ internal class ProfileRemoteSectionLoader(
                 isLoadingActivity = true,
             )
         }
+        activeFetchLogin.set(login)
         val job = scope.launch {
             try {
                 coroutineScope {
@@ -153,6 +160,7 @@ internal class ProfileRemoteSectionLoader(
                 }
             } finally {
                 if (currentGeneration == generation.get()) {
+                    activeFetchLogin.set(null)
                     _state.update { it.copy(isLoadingActivity = false) }
                 }
             }
@@ -340,6 +348,9 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     private val liveUpdateManager: LitHubLiveUpdateManager?,
     private val customScope: CoroutineScope?,
     private val computeDispatcher: CoroutineDispatcher,
+    private val widgetUpdater: suspend () -> Unit = {
+        appContext?.let { LitHubWidgetUpdater.updateAll(it) }
+    },
 ) : ViewModel() {
 
     @Inject
@@ -397,7 +408,7 @@ class ProfileViewModel @VisibleForTesting internal constructor(
                 .collectLatest { (_, login) ->
                     if (login.isNullOrBlank()) {
                         clearRemoteProfileData(isSignedOut = true)
-                    } else {
+                    } else if (!remoteLoader.isFetching(login)) {
                         clearRemoteProfileData(isSignedOut = false)
                         fetchRemoteProfileData(login)
                     }
@@ -406,8 +417,7 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     }
 
     private suspend fun updateWidgets() {
-        val ctx = appContext ?: return
-        LitHubWidgetUpdater.updateAll(ctx)
+        widgetUpdater()
     }
 
     private fun clearRemoteProfileData(isSignedOut: Boolean = false) {
@@ -436,15 +446,6 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     fun retryRecentEvents() {
         val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
         remoteLoader.retryRecentEvents(login)
-    }
-
-    fun retryAllProfileSections() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
-            ?: uiState.value.activeAccountLogin?.takeIf { it.isNotBlank() }
-            ?: return
-        scope.launch {
-            fetchRemoteProfileData(login)
-        }
     }
 
     private val metaBundleFlow = combine(
@@ -530,15 +531,23 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     }
 
     fun syncNow() {
+        val initialLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
         accountCoordinator.syncNow(
+            onDuringRefreshAll = initialLogin?.let { login ->
+                { fetchRemoteProfileData(login) }
+            },
             onAfterRefreshAll = {
                 liveUpdateManager?.showSyncProgress(
                     stepLabel = "Refreshing profile activity…",
                     progress = 75,
                 )
-                val login = uiState.value.signedInUser?.login
-                if (!login.isNullOrBlank()) {
-                    fetchRemoteProfileData(login)
+                if (initialLogin == null) {
+                    val refreshedLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
+                        ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                            ?.takeIf { it.isNotBlank() }
+                    if (refreshedLogin != null) {
+                        fetchRemoteProfileData(refreshedLogin)
+                    }
                 }
             },
         )

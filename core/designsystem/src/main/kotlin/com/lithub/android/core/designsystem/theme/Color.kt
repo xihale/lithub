@@ -69,11 +69,9 @@ val LitHubPurpleContainerDark = Color(0xFF241B38)
 // Pure Black (AMOLED / OLED) Dark Mode Tokens (Flat Edge-to-Edge)
 val AmoledBlack = Color(0xFF000000)
 val AmoledCard = Color(0xFF000000)          // surfaceContainerLowest / cardSurface (identical to canvas)
-val AmoledSurfaceLow = Color(0xFF0A0A0D)    // surfaceContainerLow / recessed codeWell
 val AmoledSurface = Color(0xFF121215)       // surfaceContainer (overlays lift off canvas)
 val AmoledSurfaceHigh = Color(0xFF1A1A1E)   // surfaceContainerHigh / surfaceInset / subtlePill
 val AmoledSurfaceHighest = Color(0xFF25252A) // surfaceContainerHighest
-val AmoledOutlineVariant = Color(0x14FFFFFF)
 val AmoledCardBorder = Color(0x18FFFFFF)
 val AmoledHairline = Color(0x14FFFFFF)
 val AmoledCodeWell = Color(0xFF0A0A0D)
