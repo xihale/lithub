@@ -1,0 +1,216 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed release artifacts
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.validate_tag.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate SemVer tag and app versionName
+        id: validate_tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          SEMVER_REGEX='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?$'
+          if [[ ! "$RELEASE_TAG" =~ $SEMVER_REGEX ]]; then
+            echo "::error::Tag '${RELEASE_TAG}' is not a valid v-prefixed SemVer 2.0.0 tag (expected e.g. v1.0.0 or v0.0.1-beta.1)."
+            exit 1
+          fi
+
+          TAG_VERSION="${RELEASE_TAG#v}"
+          VERSION_MATCHES="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' app/build.gradle.kts)"
+          MATCH_COUNT="$(printf '%s\n' "$VERSION_MATCHES" | sed '/^$/d' | wc -l | tr -d '[:space:]')"
+
+          if [[ "$MATCH_COUNT" -ne 1 ]]; then
+            echo "::error::Expected exactly one versionName declaration in app/build.gradle.kts, found ${MATCH_COUNT}."
+            exit 1
+          fi
+
+          APP_VERSION_NAME="$(printf '%s' "$VERSION_MATCHES" | head -n 1)"
+          if [[ "$TAG_VERSION" != "$APP_VERSION_NAME" ]]; then
+            echo "::error::Tag version '${TAG_VERSION}' does not match app/build.gradle.kts versionName '${APP_VERSION_NAME}'."
+            exit 1
+          fi
+
+          echo "Validated tag '${RELEASE_TAG}' against versionName '${APP_VERSION_NAME}'."
+          echo "version=${APP_VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore
+        env:
+          LITHUB_RELEASE_KEYSTORE_BASE64: ${{ secrets.LITHUB_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${LITHUB_RELEASE_KEYSTORE_BASE64}" ]]; then
+            echo "::error::LITHUB_RELEASE_KEYSTORE_BASE64 secret is not configured in the 'release' environment."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          umask 077
+          printf '%s' "${LITHUB_RELEASE_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 0600 "${KEYSTORE_PATH}"
+
+          if [[ ! -s "${KEYSTORE_PATH}" ]]; then
+            echo "::error::Decoded release keystore is empty."
+            exit 1
+          fi
+
+      - name: Build signed release APK and AAB
+        env:
+          LITHUB_RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
+          LITHUB_RELEASE_STORE_PASSWORD: ${{ secrets.LITHUB_RELEASE_STORE_PASSWORD }}
+          LITHUB_RELEASE_KEY_ALIAS: ${{ secrets.LITHUB_RELEASE_KEY_ALIAS }}
+          LITHUB_RELEASE_KEY_PASSWORD: ${{ secrets.LITHUB_RELEASE_KEY_PASSWORD }}
+          LITHUB_GITHUB_CLIENT_ID: ${{ secrets.LITHUB_GITHUB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease :app:bundleRelease
+
+      - name: Remove temporary release keystore
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/release.keystore"
+
+      - name: Stage release artifacts and generate SHA256SUMS.txt
+        env:
+          VERSION_NAME: ${{ steps.validate_tag.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          STAGING_DIR="${RUNNER_TEMP}/release-assets"
+          mkdir -p "${STAGING_DIR}"
+
+          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
+          AAB_SOURCE="app/build/outputs/bundle/release/app-release.aab"
+          APK_NAME="lithub-${VERSION_NAME}.apk"
+          AAB_NAME="lithub-${VERSION_NAME}.aab"
+
+          cp "${APK_SOURCE}" "${STAGING_DIR}/${APK_NAME}"
+          cp "${AAB_SOURCE}" "${STAGING_DIR}/${AAB_NAME}"
+
+          (
+            cd "${STAGING_DIR}"
+            sha256sum "${APK_NAME}" "${AAB_NAME}" > SHA256SUMS.txt
+          )
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: ${{ runner.temp }}/release-assets/*.apk
+          if-no-files-found: error
+
+      - name: Upload release AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-aab
+          path: ${{ runner.temp }}/release-assets/*.aab
+          if-no-files-found: error
+
+      - name: Upload SHA256SUMS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: ${{ runner.temp }}/release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload R8 mapping artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-r8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
+  publish:
+    name: Attest and publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-apk
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Download release AAB artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-aab
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Download SHA256SUMS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Verify SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/release-assets"
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Attest build provenance for APK and AAB
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/*.apk
+            ${{ runner.temp }}/release-assets/*.aab
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          ASSETS_DIR="${RUNNER_TEMP}/release-assets"
+          PRERELEASE_ARGS=()
+          if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then
+            PRERELEASE_ARGS=(--prerelease)
+          fi
+
+          gh release create "${RELEASE_TAG}" \
+            "${ASSETS_DIR}"/*.apk \
+            "${ASSETS_DIR}"/*.aab \
+            "${ASSETS_DIR}/SHA256SUMS.txt" \
+            --title "${RELEASE_TAG}" \
+            --verify-tag \
+            --generate-notes \
+            "${PRERELEASE_ARGS[@]}"

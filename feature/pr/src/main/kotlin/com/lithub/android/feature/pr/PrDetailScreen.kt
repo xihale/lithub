@@ -175,6 +175,7 @@ fun PrDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasCommentDraft by viewModel.hasCommentDraft.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -215,7 +216,7 @@ fun PrDetailScreen(
         androidx.compose.runtime.derivedStateOf { !listState.canScrollForward }
     }
     val hideBottomChrome = zenMode.isImmersiveReadingActive &&
-        uiState.commentDraft.isBlank() &&
+        !hasCommentDraft &&
         (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
 
     LaunchedEffect(uiState.commentFocusRequestId) {
@@ -406,8 +407,8 @@ fun PrDetailScreen(
                 val dockPr = pr ?: lastNonNullPr
                 if (dockPr != null) {
                     val isOpen = uiState.effectivePrState == PrState.OPEN
-                    PrActionFloatingDock(
-                        draft = uiState.commentDraft,
+                    PrDetailActionFloatingDock(
+                        viewModel = viewModel,
                         isPosting = uiState.isPostingComment,
                         focusRequester = commentFocusRequester,
                         cursorToStartRequestId = uiState.commentCursorToStartId,
@@ -420,12 +421,8 @@ fun PrDetailScreen(
                         reviewDecision = uiState.reviewDecision,
                         hasPendingReview = uiState.hasPendingReview,
                         pendingCommentCount = uiState.pendingCommentCount,
-                        onDraftChange = viewModel::updateCommentDraft,
                         onExpand = { isCommentFullscreen = true },
-                        onSend = viewModel::submitComment,
                         onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
-                        onOpenReviewSheet = viewModel::openReviewSheet,
-                        onOpenMergeSheet = viewModel::openMergeSheet,
                     )
                 }
             }
@@ -757,12 +754,11 @@ fun PrDetailScreen(
             onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
             modifier = Modifier.fillMaxSize(),
         ) {
-            CommentFullscreenComposer(
+            PrDetailCommentFullscreenComposer(
+                viewModel = viewModel,
                 subtitle = "$effectiveRepo#$effectiveNumber",
-                draft = uiState.commentDraft,
                 isPosting = uiState.isPostingComment,
                 cursorToStartRequestId = uiState.commentCursorToStartId,
-                onDraftChange = viewModel::updateCommentDraft,
                 onCollapse = { isCommentFullscreen = false },
                 onSend = {
                     viewModel.submitComment()
@@ -773,19 +769,13 @@ fun PrDetailScreen(
     }
 
     if (uiState.isMergeSheetOpen) {
-        PrMergeBottomSheet(
+        PrDetailMergeSheet(
+            viewModel = viewModel,
             prNumber = effectiveNumber,
             allowedMethods = uiState.allowedMergeMethods,
             selectedMethod = uiState.selectedMergeMethod,
-            commitTitle = uiState.mergeCommitTitle,
-            commitMessage = uiState.mergeCommitMessage,
             isLoadingSettings = uiState.isLoadingMergeSettings,
             isMerging = uiState.isMerging,
-            onSelectMethod = viewModel::selectMergeMethod,
-            onCommitTitleChange = viewModel::updateMergeCommitTitle,
-            onCommitMessageChange = viewModel::updateMergeCommitMessage,
-            onDismiss = viewModel::dismissMergeSheet,
-            onConfirmMerge = viewModel::confirmMerge,
         )
     }
 
@@ -803,18 +793,13 @@ fun PrDetailScreen(
     }
 
     if (uiState.isReviewSheetOpen) {
-        UnifiedReviewComposerBottomSheet(
+        PrDetailReviewSubmitSheet(
+            viewModel = viewModel,
             selectedOption = uiState.selectedReviewOption,
-            summaryDraft = uiState.reviewSummaryDraft,
             pendingReview = uiState.pendingReview,
             pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
             isDiscarding = uiState.isDiscardingReview,
-            onSelectOption = viewModel::setReviewOption,
-            onSummaryChange = viewModel::updateReviewSummaryDraft,
-            onDismiss = viewModel::dismissReviewSheet,
-            onSubmit = viewModel::submitReview,
-            onDiscardPendingReview = viewModel::discardPendingReview,
         )
     }
 
@@ -847,9 +832,9 @@ fun PrDetailScreen(
         onSaveTriageSelection = viewModel::saveTriageSelection,
         onDismissTriagePicker = viewModel::dismissTriagePicker,
         editingCommentId = uiState.editingCommentId,
-        editCommentDraft = uiState.editCommentDraft,
+        editCommentDraft = { viewModel.editCommentDraft.collectAsStateWithLifecycle().value },
         isSavingCommentEdit = uiState.isSavingCommentEdit,
-        hasUnsavedCommentEdit = uiState.hasUnsavedCommentEdit,
+        hasUnsavedCommentEdit = { viewModel.hasUnsavedCommentEdit.collectAsStateWithLifecycle().value },
         showEditCommentDiscardDialog = uiState.showEditCommentDiscardDialog,
         onEditCommentDraftChange = viewModel::updateEditCommentDraft,
         onRequestDismissEditComment = viewModel::requestDismissEditComment,
@@ -864,6 +849,121 @@ fun PrDetailScreen(
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
         onConfirmLock = viewModel::lockPullRequest,
+    )
+}
+
+@Composable
+private fun PrDetailActionFloatingDock(
+    viewModel: PrDetailViewModel,
+    isPosting: Boolean,
+    focusRequester: FocusRequester,
+    cursorToStartRequestId: Int,
+    additions: Int,
+    deletions: Int,
+    changedFilesCount: Int,
+    viewerCanMerge: Boolean,
+    viewerCanReview: Boolean,
+    isViewerAuthor: Boolean,
+    reviewDecision: PrReviewAction?,
+    hasPendingReview: Boolean,
+    pendingCommentCount: Int,
+    onExpand: () -> Unit,
+    onFilesClick: () -> Unit,
+) {
+    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
+    PrActionFloatingDock(
+        draft = draft,
+        isPosting = isPosting,
+        focusRequester = focusRequester,
+        cursorToStartRequestId = cursorToStartRequestId,
+        additions = additions,
+        deletions = deletions,
+        changedFilesCount = changedFilesCount,
+        viewerCanMerge = viewerCanMerge,
+        viewerCanReview = viewerCanReview,
+        isViewerAuthor = isViewerAuthor,
+        reviewDecision = reviewDecision,
+        hasPendingReview = hasPendingReview,
+        pendingCommentCount = pendingCommentCount,
+        onDraftChange = viewModel::updateCommentDraft,
+        onExpand = onExpand,
+        onSend = viewModel::submitComment,
+        onFilesClick = onFilesClick,
+        onOpenReviewSheet = viewModel::openReviewSheet,
+        onOpenMergeSheet = viewModel::openMergeSheet,
+    )
+}
+
+@Composable
+private fun PrDetailCommentFullscreenComposer(
+    viewModel: PrDetailViewModel,
+    subtitle: String,
+    isPosting: Boolean,
+    cursorToStartRequestId: Int,
+    onCollapse: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
+    CommentFullscreenComposer(
+        subtitle = subtitle,
+        draft = draft,
+        isPosting = isPosting,
+        cursorToStartRequestId = cursorToStartRequestId,
+        onDraftChange = viewModel::updateCommentDraft,
+        onCollapse = onCollapse,
+        onSend = onSend,
+    )
+}
+
+@Composable
+private fun PrDetailMergeSheet(
+    viewModel: PrDetailViewModel,
+    prNumber: Int,
+    allowedMethods: List<PrMergeMethod>,
+    selectedMethod: PrMergeMethod,
+    isLoadingSettings: Boolean,
+    isMerging: Boolean,
+) {
+    val commitTitle by viewModel.mergeCommitTitle.collectAsStateWithLifecycle()
+    val commitMessage by viewModel.mergeCommitMessage.collectAsStateWithLifecycle()
+    PrMergeBottomSheet(
+        prNumber = prNumber,
+        allowedMethods = allowedMethods,
+        selectedMethod = selectedMethod,
+        commitTitle = commitTitle,
+        commitMessage = commitMessage,
+        isLoadingSettings = isLoadingSettings,
+        isMerging = isMerging,
+        onSelectMethod = viewModel::selectMergeMethod,
+        onCommitTitleChange = viewModel::updateMergeCommitTitle,
+        onCommitMessageChange = viewModel::updateMergeCommitMessage,
+        onDismiss = viewModel::dismissMergeSheet,
+        onConfirmMerge = viewModel::confirmMerge,
+    )
+}
+
+@Composable
+private fun PrDetailReviewSubmitSheet(
+    viewModel: PrDetailViewModel,
+    selectedOption: DiffReviewSubmitOption,
+    pendingReview: com.lithub.android.core.model.PendingPullRequestReview?,
+    pendingCommentCount: Int,
+    isSubmitting: Boolean,
+    isDiscarding: Boolean,
+) {
+    val summaryDraft by viewModel.reviewSummaryDraft.collectAsStateWithLifecycle()
+    UnifiedReviewComposerBottomSheet(
+        selectedOption = selectedOption,
+        summaryDraft = summaryDraft,
+        pendingReview = pendingReview,
+        pendingCommentCount = pendingCommentCount,
+        isSubmitting = isSubmitting,
+        isDiscarding = isDiscarding,
+        onSelectOption = viewModel::setReviewOption,
+        onSummaryChange = viewModel::updateReviewSummaryDraft,
+        onDismiss = viewModel::dismissReviewSheet,
+        onSubmit = viewModel::submitReview,
+        onDiscardPendingReview = viewModel::discardPendingReview,
     )
 }
 

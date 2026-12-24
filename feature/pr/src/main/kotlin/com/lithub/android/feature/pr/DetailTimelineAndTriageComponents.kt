@@ -346,9 +346,9 @@ internal fun DetailTriageAndCommentSheets(
     onSaveTriageSelection: () -> Unit,
     onDismissTriagePicker: () -> Unit,
     editingCommentId: Long?,
-    editCommentDraft: String,
+    editCommentDraft: @Composable () -> String,
     isSavingCommentEdit: Boolean,
-    hasUnsavedCommentEdit: Boolean,
+    hasUnsavedCommentEdit: @Composable () -> Boolean,
     showEditCommentDiscardDialog: Boolean,
     onEditCommentDraftChange: (String) -> Unit,
     onRequestDismissEditComment: () -> Unit,
@@ -386,7 +386,7 @@ internal fun DetailTriageAndCommentSheets(
     }
 
     if (editingCommentId != null) {
-        EditCommentBottomSheet(
+        DetailEditCommentSheetHost(
             bodyDraft = editCommentDraft,
             isSaving = isSavingCommentEdit,
             hasUnsavedChanges = hasUnsavedCommentEdit,
@@ -414,4 +414,29 @@ internal fun DetailTriageAndCommentSheets(
             onConfirm = onConfirmLock,
         )
     }
+}
+
+@Composable
+private fun DetailEditCommentSheetHost(
+    bodyDraft: @Composable () -> String,
+    hasUnsavedChanges: @Composable () -> Boolean,
+    isSaving: Boolean,
+    showDiscardDialog: Boolean,
+    onBodyChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onSave: () -> Unit,
+) {
+    EditCommentBottomSheet(
+        bodyDraft = bodyDraft(),
+        isSaving = isSaving,
+        hasUnsavedChanges = hasUnsavedChanges(),
+        showDiscardDialog = showDiscardDialog,
+        onBodyChange = onBodyChange,
+        onDismiss = onDismiss,
+        onKeepEditing = onKeepEditing,
+        onConfirmDiscard = onConfirmDiscard,
+        onSave = onSave,
+    )
 }

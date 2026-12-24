@@ -65,8 +65,8 @@ class PrDetailViewModelMergeAndBranchTest {
             val state = harness.vm.uiState.value
             assertEquals(listOf(PrMergeMethod.REBASE), state.allowedMergeMethods)
             assertEquals(PrMergeMethod.REBASE, state.selectedMergeMethod)
-            assertEquals("Add merge fields (#42)", state.mergeCommitTitle)
-            assertEquals("", state.mergeCommitMessage)
+            assertEquals("Add merge fields (#42)", harness.vm.mergeCommitTitle.value)
+            assertEquals("", harness.vm.mergeCommitMessage.value)
         } finally {
             harness.close()
         }
@@ -113,7 +113,8 @@ class PrDetailViewModelMergeAndBranchTest {
             harness.vm.selectMergeMethod(PrMergeMethod.SQUASH)
             harness.vm.updateMergeCommitTitle("feat: squash commit (#42)")
             harness.vm.updateMergeCommitMessage("Changelog body line 1")
-            harness.awaitState { it.mergeCommitMessage == "Changelog body line 1" }
+            assertEquals("feat: squash commit (#42)", harness.vm.mergeCommitTitle.value)
+            assertEquals("Changelog body line 1", harness.vm.mergeCommitMessage.value)
 
             harness.vm.confirmMerge()
             harness.awaitState { it.effectivePrState == PrState.MERGED && !it.isMerging }

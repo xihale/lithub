@@ -43,6 +43,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -94,7 +96,6 @@ data class PrDetailUiState(
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
@@ -119,7 +120,6 @@ data class PrDetailUiState(
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val isCommentSheetOpen: Boolean = false,
-    val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -128,8 +128,6 @@ data class PrDetailUiState(
     val allowedMergeMethods: ImmutableList<PrMergeMethod> = PrMergeMethod.entries.toImmutableList(),
     val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
-    val mergeCommitTitle: String = "",
-    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
@@ -155,8 +153,6 @@ data class PrDetailUiState(
     val triageSelectedMilestoneNumber: Int? = null,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
-    val editCommentDraft: String = "",
-    val editCommentInitialDraft: String = "",
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
@@ -181,9 +177,6 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
-
-    val hasUnsavedCommentEdit: Boolean
-        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 
     val hasPendingReview: Boolean
         get() = pendingReview != null
@@ -257,7 +250,6 @@ private data class PrLocalOverrides(
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
@@ -281,7 +273,6 @@ private data class PrLocalOverrides(
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
     val isCommentSheetOpen: Boolean = false,
-    val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -290,8 +281,6 @@ private data class PrLocalOverrides(
     val allowedMergeMethods: List<PrMergeMethod> = PrMergeMethod.entries,
     val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
-    val mergeCommitTitle: String = "",
-    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
@@ -315,8 +304,6 @@ private data class PrLocalOverrides(
     val triageSelectedUsers: Set<String> = emptySet(),
     val triageSelectedMilestoneNumber: Int? = null,
     val editingCommentId: Long? = null,
-    val editCommentDraft: String = "",
-    val editCommentInitialDraft: String = "",
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
@@ -353,6 +340,40 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
+    private val _commentDraft = MutableStateFlow("")
+    val commentDraft: StateFlow<String> = _commentDraft.asStateFlow()
+    private val _reviewSummaryDraft = MutableStateFlow("")
+    val reviewSummaryDraft: StateFlow<String> = _reviewSummaryDraft.asStateFlow()
+    private val _editCommentDraft = MutableStateFlow("")
+    val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
+    private val _editCommentInitialDraft = MutableStateFlow("")
+    private val _mergeCommitTitle = MutableStateFlow("")
+    val mergeCommitTitle: StateFlow<String> = _mergeCommitTitle.asStateFlow()
+    private val _mergeCommitMessage = MutableStateFlow("")
+    val mergeCommitMessage: StateFlow<String> = _mergeCommitMessage.asStateFlow()
+
+    val hasCommentDraft: StateFlow<Boolean> = _commentDraft
+        .map { it.isNotBlank() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val hasUnsavedCommentEdit: StateFlow<Boolean> = combine(
+        localState.map { it.editingCommentId }.distinctUntilChanged(),
+        _editCommentDraft,
+        _editCommentInitialDraft,
+    ) { editingId, draft, initial ->
+        editingId != null && draft != initial
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
@@ -440,7 +461,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             pendingReview = local.pendingReview,
             isReviewSheetOpen = local.isReviewSheetOpen,
             selectedReviewOption = local.selectedReviewOption,
-            reviewSummaryDraft = local.reviewSummaryDraft,
             isSubmittingReview = local.isSubmittingReview,
             isDiscardingReview = local.isDiscardingReview,
             isLoadingTimeline = local.isLoadingTimeline,
@@ -463,7 +483,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
             isCommentSheetOpen = local.isCommentSheetOpen,
-            commentDraft = local.commentDraft,
             isPostingComment = local.isPostingComment,
             commentFocusRequestId = local.commentFocusRequestId,
             commentCursorToStartId = local.commentCursorToStartId,
@@ -472,8 +491,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             allowedMergeMethods = local.allowedMergeMethods.toImmutableList(),
             isLoadingMergeSettings = local.isLoadingMergeSettings,
             selectedMergeMethod = local.selectedMergeMethod,
-            mergeCommitTitle = local.mergeCommitTitle,
-            mergeCommitMessage = local.mergeCommitMessage,
             isMerging = local.isMerging,
             deleteBranchOnMerge = local.deleteBranchOnMerge,
             isLoadingRepoSettings = local.isLoadingRepoSettings,
@@ -497,8 +514,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             triageSelectedUsers = local.triageSelectedUsers.toImmutableSet(),
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             editingCommentId = local.editingCommentId,
-            editCommentDraft = local.editCommentDraft,
-            editCommentInitialDraft = local.editCommentInitialDraft,
             showEditCommentDiscardDialog = local.showEditCommentDiscardDialog,
             isSavingCommentEdit = local.isSavingCommentEdit,
             deletingCommentId = local.deletingCommentId,
@@ -534,6 +549,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repoSettingsJob?.cancel()
             val snapshot = prSnapshots[next]
             prKey.value = next
+            _commentDraft.value = ""
+            _reviewSummaryDraft.value = ""
+            _editCommentDraft.value = ""
+            _editCommentInitialDraft.value = ""
+            _mergeCommitTitle.value = ""
+            _mergeCommitMessage.value = ""
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
@@ -707,20 +728,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repository.getPendingPullRequestReview(owner, repo, prNumber)
                 .onSuccess { pending ->
                     if (prKey.value == expectedKey) {
-                        localState.update { state ->
-                            val nextDraft = if (
-                                pending != null &&
-                                pending.body.isNotBlank() &&
-                                state.reviewSummaryDraft.isBlank()
-                            ) {
-                                pending.body
-                            } else {
-                                state.reviewSummaryDraft
+                        if (pending != null && pending.body.isNotBlank()) {
+                            _reviewSummaryDraft.update { current ->
+                                if (current.isBlank()) pending.body else current
                             }
-                            state.copy(
-                                pendingReview = pending,
-                                reviewSummaryDraft = nextDraft,
-                            )
+                        }
+                        localState.update { state ->
+                            state.copy(pendingReview = pending)
                         }
                     }
                 }
@@ -1122,14 +1136,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun quoteReply(body: String) {
         val quote = formatQuoteReply(body)
         if (quote.isEmpty()) return
-        localState.update { state ->
-            val nextDraft = if (state.commentDraft.isBlank()) {
+        _commentDraft.update { current ->
+            if (current.isBlank()) {
                 "\n\n$quote"
             } else {
-                "${state.commentDraft.trimEnd()}\n\n$quote"
+                "${current.trimEnd()}\n\n$quote"
             }
+        }
+        localState.update { state ->
             state.copy(
-                commentDraft = nextDraft,
                 commentCursorToStartId = state.commentCursorToStartId + 1,
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
@@ -1139,11 +1154,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun openEditComment(comment: TimelineComment) {
         val currentLogin = uiState.value.currentUserLogin
         if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
+        _editCommentInitialDraft.value = comment.body
+        _editCommentDraft.value = comment.body
         localState.update {
             it.copy(
                 editingCommentId = comment.databaseId,
-                editCommentDraft = comment.body,
-                editCommentInitialDraft = comment.body,
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
@@ -1153,7 +1168,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun requestDismissEditComment() {
         val state = localState.value
         if (state.editingCommentId == null || state.isSavingCommentEdit) return
-        if (state.editCommentDraft != state.editCommentInitialDraft) {
+        if (_editCommentDraft.value != _editCommentInitialDraft.value) {
             localState.update { it.copy(showEditCommentDiscardDialog = true) }
         } else {
             dismissEditComment()
@@ -1166,11 +1181,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun dismissEditComment() {
         if (localState.value.isSavingCommentEdit) return
+        _editCommentDraft.value = ""
+        _editCommentInitialDraft.value = ""
         localState.update {
             it.copy(
                 editingCommentId = null,
-                editCommentDraft = "",
-                editCommentInitialDraft = "",
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
@@ -1178,25 +1193,25 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateEditCommentDraft(body: String) {
-        localState.update { it.copy(editCommentDraft = body) }
+        _editCommentDraft.value = body
     }
 
     fun saveCommentEdit() {
         val (owner, repo) = repoOwnerAndName() ?: return
         val commentId = localState.value.editingCommentId ?: return
-        val body = localState.value.editCommentDraft.trim()
+        val body = _editCommentDraft.value.trim()
         if (body.isEmpty() || localState.value.isSavingCommentEdit) return
 
         scope.launch {
             localState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
+                    _editCommentDraft.value = ""
+                    _editCommentInitialDraft.value = ""
                     localState.update { state ->
                         state.copy(
                             editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
                             editingCommentId = null,
-                            editCommentDraft = "",
-                            editCommentInitialDraft = "",
                             showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbarMessage = "Comment updated",
@@ -1563,10 +1578,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun openCommentSheet(replyTo: String? = null) {
+        _commentDraft.update { current -> appendReplyMention(current, replyTo) }
         localState.update { state ->
             state.copy(
                 replyToAuthor = replyTo,
-                commentDraft = appendReplyMention(state.commentDraft, replyTo),
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
@@ -1577,7 +1592,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateCommentDraft(text: String) {
-        localState.update { it.copy(commentDraft = text) }
+        _commentDraft.value = text
     }
 
     fun submitComment() {
@@ -1585,18 +1600,18 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val pr = uiState.value.pr
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
-        val body = localState.value.commentDraft.trim()
+        val body = _commentDraft.value.trim()
         if (body.isEmpty() || localState.value.isPostingComment) return
 
         localState.update { it.copy(isPostingComment = true) }
         scope.launch {
             repository.postPullRequestComment(repoName, number, body)
                 .onSuccess {
+                    _commentDraft.value = ""
                     localState.update {
                         it.copy(
                             isCommentSheetOpen = false,
                             isPostingComment = false,
-                            commentDraft = "",
                             replyToAuthor = null,
                             snackbarMessage = "Comment posted to #$number",
                         )
@@ -1673,6 +1688,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val state = uiState.value
         val pr = state.pr ?: return
         if (!pr.viewerCanMerge || state.effectivePrState != PrState.OPEN) return
+        _mergeCommitTitle.value = defaultMergeCommitTitle(pr)
+        _mergeCommitMessage.value = ""
         localState.update { current ->
             val allowed = current.allowedMergeMethods.ifEmpty { PrMergeMethod.entries }
             val nextSelected = if (current.selectedMergeMethod in allowed) {
@@ -1683,8 +1700,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             current.copy(
                 isMergeSheetOpen = true,
                 selectedMergeMethod = nextSelected,
-                mergeCommitTitle = defaultMergeCommitTitle(pr),
-                mergeCommitMessage = "",
             )
         }
         loadRepoSettings(pr.repoFullName, forMergeSheet = true)
@@ -1700,11 +1715,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateMergeCommitTitle(title: String) {
-        localState.update { it.copy(mergeCommitTitle = title) }
+        _mergeCommitTitle.value = title
     }
 
     fun updateMergeCommitMessage(message: String) {
-        localState.update { it.copy(mergeCommitMessage = message) }
+        _mergeCommitMessage.value = message
     }
 
     fun confirmMerge() {
@@ -1719,12 +1734,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val commitTitle = if (method == PrMergeMethod.REBASE) {
             null
         } else {
-            localState.value.mergeCommitTitle.trim().takeIf { it.isNotEmpty() }
+            _mergeCommitTitle.value.trim().takeIf { it.isNotEmpty() }
         }
         val commitMessage = if (method == PrMergeMethod.REBASE) {
             null
         } else {
-            localState.value.mergeCommitMessage.trim().takeIf { it.isNotEmpty() }
+            _mergeCommitMessage.value.trim().takeIf { it.isNotEmpty() }
         }
 
         scope.launch {
@@ -1927,7 +1942,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun updateReviewSummaryDraft(text: String) {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
-        localState.update { it.copy(reviewSummaryDraft = text) }
+        _reviewSummaryDraft.value = text
     }
 
     fun performReviewAction(action: PrReviewAction) {
@@ -1948,7 +1963,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (!canReview) return
 
         val option = currentLocal.selectedReviewOption
-        val summary = currentLocal.reviewSummaryDraft.trim()
+        val summary = _reviewSummaryDraft.value.trim()
         val activePending = currentLocal.pendingReview
         val effectivePendingCount = activePending?.commentCount ?: 0
         if (!canSubmitPrReview(option, summary, effectivePendingCount)) {
@@ -1999,6 +2014,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
             result.onSuccess {
                 if (prKey.value != key) return@onSuccess
+                _reviewSummaryDraft.value = ""
                 localState.update { local ->
                     val nextDecision = when (option) {
                         DiffReviewSubmitOption.APPROVE -> PrReviewAction.APPROVE
@@ -2008,7 +2024,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     local.copy(
                         isSubmittingReview = false,
                         isReviewSheetOpen = false,
-                        reviewSummaryDraft = "",
                         pendingReview = null,
                         reviewDecision = nextDecision,
                         snackbarMessage = "Review submitted (${option.label})",
