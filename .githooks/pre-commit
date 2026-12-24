@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pre-commit guardrail: fast checks on staged files only.
+# Rejects blocked secret/local config files and unresolved Git merge conflict markers.
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+has_error=0
+
+while IFS= read -r -d '' file; do
+    lower_file="$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')"
+    case "$lower_file" in
+        local.properties|*/local.properties|*.jks|*.keystore)
+            printf 'ERROR: Blocked sensitive file staged for commit: %s\n' "$file" >&2
+            printf '       Unstage it with: git reset HEAD -- "%s"\n' "$file" >&2
+            has_error=1
+            continue
+            ;;
+    esac
+
+    # Inspect the staged blob (not the working tree) and skip binary files (-I).
+    matches="$(git show ":$file" | grep -InE '^(<{7}($| )|={7}$|>{7}($| ))' || true)"
+    if [ -n "$matches" ]; then
+        printf 'ERROR: Unresolved merge conflict marker(s) found in staged file: %s\n' "$file" >&2
+        printf '%s\n' "$matches" | sed 's/^/       /' >&2
+        has_error=1
+    fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$has_error" -ne 0 ]; then
+    printf '\nPre-commit checks failed. Resolve the issues above and re-stage your changes.\n' >&2
+    printf 'Do not bypass hooks with --no-verify.\n' >&2
+    exit 1
+fi
