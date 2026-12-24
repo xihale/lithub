@@ -34,6 +34,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -173,12 +174,45 @@ private data class TrackedQuerySnapshot(
     val cachedSnapshot: TrackedItemsCacheSnapshot?,
 )
 
+private data class PullRequestsUiSlice(
+    val activePullRequests: ImmutableList<PullRequestDetail>,
+    val visiblePullRequests: ImmutableList<PullRequestDetail>,
+    val showAllPrs: Boolean,
+)
+
+private data class RepoUiSlice(
+    val pinnedRepos: ImmutableList<RepoSummary>,
+    val displayRepos: ImmutableList<RepoSummary>,
+    val isUsingPinnedRepos: Boolean,
+    val allRepos: ImmutableList<RepoSummary>,
+)
+
+private data class ProcessedFollowingSlice(
+    val events: ImmutableList<FollowingEventDisplayItem>,
+    val rawCount: Int,
+    val preferences: FollowingFeedPreferences,
+)
+
+private data class FeedStatusSlice(
+    val quickFeedbackMessage: String? = null,
+    val quickFeedbackError: GitHubError? = null,
+    val hasResolvedInitialFollowing: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val error: GitHubError? = null,
+)
+
 private data class TrackedUiSlice(
     val filter: TrackedFilter,
     val kind: TrackedItemKind,
-    val items: List<TrackedItemSummary>,
-    val watchedRepos: List<String>,
-    val local: TrackedLocalState,
+    val items: ImmutableList<TrackedItemSummary>,
+    val watchedRepos: ImmutableList<String>,
+    val maintainedRepos: ImmutableList<RepoSummary>,
+    val isLoadingMaintainedRepos: Boolean,
+    val maintainedReposError: GitHubError?,
+    val isLoading: Boolean,
+    val isRefreshing: Boolean,
+    val error: GitHubError?,
+    val loadState: LoadState<ImmutableList<TrackedItemSummary>>,
 )
 
 private data class TrackedLocalState(
@@ -259,6 +293,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val initialTrackedDelayMs: Long = 350L,
     private val initialFollowingDelayMs: Long = 450L,
+    private val followingFeedProcessor: (List<GitHubEventItem>, FollowingFeedPreferences) -> List<FollowingEventDisplayItem> =
+        FollowingFeedProcessor::process,
 ) : ViewModel() {
 
     @Inject
@@ -292,24 +328,96 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private var followingFeedJob: Job? = null
     private var loadMoreFollowingJob: Job? = null
 
-    private val repoPairFlow = combine(
-        repository.observeAllRepos(),
-        repository.observePinnedRepoIds(),
-    ) { allRepos, pinnedIds ->
-        val pinnedRepos = if (pinnedIds.isEmpty()) {
-            emptyList()
+    private val openPullRequestsFlow: Flow<ImmutableList<PullRequestDetail>> =
+        repository.observeActivePullRequests()
+            .distinctUntilChanged()
+            .map { prs ->
+                prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
+                    .toImmutableList()
+            }
+            .distinctUntilChanged()
+
+    private val pullRequestsSliceFlow: Flow<PullRequestsUiSlice> = combine(
+        openPullRequestsFlow,
+        feedLocalState.map { it.showAllPrs }.distinctUntilChanged(),
+    ) { openPrs, showAllPrs ->
+        val visiblePrs = if (showAllPrs || openPrs.size <= 4) {
+            openPrs
         } else {
-            val byId = allRepos.associateBy { it.id }
-            pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+            openPrs.take(4).toImmutableList()
         }
-        pinnedRepos to allRepos
+        PullRequestsUiSlice(
+            activePullRequests = openPrs,
+            visiblePullRequests = visiblePrs,
+            showAllPrs = showAllPrs,
+        )
     }
 
-    private val activityTripleFlow = combine(
-        repository.observeActivityEvents(),
-        repository.observeFollowingEvents(),
-        repository.observeFollowingFeedPreferences(),
-    ) { activity, following, prefs -> Triple(activity, following, prefs) }
+    private val repoPairFlow: Flow<RepoUiSlice> = combine(
+        repository.observeAllRepos().distinctUntilChanged(),
+        repository.observePinnedRepoIds().distinctUntilChanged(),
+    ) { allRepos, pinnedIds ->
+        val pinnedRepos = if (pinnedIds.isEmpty()) {
+            persistentListOf()
+        } else {
+            val byId = allRepos.associateBy { it.id }
+            pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }.toImmutableList()
+        }
+        val availableRepos = if (allRepos.isEmpty()) pinnedRepos else allRepos.toImmutableList()
+        val isUsingPinned = pinnedRepos.isNotEmpty()
+        val displayRepos = when {
+            isUsingPinned -> pinnedRepos
+            availableRepos.size <= 5 -> availableRepos
+            else -> availableRepos.take(5).toImmutableList()
+        }
+        RepoUiSlice(
+            pinnedRepos = pinnedRepos,
+            displayRepos = displayRepos,
+            isUsingPinnedRepos = isUsingPinned,
+            allRepos = availableRepos,
+        )
+    }
+
+    private val recentActivityFlow: Flow<ImmutableList<ActivityEvent>> =
+        repository.observeActivityEvents()
+            .distinctUntilChanged()
+            .map { it.toImmutableList() }
+
+    private val repoAndActivityFlow: Flow<Pair<RepoUiSlice, ImmutableList<ActivityEvent>>> =
+        combine(repoPairFlow, recentActivityFlow) { repos, activity ->
+            repos to activity
+        }
+
+    private val followingFeedSliceFlow: Flow<ProcessedFollowingSlice> = combine(
+        repository.observeFollowingEvents().distinctUntilChanged(),
+        feedLocalState.map { it.followingEvents }.distinctUntilChanged(),
+        repository.observeFollowingFeedPreferences().distinctUntilChanged(),
+    ) { persistedFollowing, localFollowing, feedPrefs ->
+        val rawFollowing = localFollowing.ifEmpty { persistedFollowing }
+        rawFollowing to feedPrefs
+    }
+        .distinctUntilChanged()
+        .map { (rawFollowing, feedPrefs) ->
+            ProcessedFollowingSlice(
+                events = followingFeedProcessor(rawFollowing, feedPrefs)
+                    .take(15)
+                    .toImmutableList(),
+                rawCount = rawFollowing.size,
+                preferences = feedPrefs,
+            )
+        }
+
+    private val feedStatusFlow: Flow<FeedStatusSlice> = feedLocalState
+        .map { local ->
+            FeedStatusSlice(
+                quickFeedbackMessage = local.quickFeedbackMessage,
+                quickFeedbackError = local.quickFeedbackError,
+                hasResolvedInitialFollowing = local.hasResolvedInitialFollowing,
+                isRefreshing = local.isRefreshing,
+                error = local.error,
+            )
+        }
+        .distinctUntilChanged()
 
     private val trackedWatchedReposSharedFlow: SharedFlow<List<String>> =
         repository.observeTrackedWatchedRepos()
@@ -352,52 +460,14 @@ class TodayViewModel @VisibleForTesting internal constructor(
             }
         }
 
-    private val trackedCombinedFlow = combine(
+    private val trackedCombinedFlow: Flow<TrackedUiSlice> = combine(
         trackedQueryAndCacheFlow,
         trackedLocalState,
     ) { query, local ->
-        val items = local.items ?: query.cachedSnapshot?.items.orEmpty()
-        TrackedUiSlice(
-            filter = query.filter,
-            kind = query.kind,
-            items = items,
-            watchedRepos = query.watchedRepos,
-            local = local,
-        )
-    }
-
-    val uiState: StateFlow<TodayUiState> = combine(
-        repository.observeActivePullRequests(),
-        repoPairFlow,
-        activityTripleFlow,
-        feedLocalState,
-        trackedCombinedFlow,
-    ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing, feedPrefs), local, tracked ->
-        val trackedFilter = tracked.filter
-        val trackedKind = tracked.kind
-        val trackedItems = tracked.items
-        val trackedWatchedRepos = tracked.watchedRepos
-        val trackedLocal = tracked.local
-        val openPrs = prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
-        val visiblePrs = if (local.showAllPrs || openPrs.size <= 4) openPrs else openPrs.take(4)
-        val availableRepos = allRepos.ifEmpty { pinnedRepos }
-        val isUsingPinned = pinnedRepos.isNotEmpty()
-        val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
-        val rawFollowing = local.followingEvents.ifEmpty { persistedFollowing }
-        val processedFollowing = FollowingFeedProcessor.process(rawFollowing, feedPrefs).take(15)
-        val hasAnyContent = openPrs.isNotEmpty() ||
-            availableRepos.isNotEmpty() ||
-            activity.isNotEmpty() ||
-            rawFollowing.isNotEmpty() ||
-            trackedItems.isNotEmpty()
-        val feedError = local.error
-        val trackedError = trackedLocal.error
-        val isLoading = !hasAnyContent &&
-            (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
-            feedError == null
-        val trackedImmutable = trackedItems.toImmutableList()
+        val trackedImmutable = (local.items ?: query.cachedSnapshot?.items.orEmpty()).toImmutableList()
+        val trackedError = local.error
         val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = when {
-            trackedLocal.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
+            local.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
             trackedImmutable.isEmpty() && trackedError != null -> LoadState.Error(
                 message = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
                 error = trackedError,
@@ -407,13 +477,44 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 data = trackedImmutable,
                 errorMessage = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
                 error = trackedError,
-                isRefreshing = trackedLocal.isRefreshing,
+                isRefreshing = local.isRefreshing,
             )
             else -> LoadState.Content(
                 data = trackedImmutable,
-                isRefreshing = trackedLocal.isRefreshing,
+                isRefreshing = local.isRefreshing,
             )
         }
+        TrackedUiSlice(
+            filter = query.filter,
+            kind = query.kind,
+            items = trackedImmutable,
+            watchedRepos = query.watchedRepos.toImmutableList(),
+            maintainedRepos = local.maintainedRepos.toImmutableList(),
+            isLoadingMaintainedRepos = local.isLoadingMaintainedRepos,
+            maintainedReposError = local.maintainedReposError,
+            isLoading = local.isLoading,
+            isRefreshing = local.isRefreshing,
+            error = trackedError,
+            loadState = trackedLoadState,
+        )
+    }
+
+    val uiState: StateFlow<TodayUiState> = combine(
+        pullRequestsSliceFlow,
+        repoAndActivityFlow,
+        followingFeedSliceFlow,
+        feedStatusFlow,
+        trackedCombinedFlow,
+    ) { prs, (repos, activity), following, feedStatus, tracked ->
+        val hasAnyContent = prs.activePullRequests.isNotEmpty() ||
+            repos.allRepos.isNotEmpty() ||
+            activity.isNotEmpty() ||
+            following.rawCount > 0 ||
+            tracked.items.isNotEmpty()
+        val feedError = feedStatus.error
+        val isLoading = !hasAnyContent &&
+            (feedStatus.isRefreshing || !feedStatus.hasResolvedInitialFollowing) &&
+            feedError == null
         val feedLoadState: LoadState<Unit> = when {
             isLoading -> LoadState.Loading
             !hasAnyContent && feedError != null -> LoadState.Error(
@@ -425,41 +526,41 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 data = Unit,
                 errorMessage = GitHubErrorFormatter.run { feedError.defaultEnglish() },
                 error = feedError,
-                isRefreshing = local.isRefreshing,
+                isRefreshing = feedStatus.isRefreshing,
             )
             else -> LoadState.Content(
                 data = Unit,
-                isRefreshing = local.isRefreshing,
+                isRefreshing = feedStatus.isRefreshing,
             )
         }
         TodayUiState(
-            activePullRequests = openPrs.toImmutableList(),
-            visiblePullRequests = visiblePrs.toImmutableList(),
-            showAllPrs = local.showAllPrs,
-            pinnedRepos = pinnedRepos.toImmutableList(),
-            displayRepos = displayRepos.toImmutableList(),
-            isUsingPinnedRepos = isUsingPinned,
-            allRepos = availableRepos.toImmutableList(),
-            recentActivity = activity.toImmutableList(),
-            followingEvents = processedFollowing.toImmutableList(),
-            rawFollowingEventCount = rawFollowing.size,
-            followingFeedPreferences = feedPrefs,
-            trackedFilter = trackedFilter,
-            trackedKind = trackedKind,
-            trackedItems = trackedImmutable,
-            trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
-            maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
-            isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
-            maintainedReposError = trackedLocal.maintainedReposError,
-            isLoadingTracked = trackedLocal.isLoading,
-            isRefreshingTracked = trackedLocal.isRefreshing,
-            trackedError = trackedLocal.error,
-            trackedLoadState = trackedLoadState,
-            quickFeedbackMessage = local.quickFeedbackMessage,
-            quickFeedbackError = local.quickFeedbackError,
+            activePullRequests = prs.activePullRequests,
+            visiblePullRequests = prs.visiblePullRequests,
+            showAllPrs = prs.showAllPrs,
+            pinnedRepos = repos.pinnedRepos,
+            displayRepos = repos.displayRepos,
+            isUsingPinnedRepos = repos.isUsingPinnedRepos,
+            allRepos = repos.allRepos,
+            recentActivity = activity,
+            followingEvents = following.events,
+            rawFollowingEventCount = following.rawCount,
+            followingFeedPreferences = following.preferences,
+            trackedFilter = tracked.filter,
+            trackedKind = tracked.kind,
+            trackedItems = tracked.items,
+            trackedWatchedRepos = tracked.watchedRepos,
+            maintainedRepos = tracked.maintainedRepos,
+            isLoadingMaintainedRepos = tracked.isLoadingMaintainedRepos,
+            maintainedReposError = tracked.maintainedReposError,
+            isLoadingTracked = tracked.isLoading,
+            isRefreshingTracked = tracked.isRefreshing,
+            trackedError = tracked.error,
+            trackedLoadState = tracked.loadState,
+            quickFeedbackMessage = feedStatus.quickFeedbackMessage,
+            quickFeedbackError = feedStatus.quickFeedbackError,
             isLoading = isLoading,
-            isRefreshing = local.isRefreshing,
-            error = local.error,
+            isRefreshing = feedStatus.isRefreshing,
+            error = feedStatus.error,
             feedLoadState = feedLoadState,
         )
     }
