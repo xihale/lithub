@@ -6,11 +6,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import kotlin.system.measureNanoTime
 
 class RepoCodePowerViewModelTest {
 
@@ -133,9 +136,306 @@ class RepoCodePowerViewModelTest {
         }
     }
 
+    @Test
+    fun indexFilePaths_precomputesLowercaseAndHandlesPathsWithoutSlash() {
+        val indexed = indexFilePaths(
+            listOf(
+                "README.md",
+                "Feature/Repo/RepoCodeScreen.kt",
+                "Makefile",
+            ),
+        )
+
+        assertEquals(3, indexed.size)
+        assertEquals(
+            IndexedFilePath(
+                path = "README.md",
+                pathLower = "readme.md",
+                fileNameLower = "readme.md",
+            ),
+            indexed[0],
+        )
+        assertEquals(
+            IndexedFilePath(
+                path = "Feature/Repo/RepoCodeScreen.kt",
+                pathLower = "feature/repo/repocodescreen.kt",
+                fileNameLower = "repocodescreen.kt",
+            ),
+            indexed[1],
+        )
+        assertEquals(
+            IndexedFilePath(
+                path = "Makefile",
+                pathLower = "makefile",
+                fileNameLower = "makefile",
+            ),
+            indexed[2],
+        )
+    }
+
+    @Test
+    fun ensureFileTreeLoaded_populatesIndexedFilePaths() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repoPaths = listOf(
+                "README.md",
+                "feature/repo/src/main/kotlin/RepoCodeScreen.kt",
+            )
+            val vm = RepoCodePowerViewModel(
+                FakeRepoPowerRepository(fileTreePaths = repoPaths),
+                customScope = scope,
+            )
+
+            vm.ensureFileTreeLoaded(owner = "octocat", repo = "hello", ref = "main")
+            val loadedState = vm.uiState.first { !it.isLoadingTree && it.treeLoadedKey != null }
+
+            assertEquals("octocat/hello@main", loadedState.treeLoadedKey)
+            assertEquals(repoPaths, loadedState.allFilePaths)
+            assertEquals(indexFilePaths(repoPaths), loadedState.indexedFilePaths)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun filterAndRankFilePaths_matchesReferenceFullSortAcrossRankingTiersAndMixedCase() {
+        val paths = listOf(
+            "README.md",
+            "docs/readme.md",
+            "app/src/MainActivity.kt",
+            "feature/repo/RepoCodeScreen.kt",
+            "feature/repo/RepoCodePowerViewModel.kt",
+            "feature/repo/RepoCodePowerViewModelTest.kt",
+            "feature/repo/MyRepoCodeHelper.kt",
+            "core/data/RepoMetadata.kt",
+            "core/network/RepositoryApi.kt",
+            "scripts/rc_power_vm.py",
+            "a/b/c/CodeScreen.kt",
+            "z/y/x/CodeScreen.kt",
+            "CodeScreen.kt",
+            "UPPER/CASE/Path/FileName.KT",
+            "nested/dir/sub/other.txt",
+        )
+        val indexed = indexFilePaths(paths)
+
+        val queries = listOf(
+            "codescreen.kt",
+            "CodeScreen",
+            "  REPO  ",
+            "repocode",
+            "rcvm",
+            "filename.kt",
+            "readme.md",
+            "UPPER/CASE",
+            "nonexistent_xyz_123",
+        )
+
+        for (query in queries) {
+            for (limit in listOf(1, 3, 5, 10, 100)) {
+                val expected = referenceFilterAndRankFilePaths(paths, query, limit)
+                val actual = filterAndRankFilePaths(indexed, query, limit)
+                assertEquals(
+                    "Parity mismatch for query='$query', limit=$limit",
+                    expected,
+                    actual,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun filterAndRankFilePaths_tieBreakingByScoreThenLengthThenLexicographicalPath() {
+        val paths = listOf(
+            "b/foo.kt",
+            "a/foo.kt",
+            "aa/foo.kt",
+            "c/foo.kt",
+            "foo.kt",
+            "ab/foo.kt",
+            "a/b/foo.kt",
+        )
+        val indexed = indexFilePaths(paths)
+
+        val expected = listOf(
+            "foo.kt",      // score 0, len 6
+            "a/foo.kt",    // score 0, len 8, "a/..."
+            "b/foo.kt",    // score 0, len 8, "b/..."
+            "c/foo.kt",    // score 0, len 8, "c/..."
+            "aa/foo.kt",   // score 0, len 9, "aa/..."
+            "ab/foo.kt",   // score 0, len 9, "ab/..."
+            "a/b/foo.kt",  // score 0, len 10
+        )
+
+        assertEquals(expected, filterAndRankFilePaths(indexed, "foo.kt", limit = 10))
+        assertEquals(expected.take(3), filterAndRankFilePaths(indexed, "foo.kt", limit = 3))
+        assertEquals(
+            referenceFilterAndRankFilePaths(paths, "foo.kt", limit = 4),
+            filterAndRankFilePaths(indexed, "foo.kt", limit = 4),
+        )
+    }
+
+    @Test
+    fun filterAndRankFilePaths_handlesBlankQueriesAndLimitBoundaries() {
+        val paths = listOf("a/First.kt", "b/Second.kt", "c/Third.kt")
+        val indexed = indexFilePaths(paths)
+
+        // Blank & whitespace queries preserve input order up to limit
+        assertEquals(paths, filterAndRankFilePaths(indexed, "", limit = 10))
+        assertEquals(paths.take(2), filterAndRankFilePaths(indexed, "   ", limit = 2))
+
+        // Limit <= 0 returns emptyList without throwing
+        assertEquals(emptyList<String>(), filterAndRankFilePaths(indexed, "first", limit = 0))
+        assertEquals(emptyList<String>(), filterAndRankFilePaths(indexed, "first", limit = -5))
+        assertEquals(emptyList<String>(), filterAndRankFilePaths(indexed, "", limit = 0))
+        assertEquals(emptyList<String>(), filterAndRankFilePaths(emptyList(), "first", limit = 10))
+
+        // Limit boundaries around total matches (3)
+        assertEquals(1, filterAndRankFilePaths(indexed, ".kt", limit = 1).size)
+        assertEquals(2, filterAndRankFilePaths(indexed, ".kt", limit = 2).size)
+        assertEquals(3, filterAndRankFilePaths(indexed, ".kt", limit = 3).size)
+        assertEquals(3, filterAndRankFilePaths(indexed, ".kt", limit = 50).size)
+    }
+
+    @Test
+    fun filterAndRankFilePaths_benchmark50kPathsShowsSpeedupWithExactParity() {
+        val syntheticPaths = buildSyntheticPaths(50_000)
+        val indexedPaths = indexFilePaths(syntheticPaths)
+        val queries = listOf(
+            "RepoCodePowerViewModel.kt",
+            "viewmodel",
+            "screen",
+            "feature/module_12",
+            "rcpvm",
+            "kt",
+        )
+
+        // Warmup both implementations
+        for (query in queries) {
+            val expected = referenceFilterAndRankFilePaths(syntheticPaths, query, limit = 100)
+            val actual = filterAndRankFilePaths(indexedPaths, query, limit = 100)
+            assertEquals("Parity mismatch on 50k dataset for query='$query'", expected, actual)
+        }
+
+        val iterations = 3
+        var baselineNs = 0L
+        var optimizedNs = 0L
+
+        repeat(iterations) {
+            baselineNs += measureNanoTime {
+                for (query in queries) {
+                    referenceFilterAndRankFilePaths(syntheticPaths, query, limit = 100)
+                }
+            }
+            optimizedNs += measureNanoTime {
+                for (query in queries) {
+                    filterAndRankFilePaths(indexedPaths, query, limit = 100)
+                }
+            }
+        }
+
+        val baselineMs = baselineNs / 1_000_000.0
+        val optimizedMs = optimizedNs / 1_000_000.0
+        val speedup = baselineMs / optimizedMs
+        println(
+            "CodeFinder 50k benchmark (${queries.size * iterations} queries): " +
+                "baseline=${"%.1f".format(baselineMs)}ms, " +
+                "optimized=${"%.1f".format(optimizedMs)}ms, " +
+                "speedup=${"%.2f".format(speedup)}x",
+        )
+        assertTrue(
+            "Expected optimized indexed top-K heap (${"%.1f".format(optimizedMs)}ms) " +
+                "to be faster than baseline unindexed full sort (${"%.1f".format(baselineMs)}ms)",
+            optimizedNs < baselineNs,
+        )
+    }
+
+    private fun buildSyntheticPaths(count: Int): List<String> {
+        val prefixes = arrayOf("feature", "core", "app", "shared", "internal")
+        val components = arrayOf(
+            "RepoCodeScreen.kt",
+            "RepoCodePowerViewModel.kt",
+            "MainViewModel.kt",
+            "RepositoryImpl.kt",
+            "NetworkClient.kt",
+            "UiState.kt",
+            "README.md",
+            "Config.json",
+        )
+        return List(count) { i ->
+            val prefix = prefixes[i % prefixes.size]
+            val module = "module_${i % 40}"
+            val pkg = "pkg_${(i / 40) % 25}"
+            val file = if (i % 17 == 0) {
+                components[i % components.size]
+            } else {
+                "File_${i}_${components[i % components.size]}"
+            }
+            "$prefix/$module/src/main/kotlin/$pkg/$file"
+        }
+    }
+
+    /**
+     * Reference implementation matching the original unindexed full-sort algorithm.
+     */
+    private fun referenceFilterAndRankFilePaths(
+        paths: List<String>,
+        rawQuery: String,
+        limit: Int = 100,
+    ): List<String> {
+        if (limit <= 0) return emptyList()
+        val query = rawQuery.trim().lowercase()
+        if (query.isEmpty()) return paths.take(limit)
+
+        val scored = ArrayList<Pair<Int, String>>(minOf(paths.size, limit * 2))
+        for (path in paths) {
+            val score = referenceFuzzyPathScore(path = path, queryLower = query)
+            if (score >= 0) {
+                scored.add(score to path)
+            }
+        }
+        scored.sortWith(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second.length }.thenBy { it.second })
+        return scored.take(limit).map { it.second }
+    }
+
+    private fun referenceFuzzyPathScore(path: String, queryLower: String): Int {
+        val pathLower = path.lowercase()
+        val fileNameLower = pathLower.substringAfterLast('/')
+        return when {
+            fileNameLower == queryLower -> 0
+            fileNameLower.startsWith(queryLower) -> 10 + (fileNameLower.length - queryLower.length)
+            fileNameLower.contains(queryLower) -> 100 + fileNameLower.indexOf(queryLower)
+            pathLower.contains(queryLower) -> 300 + pathLower.indexOf(queryLower)
+            else -> {
+                var qi = 0
+                var gaps = 0
+                var lastMatch = -1
+                for (i in pathLower.indices) {
+                    if (pathLower[i] == queryLower[qi]) {
+                        if (lastMatch >= 0 && i > lastMatch + 1) {
+                            gaps += (i - lastMatch - 1)
+                        }
+                        lastMatch = i
+                        qi++
+                        if (qi == queryLower.length) {
+                            return 600 + gaps
+                        }
+                    }
+                }
+                -1
+            }
+        }
+    }
+
     private class FakeRepoPowerRepository(
         private val upsertDeferred: CompletableDeferred<Result<String>>? = null,
+        private val fileTreePaths: List<String> = emptyList(),
     ) : LitHubRepository by unimplementedRepo {
+        override suspend fun getRepoFileTree(
+            owner: String,
+            repo: String,
+            ref: String,
+        ): Result<List<String>> = Result.success(fileTreePaths)
+
         override suspend fun upsertRepoFile(
             owner: String,
             repo: String,
