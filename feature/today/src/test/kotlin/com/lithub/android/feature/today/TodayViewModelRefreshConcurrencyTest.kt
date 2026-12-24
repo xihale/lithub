@@ -192,7 +192,6 @@ class TodayViewModelRefreshConcurrencyTest {
         private var initialFollowingReturned = false
 
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
-        override fun observePinnedRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
         override fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
         override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = MutableStateFlow(emptyList())

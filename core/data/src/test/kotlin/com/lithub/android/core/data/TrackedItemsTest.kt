@@ -665,7 +665,6 @@ class TrackedItemsTest {
     private class NoOpRepoDao : RepoDao {
         override fun observeAll(): Flow<List<RepoEntity>> = flowOf(emptyList())
         override fun observeAllSummaries(): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> = flowOf(emptyList())
-        override fun observePinned(): Flow<List<RepoEntity>> = flowOf(emptyList())
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = emptyList()
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
