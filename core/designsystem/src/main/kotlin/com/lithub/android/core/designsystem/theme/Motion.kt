@@ -24,7 +24,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -48,7 +47,6 @@ object LitHubMotion {
     const val ExitDurationMs = 80
     const val FastDurationMs = 110
     const val StandardDurationMs = 150
-    const val EmphasizedDurationMs = 200
 
     // --- Container Transform (origin-anchored zoom & expand) Tokens ---
     const val ContainerTransformEnterDurationMs = 300
@@ -127,11 +125,6 @@ object LitHubMotion {
         stiffness = 1100f,
     )
 
-    private val ExpressiveFloatSpatialSpec: SpringSpec<Float> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 850f,
-    )
-
     // Generic factories for arbitrary animated value types (Dp, Float, IntOffset, etc.)
     // Reuse the pre-allocated specs above; the spec objects are type-erased and carry no
     // value-typed state when no visibilityThreshold is supplied.
@@ -142,16 +135,10 @@ object LitHubMotion {
     fun <T> defaultSpatialSpec(): SpringSpec<T> = DefaultFloatSpatialSpec as SpringSpec<T>
 
     @Suppress("UNCHECKED_CAST")
-    fun <T> expressiveSpatialSpec(): SpringSpec<T> = ExpressiveFloatSpatialSpec as SpringSpec<T>
-
-    @Suppress("UNCHECKED_CAST")
     fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = FastFloatEffectsSpec as FiniteAnimationSpec<T>
 
     @Suppress("UNCHECKED_CAST")
     fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = DefaultFloatEffectsSpec as FiniteAnimationSpec<T>
-
-    @Suppress("UNCHECKED_CAST")
-    fun <T> exitEffectsSpec(): FiniteAnimationSpec<T> = ExitFloatEffectsSpec as FiniteAnimationSpec<T>
 
     // --- Shared Transition Presets ---
 
@@ -246,14 +233,6 @@ object LitHubMotion {
     /**
      * Subtle scale + fade for overlays, lock screens, and floating panels.
      */
-    fun overlayEnter(reducedMotion: Boolean = false): EnterTransition =
-        if (reducedMotion) {
-            fadeIn(ReducedMotionFadeSpec)
-        } else {
-            fadeIn(DefaultFloatEffectsSpec) +
-                scaleIn(initialScale = 0.96f, animationSpec = DefaultFloatSpatialSpec)
-        }
-
     fun overlayExit(reducedMotion: Boolean = false): ExitTransition =
         if (reducedMotion) {
             fadeOut(ReducedMotionFadeSpec)
@@ -364,40 +343,6 @@ object LitHubMotion {
             sizeTransform = null,
         )
     }
-
-    /**
-     * Origin-anchored container enter/exit presets for embedded subpages and overlays that
-     * do not use Navigation 3's [NavDisplay].
-     */
-    fun containerEnter(
-        transformOrigin: TransformOrigin = TransformOrigin.Center,
-        reducedMotion: Boolean = false,
-    ): EnterTransition =
-        if (reducedMotion) {
-            fadeIn(ReducedMotionFadeSpec)
-        } else {
-            fadeIn(tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing)) +
-                scaleIn(
-                    initialScale = 0.88f,
-                    transformOrigin = transformOrigin,
-                    animationSpec = tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing),
-                )
-        }
-
-    fun containerExit(
-        transformOrigin: TransformOrigin = TransformOrigin.Center,
-        reducedMotion: Boolean = false,
-    ): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            fadeOut(tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing)) +
-                scaleOut(
-                    targetScale = 0.88f,
-                    transformOrigin = transformOrigin,
-                    animationSpec = tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing),
-                )
-        }
 
     // --- Unified 1:1 Predictive Back Tokens (Android native style) ---
     const val PredictiveBackScaleDelta = 0.08f
