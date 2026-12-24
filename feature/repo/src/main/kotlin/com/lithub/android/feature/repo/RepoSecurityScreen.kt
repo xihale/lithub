@@ -63,6 +63,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.SecurityAlertItem
@@ -213,6 +214,16 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
     val viewModel: RepoSecurityViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, uriHandler) {
+        { url ->
+            if (externalUrlOpener != null) {
+                externalUrlOpener(url)
+            } else {
+                runCatching { uriHandler.openUri(url) }
+            }
+        }
+    }
     val dependabotWebUrl = "https://github.com/$owner/$repo/security/dependabot"
 
     LaunchedEffect(owner, repo) {
@@ -270,7 +281,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { runCatching { uriHandler.openUri(dependabotWebUrl) } }) {
+                        IconButton(onClick = { openExternalUrl(dependabotWebUrl) }) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,
                                 contentDescription = "Open Dependabot alerts in GitHub",
@@ -329,7 +340,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                 uiState.isPermissionOrDisabledError -> {
                     DependabotPermissionState(
                         message = (uiState.errorMessage ?: GitHubError.Forbidden).asString(),
-                        onOpenGitHub = { runCatching { uriHandler.openUri(dependabotWebUrl) } },
+                        onOpenGitHub = { openExternalUrl(dependabotWebUrl) },
                         onRetry = viewModel::refresh,
                     )
                 }
@@ -348,7 +359,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         subtitle = "No known vulnerable dependencies were reported for this repository.",
                         icon = LitHubIcons.CheckCircleOutline,
                         actionLabel = "View on GitHub",
-                        onAction = { runCatching { uriHandler.openUri(dependabotWebUrl) } },
+                        onAction = { openExternalUrl(dependabotWebUrl) },
                     )
                 }
 
@@ -377,7 +388,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                             SecurityAlertRow(
                                 alert = alert,
                                 fallbackUrl = "$dependabotWebUrl/${alert.number}",
-                                onOpenInGitHub = { url -> runCatching { uriHandler.openUri(url) } },
+                                onOpenInGitHub = openExternalUrl,
                             )
                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }

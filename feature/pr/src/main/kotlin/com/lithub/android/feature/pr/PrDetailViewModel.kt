@@ -83,6 +83,12 @@ data class PrCheckRunItem(
     val outputSummary: String? = null,
 )
 
+enum class PrDetailInitialSection {
+    CONVERSATION,
+    COMMITS,
+    CHECKS,
+}
+
 @Immutable
 data class PrDetailUiState(
     val pr: PullRequestDetail? = null,
@@ -338,6 +344,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         get() = externalScope ?: viewModelScope
 
     private val prKey = MutableStateFlow<PrKey?>(null)
+    private var appliedInitialSection: Pair<PrKey, PrDetailInitialSection>? = null
     private val localState = MutableStateFlow(PrLocalOverrides())
     private val _commentDraft = MutableStateFlow("")
     val commentDraft: StateFlow<String> = _commentDraft.asStateFlow()
@@ -531,9 +538,14 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             initialValue = PrDetailUiState(),
         )
 
-    fun bind(repoFullName: String, prNumber: Int) {
+    fun bind(
+        repoFullName: String,
+        prNumber: Int,
+        initialSection: PrDetailInitialSection = PrDetailInitialSection.CONVERSATION,
+    ) {
         val next = PrKey(repoFullName, prNumber)
         if (prKey.value != next) {
+            appliedInitialSection = null
             detailJob?.cancel()
             timelineJob?.cancel()
             loadMoreTimelineJob?.cancel()
@@ -598,6 +610,16 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
             loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
             loadRepoSettings(repoFullName)
+        }
+        if (initialSection != PrDetailInitialSection.CONVERSATION &&
+            appliedInitialSection != (next to initialSection)
+        ) {
+            appliedInitialSection = next to initialSection
+            when (initialSection) {
+                PrDetailInitialSection.CONVERSATION -> Unit
+                PrDetailInitialSection.COMMITS -> openCommitsSheet()
+                PrDetailInitialSection.CHECKS -> setChecksExpanded(true)
+            }
         }
     }
 
@@ -1024,6 +1046,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun toggleChecksExpanded() {
         localState.update { it.copy(checksExpanded = !it.checksExpanded) }
+    }
+
+    fun setChecksExpanded(expanded: Boolean) {
+        localState.update { it.copy(checksExpanded = expanded) }
     }
 
     fun toggleDescriptionReaction(rawContent: String) {

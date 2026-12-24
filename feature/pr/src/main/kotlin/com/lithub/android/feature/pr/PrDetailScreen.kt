@@ -167,11 +167,12 @@ fun PrDetailScreen(
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     targetCommentId: Long? = null,
+    initialSection: PrDetailInitialSection = PrDetailInitialSection.CONVERSATION,
     modifier: Modifier = Modifier,
     viewModel: PrDetailViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber) {
-        viewModel.bind(repoFullName, prNumber)
+    LaunchedEffect(repoFullName, prNumber, initialSection) {
+        viewModel.bind(repoFullName, prNumber, initialSection)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
