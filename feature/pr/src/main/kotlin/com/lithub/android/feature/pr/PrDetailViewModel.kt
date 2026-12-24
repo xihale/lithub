@@ -95,6 +95,7 @@ data class PrDetailUiState(
     val reviewerSummaries: ImmutableList<PrReviewSummary> = persistentListOf(),
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
+    val showReviewDiscardDialog: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
@@ -248,6 +249,7 @@ private data class PrLocalOverrides(
     val reviews: List<PrReviewSummary> = emptyList(),
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
+    val showReviewDiscardDialog: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
@@ -459,6 +461,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             reviewerSummaries = deduplicatedReviewers.toImmutableList(),
             pendingReview = local.pendingReview,
             isReviewSheetOpen = local.isReviewSheetOpen,
+            showReviewDiscardDialog = local.showReviewDiscardDialog,
             selectedReviewOption = local.selectedReviewOption,
             isSubmittingReview = local.isSubmittingReview,
             isDiscardingReview = local.isDiscardingReview,
@@ -1941,7 +1944,21 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun dismissReviewSheet() {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
-        localState.update { it.copy(isReviewSheetOpen = false) }
+        if (_reviewSummaryDraft.value.isNotBlank()) {
+            localState.update { it.copy(showReviewDiscardDialog = true) }
+            return
+        }
+        localState.update { it.copy(isReviewSheetOpen = false, showReviewDiscardDialog = false) }
+    }
+
+    fun keepEditingReview() {
+        localState.update { it.copy(showReviewDiscardDialog = false) }
+    }
+
+    fun confirmDiscardReviewSheet() {
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
+        _reviewSummaryDraft.value = ""
+        localState.update { it.copy(isReviewSheetOpen = false, showReviewDiscardDialog = false) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {
@@ -2025,6 +2042,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     local.copy(
                         isSubmittingReview = false,
                         isReviewSheetOpen = false,
+                        showReviewDiscardDialog = false,
                         pendingReview = null,
                         reviewDecision = nextDecision,
                         snackbarMessage = "Review submitted (${option.label})",
@@ -2083,6 +2101,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     it.copy(
                         isDiscardingReview = false,
                         isReviewSheetOpen = false,
+                        showReviewDiscardDialog = false,
                         pendingReview = null,
                         snackbarMessage = "Pending review discarded",
                     )

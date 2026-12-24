@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 
 import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -80,22 +83,42 @@ internal fun GistEditorDialog(
     val isEdit = existingGist != null
     val initialFile = existingGist?.files?.firstOrNull()
     val originalFilename = initialFile?.filename
+    val initialDescription = existingGist?.description.orEmpty()
+    val initialFilename = originalFilename.orEmpty()
+    val initialContent = initialFile?.content.orEmpty()
+    val initialIsPublic = existingGist?.isPublic ?: true
 
-    var description by remember(existingGist?.id) {
-        mutableStateOf(existingGist?.description.orEmpty())
+    var description by rememberSaveable(existingGist?.id) {
+        mutableStateOf(initialDescription)
     }
-    var filename by remember(existingGist?.id, originalFilename) {
-        mutableStateOf(originalFilename.orEmpty())
+    var filename by rememberSaveable(existingGist?.id, originalFilename) {
+        mutableStateOf(initialFilename)
     }
-    var content by remember(existingGist?.id, initialFile?.content) {
-        mutableStateOf(initialFile?.content.orEmpty())
+    var content by rememberSaveable(existingGist?.id, initialFile?.content) {
+        mutableStateOf(initialContent)
     }
-    var isPublic by remember(existingGist?.id) {
-        mutableStateOf(existingGist?.isPublic ?: true)
+    var isPublic by rememberSaveable(existingGist?.id) {
+        mutableStateOf(initialIsPublic)
     }
+
+    val hasUnsavedChanges = description != initialDescription ||
+        filename != initialFilename ||
+        content != initialContent ||
+        (!isEdit && isPublic != initialIsPublic)
+
+    val guard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onConfirmExit = onDismiss,
+        interceptSystemBack = false,
+    )
 
     LitHubAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
+        properties = DialogProperties(
+            dismissOnBackPress = !isSubmitting,
+            dismissOnClickOutside = !isSubmitting,
+        ),
         title = {
             Text(
                 text = stringResource(if (isEdit) R.string.user_edit_gist else R.string.user_new_gist),
@@ -191,7 +214,7 @@ internal fun GistEditorDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = guard::requestExit,
                 enabled = !isSubmitting,
             ) {
                 Text(stringResource(R.string.user_action_cancel))

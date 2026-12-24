@@ -57,6 +57,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
@@ -694,39 +695,28 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
         }
 
         if (showCreateDialog) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = {
+            CreateDiscussionComposerContent(
+                repoFullName = "$owner/$repo",
+                categories = uiState.categories,
+                initialCategoryId = uiState.selectedCategoryId,
+                isSubmitting = uiState.isCreatingDiscussion,
+                errorMessage = uiState.actionBannerError,
+                isScopeError = uiState.actionBannerIsScopeError,
+                onDismiss = {
                     if (!uiState.isCreatingDiscussion) {
                         viewModel.dismissActionBanner()
                         showCreateDialog = false
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                CreateDiscussionComposerContent(
-                    repoFullName = "$owner/$repo",
-                    categories = uiState.categories,
-                    initialCategoryId = uiState.selectedCategoryId,
-                    isSubmitting = uiState.isCreatingDiscussion,
-                    errorMessage = uiState.actionBannerError,
-                    isScopeError = uiState.actionBannerIsScopeError,
-                    onDismiss = {
-                        if (!uiState.isCreatingDiscussion) {
-                            viewModel.dismissActionBanner()
-                            showCreateDialog = false
-                        }
-                    },
-                    onCreate = { categoryId, title, body ->
-                        viewModel.createDiscussion(
-                            categoryId = categoryId,
-                            title = title,
-                            body = body,
-                            onSuccess = { showCreateDialog = false },
-                        )
-                    },
-                )
-            }
+                onCreate = { categoryId, title, body ->
+                    viewModel.createDiscussion(
+                        categoryId = categoryId,
+                        title = title,
+                        body = body,
+                        onSuccess = { showCreateDialog = false },
+                    )
+                },
+            )
         }
     }
 }
@@ -1580,90 +1570,57 @@ private fun CreateDiscussionComposerContent(
     onCreate: (categoryId: String, title: String, body: String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val initialResolvedCategoryId = remember(categories, initialCategoryId) {
+        initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
+            ?: categories.firstOrNull()?.id.orEmpty()
+    }
     var selectedCategoryId by remember(categories, initialCategoryId) {
-        mutableStateOf(
-            initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
-                ?: categories.firstOrNull()?.id.orEmpty(),
-        )
+        mutableStateOf(initialResolvedCategoryId)
     }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    val hasUnsavedChanges = title.isNotBlank() ||
+        body.isNotBlank() ||
+        selectedCategoryId != initialResolvedCategoryId
     val canSubmit = !isSubmitting &&
         categories.isNotEmpty() &&
         selectedCategoryId.isNotBlank() &&
         title.isNotBlank() &&
         body.isNotBlank()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onDismiss() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New discussion",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { onCreate(selectedCategoryId, title.trim(), body) },
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = "Create",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
+    LitHubComposerScaffold(
+        title = "New discussion",
+        subtitle = repoFullName,
+        subtitleStyle = LitHubMetaTextStyle,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onDismiss,
+        showTopDivider = true,
+        actions = {
+            TextButton(
+                onClick = { onCreate(selectedCategoryId, title.trim(), body) },
+                enabled = canSubmit,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        text = "Create",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (canSubmit) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
+                    )
+                }
             }
         },
     ) { innerPadding ->
