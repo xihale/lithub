@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -1645,7 +1645,7 @@ private fun WorkflowRunsFilterBar(
 
     if (showActorDialog) {
         var draftActor by remember(state.actorFilter) { mutableStateOf(state.actorFilter.orEmpty()) }
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { showActorDialog = false },
             title = {
                 Text(

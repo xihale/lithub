@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.PendingPullRequestReview
 
@@ -189,7 +191,8 @@ internal fun UnifiedReviewComposerBottomSheet(
     onDiscardPendingReview: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val reducedMotion = LocalReducedMotion.current
+    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDiscardConfirm by remember { mutableStateOf(false) }
 

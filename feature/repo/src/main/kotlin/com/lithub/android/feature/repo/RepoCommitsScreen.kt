@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -78,6 +78,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -189,10 +190,14 @@ internal fun RepoCommitsScreen(
             }
         },
         modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier = if (hideTopChrome) Modifier.statusBarsPadding() else Modifier,
+        contentModifier = if (hideTopChrome) {
+            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+        } else {
+            Modifier
+        },
         topBar = {
             ZenAutoHideHeader(state = scrollChromeState) {
-                Box(modifier = Modifier.statusBarsPadding()) {
+                Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
                     LitHubTopAppBar(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         navigationIcon = {

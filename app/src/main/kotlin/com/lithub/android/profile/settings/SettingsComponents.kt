@@ -1,6 +1,5 @@
 package com.lithub.android.profile.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -79,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -218,7 +218,7 @@ fun SettingsSubScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     if (registerBackHandler) {
-        BackHandler(onBack = onBack)
+        LitHubBackHandler(onBack = onBack)
     }
 
     Scaffold(

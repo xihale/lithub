@@ -3115,22 +3115,10 @@ private fun ReleaseDetailSheet(
                         contentType = { _, _ -> "release_asset" },
                     ) { index, asset ->
                         val isFirst = index == 0
-                        val isLast = index == release.assets.lastIndex
-                        val topRadius = if (isFirst) 10.dp else 0.dp
-                        val bottomRadius = if (isLast) 10.dp else 0.dp
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
                                 .padding(top = if (isFirst) 12.dp else 0.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = topRadius,
-                                        topEnd = topRadius,
-                                        bottomStart = bottomRadius,
-                                        bottomEnd = bottomRadius,
-                                    ),
-                                )
                                 .background(extended.surfaceInset),
                         ) {
                             ReleaseAssetRow(
