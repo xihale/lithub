@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -171,6 +172,7 @@ internal fun RepoActionsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var wrapLogs by rememberSaveable { mutableStateOf(false) }
     var selectedActionsTab by rememberSaveable { mutableStateOf(0) } // 0 = Runs, 1 = Workflows
+    var runPendingCancel by remember { mutableStateOf<WorkflowRunItem?>(null) }
 
     val selectedRun = state.selectedRun
     val selectedJob = state.selectedJob
@@ -328,7 +330,7 @@ internal fun RepoActionsScreen(
                                         isActionInProgress = state.isPerformingRunAction &&
                                             state.activeRunActionId == selectedRun.id,
                                         enabled = !state.isPerformingRunAction,
-                                        onCancelRun = { onCancelRun(selectedRun) },
+                                        onCancelRun = { runPendingCancel = selectedRun },
                                         onRerunAll = { onRerunAll(selectedRun) },
                                         onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
                                     )
@@ -489,7 +491,7 @@ internal fun RepoActionsScreen(
                             onRetry = onRetryJobs,
                             onOpenJobLogs = onOpenJobLogs,
                             onOpenUrl = onOpenUrl,
-                            onCancelRun = { onCancelRun(selectedRun) },
+                            onCancelRun = { runPendingCancel = selectedRun },
                             onRerunAll = { onRerunAll(selectedRun) },
                             onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
                             onViewWorkflowYaml = onViewWorkflowYaml,
@@ -681,7 +683,7 @@ internal fun RepoActionsScreen(
                                                 isActionInProgress = state.isPerformingRunAction &&
                                                     state.activeRunActionId == run.id,
                                                 actionsEnabled = !state.isPerformingRunAction,
-                                                onCancelRun = { onCancelRun(run) },
+                                                onCancelRun = { runPendingCancel = run },
                                                 onRerunAll = { onRerunAll(run) },
                                                 onRerunFailedJobs = { onRerunFailedJobs(run) },
                                                 onClick = { onOpenRun(run) },
@@ -721,7 +723,45 @@ internal fun RepoActionsScreen(
                 onSubmit = onDispatchWorkflow,
             )
         }
+
+        val pendingCancel = runPendingCancel
+        if (pendingCancel != null) {
+            val runLabel = formatWorkflowRunCancelLabel(pendingCancel)
+            LitHubAlertDialog(
+                onDismissRequest = { runPendingCancel = null },
+                title = { Text("Cancel workflow run?") },
+                text = {
+                    Text(
+                        "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            runPendingCancel = null
+                            onCancelRun(pendingCancel)
+                        },
+                        enabled = !state.isPerformingRunAction,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text("Cancel run")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { runPendingCancel = null }) {
+                        Text("Keep running")
+                    }
+                },
+            )
+        }
     }
+}
+
+internal fun formatWorkflowRunCancelLabel(run: WorkflowRunItem): String {
+    val base = run.displayTitle.ifBlank { run.name }.ifBlank { "Workflow run" }
+    return if (run.runNumber > 0) "$base (#${run.runNumber})" else base
 }
 
 @Composable

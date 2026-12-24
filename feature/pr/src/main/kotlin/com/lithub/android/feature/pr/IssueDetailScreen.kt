@@ -43,7 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -189,10 +191,21 @@ fun IssueDetailScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {

@@ -191,6 +191,7 @@ internal fun StarListsSheet(
     var newListDescription by remember { mutableStateOf("") }
     var newListPrivate by remember { mutableStateOf(false) }
     var listToDelete by remember { mutableStateOf<UserStarList?>(null) }
+    var showUnstarConfirmDialog by remember { mutableStateOf(false) }
     val extended = LitHubTheme.extendedColors
 
     LitHubModalBottomSheet(
@@ -425,7 +426,13 @@ internal fun StarListsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TextButton(
-                    onClick = onUnstar,
+                    onClick = {
+                        if (state.requiresUnstarConfirmation) {
+                            showUnstarConfirmDialog = true
+                        } else {
+                            onUnstar()
+                        }
+                    },
                     enabled = !state.isSaving,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -483,6 +490,40 @@ internal fun StarListsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { listToDelete = null }) {
+                    Text(stringResource(R.string.repo_action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showUnstarConfirmDialog) {
+        val listCount = state.initialListIds.size
+        val warningText = if (state.isLoading) {
+            "Star Lists are still loading. Removing your star from $repoFullName " +
+                "will also remove it from any Star Lists it belongs to."
+        } else {
+            val listWord = if (listCount == 1) "Star List" else "Star Lists"
+            "Removing your star from $repoFullName will also remove it from $listCount $listWord."
+        }
+        LitHubAlertDialog(
+            onDismissRequest = { showUnstarConfirmDialog = false },
+            title = { Text("Remove star?") },
+            text = { Text(warningText) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUnstarConfirmDialog = false
+                        onUnstar()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Remove star")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnstarConfirmDialog = false }) {
                     Text(stringResource(R.string.repo_action_cancel))
                 }
             },

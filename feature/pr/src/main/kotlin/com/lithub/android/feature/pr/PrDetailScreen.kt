@@ -59,7 +59,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -237,10 +239,21 @@ fun PrDetailScreen(
         onBack = { isExplicitImmersive = false },
     )
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     val pr = uiState.pr
@@ -366,7 +379,11 @@ fun PrDetailScreen(
                             enabled = !uiState.isUpdatingState,
                             onClick = {
                                 dismiss()
-                                viewModel.togglePullRequestState()
+                                if (closing) {
+                                    viewModel.openClosePrDialog()
+                                } else {
+                                    viewModel.togglePullRequestState()
+                                }
                             },
                         )
                     }
@@ -775,6 +792,35 @@ fun PrDetailScreen(
             selectedMethod = uiState.selectedMergeMethod,
             isLoadingSettings = uiState.isLoadingMergeSettings,
             isMerging = uiState.isMerging,
+        )
+    }
+
+    if (uiState.isClosePrDialogOpen) {
+        LitHubAlertDialog(
+            onDismissRequest = viewModel::dismissClosePrDialog,
+            title = { Text("Close pull request #$effectiveNumber?") },
+            text = {
+                Text(
+                    "Close PR #$effectiveNumber? Participants will be notified " +
+                        "and this pull request will no longer be open.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmClosePullRequest,
+                    enabled = !uiState.isUpdatingState,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.pr_close_pr))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissClosePrDialog) {
+                    Text(stringResource(R.string.pr_action_cancel))
+                }
+            },
         )
     }
 
