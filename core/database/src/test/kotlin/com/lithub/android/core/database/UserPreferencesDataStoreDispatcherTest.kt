@@ -206,12 +206,6 @@ class UserPreferencesDataStoreDispatcherTest {
                 val nextActive = store.removeAccount("octocat")
                 assertNotNull(nextActive)
                 assertCryptoRanOnlyOnIoThread("removeAccount", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
-
-                // 11. accessTokenFlow
-                keyProvider.clearRecorded()
-                val emittedToken = store.accessTokenFlow.first()
-                assertNotNull(emittedToken)
-                assertCryptoRanOnlyOnIoThread("accessTokenFlow", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
             }
         } finally {
             dataStoreScope.cancel()

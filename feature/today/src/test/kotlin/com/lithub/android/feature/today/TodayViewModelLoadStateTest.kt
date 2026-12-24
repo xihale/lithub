@@ -204,7 +204,6 @@ class TodayViewModelLoadStateTest {
         var refreshAllResult: Result<Unit>,
     ) : LitHubRepository by unimplementedRepo {
         private val prsFlow = MutableStateFlow(initialPrs)
-        private val pinnedReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
         private val allReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
         private val activityFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
         private val followingFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
@@ -215,7 +214,6 @@ class TodayViewModelLoadStateTest {
         private val trackedSnapshotFlow = MutableStateFlow(initialTrackedSnapshot)
 
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = prsFlow
-        override fun observePinnedRepos(): Flow<List<RepoSummary>> = pinnedReposFlow
         override fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
         override fun observeAllRepos(): Flow<List<RepoSummary>> = allReposFlow
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = activityFlow

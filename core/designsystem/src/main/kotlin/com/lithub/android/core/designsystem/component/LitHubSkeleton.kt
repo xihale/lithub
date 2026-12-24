@@ -162,6 +162,7 @@ fun LitHubShimmerBox(
 fun LitHubListSkeleton(
     itemCount: Int = 5,
     modifier: Modifier = Modifier,
+    showDividers: Boolean = true,
 ) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
@@ -195,7 +196,7 @@ fun LitHubListSkeleton(
                         )
                     }
                 }
-                if (index < itemCount - 1) {
+                if (showDividers && index < itemCount - 1) {
                     LitHubHairlineDivider(startIndent = 62.dp, endIndent = 16.dp)
                 }
             }

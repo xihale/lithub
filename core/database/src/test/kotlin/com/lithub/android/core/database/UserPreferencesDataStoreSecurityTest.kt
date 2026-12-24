@@ -97,29 +97,6 @@ class UserPreferencesDataStoreSecurityTest {
     }
 
     @Test
-    fun `accessTokenFlow emits null instead of crashing on keystore ProviderException`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "provider_err.preferences_pb") },
-            )
-            val keyProvider = TestKeyProvider()
-            val crypto = TokenCrypto(keyProvider)
-            dataStore.edit { prefs ->
-                prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
-                    crypto.encrypt("ghp_secret", "access_token")
-            }
-
-            keyProvider.failExisting = true
-            val store = UserPreferencesDataStore(dataStore, crypto)
-            assertNull(store.accessTokenFlow.first())
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
     fun `getAccessToken preserves encrypted token on transient keystore ProviderException and recovers`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

@@ -28,14 +28,6 @@ object GitHubLinkHeaderParser {
     }
 
     /**
-     * Extracts the `page` query parameter from the `rel="next"` URL if present.
-     */
-    fun parseNextPageNumber(linkHeader: String?): Int? {
-        val nextUrl = parseRelUrl(linkHeader, "next") ?: return null
-        return pageParamRegex.find(nextUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-    }
-
-    /**
      * Extracts the `page` query parameter from the `rel="last"` URL if present.
      */
     fun parseLastPageNumber(linkHeader: String?): Int? {
