@@ -30,7 +30,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -220,7 +219,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -243,11 +241,6 @@ private data class RootThemeState(
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val isLoaded: Boolean = false,
-)
-
-private data class SecondaryPrefsState(
-    val privacyScreenEnabled: Boolean,
-    val appLanguageTag: String,
 )
 
 @AndroidEntryPoint
@@ -281,6 +274,7 @@ class MainActivity : AppCompatActivity() {
     private var hideStatusBar: Boolean = false
 
     private var screenCaptureCallback: Any? = null
+    private var pendingUnlockedIntent: Intent? = null
 
     override fun onStart() {
         super.onStart()
@@ -370,27 +364,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startSecondaryPreferenceObservers() {
+    private fun startPrivacyScreenObserver() {
         lifecycleScope.launch {
-            val prefs = userPreferencesDataStore.get()
-            combine(
-                prefs.privacyScreenEnabled,
-                prefs.appLanguageTag,
-                ::SecondaryPrefsState,
-            ).distinctUntilChanged().collect { state ->
-                if (state.privacyScreenEnabled) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            userPreferencesDataStore.get().privacyScreenEnabled
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
                 }
+        }
+    }
 
-                val targetLocales = if (state.appLanguageTag.isBlank()) {
-                    LocaleListCompat.getEmptyLocaleList()
-                } else {
-                    LocaleListCompat.forLanguageTags(state.appLanguageTag)
+    private fun startAppLanguageObserver() {
+        lifecycleScope.launch {
+            userPreferencesDataStore.get().appLanguageTag
+                .distinctUntilChanged()
+                .collect { appLanguageTag ->
+                    val targetLocales = if (appLanguageTag.isBlank()) {
+                        LocaleListCompat.getEmptyLocaleList()
+                    } else {
+                        LocaleListCompat.forLanguageTags(appLanguageTag)
+                    }
+                    if (AppCompatDelegate.getApplicationLocales() != targetLocales) {
+                        AppCompatDelegate.setApplicationLocales(targetLocales)
+                    }
                 }
-                if (AppCompatDelegate.getApplicationLocales() != targetLocales) {
-                    AppCompatDelegate.setApplicationLocales(targetLocales)
+        }
+    }
+
+    private fun observeAppLockForPendingIntent() {
+        lifecycleScope.launch {
+            appLockManager.lockState.collect { lockState ->
+                if (lockState == AppLockState.Unlocked) {
+                    drainPendingIncomingIntent()
                 }
             }
         }
@@ -399,6 +408,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appLockManager.attachToProcessLifecycle()
+        startPrivacyScreenObserver()
+        observeAppLockForPendingIntent()
         hideStatusBar = userPreferencesDataStore.get()
             .getCachedRootThemeSnapshot()
             ?.hideStatusBar
@@ -494,17 +505,8 @@ class MainActivity : AppCompatActivity() {
                     LocalZenMode provides themeState.zenMode,
                     LocalZenStatusBarHidden provides themeState.hideStatusBar,
                 ) {
-                    val rootSnackbarHostState = remember { SnackbarHostState() }
-                    LaunchedEffect(pendingSnackbarMessage) {
-                        pendingSnackbarMessage.collect { message ->
-                            if (message == null) return@collect
-                            _pendingSnackbarMessage.value = null
-                            rootSnackbarHostState.showSnackbar(
-                                message = message,
-                                duration = SnackbarDuration.Short,
-                            )
-                        }
-                    }
+                    val appLockState by appLockManager.lockState.collectAsStateWithLifecycle()
+                    val appLockSaveableStateHolder = rememberSaveableStateHolder()
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -518,29 +520,55 @@ class MainActivity : AppCompatActivity() {
                                 },
                             ),
                     ) {
-                        val appLockState by appLockManager.lockState.collectAsStateWithLifecycle()
-                        LitHubApp(
-                            authRepository = authRepository,
-                            repository = repository,
-                            userPreferencesDataStore = userPreferencesDataStore,
-                            syncScheduler = syncScheduler,
-                            pendingDeepLinkRoute = pendingDeepLinkRoute,
-                            screenshotEvents = screenshotEvents,
-                            openLinksInCustomTabs = themeState.openLinksInCustomTabs,
-                            defaultStartTab = themeState.defaultStartTab,
-                            hasLoadedPrefs = themeState.isLoaded,
-                            hasLoadedLockConfig = appLockState !is AppLockState.Loading,
-                            onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
-                        )
-                        LitHubSnackbarHost(
-                            hostState = rootSnackbarHostState,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
-                        AppLockOverlayHost(
-                            lockState = appLockState,
-                            activity = this@MainActivity,
-                            onUnlocked = { appLockManager.unlock() },
-                        )
+                        when (appLockState) {
+                            AppLockState.Loading -> {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.background,
+                                ) {}
+                            }
+
+                            AppLockState.Locked -> {
+                                AppLockOverlay(
+                                    activity = this@MainActivity,
+                                    onUnlocked = { appLockManager.unlock() },
+                                )
+                            }
+
+                            AppLockState.Unlocked -> {
+                                appLockSaveableStateHolder.SaveableStateProvider("unlocked-app") {
+                                    val rootSnackbarHostState = remember { SnackbarHostState() }
+                                    LaunchedEffect(pendingSnackbarMessage) {
+                                        pendingSnackbarMessage.collect { message ->
+                                            if (message == null) return@collect
+                                            _pendingSnackbarMessage.value = null
+                                            rootSnackbarHostState.showSnackbar(
+                                                message = message,
+                                                duration = SnackbarDuration.Short,
+                                            )
+                                        }
+                                    }
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        LitHubApp(
+                                            authRepository = authRepository,
+                                            repository = repository,
+                                            userPreferencesDataStore = userPreferencesDataStore,
+                                            syncScheduler = syncScheduler,
+                                            pendingDeepLinkRoute = pendingDeepLinkRoute,
+                                            screenshotEvents = screenshotEvents,
+                                            openLinksInCustomTabs = themeState.openLinksInCustomTabs,
+                                            defaultStartTab = themeState.defaultStartTab,
+                                            hasLoadedPrefs = themeState.isLoaded,
+                                            onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
+                                        )
+                                        LitHubSnackbarHost(
+                                            hostState = rootSnackbarHostState,
+                                            modifier = Modifier.align(Alignment.BottomCenter),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -548,7 +576,7 @@ class MainActivity : AppCompatActivity() {
 
         window.decorView.post {
             if (!isDestroyed && !isFinishing) {
-                startSecondaryPreferenceObservers()
+                startAppLanguageObserver()
             }
         }
     }
@@ -559,15 +587,38 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun hasActionableIncomingIntent(intent: Intent?): Boolean =
+        intent != null && (
+            (BuildConfig.DEBUG && intent.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false)) ||
+                intent.data != null
+            )
+
+    private fun drainPendingIncomingIntent() {
+        if (appLockManager.lockState.value != AppLockState.Unlocked) return
+        val pending = pendingUnlockedIntent ?: return
+        pendingUnlockedIntent = null
+        processIncomingIntent(pending)
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
-        if (BuildConfig.DEBUG && intent?.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false) == true) {
+        if (!hasActionableIncomingIntent(intent)) return
+        if (appLockManager.lockState.value != AppLockState.Unlocked) {
+            pendingUnlockedIntent = intent
+            return
+        }
+        pendingUnlockedIntent = null
+        processIncomingIntent(intent!!)
+    }
+
+    private fun processIncomingIntent(intent: Intent) {
+        if (BuildConfig.DEBUG && intent.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false)) {
             intent.removeExtra(DEBUG_EXTRA_SHOW_ONBOARDING)
             lifecycleScope.launch {
                 userPreferencesDataStore.get().setOnboardingCompleted(false)
             }
             return
         }
-        val uri = intent?.data ?: return
+        val uri = intent.data ?: return
         if (uri.scheme == "lithub" && uri.host == "oauth" && uri.path?.startsWith("/callback") == true) {
             val error = uri.getQueryParameter("error")
             val errorDescription = uri.getQueryParameter("error_description")
@@ -655,25 +706,6 @@ private fun Scene<NavKey>.isTabsHost(): Boolean {
     return sceneKey == TabsHostKey || sceneKey == TabsHostKey.toString()
 }
 
-@Composable
-private fun AppLockOverlayHost(
-    lockState: AppLockState,
-    activity: AppCompatActivity,
-    onUnlocked: () -> Unit,
-) {
-    val reducedMotion = LitHubTheme.reducedMotion
-    AnimatedVisibility(
-        visible = lockState is AppLockState.Locked,
-        enter = EnterTransition.None,
-        exit = LitHubMotion.overlayExit(reducedMotion = reducedMotion),
-    ) {
-        AppLockOverlay(
-            activity = activity,
-            onUnlocked = onUnlocked,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubApp(
@@ -686,7 +718,6 @@ private fun LitHubApp(
     openLinksInCustomTabs: Boolean,
     defaultStartTab: String,
     hasLoadedPrefs: Boolean,
-    hasLoadedLockConfig: Boolean,
     onConsumeDeepLink: () -> Unit,
 ) {
     val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
@@ -694,7 +725,7 @@ private fun LitHubApp(
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
 
-    ReportDrawnWhen { authState !is AuthState.Restoring && hasLoadedLockConfig }
+    ReportDrawnWhen { authState !is AuthState.Restoring }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
     var startingAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -754,7 +785,7 @@ private fun LitHubApp(
     }
 
     val screenKey = when {
-        !hasLoadedPrefs || !hasLoadedLockConfig -> "restoring"
+        !hasLoadedPrefs -> "restoring"
         isAddingAccount -> "add-account"
         authState is AuthState.Restoring -> "restoring"
         authState !is AuthState.SignedIn -> "signed-out"
