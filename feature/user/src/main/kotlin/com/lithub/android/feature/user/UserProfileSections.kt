@@ -69,15 +69,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,9 +96,9 @@ import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
-import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
+import com.lithub.android.core.designsystem.component.LitHubInlineCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -118,7 +114,6 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -797,48 +792,6 @@ fun UserProfileHeroSkeleton(
     }
 }
 
-@Composable
-fun UserProfileListSkeleton(
-    itemCount: Int = 5,
-    modifier: Modifier = Modifier,
-) {
-    LitHubShimmerGroup {
-        Column(modifier = modifier.fillMaxWidth()) {
-            repeat(itemCount) { index ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LitHubShimmerBox(
-                        modifier = Modifier.size(34.dp),
-                        shape = CircleShape,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LitHubShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
-                                .height(14.dp),
-                            shape = RoundedCornerShape(0.dp),
-                        )
-                        LitHubShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
-                                .height(11.dp),
-                            shape = RoundedCornerShape(0.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Underline Tab Strip
 // ---------------------------------------------------------------------------
@@ -982,7 +935,7 @@ internal fun LazyListScope.overviewTabItems(
             )
         }
         item(key = "popular_skeleton", contentType = "skeleton") {
-            UserProfileListSkeleton(itemCount = 3)
+            LitHubListSkeleton(itemCount = 3, showDividers = false)
         }
     } else if (showcaseRepos.isNotEmpty()) {
         item(key = "popular_header", contentType = "header") {
@@ -1052,7 +1005,7 @@ internal fun LazyListScope.overviewTabItems(
     when {
         isLoadingEvents && events.isEmpty() -> {
             item(key = "events_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 4)
+                LitHubListSkeleton(itemCount = 4, showDividers = false)
             }
         }
         eventsError != null && events.isEmpty() -> {
@@ -1227,7 +1180,7 @@ internal fun LazyListScope.repositoriesTabItems(
     when {
         isLoading && repos.isEmpty() -> {
             item(key = "repos_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && repos.isEmpty() -> {
@@ -1306,7 +1259,7 @@ internal fun LazyListScope.starredTabItems(
     when {
         isLoading && starredRepos.isEmpty() -> {
             item(key = "starred_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && starredRepos.isEmpty() -> {
@@ -1517,7 +1470,7 @@ internal fun SocialTabContent(
             when {
                 isLoading && users.isEmpty() -> {
                     item(key = "social_skeleton", contentType = "skeleton") {
-                        UserProfileListSkeleton(itemCount = 6)
+                        LitHubListSkeleton(itemCount = 6, showDividers = false)
                     }
                 }
                 error != null && users.isEmpty() -> {
@@ -1702,7 +1655,7 @@ internal fun LazyListScope.gistsTabItems(
     when {
         isLoading && gists.isEmpty() -> {
             item(key = "gists_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && gists.isEmpty() -> {
@@ -2089,7 +2042,7 @@ internal fun GistDetailScreen(
             when {
                 isLoading -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        UserProfileListSkeleton(itemCount = 4)
+                        LitHubListSkeleton(itemCount = 4, showDividers = false)
                     }
                 }
                 errorMessage != null -> {
@@ -2350,8 +2303,6 @@ private fun GistInlineCodeBlock(
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
 
     var localWrap by remember(file.filename) { mutableStateOf(false) }
     val wrapLines = wrapLinesOverride ?: localWrap
@@ -2390,20 +2341,6 @@ private fun GistInlineCodeBlock(
         languageOrFileName = languageHint,
         isDark = isDark,
     )
-
-    val gutterDigits = remember(visibleLines.size) { kotlin.math.max(2, visibleLines.size.toString().length) }
-    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
-        val digitsWidthPx = textMeasurer.measure(
-            text = "9".repeat(gutterDigits),
-            style = LitHubCodeTextStyle,
-            softWrap = false,
-            maxLines = 1,
-        ).size.width
-        with(density) { digitsWidthPx.toDp() } + 20.dp
-    }
-    val plainTextColor = MaterialTheme.colorScheme.onSurface
-    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.14f else 0.09f)
-    val selectedAccent = MaterialTheme.colorScheme.primary
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showHeader) {
@@ -2487,129 +2424,12 @@ private fun GistInlineCodeBlock(
             return@Column
         }
 
-        val codeContainerModifier = Modifier
-            .fillMaxWidth()
-            .background(extended.codeWell)
-            .padding(vertical = 8.dp)
-
-        if (wrapLines) {
-            SelectionContainer {
-                Column(modifier = codeContainerModifier) {
-                    highlightedLines.forEachIndexed { index, line ->
-                        val isSelected = selectedLineRange != null && index in selectedLineRange
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                .drawBehind {
-                                    if (isSelected) {
-                                        drawRect(
-                                            color = selectedAccent,
-                                            topLeft = Offset.Zero,
-                                            size = Size(2.5.dp.toPx(), size.height),
-                                        )
-                                    }
-                                }
-                                .padding(end = 12.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            DisableSelection {
-                                Text(
-                                    text = (index + 1).toString(),
-                                    style = if (isSelected) {
-                                        LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                    } else {
-                                        LitHubCodeTextStyle
-                                    },
-                                    color = if (isSelected) selectedAccent else extended.textTertiary,
-                                    textAlign = TextAlign.End,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .width(gutterWidthDp)
-                                        .clickable { onSelectLine(index, normalizedLines) }
-                                        .padding(start = 8.dp, end = 10.dp),
-                                )
-                            }
-                            Text(
-                                text = line,
-                                style = LitHubCodeTextStyle,
-                                color = plainTextColor,
-                                softWrap = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Row(modifier = codeContainerModifier) {
-                Column(
-                    modifier = Modifier
-                        .width(gutterWidthDp)
-                        .drawBehind {
-                            val stroke = 0.5.dp.toPx()
-                            drawLine(
-                                color = extended.hairline,
-                                start = Offset(size.width - stroke / 2f, 0f),
-                                end = Offset(size.width - stroke / 2f, size.height),
-                                strokeWidth = stroke,
-                            )
-                        },
-                ) {
-                    highlightedLines.forEachIndexed { index, _ ->
-                        val isSelected = selectedLineRange != null && index in selectedLineRange
-                        Text(
-                            text = (index + 1).toString(),
-                            style = if (isSelected) {
-                                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                            } else {
-                                LitHubCodeTextStyle
-                            },
-                            color = if (isSelected) selectedAccent else extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            softWrap = false,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                .drawBehind {
-                                    if (isSelected) {
-                                        drawRect(
-                                            color = selectedAccent,
-                                            topLeft = Offset.Zero,
-                                            size = Size(2.5.dp.toPx(), size.height),
-                                        )
-                                    }
-                                }
-                                .clickable { onSelectLine(index, normalizedLines) }
-                                .padding(start = 8.dp, end = 10.dp),
-                        )
-                    }
-                }
-                LitHubFreePanInlineCodeViewport(
-                    modifier = Modifier.weight(1f),
-                ) {
-                    SelectionContainer {
-                        Column {
-                            highlightedLines.forEachIndexed { index, line ->
-                                val isSelected = selectedLineRange != null && index in selectedLineRange
-                                Text(
-                                    text = line,
-                                    style = LitHubCodeTextStyle,
-                                    color = plainTextColor,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                        .padding(horizontal = 12.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        LitHubInlineCodeBlock(
+            lines = highlightedLines,
+            wrapLines = wrapLines,
+            selectedLineRange = selectedLineRange,
+            onLineClick = { index -> onSelectLine(index, normalizedLines) },
+        )
 
         if (hasMoreLines) {
             Box(

@@ -44,6 +44,7 @@ object DatabaseModule {
                 LitHubDatabase.MIGRATION_5_6,
                 LitHubDatabase.MIGRATION_6_7,
                 LitHubDatabase.MIGRATION_7_8,
+                LitHubDatabase.MIGRATION_8_9,
             )
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .fallbackToDestructiveMigration(dropAllTables = true)

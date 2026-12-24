@@ -31,6 +31,20 @@ object FollowingFeedProcessor {
     private val TARGET_NUMBER_REGEX = Regex("""#(\d+)""")
     private val PUSH_BRANCH_REGEX = Regex("""pushed to\s+(\S+)\s+in\s+""", RegexOption.IGNORE_CASE)
 
+    private class SortableEvent(
+        val event: GitHubEventItem,
+        val createdAtEpochMillis: Long,
+        val numericId: Long,
+    )
+
+    private val SORTABLE_EVENT_COMPARATOR = Comparator<SortableEvent> { a, b ->
+        val timeComparison = b.createdAtEpochMillis.compareTo(a.createdAtEpochMillis)
+        if (timeComparison != 0) return@Comparator timeComparison
+        val numericIdComparison = b.numericId.compareTo(a.numericId)
+        if (numericIdComparison != 0) return@Comparator numericIdComparison
+        b.event.id.compareTo(a.event.id)
+    }
+
     fun process(
         events: List<GitHubEventItem>,
         preferences: FollowingFeedPreferences,
@@ -67,16 +81,24 @@ object FollowingFeedProcessor {
             true
         }
 
-        // Deduplicate by ID first, then sort strictly by createdAt descending
-        // (GitHub received_events API orders by delivery/event ID rather than created_at).
+        // Deduplicate by ID first, then precompute sort keys once per unique event before sorting
+        // strictly by createdAt descending (GitHub received_events API orders by delivery/event ID
+        // rather than created_at).
         val seen = HashSet<String>(filtered.size)
-        return filtered
-            .filter { seen.add(it.id) }
-            .sortedWith(
-                compareByDescending<GitHubEventItem> { parseEpochMillisOrMin(it.createdAt) }
-                    .thenByDescending { it.id.toLongOrNull() ?: Long.MIN_VALUE }
-                    .thenByDescending { it.id },
-            )
+        val sortable = ArrayList<SortableEvent>(filtered.size)
+        for (event in filtered) {
+            if (seen.add(event.id)) {
+                sortable.add(
+                    SortableEvent(
+                        event = event,
+                        createdAtEpochMillis = parseEpochMillisOrMin(event.createdAt),
+                        numericId = event.id.toLongOrNull() ?: Long.MIN_VALUE,
+                    ),
+                )
+            }
+        }
+        sortable.sortWith(SORTABLE_EVENT_COMPARATOR)
+        return List(sortable.size) { index -> sortable[index].event }
     }
 
     fun collapse(

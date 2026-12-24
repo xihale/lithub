@@ -136,6 +136,7 @@ class IssueDetailViewModel internal constructor(
     private var loadMoreTimelineJob: Job? = null
     private var reactionsJob: Job? = null
     private var triageLoadJob: Job? = null
+    private var trackedJob: Job? = null
 
     init {
         scope.launch {
@@ -158,6 +159,7 @@ class IssueDetailViewModel internal constructor(
             loadMoreTimelineJob?.cancel()
             reactionsJob?.cancel()
             triageLoadJob?.cancel()
+            trackedJob?.cancel()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
                 it.copy(
@@ -205,6 +207,7 @@ class IssueDetailViewModel internal constructor(
                     timelineLastPage = null,
                     timelineHasMore = false,
                     isLoadingMoreTimeline = false,
+                    isTracked = false,
                 )
             }
         } else {
@@ -218,13 +221,19 @@ class IssueDetailViewModel internal constructor(
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         loadReactions(owner, repo, issueNumber, isRefresh = false)
-        scope.launch {
+        trackedJob?.cancel()
+        trackedJob = scope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
             repository.observeManualTrackedItems()
                 .map { tracked -> tracked.any { item -> item.stableKey == targetKey } }
                 .distinctUntilChanged()
                 .collect { isTracked ->
-                    _uiState.update { it.copy(isTracked = isTracked) }
+                    _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
+                        state.copy(isTracked = isTracked)
+                    }
                 }
         }
     }

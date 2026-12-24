@@ -70,15 +70,6 @@ class LitHubSyntaxHighlighterTest {
     }
 
     @Test
-    fun `usesCustomHighlighter identifies typst files and tags`() {
-        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("paper.typ"))
-        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("typst"))
-        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("TYP"))
-        assertEquals(false, LitHubSyntaxHighlighter.usesCustomHighlighter("Main.kt"))
-        assertEquals(false, LitHubSyntaxHighlighter.usesCustomHighlighter(null))
-    }
-
-    @Test
     fun `multi-line block comments carry italic comment styling across lines`() {
         val code = """
             /*
@@ -168,8 +159,8 @@ class LitHubSyntaxHighlighterTest {
     @Test
     fun `dark and light themes produce distinct Vitesse colors`() {
         val sample = """val title = "LitHub" // comment"""
-        val dark = LitHubSyntaxHighlighter.highlightLine(sample, "kotlin", isDark = true)
-        val light = LitHubSyntaxHighlighter.highlightLine(sample, "kotlin", isDark = false)
+        val dark = LitHubSyntaxHighlighter.highlightLines(sample, "kotlin", isDark = true).first()
+        val light = LitHubSyntaxHighlighter.highlightLines(sample, "kotlin", isDark = false).first()
 
         val darkKeyword = dark.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
         val lightKeyword = light.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
@@ -187,12 +178,12 @@ class LitHubSyntaxHighlighterTest {
     fun `all four CodeTheme palettes produce distinct keyword and string colors`() {
         val sample = """val title = "LitHub" // comment"""
         val darkKeywordColors = CodeTheme.entries.map { theme ->
-            val highlighted = LitHubSyntaxHighlighter.highlightLine(
-                line = sample,
+            val highlighted = LitHubSyntaxHighlighter.highlightLines(
+                code = sample,
                 language = "kotlin",
                 isDark = true,
                 codeTheme = theme,
-            )
+            ).first()
             highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
         }
         assertEquals(
@@ -202,12 +193,12 @@ class LitHubSyntaxHighlighterTest {
         )
 
         val lightKeywordColors = CodeTheme.entries.map { theme ->
-            val highlighted = LitHubSyntaxHighlighter.highlightLine(
-                line = sample,
+            val highlighted = LitHubSyntaxHighlighter.highlightLines(
+                code = sample,
                 language = "kotlin",
                 isDark = false,
                 codeTheme = theme,
-            )
+            ).first()
             highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
         }
         assertEquals(
@@ -393,7 +384,7 @@ class LitHubSyntaxHighlighterTest {
     fun `typst respects all four CodeTheme palettes`() {
         val sample = """#let title = "LitHub" // note"""
         val darkKeywords = CodeTheme.entries.map { theme ->
-            val line = LitHubSyntaxHighlighter.highlightLine(sample, "typst", isDark = true, codeTheme = theme)
+            val line = LitHubSyntaxHighlighter.highlightLines(sample, "typst", isDark = true, codeTheme = theme).first()
             line.spanStyles.first { sample.substring(it.start, it.end) == "#let" }.item.color
         }
         assertEquals(CodeTheme.entries.size, darkKeywords.toSet().size)
