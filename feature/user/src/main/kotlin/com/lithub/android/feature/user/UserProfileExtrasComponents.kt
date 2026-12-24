@@ -53,6 +53,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -236,7 +237,7 @@ internal fun LazyListScope.orgMembersTabItems(
     when {
         isLoading && members.isEmpty() -> {
             item(key = "org_members_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 6)
+                LitHubListSkeleton(itemCount = 6, showDividers = false)
             }
         }
         errorMessage != null && members.isEmpty() -> {
@@ -299,7 +300,7 @@ internal fun LazyListScope.orgTeamsTabItems(
     when {
         isLoading && teams.isEmpty() -> {
             item(key = "org_teams_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         isScopeMissing && teams.isEmpty() -> {

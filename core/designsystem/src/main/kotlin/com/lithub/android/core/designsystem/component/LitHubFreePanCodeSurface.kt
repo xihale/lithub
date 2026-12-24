@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -155,21 +157,11 @@ private fun WrappedCodeSurface(
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
     val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
     val selectedAccent = MaterialTheme.colorScheme.primary
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val maxLineNumber = remember(lines.size, lineNumbers) {
-        max(lines.size, lineNumbers?.maxOrNull() ?: 0)
-    }
-    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
-    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
-        val digitsWidthPx = textMeasurer.measure(
-            text = "9".repeat(gutterDigits),
-            style = LitHubCodeTextStyle,
-            softWrap = false,
-            maxLines = 1,
-        ).size.width
-        with(density) { digitsWidthPx.toDp() } + 18.dp
-    }
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 18.dp,
+    )
 
     LaunchedEffect(lines, resetScrollOnLinesChange) {
         if (resetScrollOnLinesChange) {
@@ -215,43 +207,22 @@ private fun WrappedCodeSurface(
                                 Modifier
                             },
                         )
-                        .drawBehind {
-                            if (isSelected) {
-                                drawRect(
-                                    color = selectedAccent,
-                                    topLeft = Offset.Zero,
-                                    size = Size(2.5.dp.toPx(), size.height),
-                                )
-                            }
-                        }
+                        .codeSelectionAccentBar(
+                            isSelected = isSelected,
+                            accentColor = selectedAccent,
+                        )
                         .padding(end = 12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (showLineNumbers) {
-                        DisableSelection {
-                            Text(
-                                text = displayLineNumber.toString(),
-                                style = if (isSelected) {
-                                    LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                } else {
-                                    LitHubCodeTextStyle
-                                },
-                                color = if (isSelected) selectedAccent else extended.textTertiary,
-                                textAlign = TextAlign.End,
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .width(gutterWidthDp)
-                                    .then(
-                                        if (onLineClick != null) {
-                                            Modifier.clickable { onLineClick(index) }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(start = 8.dp, end = 10.dp),
-                            )
-                        }
+                        CodeLineNumberCell(
+                            lineNumber = displayLineNumber,
+                            isSelected = isSelected,
+                            selectedAccent = selectedAccent,
+                            defaultTextColor = extended.textTertiary,
+                            modifier = Modifier.width(gutterWidthDp),
+                            onClick = onLineClick?.let { callback -> { callback(index) } },
+                        )
                     }
                     Text(
                         text = line,
@@ -293,19 +264,11 @@ private fun FreePan2DCodeSurface(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    val maxLineNumber = remember(lines.size, lineNumbers) {
-        max(lines.size, lineNumbers?.maxOrNull() ?: 0)
-    }
-    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
-    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
-        val digitsWidthPx = textMeasurer.measure(
-            text = "9".repeat(gutterDigits),
-            style = LitHubCodeTextStyle,
-            softWrap = false,
-            maxLines = 1,
-        ).size.width
-        with(density) { digitsWidthPx.toDp() } + 20.dp
-    }
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 20.dp,
+    )
     val gutterWidthPx = if (showLineNumbers) with(density) { gutterWidthDp.toPx() } else 0f
     val horizontalPaddingPx = with(density) { 24.dp.toPx() }
     val dividerStrokePx = with(density) { 0.5.dp.toPx() }
@@ -465,7 +428,7 @@ private fun FreePan2DCodeSurface(
                 val hasSelection = selectedLineRange != null
                 val hasBackgrounds = !lineBackgrounds.isNullOrEmpty()
                 if (!hasSelection && !hasBackgrounds) return@drawBehind
-                val accentWidthPx = 2.5.dp.toPx()
+                val accentWidthPx = CODE_SELECTION_ACCENT_WIDTH.toPx()
                 info.visibleItemsInfo.forEach { item ->
                     val isSelected = selectedLineRange != null && item.index in selectedLineRange
                     val bg = if (isSelected) {
@@ -657,40 +620,20 @@ private fun FreePan2DCodeSurface(
                             ) { index, _ ->
                                 val isSelected = selectedLineRange != null && index in selectedLineRange
                                 val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
-                                DisableSelection {
-                                    Text(
-                                        text = displayLineNumber.toString(),
-                                        style = if (isSelected) {
-                                            LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                        } else {
-                                            LitHubCodeTextStyle
-                                        },
-                                        color = if (isSelected) selectedAccent else extended.textTertiary,
-                                        textAlign = TextAlign.End,
-                                        softWrap = false,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                            .drawBehind {
-                                                if (isSelected) {
-                                                    drawRect(
-                                                        color = selectedAccent,
-                                                        topLeft = Offset.Zero,
-                                                        size = Size(2.5.dp.toPx(), size.height),
-                                                    )
-                                                }
-                                            }
-                                            .then(
-                                                if (onLineClick != null) {
-                                                    Modifier.clickable { onLineClick(index) }
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .padding(start = 8.dp, end = 10.dp),
-                                    )
-                                }
+                                CodeLineNumberCell(
+                                    lineNumber = displayLineNumber,
+                                    isSelected = isSelected,
+                                    selectedAccent = selectedAccent,
+                                    defaultTextColor = extended.textTertiary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                        .codeSelectionAccentBar(
+                                            isSelected = isSelected,
+                                            accentColor = selectedAccent,
+                                        ),
+                                    onClick = onLineClick?.let { callback -> { callback(index) } },
+                                )
                             }
                         }
                     }
@@ -899,6 +842,219 @@ fun LitHubFreePanInlineCodeViewport(
                 }
                 .graphicsLayer { translationX = -scrollXState.floatValue },
             content = content,
+        )
+    }
+}
+
+/**
+ * Non-virtualized inline code block for use inside enclosing vertically scrollable containers
+ * (such as `LazyColumn` or `verticalScroll`).
+ * - **Wrap mode (`wrapLines = true`)**: Renders soft-wrapped lines inside a [SelectionContainer]
+ *   with a non-selectable line-number gutter.
+ * - **Unwrapped mode (`wrapLines = false`)**: Renders a pinned, non-selectable line-number gutter
+ *   next to a horizontally pannable [LitHubFreePanInlineCodeViewport].
+ */
+@Composable
+fun LitHubInlineCodeBlock(
+    lines: List<AnnotatedString>,
+    wrapLines: Boolean,
+    modifier: Modifier = Modifier,
+    showLineNumbers: Boolean = true,
+    lineNumbers: List<Int>? = null,
+    selectedLineRange: IntRange? = null,
+    onLineClick: ((Int) -> Unit)? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
+    val selectedAccent = MaterialTheme.colorScheme.primary
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 20.dp,
+    )
+
+    val codeContainerModifier = modifier
+        .fillMaxWidth()
+        .background(extended.codeWell)
+        .padding(vertical = 8.dp)
+
+    if (wrapLines) {
+        SelectionContainer {
+            Column(modifier = codeContainerModifier) {
+                lines.forEachIndexed { index, line ->
+                    val isSelected = selectedLineRange != null && index in selectedLineRange
+                    val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isSelected) selectedLineBg else Color.Transparent)
+                            .codeSelectionAccentBar(
+                                isSelected = isSelected,
+                                accentColor = selectedAccent,
+                            )
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        if (showLineNumbers) {
+                            CodeLineNumberCell(
+                                lineNumber = displayLineNumber,
+                                isSelected = isSelected,
+                                selectedAccent = selectedAccent,
+                                defaultTextColor = extended.textTertiary,
+                                modifier = Modifier.width(gutterWidthDp),
+                                onClick = onLineClick?.let { callback -> { callback(index) } },
+                            )
+                        }
+                        Text(
+                            text = line,
+                            style = LitHubCodeTextStyle,
+                            color = plainTextColor,
+                            softWrap = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = if (showLineNumbers) 0.dp else 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Row(modifier = codeContainerModifier) {
+            if (showLineNumbers) {
+                Column(
+                    modifier = Modifier
+                        .width(gutterWidthDp)
+                        .drawBehind {
+                            val stroke = 0.5.dp.toPx()
+                            drawLine(
+                                color = extended.hairline,
+                                start = Offset(size.width - stroke / 2f, 0f),
+                                end = Offset(size.width - stroke / 2f, size.height),
+                                strokeWidth = stroke,
+                            )
+                        },
+                ) {
+                    lines.forEachIndexed { index, _ ->
+                        val isSelected = selectedLineRange != null && index in selectedLineRange
+                        val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
+                        CodeLineNumberCell(
+                            lineNumber = displayLineNumber,
+                            isSelected = isSelected,
+                            selectedAccent = selectedAccent,
+                            defaultTextColor = extended.textTertiary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                .codeSelectionAccentBar(
+                                    isSelected = isSelected,
+                                    accentColor = selectedAccent,
+                                ),
+                            onClick = onLineClick?.let { callback -> { callback(index) } },
+                        )
+                    }
+                }
+            }
+            LitHubFreePanInlineCodeViewport(
+                modifier = Modifier.weight(1f),
+            ) {
+                SelectionContainer {
+                    Column {
+                        lines.forEachIndexed { index, line ->
+                            val isSelected = selectedLineRange != null && index in selectedLineRange
+                            Text(
+                                text = line,
+                                style = LitHubCodeTextStyle,
+                                color = plainTextColor,
+                                softWrap = false,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                    .padding(horizontal = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal val CODE_SELECTION_ACCENT_WIDTH = 2.5.dp
+
+internal fun calculateCodeGutterDigits(
+    lineCount: Int,
+    lineNumbers: List<Int>? = null,
+): Int {
+    val maxLineNumber = max(0, max(lineCount, lineNumbers?.maxOrNull() ?: 0))
+    return max(2, maxLineNumber.toString().length)
+}
+
+@Composable
+internal fun rememberCodeGutterWidthDp(
+    lineCount: Int,
+    lineNumbers: List<Int>? = null,
+    horizontalPadding: Dp = 20.dp,
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val gutterDigits = remember(lineCount, lineNumbers) {
+        calculateCodeGutterDigits(lineCount = lineCount, lineNumbers = lineNumbers)
+    }
+    return remember(gutterDigits, textMeasurer, density, horizontalPadding) {
+        val digitsWidthPx = textMeasurer.measure(
+            text = "9".repeat(gutterDigits),
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        with(density) { digitsWidthPx.toDp() } + horizontalPadding
+    }
+}
+
+internal fun Modifier.codeSelectionAccentBar(
+    isSelected: Boolean,
+    accentColor: Color,
+): Modifier = drawBehind {
+    if (isSelected) {
+        drawRect(
+            color = accentColor,
+            topLeft = Offset.Zero,
+            size = Size(CODE_SELECTION_ACCENT_WIDTH.toPx(), size.height),
+        )
+    }
+}
+
+@Composable
+internal fun CodeLineNumberCell(
+    lineNumber: Int,
+    isSelected: Boolean,
+    selectedAccent: Color,
+    defaultTextColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    DisableSelection {
+        Text(
+            text = lineNumber.toString(),
+            style = if (isSelected) {
+                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                LitHubCodeTextStyle
+            },
+            color = if (isSelected) selectedAccent else defaultTextColor,
+            textAlign = TextAlign.End,
+            softWrap = false,
+            maxLines = 1,
+            modifier = modifier
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = 8.dp, end = 10.dp),
         )
     }
 }

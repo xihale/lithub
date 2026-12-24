@@ -96,7 +96,6 @@ import com.lithub.android.core.model.SavedReply
 import com.lithub.android.feature.user.ProfileActivityRow
 import com.lithub.android.feature.user.ProfileHeroHeader
 import com.lithub.android.feature.user.UserProfileHeroSkeleton
-import com.lithub.android.feature.user.UserProfileListSkeleton
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 
@@ -219,7 +218,7 @@ fun ProfileScreen(
                                 UserProfileHeroSkeleton()
                             }
                             item(key = "list-skeleton", contentType = "skeleton") {
-                                UserProfileListSkeleton(itemCount = 5)
+                                LitHubListSkeleton(itemCount = 5, showDividers = false)
                             }
                         }
 
@@ -311,7 +310,7 @@ fun ProfileScreen(
                             when {
                                 uiState.profileDetailLoadState is LoadState.Loading && detail == null && !hasBodyContent -> {
                                     item(key = "profile-body-skeleton", contentType = "skeleton") {
-                                        UserProfileListSkeleton(itemCount = 4)
+                                        LitHubListSkeleton(itemCount = 4, showDividers = false)
                                     }
                                 }
 
