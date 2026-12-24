@@ -154,6 +154,11 @@ interface LitHubRepository {
     fun searchUsers(query: String, sort: String? = null): Flow<List<UserSummary>>
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
+    suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> =
+        runCatching {
+            getPullRequestDetail(repoFullName, number)
+                ?: error("Unable to load pull request $repoFullName#$number")
+        }
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>

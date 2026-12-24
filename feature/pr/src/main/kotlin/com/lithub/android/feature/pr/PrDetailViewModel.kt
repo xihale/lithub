@@ -103,6 +103,7 @@ data class PrDetailUiState(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelinePaginationError: GitHubError? = null,
     // A6: Check run drilldown
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: ImmutableList<CheckRunAnnotation> = persistentListOf(),
@@ -139,6 +140,14 @@ data class PrDetailUiState(
     val commitsError: GitHubError? = null,
     val isUpdatingState: Boolean = false,
     val isUpdatingDraft: Boolean = false,
+    // PR title & body edit state
+    val isEditSheetOpen: Boolean = false,
+    val editTitleDraft: String = "",
+    val editBodyDraft: String = "",
+    val editInitialTitle: String = "",
+    val editInitialBody: String = "",
+    val showEditPrDiscardDialog: Boolean = false,
+    val isSavingEdit: Boolean = false,
     // Triage picker state
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
@@ -162,6 +171,12 @@ data class PrDetailUiState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
 ) {
+    val canEdit: Boolean
+        get() = pr?.let { it.viewerCanClose || it.viewerCanWrite || it.viewerCanMerge || it.isViewerAuthor } == true
+
+    val hasUnsavedPrEdit: Boolean
+        get() = isEditSheetOpen && (editTitleDraft != editInitialTitle || editBodyDraft != editInitialBody)
+
     val canTriage: Boolean
         get() = pr?.let { it.viewerCanClose || it.viewerCanMerge } == true
 
@@ -235,6 +250,8 @@ private data class CommentReactionOverride(
 
 private data class PrLocalOverrides(
     val loadedPr: PullRequestDetail? = null,
+    val titleOverride: String? = null,
+    val bodyOverride: String? = null,
     val stateOverride: PrState? = null,
     val isDraftOverride: Boolean? = null,
     val lockedOverride: Pair<Boolean, String?>? = null,
@@ -256,6 +273,7 @@ private data class PrLocalOverrides(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelinePaginationError: GitHubError? = null,
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
     val isLoadingCheckAnnotations: Boolean = false,
@@ -292,6 +310,13 @@ private data class PrLocalOverrides(
     val commitsError: GitHubError? = null,
     val isUpdatingState: Boolean = false,
     val isUpdatingDraft: Boolean = false,
+    val isEditSheetOpen: Boolean = false,
+    val editTitleDraft: String = "",
+    val editBodyDraft: String = "",
+    val editInitialTitle: String = "",
+    val editInitialBody: String = "",
+    val showEditPrDiscardDialog: Boolean = false,
+    val isSavingEdit: Boolean = false,
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
     val triageLoadError: GitHubError? = null,
@@ -432,6 +457,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     }
                 }
             loaded.copy(
+                title = local.titleOverride ?: loaded.title,
+                body = local.bodyOverride ?: loaded.body,
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
@@ -467,6 +494,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             timelineLastPage = local.timelineLastPage,
             timelineHasMore = local.timelineHasMore,
             isLoadingMoreTimeline = local.isLoadingMoreTimeline,
+            timelinePaginationError = local.timelinePaginationError,
             selectedCheckRun = local.selectedCheckRun,
             checkAnnotations = local.checkAnnotations.toImmutableList(),
             isLoadingCheckAnnotations = local.isLoadingCheckAnnotations,
@@ -501,6 +529,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             commitsError = local.commitsError,
             isUpdatingState = local.isUpdatingState,
             isUpdatingDraft = local.isUpdatingDraft,
+            isEditSheetOpen = local.isEditSheetOpen,
+            editTitleDraft = local.editTitleDraft,
+            editBodyDraft = local.editBodyDraft,
+            editInitialTitle = local.editInitialTitle,
+            editInitialBody = local.editInitialBody,
+            showEditPrDiscardDialog = local.showEditPrDiscardDialog,
+            isSavingEdit = local.isSavingEdit,
             activeTriagePicker = local.activeTriagePicker,
             isLoadingTriageOptions = local.isLoadingTriageOptions,
             triageLoadError = local.triageLoadError,
@@ -574,7 +609,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         it.copy(loadedPr = seeded, isLoading = false, errorMessage = null)
                     }
                 }
-                val deferred = async { repository.getPullRequestDetail(repoFullName, prNumber) }
+                val deferred = async { repository.getPullRequestDetailResult(repoFullName, prNumber) }
                 if (seeded == null) {
                     yield()
                     if (!deferred.isCompleted) {
@@ -585,16 +620,27 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         localState.update { it.copy(isLoading = true, errorMessage = null) }
                     }
                 }
-                val loaded = deferred.await()
+                val result = deferred.await()
                 if (prKey.value != next) return@launch
-                if (loaded != null) prSnapshots[next] = loaded
-                localState.update {
-                    it.copy(
-                        loadedPr = loaded ?: it.loadedPr,
-                        isLoading = false,
-                        errorMessage = if (loaded == null) GitHubError.Unknown else null,
-                    )
-                }
+                result
+                    .onSuccess { loaded ->
+                        prSnapshots[next] = loaded
+                        localState.update {
+                            it.copy(
+                                loadedPr = loaded,
+                                isLoading = false,
+                                errorMessage = null,
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        localState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
             }
             loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
             loadRepoSettings(repoFullName)
@@ -613,29 +659,43 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     repoSettingsLoadedForRepo = null,
                 )
             }
-            val loaded = repository.withForceRefresh {
-                repository.getPullRequestDetail(key.repoFullName, key.prNumber)
+            val result = repository.withForceRefresh {
+                repository.getPullRequestDetailResult(key.repoFullName, key.prNumber)
             }
             if (prKey.value != key) return@launch
-            if (loaded != null) prSnapshots[key] = loaded
-            localState.update {
-                it.copy(
-                    loadedPr = loaded ?: it.loadedPr,
-                    isRefreshing = false,
-                    isLoading = false,
-                    stateOverride = null,
-                    isDraftOverride = null,
-                    lockedOverride = null,
-                    labelsOverride = null,
-                    assigneesOverride = null,
-                    milestoneOverride = null,
-                    requestedReviewersOverride = null,
-                    commentReactionOverrides = emptyMap(),
-                    editedCommentBodies = emptyMap(),
-                    deletedCommentIds = emptySet(),
-                    errorMessage = if (loaded == null) GitHubError.Unknown else null,
-                )
-            }
+            result
+                .onSuccess { loaded ->
+                    prSnapshots[key] = loaded
+                    localState.update {
+                        it.copy(
+                            loadedPr = loaded,
+                            isRefreshing = false,
+                            isLoading = false,
+                            titleOverride = null,
+                            bodyOverride = null,
+                            stateOverride = null,
+                            isDraftOverride = null,
+                            lockedOverride = null,
+                            labelsOverride = null,
+                            assigneesOverride = null,
+                            milestoneOverride = null,
+                            requestedReviewersOverride = null,
+                            commentReactionOverrides = emptyMap(),
+                            editedCommentBodies = emptyMap(),
+                            deletedCommentIds = emptySet(),
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    localState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            isLoading = false,
+                            errorMessage = GitHubErrorFormatter.classify(error),
+                        )
+                    }
+                }
         }
         loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
         loadRepoSettings(key.repoFullName)
@@ -653,7 +713,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
         loadMoreTimelineJob?.cancel()
         loadMoreTimelineJob = scope.launch {
-            localState.update { it.copy(isLoadingMoreTimeline = true) }
+            localState.update { it.copy(isLoadingMoreTimeline = true, timelinePaginationError = null) }
             repository.getIssueTimelinePaged(owner, repo, key.prNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     if (prKey.value == key) {
@@ -664,13 +724,19 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 timelineLastPage = pageResult.lastPage ?: it.timelineLastPage,
                                 timelineHasMore = pageResult.hasNextPage,
                                 isLoadingMoreTimeline = false,
+                                timelinePaginationError = null,
                             )
                         }
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (prKey.value == key) {
-                        localState.update { it.copy(isLoadingMoreTimeline = false) }
+                        localState.update {
+                            it.copy(
+                                isLoadingMoreTimeline = false,
+                                timelinePaginationError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
                     }
                 }
         }
@@ -686,7 +752,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
         timelineJob = scope.launch {
-            localState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            localState.update {
+                it.copy(
+                    isLoadingTimeline = true,
+                    isLoadingMoreTimeline = false,
+                    timelinePaginationError = null,
+                )
+            }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1) }
             } else {
@@ -1315,6 +1387,113 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     it.copy(
                         isUpdatingDraft = false,
                         snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun openEditSheet() {
+        val state = uiState.value
+        val pr = state.pr ?: return
+        if (!state.canEdit) return
+        localState.update {
+            it.copy(
+                isEditSheetOpen = true,
+                editTitleDraft = pr.title,
+                editBodyDraft = pr.body,
+                editInitialTitle = pr.title,
+                editInitialBody = pr.body,
+                showEditPrDiscardDialog = false,
+            )
+        }
+    }
+
+    fun requestDismissEditSheet() {
+        val state = uiState.value
+        if (!state.isEditSheetOpen || state.isSavingEdit) return
+        if (state.hasUnsavedPrEdit) {
+            localState.update { it.copy(showEditPrDiscardDialog = true) }
+        } else {
+            dismissEditSheet()
+        }
+    }
+
+    fun keepEditingPr() {
+        localState.update { it.copy(showEditPrDiscardDialog = false) }
+    }
+
+    fun dismissEditSheet() {
+        if (localState.value.isSavingEdit) return
+        localState.update {
+            it.copy(
+                isEditSheetOpen = false,
+                editTitleDraft = "",
+                editBodyDraft = "",
+                editInitialTitle = "",
+                editInitialBody = "",
+                showEditPrDiscardDialog = false,
+            )
+        }
+    }
+
+    fun updateEditTitle(title: String) {
+        localState.update { it.copy(editTitleDraft = title) }
+    }
+
+    fun updateEditBody(body: String) {
+        localState.update { it.copy(editBodyDraft = body) }
+    }
+
+    fun savePrEdit() {
+        val key = prKey.value
+        val state = uiState.value
+        val pr = state.pr
+        val title = state.editTitleDraft.trim()
+        val body = state.editBodyDraft
+        if (key == null || pr == null || !state.canEdit || state.isSavingEdit || title.isEmpty()) return
+
+        scope.launch {
+            localState.update { it.copy(isSavingEdit = true, showEditPrDiscardDialog = false) }
+            repository.updatePullRequest(
+                repoFullName = key.repoFullName,
+                prNumber = key.prNumber,
+                title = title,
+                body = body,
+            ).onSuccess { updated ->
+                if (prKey.value != key) return@onSuccess
+                val merged = updated.copy(
+                    comments = updated.comments.ifEmpty { pr.comments },
+                    checks = if (updated.checks.total > 0) updated.checks else pr.checks,
+                    viewerCanMerge = updated.viewerCanMerge || pr.viewerCanMerge,
+                    viewerCanClose = updated.viewerCanClose || pr.viewerCanClose,
+                    viewerCanWrite = updated.viewerCanWrite || pr.viewerCanWrite,
+                    isViewerAuthor = updated.isViewerAuthor || pr.isViewerAuthor,
+                )
+                prSnapshots[key] = merged
+                localState.update {
+                    it.copy(
+                        loadedPr = merged,
+                        titleOverride = merged.title,
+                        bodyOverride = merged.body,
+                        isSavingEdit = false,
+                        isEditSheetOpen = false,
+                        editTitleDraft = "",
+                        editBodyDraft = "",
+                        editInitialTitle = "",
+                        editInitialBody = "",
+                        showEditPrDiscardDialog = false,
+                        snackbarMessage = "Updated PR #${key.prNumber}",
+                        snackbarError = null,
+                    )
+                }
+            }.onFailure { error ->
+                if (prKey.value != key) return@onFailure
+                localState.update {
+                    it.copy(
+                        isSavingEdit = false,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }

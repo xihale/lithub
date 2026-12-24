@@ -499,53 +499,62 @@ fun DiffReviewScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            itemsIndexed(
-                                items = targetFile.hunks,
-                                key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
-                                contentType = { _, _ -> "diff-hunk" },
-                            ) { idx, hunk ->
-                                DiffHunkCard(
-                                    fileName = targetFile.path,
-                                    hunk = hunk,
-                                    hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
-                                    diffMode = uiState.diffMode,
-                                    wrapLines = uiState.wrapLines,
-                                    sharedHorizontalScroll = sharedHorizontalScroll,
-                                    activeComposerLine = uiState.activeComposerLine,
-                                    composerStartLine = uiState.composerStartLine,
-                                    composerSide = uiState.composerSide,
-                                    composerDraftFlow = viewModel.composerDraft,
-                                    hasPendingReview = uiState.hasPendingReview,
-                                    isSubmittingInlineComment = uiState.isSubmittingInlineComment,
-                                    rangeAnchorLine = uiState.rangeAnchorLine,
-                                    rangeAnchorSide = uiState.rangeAnchorSide,
-                                    activeReplyThreadId = uiState.activeReplyThreadId,
-                                    replyDraftFlow = viewModel.replyDraft,
-                                    isSubmittingReply = uiState.isSubmittingReply,
-                                    resolvingThreadIds = uiState.resolvingThreadIds,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    onLineClick = viewModel::onDiffLineClicked,
-                                    onCopyFeedback = { message ->
-                                        coroutineScope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            snackbarHostState.showSnackbar(message)
-                                        }
-                                    },
-                                    onOpenThreadReply = viewModel::openThreadReply,
-                                    onDismissThreadReply = viewModel::dismissThreadReply,
-                                    onReplyDraftChange = viewModel::updateReplyDraft,
-                                    onSubmitThreadReply = viewModel::submitThreadReply,
-                                    onToggleResolveThread = viewModel::toggleResolveThread,
-                                    onComposerDraftChange = viewModel::updateComposerDraft,
-                                    onInsertSuggestion = viewModel::insertSuggestion,
-                                    onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
-                                    onDismissComposer = viewModel::dismissLineComposer,
-                                    onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
-                                    onSubmitSingleComment = { viewModel.submitInlineComment(addToReview = false) },
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
-                                )
+                            if (targetFile.hunks.isEmpty()) {
+                                item(
+                                    key = "${targetFile.path}-empty-hunks",
+                                    contentType = "diff-empty-hunks",
+                                ) {
+                                    EmptyDiffHunkCard(file = targetFile)
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = targetFile.hunks,
+                                    key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
+                                    contentType = { _, _ -> "diff-hunk" },
+                                ) { idx, hunk ->
+                                    DiffHunkCard(
+                                        fileName = targetFile.path,
+                                        hunk = hunk,
+                                        hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
+                                        diffMode = uiState.diffMode,
+                                        wrapLines = uiState.wrapLines,
+                                        sharedHorizontalScroll = sharedHorizontalScroll,
+                                        activeComposerLine = uiState.activeComposerLine,
+                                        composerStartLine = uiState.composerStartLine,
+                                        composerSide = uiState.composerSide,
+                                        composerDraftFlow = viewModel.composerDraft,
+                                        hasPendingReview = uiState.hasPendingReview,
+                                        isSubmittingInlineComment = uiState.isSubmittingInlineComment,
+                                        rangeAnchorLine = uiState.rangeAnchorLine,
+                                        rangeAnchorSide = uiState.rangeAnchorSide,
+                                        activeReplyThreadId = uiState.activeReplyThreadId,
+                                        replyDraftFlow = viewModel.replyDraft,
+                                        isSubmittingReply = uiState.isSubmittingReply,
+                                        resolvingThreadIds = uiState.resolvingThreadIds,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        onLineClick = viewModel::onDiffLineClicked,
+                                        onCopyFeedback = { message ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(message)
+                                            }
+                                        },
+                                        onOpenThreadReply = viewModel::openThreadReply,
+                                        onDismissThreadReply = viewModel::dismissThreadReply,
+                                        onReplyDraftChange = viewModel::updateReplyDraft,
+                                        onSubmitThreadReply = viewModel::submitThreadReply,
+                                        onToggleResolveThread = viewModel::toggleResolveThread,
+                                        onComposerDraftChange = viewModel::updateComposerDraft,
+                                        onInsertSuggestion = viewModel::insertSuggestion,
+                                        onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
+                                        onDismissComposer = viewModel::dismissLineComposer,
+                                        onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
+                                        onSubmitSingleComment = { viewModel.submitInlineComment(addToReview = false) },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                    )
+                                }
                             }
 
                             if (unmatchedThreads.isNotEmpty()) {
@@ -992,9 +1001,150 @@ private fun DiffStickyHeader(
     }
 }
 
-private fun diffLineSideAndNumber(line: DiffLine): Pair<String, Int?> = when (line.type) {
+internal enum class EmptyDiffHunkReason {
+    RENAMED,
+    COPIED,
+    BINARY_OR_NO_CHANGES,
+    DELETED,
+    ADDED,
+    UNAVAILABLE,
+}
+
+internal fun resolveEmptyDiffHunkReason(file: DiffFile): EmptyDiffHunkReason {
+    val normalizedStatus = file.status.trim().lowercase()
+    return when {
+        normalizedStatus == "renamed" && file.additions == 0 && file.deletions == 0 -> EmptyDiffHunkReason.RENAMED
+        normalizedStatus == "copied" && file.additions == 0 && file.deletions == 0 -> EmptyDiffHunkReason.COPIED
+        normalizedStatus == "removed" || normalizedStatus == "deleted" -> EmptyDiffHunkReason.DELETED
+        normalizedStatus == "added" && file.additions == 0 && file.deletions == 0 -> EmptyDiffHunkReason.ADDED
+        file.additions == 0 && file.deletions == 0 -> EmptyDiffHunkReason.BINARY_OR_NO_CHANGES
+        else -> EmptyDiffHunkReason.UNAVAILABLE
+    }
+}
+
+@Composable
+private fun EmptyDiffHunkCard(
+    file: DiffFile,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val reason = remember(file.status, file.additions, file.deletions) {
+        resolveEmptyDiffHunkReason(file)
+    }
+    val (titleRes, bodyRes) = when (reason) {
+        EmptyDiffHunkReason.RENAMED -> R.string.pr_diff_empty_renamed_title to R.string.pr_diff_empty_renamed_body
+        EmptyDiffHunkReason.COPIED -> R.string.pr_diff_empty_copied_title to R.string.pr_diff_empty_copied_body
+        EmptyDiffHunkReason.BINARY_OR_NO_CHANGES ->
+            R.string.pr_diff_empty_binary_title to R.string.pr_diff_empty_binary_body
+        EmptyDiffHunkReason.DELETED -> R.string.pr_diff_empty_deleted_title to R.string.pr_diff_empty_deleted_body
+        EmptyDiffHunkReason.ADDED -> R.string.pr_diff_empty_added_title to R.string.pr_diff_empty_added_body
+        EmptyDiffHunkReason.UNAVAILABLE ->
+            R.string.pr_diff_empty_unavailable_title to R.string.pr_diff_empty_unavailable_body
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = LitHubControlShape,
+            color = extended.surfaceInset,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Code,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(titleRes),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = stringResource(bodyRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (file.additions > 0 || file.deletions > 0 || file.status.isNotBlank()) {
+                    Text(
+                        text = buildString {
+                            if (file.status.isNotBlank()) {
+                                append(file.status.replaceFirstChar { it.uppercase() })
+                            }
+                            if (file.additions > 0 || file.deletions > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append("+${file.additions} / -${file.deletions}")
+                            }
+                        },
+                        style = LitHubMonoMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun diffLineNumberForSide(line: DiffLine, side: String): Int? = when (line.type) {
+    DiffLineType.DELETE -> if (side.equals("LEFT", ignoreCase = true)) line.oldLineNumber else null
+    DiffLineType.ADD -> if (side.equals("RIGHT", ignoreCase = true)) line.newLineNumber ?: line.oldLineNumber else null
+    DiffLineType.CONTEXT -> if (side.equals("LEFT", ignoreCase = true)) {
+        line.oldLineNumber
+    } else {
+        line.newLineNumber ?: line.oldLineNumber
+    }
+}
+
+internal fun diffLineSideAndNumber(
+    line: DiffLine,
+    sideOverride: String? = null,
+): Pair<String, Int?> = when (line.type) {
     DiffLineType.DELETE -> "LEFT" to line.oldLineNumber
-    DiffLineType.ADD, DiffLineType.CONTEXT -> "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
+    DiffLineType.ADD -> "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
+    DiffLineType.CONTEXT -> if (sideOverride.equals("LEFT", ignoreCase = true)) {
+        "LEFT" to line.oldLineNumber
+    } else {
+        "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
+    }
+}
+
+internal fun diffLineMatchesComposer(
+    line: DiffLine,
+    activeComposerLine: Int?,
+    composerSide: String,
+): Boolean = activeComposerLine != null && diffLineNumberForSide(line, composerSide) == activeComposerLine
+
+internal fun selectDiffLinesForRange(
+    lines: List<DiffLine>,
+    composerRange: IntRange?,
+    composerSide: String,
+): ImmutableList<String> {
+    if (composerRange == null) {
+        return persistentListOf()
+    }
+    return lines
+        .filter { line ->
+            val number = diffLineNumberForSide(line, composerSide)
+            number != null && number in composerRange
+        }
+        .map { it.content }
+        .toImmutableList()
 }
 
 private fun threadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLine): Boolean {
@@ -1026,19 +1176,28 @@ private fun partitionThreadsForFile(
     return byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
 }
 
-private fun isDiffLineHighlighted(
+internal fun isDiffLineHighlighted(
     line: DiffLine,
     composerRange: IntRange?,
     composerSide: String,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
+    sideOverride: String? = null,
 ): Boolean {
-    val (side, number) = diffLineSideAndNumber(line)
-    if (number == null) return false
-    if (rangeAnchorLine != null && number == rangeAnchorLine && side.equals(rangeAnchorSide, ignoreCase = true)) {
+    if (sideOverride != null) {
+        val number = diffLineNumberForSide(line, sideOverride) ?: return false
+        if (rangeAnchorLine != null && number == rangeAnchorLine && sideOverride.equals(rangeAnchorSide, ignoreCase = true)) {
+            return true
+        }
+        if (composerRange != null && number in composerRange && sideOverride.equals(composerSide, ignoreCase = true)) {
+            return true
+        }
+        return false
+    }
+    if (rangeAnchorLine != null && diffLineNumberForSide(line, rangeAnchorSide) == rangeAnchorLine) {
         return true
     }
-    if (composerRange != null && number in composerRange && side.equals(composerSide, ignoreCase = true)) {
+    if (composerRange != null && diffLineNumberForSide(line, composerSide)?.let { it in composerRange } == true) {
         return true
     }
     return false
@@ -1072,10 +1231,7 @@ internal fun hasDiffHunkActivityBeyondCap(
         val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
         val rightLineNum = line.newLineNumber ?: line.oldLineNumber
         val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
-        val (lineSide, lineNumber) = diffLineSideAndNumber(line)
-        val hasComposerHere = activeComposerLine != null &&
-            lineNumber == activeComposerLine &&
-            lineSide.equals(composerSide, ignoreCase = true)
+        val hasComposerHere = diffLineMatchesComposer(line, activeComposerLine, composerSide)
         leftHasThread || rightHasThread || hasComposerHere
     }
 }
@@ -1188,17 +1344,11 @@ private fun DiffHunkCard(
     }
 
     val selectedDiffLines = remember(hunk.lines, composerRange, composerSide) {
-        if (composerRange == null) {
-            persistentListOf()
-        } else {
-            hunk.lines
-                .filter { line ->
-                    val (side, number) = diffLineSideAndNumber(line)
-                    number != null && number in composerRange && side.equals(composerSide, ignoreCase = true)
-                }
-                .map { it.content }
-                .toImmutableList()
-        }
+        selectDiffLinesForRange(
+            lines = hunk.lines,
+            composerRange = composerRange,
+            composerSide = composerSide,
+        )
     }
 
     val segments = remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
@@ -1235,11 +1385,8 @@ private fun DiffHunkCard(
                         }
                     }
                 }
-                val (lineSide, lineNumber) = diffLineSideAndNumber(line)
                 val hasComposerHere = !composerPlaced &&
-                    activeComposerLine != null &&
-                    lineNumber == activeComposerLine &&
-                    lineSide.equals(composerSide, ignoreCase = true)
+                    diffLineMatchesComposer(line, activeComposerLine, composerSide)
 
                 if (threadsHere.isNotEmpty() || hasComposerHere) {
                     flushRun()
@@ -1247,7 +1394,7 @@ private fun DiffHunkCard(
                         threadsHere.forEach { placedThreadIds.add(it.threadId) }
                         add(HunkSegment.ReviewThreads(threadsHere.toImmutableList()))
                     }
-                    if (hasComposerHere) {
+                    if (hasComposerHere && activeComposerLine != null) {
                         composerPlaced = true
                         add(
                             HunkSegment.Composer(
@@ -1564,6 +1711,7 @@ private fun SplitCodeRun(
                         composerSide = composerSide,
                         rangeAnchorLine = rangeAnchorLine,
                         rangeAnchorSide = rangeAnchorSide,
+                        sideOverride = "LEFT",
                     ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,
@@ -1582,6 +1730,7 @@ private fun SplitCodeRun(
                         composerSide = composerSide,
                         rangeAnchorLine = rangeAnchorLine,
                         rangeAnchorSide = rangeAnchorSide,
+                        sideOverride = "RIGHT",
                     ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,

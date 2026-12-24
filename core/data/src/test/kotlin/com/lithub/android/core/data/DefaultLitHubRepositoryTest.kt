@@ -2864,6 +2864,61 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
+    fun `getPullRequestDetailResult returns real failure cause on force refresh error while preserving cache`() =
+        runBlocking {
+            var shouldFailPr = false
+            val baseApi = fakeApi { methodName, _ ->
+                when (methodName) {
+                    "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                    "getRepo" -> sampleRepoDto(id = 22L, owner = "xihale", name = "lithub")
+                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                }
+            }
+            val api = object : GitHubApiService by baseApi {
+                override suspend fun getPullRequest(
+                    owner: String,
+                    repo: String,
+                    pullNumber: Int,
+                ): GitHubPullRequestDto {
+                    if (shouldFailPr) throw IOException("Connection reset")
+                    return GitHubPullRequestDto(
+                        id = 900L + pullNumber,
+                        number = pullNumber,
+                        title = "Cached PR #$pullNumber",
+                        body = "Body",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "octocat"),
+                        head = GitHubPullRequestBranchDto(ref = "feat", sha = ""),
+                        base = GitHubPullRequestBranchDto(ref = "main"),
+                        createdAt = "2026-01-01T00:00:00Z",
+                    )
+                }
+            }
+            val repository = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+            )
+
+            val initial = repository.getPullRequestDetailResult("xihale/lithub", 12)
+            assertTrue(initial.isSuccess)
+            assertEquals("Cached PR #12", initial.getOrThrow().title)
+
+            shouldFailPr = true
+            val failedRefresh = repository.withForceRefresh {
+                repository.getPullRequestDetailResult("xihale/lithub", 12)
+            }
+            assertTrue(failedRefresh.isFailure)
+            assertTrue(failedRefresh.exceptionOrNull() is IOException)
+
+            val fallbackCached = repository.withForceRefresh {
+                repository.getPullRequestDetail("xihale/lithub", 12)
+            }
+            assertEquals("Cached PR #12", fallbackCached?.title)
+        }
+
+    @Test
     fun `updateRepoSettings invalidates cached repoMetadata so subsequent reads fetch updated settings`() = runBlocking {
         val getRepoCalls = AtomicInteger(0)
         var allowMergeCommit = true

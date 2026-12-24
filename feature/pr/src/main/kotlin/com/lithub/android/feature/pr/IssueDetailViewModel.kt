@@ -89,6 +89,7 @@ data class IssueDetailUiState(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelinePaginationError: GitHubError? = null,
     val isTracked: Boolean = false,
     val snackbarMessage: String? = null,
     val snackbarError: GitHubError? = null,
@@ -203,6 +204,7 @@ class IssueDetailViewModel internal constructor(
                     isUpdatingLock = false,
                     timelineEvents = persistentListOf(),
                     isLoadingTimeline = false,
+                    timelinePaginationError = null,
                     timelineCurrentPage = 0,
                     timelineLastPage = null,
                     timelineHasMore = false,
@@ -326,7 +328,7 @@ class IssueDetailViewModel internal constructor(
 
         loadMoreTimelineJob?.cancel()
         loadMoreTimelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingMoreTimeline = true) }
+            _uiState.update { it.copy(isLoadingMoreTimeline = true, timelinePaginationError = null) }
             repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     _uiState.update { current ->
@@ -339,15 +341,19 @@ class IssueDetailViewModel internal constructor(
                             timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
                             timelineHasMore = pageResult.hasNextPage,
                             isLoadingMoreTimeline = false,
+                            timelinePaginationError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _uiState.update { current ->
                         if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
                             return@update current
                         }
-                        current.copy(isLoadingMoreTimeline = false)
+                        current.copy(
+                            isLoadingMoreTimeline = false,
+                            timelinePaginationError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }
@@ -357,7 +363,13 @@ class IssueDetailViewModel internal constructor(
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
         timelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            _uiState.update {
+                it.copy(
+                    isLoadingTimeline = true,
+                    isLoadingMoreTimeline = false,
+                    timelinePaginationError = null,
+                )
+            }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1) }
             } else {

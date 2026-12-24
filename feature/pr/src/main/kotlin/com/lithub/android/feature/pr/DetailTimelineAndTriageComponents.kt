@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
@@ -38,12 +40,13 @@ internal fun DetailTimelineEffects(
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
     isLoadingTimeline: Boolean,
+    timelinePaginationError: GitHubError? = null,
     onMarkScrolled: () -> Unit,
     onHighlightedCommentChange: (Long?) -> Unit,
     getHighlightedCommentId: () -> Long?,
     onLoadNextTimelinePage: () -> Unit,
 ) {
-    val loadingMoreTrailingCount = if (isLoadingMoreTimeline) 1 else 0
+    val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelinePaginationError != null) 1 else 0
     val useTimelineBranch = timelinePartition.displayEvents.isNotEmpty()
     val targetOffsetFromEnd = remember(
         targetCommentId,
@@ -76,8 +79,10 @@ internal fun DetailTimelineEffects(
         timelineHasMore,
         isLoadingMoreTimeline,
         isLoadingTimeline,
+        timelinePaginationError,
     ) {
-        if (!timelineHasMore || isLoadingMoreTimeline || isLoadingTimeline) {
+        val canAutoPaginate = timelineHasMore && !isLoadingMoreTimeline && timelinePaginationError == null
+        if (!canAutoPaginate || isLoadingTimeline) {
             return@LaunchedEffect
         }
         snapshotFlow {
@@ -101,10 +106,12 @@ internal data class DetailTimelineKeys(
     val lowSignalEventPrefix: String,
     val extraCommentPrefix: String,
     val loadingMoreKey: String,
+    val paginationErrorKey: String,
     val emptyCommentsKey: String,
     val commentContentType: String,
     val eventContentType: String,
     val loadingContentType: String,
+    val paginationErrorContentType: String,
     val emptyCommentsContentType: Any? = null,
     val commentStateKeyPrefix: String,
     val commentHighlightLabel: String,
@@ -116,10 +123,12 @@ internal val IssueDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "issue-timeline-low",
     extraCommentPrefix = "issue-extra-comment",
     loadingMoreKey = "issue-timeline-loading-more",
+    paginationErrorKey = "issue-timeline-pagination-error",
     emptyCommentsKey = "issue-no-comments",
     commentContentType = "issue_comment",
     eventContentType = "issue_timeline_event",
     loadingContentType = "issue_timeline_loading",
+    paginationErrorContentType = "issue_timeline_pagination_error",
     emptyCommentsContentType = null,
     commentStateKeyPrefix = "issue-comment",
     commentHighlightLabel = "issueCommentHighlight",
@@ -131,10 +140,12 @@ internal val PrDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "timeline-low",
     extraCommentPrefix = "extra-comment",
     loadingMoreKey = "pr-timeline-loading-more",
+    paginationErrorKey = "pr-timeline-pagination-error",
     emptyCommentsKey = "pr-no-comments",
     commentContentType = "timeline-comment",
     eventContentType = "timeline-event",
     loadingContentType = "timeline-loading",
+    paginationErrorContentType = "timeline-pagination-error",
     emptyCommentsContentType = "comments-empty",
     commentStateKeyPrefix = "pr-comment",
     commentHighlightLabel = "prCommentHighlight",
@@ -152,6 +163,7 @@ internal fun LazyListScope.detailTimelineItems(
     timelineEventsExpanded: Boolean,
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
+    timelinePaginationError: GitHubError? = null,
     keys: DetailTimelineKeys,
     isPullRequest: Boolean,
     fallbackCloseReason: String? = null,
@@ -169,6 +181,7 @@ internal fun LazyListScope.detailTimelineItems(
     onOpenUrl: (String) -> Unit,
 ) {
     val displayEvents = partition.displayEvents
+
     @Composable
     fun CommentRow(comment: TimelineComment, index: Int) {
         val canEditOrDelete = comment.databaseId > 0L &&
@@ -188,8 +201,10 @@ internal fun LazyListScope.detailTimelineItems(
             highlightLabel = keys.commentHighlightLabel,
             surfaceColor = slabColor,
             isHighlighted = highlightedCommentId != null &&
-                (comment.databaseId == highlightedCommentId ||
-                    comment.id == highlightedCommentId.toString()),
+                (
+                    comment.databaseId == highlightedCommentId ||
+                        comment.id == highlightedCommentId.toString()
+                    ),
             showPendingSyncBadge = showPendingSyncBadge,
             onUserClick = onUserClick,
             onOpenUrl = onOpenUrl,
@@ -257,7 +272,9 @@ internal fun LazyListScope.detailTimelineItems(
                     onToggle = {
                         val nextExpanded = !timelineEventsExpanded
                         onTimelineEventsExpandedChange(nextExpanded)
-                        if (nextExpanded && timelineHasMore && !isLoadingMoreTimeline) {
+                        val canAutoPaginate =
+                            timelineHasMore && !isLoadingMoreTimeline && timelinePaginationError == null
+                        if (nextExpanded && canAutoPaginate) {
                             onLoadNextTimelinePage()
                         }
                     },
@@ -306,6 +323,14 @@ internal fun LazyListScope.detailTimelineItems(
                         strokeWidth = 2.dp,
                     )
                 }
+            }
+        } else if (timelinePaginationError != null) {
+            item(key = keys.paginationErrorKey, contentType = keys.paginationErrorContentType) {
+                LitHubInlineStatusPill(
+                    message = timelinePaginationError.asString(),
+                    onRetry = onLoadNextTimelinePage,
+                    retryLabel = stringResource(R.string.pr_action_retry),
+                )
             }
         }
     } else if (comments.isEmpty()) {

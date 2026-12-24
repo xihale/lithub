@@ -128,4 +128,17 @@
     <string name="pr_no_commits_found">No commits found on this pull request.</string>
     <string name="pr_suggested_change">Suggested change</string>
     <string name="pr_delete_selected_lines">Delete selected line(s)</string>
+    <string name="pr_edit_pull_request">Edit pull request</string>
+    <string name="pr_diff_empty_renamed_title">File renamed without changes</string>
+    <string name="pr_diff_empty_renamed_body">This file was renamed without textual diff lines to display.</string>
+    <string name="pr_diff_empty_copied_title">File copied without changes</string>
+    <string name="pr_diff_empty_copied_body">This file was copied without textual diff lines to display.</string>
+    <string name="pr_diff_empty_binary_title">Binary file or no diff lines</string>
+    <string name="pr_diff_empty_binary_body">No textual line changes are available to display for this file.</string>
+    <string name="pr_diff_empty_deleted_title">File removed</string>
+    <string name="pr_diff_empty_deleted_body">Diff lines for this deleted file are not available.</string>
+    <string name="pr_diff_empty_added_title">File added</string>
+    <string name="pr_diff_empty_added_body">Diff lines for this added file are not available.</string>
+    <string name="pr_diff_empty_unavailable_title">Diff not available</string>
+    <string name="pr_diff_empty_unavailable_body">GitHub omitted the patch for this file because it is binary, too large, or truncated.</string>
 </resources>

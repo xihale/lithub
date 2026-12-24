@@ -373,6 +373,111 @@ class UnsavedChangesGuardViewModelTest {
         }
     }
 
+    @Test
+    fun prDetail_editPrSheet_gatesPermissionGuardsDirtyAndPersistsViaUpdatePullRequest() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val readOnlyPr = PullRequestDetail(
+            id = "pr-readonly",
+            repoFullName = "octocat/hello",
+            number = 10,
+            title = "Read-only PR",
+            body = "Read-only body",
+            authorLogin = "bob",
+            state = PrState.OPEN,
+            sourceBranch = "feat",
+            targetBranch = "main",
+            createdAtRelative = "1h ago",
+            additions = 1,
+            deletions = 0,
+            changedFilesCount = 1,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+            viewerCanClose = false,
+            viewerCanWrite = false,
+            viewerCanMerge = false,
+            isViewerAuthor = false,
+        )
+        val readOnlyRepo = FakePrRepository(prDetail = readOnlyPr)
+        val readOnlyVm = PrDetailViewModel(readOnlyRepo, FakeAuthRepository("alice"), scope, Dispatchers.Unconfined)
+        val readOnlyCollector = scope.launch { readOnlyVm.uiState.collect {} }
+
+        val editablePr = readOnlyPr.copy(
+            id = "pr-editable",
+            number = 11,
+            title = "Original PR title",
+            body = "Original PR body",
+            authorLogin = "alice",
+            isViewerAuthor = true,
+            viewerCanClose = true,
+        )
+        val updatePrGate = CompletableDeferred<Result<PullRequestDetail>>()
+        val editableRepo = FakePrRepository(prDetail = editablePr, updatePullRequestDeferred = updatePrGate)
+        val vm = PrDetailViewModel(editableRepo, FakeAuthRepository("alice"), scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            // Unauthorized user cannot open edit sheet
+            readOnlyVm.bind("octocat/hello", 10)
+            assertFalse(readOnlyVm.uiState.value.canEdit)
+            readOnlyVm.openEditSheet()
+            assertFalse(readOnlyVm.uiState.value.isEditSheetOpen)
+
+            // Authorized user can open edit sheet prefilled with title and body
+            vm.bind("octocat/hello", 11)
+            assertTrue(vm.uiState.value.canEdit)
+            vm.openEditSheet()
+            assertTrue(vm.uiState.value.isEditSheetOpen)
+            assertEquals("Original PR title", vm.uiState.value.editTitleDraft)
+            assertEquals("Original PR body", vm.uiState.value.editBodyDraft)
+            assertFalse(vm.uiState.value.hasUnsavedPrEdit)
+
+            // Clean dismiss closes immediately without dialog
+            vm.requestDismissEditSheet()
+            assertFalse(vm.uiState.value.isEditSheetOpen)
+            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
+
+            // Dirty edit shows discard confirmation dialog
+            vm.openEditSheet()
+            vm.updateEditTitle("Updated PR title")
+            vm.updateEditBody("Updated PR body")
+            assertTrue(vm.uiState.value.hasUnsavedPrEdit)
+
+            vm.requestDismissEditSheet()
+            assertTrue(vm.uiState.value.showEditPrDiscardDialog)
+            assertTrue(vm.uiState.value.isEditSheetOpen)
+
+            vm.keepEditingPr()
+            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
+            assertEquals("Updated PR title", vm.uiState.value.editTitleDraft)
+
+            vm.dismissEditSheet()
+            assertFalse(vm.uiState.value.isEditSheetOpen)
+            assertFalse(vm.uiState.value.hasUnsavedPrEdit)
+
+            // Save calls updatePullRequest, blocks dismiss while in-flight, and updates PR header on success
+            vm.openEditSheet()
+            vm.updateEditTitle("Final PR title")
+            vm.updateEditBody("Final PR body")
+            vm.savePrEdit()
+            assertTrue(vm.uiState.value.isSavingEdit)
+            vm.requestDismissEditSheet()
+            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
+
+            updatePrGate.complete(
+                Result.success(
+                    editablePr.copy(title = "Final PR title", body = "Final PR body"),
+                ),
+            )
+            assertFalse(vm.uiState.value.isSavingEdit)
+            assertFalse(vm.uiState.value.isEditSheetOpen)
+            assertEquals("Final PR title", vm.uiState.value.pr?.title)
+            assertEquals("Final PR body", vm.uiState.value.pr?.body)
+            assertEquals("Final PR title" to "Final PR body", editableRepo.lastUpdatedPrTitleAndBody)
+        } finally {
+            readOnlyCollector.cancel()
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
     private fun sampleDiffFiles(): List<DiffFile> = listOf(
         DiffFile(
             path = "src/A.kt",
@@ -403,8 +508,10 @@ class UnsavedChangesGuardViewModelTest {
         private val createThreadDeferred: CompletableDeferred<Result<PrReviewThread>>? = null,
         private val replyThreadDeferred: CompletableDeferred<Result<PrReviewThreadComment>>? = null,
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
+        private val updatePullRequestDeferred: CompletableDeferred<Result<PullRequestDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
     ) : LitHubRepository by unimplementedRepo {
+        var lastUpdatedPrTitleAndBody: Pair<String?, String?>? = null
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(diffFiles)
 
         override suspend fun getPullRequestFilesPaged(
@@ -486,6 +593,23 @@ class UnsavedChangesGuardViewModelTest {
         override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
 
         override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
+
+        override suspend fun updatePullRequest(
+            repoFullName: String,
+            prNumber: Int,
+            title: String?,
+            body: String?,
+            state: String?,
+        ): Result<PullRequestDetail> {
+            lastUpdatedPrTitleAndBody = title to body
+            return updatePullRequestDeferred?.await()
+                ?: Result.success(
+                    requireNotNull(prDetail).copy(
+                        title = title ?: prDetail.title,
+                        body = body ?: prDetail.body,
+                    ),
+                )
+        }
 
         override suspend fun getPullRequestReviews(
             owner: String,

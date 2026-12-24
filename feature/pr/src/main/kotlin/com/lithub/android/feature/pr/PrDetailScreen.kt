@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,6 +116,7 @@ import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -327,11 +329,21 @@ fun PrDetailScreen(
                             },
                         )
                     }
-                    if (canMerge || canClose || uiState.canToggleDraft || uiState.canTriage) {
+                    if (uiState.canEdit || canMerge || canClose || uiState.canToggleDraft || uiState.canTriage) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
                             color = extendedTopBar.hairline,
                             modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    if (uiState.canEdit) {
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_edit_pull_request),
+                            leadingIcon = LitHubIcons.Edit,
+                            onClick = {
+                                dismiss()
+                                viewModel.openEditSheet()
+                            },
                         )
                     }
                     if (uiState.canToggleDraft) {
@@ -530,6 +542,7 @@ fun PrDetailScreen(
                             timelineHasMore = uiState.timelineHasMore,
                             isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
                             isLoadingTimeline = uiState.isLoadingTimeline,
+                            timelinePaginationError = uiState.timelinePaginationError,
                             onMarkScrolled = { hasScrolledToTargetComment = true },
                             onHighlightedCommentChange = { highlightedCommentId = it },
                             getHighlightedCommentId = { highlightedCommentId },
@@ -544,26 +557,14 @@ fun PrDetailScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            if (uiState.errorMessage != null) {
+                            val staleError = uiState.errorMessage
+                            if (staleError != null) {
                                 item(key = "pr-error-banner", contentType = "error-banner") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f))
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = uiState.errorMessage?.asString().orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LitHubTheme.extendedColors.coral,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = viewModel::refresh) {
-                                            Text(stringResource(R.string.pr_action_retry))
-                                        }
-                                    }
+                                    LitHubInlineStatusPill(
+                                        message = staleError.asString(),
+                                        onRetry = viewModel::refresh,
+                                        retryLabel = stringResource(R.string.pr_action_retry),
+                                    )
                                 }
                             }
 
@@ -576,6 +577,13 @@ fun PrDetailScreen(
                                     canDeleteHeadBranch = uiState.canDeleteHeadBranch,
                                     isDeletingHeadBranch = uiState.isDeletingHeadBranch,
                                     isHeadBranchDeleted = uiState.isHeadBranchDeleted,
+                                    onCopyTitle = {
+                                        copyToClipboard(
+                                            "Pull request title",
+                                            loadedPr.title,
+                                            "Copied pull request title",
+                                        )
+                                    },
                                     onUserClick = onUserClick,
                                     onOpenCommits = viewModel::openCommitsSheet,
                                     onEditTriage = viewModel::openTriagePicker,
@@ -695,6 +703,7 @@ fun PrDetailScreen(
                                 timelineEventsExpanded = timelineEventsExpanded,
                                 timelineHasMore = uiState.timelineHasMore,
                                 isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                                timelinePaginationError = uiState.timelinePaginationError,
                                 keys = PrDetailTimelineKeys,
                                 isPullRequest = true,
                                 showPendingSyncBadge = true,
@@ -810,6 +819,22 @@ fun PrDetailScreen(
             onUserClick = onUserClick,
             onRetry = viewModel::openCommitsSheet,
             onDismiss = viewModel::dismissCommitsSheet,
+        )
+    }
+
+    if (uiState.isEditSheetOpen) {
+        EditPullRequestBottomSheet(
+            titleDraft = uiState.editTitleDraft,
+            bodyDraft = uiState.editBodyDraft,
+            isSaving = uiState.isSavingEdit,
+            hasUnsavedChanges = uiState.hasUnsavedPrEdit,
+            showDiscardDialog = uiState.showEditPrDiscardDialog,
+            onTitleChange = viewModel::updateEditTitle,
+            onBodyChange = viewModel::updateEditBody,
+            onDismiss = viewModel::requestDismissEditSheet,
+            onKeepEditing = viewModel::keepEditingPr,
+            onConfirmDiscard = viewModel::dismissEditSheet,
+            onSave = viewModel::savePrEdit,
         )
     }
 
@@ -1014,6 +1039,7 @@ private fun PrHeaderBlock(
     canDeleteHeadBranch: Boolean,
     isDeletingHeadBranch: Boolean,
     isHeadBranchDeleted: Boolean,
+    onCopyTitle: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenCommits: () -> Unit,
     onEditTriage: (TriagePickerKind) -> Unit,
@@ -1043,6 +1069,14 @@ private fun PrHeaderBlock(
                 text = pr.title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(LitHubControlShape)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = onCopyTitle,
+                        onLongClickLabel = "Copy pull request title",
+                    ),
             )
 
             FlowRow(
@@ -2047,5 +2081,49 @@ private fun PrCommitsBottomSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EditPullRequestBottomSheet(
+    titleDraft: String,
+    bodyDraft: String,
+    isSaving: Boolean,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
+    onTitleChange: (String) -> Unit,
+    onBodyChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onSave: () -> Unit,
+) {
+    DetailEditSheetScaffold(
+        title = stringResource(R.string.pr_edit_pull_request),
+        isSaving = isSaving,
+        canSave = titleDraft.isNotBlank(),
+        contentHorizontalPadding = 20.dp,
+        hasUnsavedChanges = hasUnsavedChanges,
+        showDiscardDialog = showDiscardDialog,
+        onDismiss = onDismiss,
+        onKeepEditing = onKeepEditing,
+        onConfirmDiscard = onConfirmDiscard,
+        onSave = onSave,
+    ) {
+        LitHubOutlinedTextField(
+            value = titleDraft,
+            onValueChange = onTitleChange,
+            label = { Text(stringResource(R.string.pr_field_title)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        LitHubOutlinedTextField(
+            value = bodyDraft,
+            onValueChange = onBodyChange,
+            label = { Text(stringResource(R.string.pr_field_description_md)) },
+            minLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

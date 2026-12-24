@@ -1045,19 +1045,25 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? {
-        val (owner, repo) = splitRepoFullName(repoFullName) ?: return null
+    override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
+        getPullRequestDetailResult(repoFullName, number).getOrElse {
+            prDetailsCache.value[prCacheKey(repoFullName, number)]
+        }
+
+    override suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
         val repoKey = "${owner.lowercase()}/${repo.lowercase()}"
         val cacheKey = prCacheKey("$owner/$repo", number)
         val forceRefresh = httpCacheController.isForceRefreshActive
-        if (!forceRefresh) {
+        val freshCached = if (!forceRefresh) {
             val storedAt = prDetailsStoredAtMs[cacheKey]
             val cached = prDetailsCache.value[cacheKey]
-            if (cached != null && storedAt != null && clock() - storedAt <= PR_DETAIL_TTL_MS) {
-                return cached
-            }
+            if (cached != null && storedAt != null && clock() - storedAt <= PR_DETAIL_TTL_MS) cached else null
+        } else {
+            null
         }
-        return coroutineScope {
+        return freshCached?.let { Result.success(it) } ?: coroutineScope {
             val cachedOverview = if (!forceRefresh) memoryCache.repoOverviews.getFresh(repoKey) else null
             val cachedPermissions = if (!forceRefresh && cachedOverview != null) {
                 repoPermissionsCache[repoKey] ?: cachedOverview.toCachedPermissions()
@@ -1067,7 +1073,6 @@ class DefaultLitHubRepository private constructor(
 
             val prDeferred = async {
                 runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
-                    .getOrNull()
             }
             val commentsDeferred = async {
                 runCatchingLogged("Failed to fetch comments") {
@@ -1097,12 +1102,16 @@ class DefaultLitHubRepository private constructor(
                 }
             }
 
-            val prDto = prDeferred.await()
+            val prResult = prDeferred.await()
+            val prDto = prResult.getOrNull()
             if (prDto == null) {
                 commentsDeferred.cancel()
                 repoDeferred?.cancel()
                 viewerLoginDeferred?.cancel()
-                return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
+                return@coroutineScope Result.failure(
+                    prResult.exceptionOrNull()
+                        ?: IllegalStateException("Unable to load pull request $owner/$repo#$number"),
+                )
             }
 
             val comments = commentsDeferred.await()
@@ -1150,7 +1159,7 @@ class DefaultLitHubRepository private constructor(
                     loadGeneration = loadGeneration,
                 )
             }
-            detail
+            Result.success(detail)
         }
     }
 
