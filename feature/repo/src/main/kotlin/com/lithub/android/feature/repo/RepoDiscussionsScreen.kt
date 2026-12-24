@@ -50,7 +50,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.lithub.android.core.data.ComposerAutocompleteController
+import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
@@ -62,6 +65,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
@@ -76,6 +80,8 @@ import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.DiscussionDetail
@@ -83,6 +89,8 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.SavedReply
+import com.lithub.android.core.model.SimpleUser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -91,8 +99,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -128,11 +138,54 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
     private val _uiState = MutableStateFlow(RepoDiscussionsUiState())
     val uiState: StateFlow<RepoDiscussionsUiState> = _uiState.asStateFlow()
 
+    private val autocompleteController = ComposerAutocompleteController(
+        repository = repository,
+        scope = viewModelScope,
+    )
+
+    val savedReplies: StateFlow<List<SavedReply>> = repository.observeSavedReplies()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
     private var listJob: Job? = null
     private var detailJob: Job? = null
     private val discussionsByCategoryCache = mutableMapOf<String?, DiscussionsCacheEntry>()
 
+    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+        autocompleteController.onTriggerChanged(kind, query)
+    }
+
+    private fun seedParticipantsFromDiscussion(detail: DiscussionDetail) {
+        val participants = buildList {
+            if (detail.summary.authorLogin.isNotBlank()) {
+                add(
+                    SimpleUser(
+                        login = detail.summary.authorLogin,
+                        avatarUrl = detail.summary.authorAvatarUrl,
+                    ),
+                )
+            }
+            detail.comments.forEach { comment ->
+                if (comment.authorLogin.isNotBlank()) {
+                    add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+                }
+                comment.replies.forEach { reply ->
+                    if (reply.authorLogin.isNotBlank()) {
+                        add(SimpleUser(login = reply.authorLogin, avatarUrl = reply.authorAvatarUrl))
+                    }
+                }
+            }
+        }
+        autocompleteController.seedParticipants(participants)
+    }
+
     fun bind(owner: String, repo: String) {
+        autocompleteController.bindRepo(owner, repo)
         val current = _uiState.value
         if (current.owner == owner && current.repo == repo && (current.isLoadingList || current.hasLoaded)) {
             return
@@ -551,6 +604,7 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
         detailJob = viewModelScope.launch {
             repository.getDiscussionDetail(owner, repo, number).fold(
                 onSuccess = { detail ->
+                    seedParticipantsFromDiscussion(detail)
                     _uiState.update { current ->
                         if (current.owner != owner || current.repo != repo) return@update current
                         current.copy(
@@ -605,9 +659,16 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<Gi
 }
 
 @Composable
-fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
+fun RepoDiscussionsSheet(
+    owner: String,
+    repo: String,
+    onDismiss: () -> Unit,
+    onOpenSavedReplies: (() -> Unit)? = null,
+) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var showCreateDialog by remember { mutableStateOf(false) }
 
@@ -685,6 +746,13 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
                         onSubmitComment = viewModel::submitComment,
                         onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        savedReplies = savedReplies,
+                        onOpenSavedRepliesSettings = onOpenSavedReplies,
+                        composerSuggestions = composerAutocomplete.suggestions,
+                        isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                        onComposerTriggerChanged = { trigger ->
+                            viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -724,6 +792,13 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                             body = body,
                             onSuccess = { showCreateDialog = false },
                         )
+                    },
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    composerSuggestions = composerAutocomplete.suggestions,
+                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                    onComposerTriggerChanged = { trigger ->
+                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                     },
                 )
             }
@@ -1058,6 +1133,11 @@ private fun DiscussionDetailBody(
     onSubmitComment: (String, () -> Unit) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val detail = uiState.activeDetail
     val extended = LitHubTheme.extendedColors
@@ -1188,6 +1268,11 @@ private fun DiscussionDetailBody(
                             commentDraft = ""
                         }
                     },
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                    composerSuggestions = composerSuggestions,
+                    isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                    onComposerTriggerChanged = onComposerTriggerChanged,
                 )
             }
         }
@@ -1522,6 +1607,11 @@ private fun DiscussionCommentComposer(
     isSubmitting: Boolean,
     focusRequester: FocusRequester,
     onSubmit: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     LitHubCommentComposerBar(
@@ -1535,6 +1625,11 @@ private fun DiscussionCommentComposer(
         applyBottomInsets = false,
         submitContentDescription = if (replyingTo != null) "Post reply" else "Post comment",
         surfaceColor = extended.codeWell,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = composerSuggestions,
+        isLoadingSuggestions = isLoadingComposerSuggestions,
+        onTriggerChanged = onComposerTriggerChanged,
         contextBanner = if (replyingTo != null) {
             {
                 Row(
@@ -1578,6 +1673,11 @@ private fun CreateDiscussionComposerContent(
     isScopeError: Boolean,
     onDismiss: () -> Unit,
     onCreate: (categoryId: String, title: String, body: String) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var selectedCategoryId by remember(categories, initialCategoryId) {
@@ -1733,15 +1833,19 @@ private fun CreateDiscussionComposerContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                LitHubOutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text("Body (Markdown)") },
-                    minLines = 8,
+                LitHubMarkdownComposer(
+                    text = body,
+                    onTextChange = { body = it },
+                    placeholder = "Body (Markdown)",
                     enabled = !isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 200.dp),
+                    minEditorHeight = 180.dp,
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                    suggestions = composerSuggestions,
+                    isLoadingSuggestions = isLoadingComposerSuggestions,
+                    onTriggerChanged = onComposerTriggerChanged,
+                    horizontalContentPadding = 0.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

@@ -5,14 +5,18 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.ComposerAutocompleteController
+import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
@@ -131,6 +135,15 @@ class IssueDetailViewModel internal constructor(
     )
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
 
+    private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
+    val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
+
+    private val autocompleteController = ComposerAutocompleteController(
+        repository = repository,
+        scope = scope,
+    )
+    val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
     private var loadJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
@@ -145,9 +158,19 @@ class IssueDetailViewModel internal constructor(
                 _uiState.update { it.copy(currentUserLogin = login) }
             }
         }
+        scope.launch {
+            repository.observeSavedReplies().collect { replies ->
+                _savedReplies.value = replies
+            }
+        }
+    }
+
+    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+        autocompleteController.onTriggerChanged(kind, query)
     }
 
     fun bind(owner: String, repo: String, issueNumber: Int) {
+        autocompleteController.bindRepo(owner, repo)
         val current = _uiState.value
         val sameIssue = current.owner == owner && current.repo == repo && current.issueNumber == issueNumber
         if (sameIssue && (current.issue != null || loadJob?.isActive == true)) {
@@ -420,6 +443,23 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
+    private fun seedParticipantsFromIssue(detail: IssueDetail) {
+        val participants = buildList {
+            if (detail.author.isNotBlank()) {
+                add(SimpleUser(login = detail.author, avatarUrl = detail.authorAvatarUrl))
+            }
+            detail.assignees.forEach { login ->
+                if (login.isNotBlank()) add(SimpleUser(login = login))
+            }
+            detail.comments.forEach { comment ->
+                if (comment.authorLogin.isNotBlank()) {
+                    add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+                }
+            }
+        }
+        autocompleteController.seedParticipants(participants)
+    }
+
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         loadJob?.cancel()
         loadJob = scope.launch {
@@ -437,6 +477,7 @@ class IssueDetailViewModel internal constructor(
             }
             result
                 .onSuccess { detail ->
+                    seedParticipantsFromIssue(detail)
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state

@@ -1534,6 +1534,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1550,6 +1551,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1571,6 +1573,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1590,6 +1593,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1606,6 +1610,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1622,6 +1627,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1638,6 +1644,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1654,6 +1661,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1670,6 +1678,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1686,6 +1695,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1705,6 +1715,7 @@ private fun LitHubAppShell(
                                 onIssueClick = onOpenIssue,
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1719,6 +1730,7 @@ private fun LitHubAppShell(
                                 onOpenDiff = onOpenDiff,
                                 onUserClick = onOpenUser,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }
@@ -1746,6 +1758,7 @@ private fun LitHubAppShell(
                                 onUserClick = onOpenUser,
                                 onRepoClick = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSavedReplies = onOpenSavedReplies,
                             )
                         }
                     }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.ComposerAutocompleteController
+import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.download.FileDownloadController
 import com.lithub.android.core.model.AuthState
@@ -11,6 +13,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.DownloadTask
@@ -27,6 +30,7 @@ import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
@@ -460,6 +464,35 @@ class RepoViewModel internal constructor(
     private val forksCache = mutableMapOf<ForksCacheKey, ForksCacheEntry>()
     private var codeBrowserRequestId = 0L
 
+    private val autocompleteController = ComposerAutocompleteController(
+        repository = repository,
+        scope = viewModelScope,
+    )
+
+    val savedReplies: StateFlow<List<SavedReply>> = repository.observeSavedReplies()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
+    init {
+        viewModelScope.launch {
+            sheetStates
+                .map { it.issuesSheet.issues to it.pullRequestsSheet.pullRequests }
+                .distinctUntilChanged()
+                .collect { (issues, prs) ->
+                    autocompleteController.seedReferences(issues = issues, pullRequests = prs)
+                }
+        }
+    }
+
+    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+        autocompleteController.onTriggerChanged(kind, query)
+    }
+
     private fun fileCacheKey(key: RepoKey, branch: String?, path: String): String =
         "${key.owner.lowercase()}/${key.name.lowercase()}:${branch.orEmpty()}:$path"
 
@@ -610,6 +643,7 @@ class RepoViewModel internal constructor(
     ) {
         if (owner.isBlank() || name.isBlank()) return
         val next = RepoKey(owner = owner.trim(), name = name.trim())
+        autocompleteController.bindRepo(next.owner, next.name)
         if (repoKey.value != next) {
             loadRepoJob?.cancel()
             issuesLoadJob?.cancel()

@@ -1,6 +1,8 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.SavedReply
 
 import com.lithub.android.core.designsystem.component.asString
 
@@ -87,12 +89,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -1100,6 +1104,11 @@ internal fun RepoIssuesScreen(
     onDismissComposer: () -> Unit,
     onCreateIssue: (title: String, body: String) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1239,6 +1248,11 @@ internal fun RepoIssuesScreen(
                 isSubmitting = state.isCreatingIssue,
                 onCancel = onDismissComposer,
                 onSubmit = onCreateIssue,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
             )
         },
         itemContent = { issue ->
@@ -1413,26 +1427,17 @@ private fun NewIssueComposerContent(
     isSubmitting: Boolean,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var title by remember { mutableStateOf("") }
     var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
     val bodyFocusRequester = remember { FocusRequester() }
-    val bodyScrollState = rememberScrollState()
     val canSubmit = title.isNotBlank() && !isSubmitting
-
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = bodyValue.text
-        val start = bodyValue.selection.start.coerceIn(0, text.length)
-        val end = bodyValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue = TextFieldValue(
-            text = updated,
-            selection = TextRange(nextCursor),
-        )
-        bodyFocusRequester.requestFocus()
-    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1552,90 +1557,22 @@ private fun NewIssueComposerContent(
 
             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
-            // Full-height borderless Markdown body canvas
-            Box(
+            LitHubMarkdownComposer(
+                value = bodyValue,
+                onValueChange = { bodyValue = it },
+                placeholder = "Describe the issue, steps to reproduce, or add Markdown…",
+                enabled = !isSubmitting,
+                fillAvailableHeight = true,
+                focusRequester = bodyFocusRequester,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                suggestions = composerSuggestions,
+                isLoadingSuggestions = isLoadingComposerSuggestions,
+                onTriggerChanged = onComposerTriggerChanged,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(bodyScrollState)
-                    .clickable(enabled = !isSubmitting) {
-                        bodyFocusRequester.requestFocus()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            ) {
-                if (bodyValue.text.isEmpty()) {
-                    Text(
-                        text = "Describe the issue, steps to reproduce, or add Markdown…",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = extended.textTertiary,
-                    )
-                }
-                BasicTextField(
-                    value = bodyValue,
-                    onValueChange = { bodyValue = it },
-                    enabled = !isSubmitting,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 240.dp)
-                        .focusRequester(bodyFocusRequester),
-                )
-            }
-
-            // Docked flat Markdown helper bar above keyboard / navigation bar
-            LitHubHairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val shortcuts = listOf(
-                        "H" to ("## " to 3),
-                        "B" to ("****" to 2),
-                        "`" to ("``" to 1),
-                        "Task" to ("- [ ] " to 6),
-                        "Code" to ("```\n\n```" to 4),
-                    )
-                    shortcuts.forEach { (label, insertion) ->
-                        val (snippet, offset) = insertion
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable(enabled = !isSubmitting) {
-                                    insertMarkdown(snippet, offset)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "Markdown",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
+                    .fillMaxWidth(),
+            )
         }
     }
 }
@@ -1665,6 +1602,11 @@ internal fun RepoPullRequestsScreen(
     onRetryBranches: () -> Unit,
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1768,6 +1710,11 @@ internal fun RepoPullRequestsScreen(
                 onRetryBranches = onRetryBranches,
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
             )
         },
         itemContent = { pr ->
@@ -1797,6 +1744,11 @@ private fun CreatePullRequestSheetContent(
     onRetryBranches: () -> Unit,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val branchNames = remember(branches, defaultBranch, activeBranch) {
@@ -1966,14 +1918,18 @@ private fun CreatePullRequestSheetContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            LitHubOutlinedTextField(
-                value = body,
-                onValueChange = { body = it },
-                label = { Text("Description (Markdown)") },
-                placeholder = { Text("Explain what changed and why...") },
-                minLines = 5,
-                maxLines = 14,
+            LitHubMarkdownComposer(
+                text = body,
+                onTextChange = { body = it },
+                placeholder = "Explain what changed and why...",
                 enabled = !isSubmitting,
+                minEditorHeight = 160.dp,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                suggestions = composerSuggestions,
+                isLoadingSuggestions = isLoadingComposerSuggestions,
+                onTriggerChanged = onComposerTriggerChanged,
+                horizontalContentPadding = 0.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
 

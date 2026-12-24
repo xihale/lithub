@@ -5,11 +5,14 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.ComposerAutocompleteController
+import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PendingPullRequestReview
@@ -21,6 +24,7 @@ import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSettings
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
@@ -531,7 +535,52 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             initialValue = PrDetailUiState(),
         )
 
+    private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
+    val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
+
+    private val autocompleteController = ComposerAutocompleteController(
+        repository = repository,
+        scope = scope,
+    )
+    val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
+    init {
+        scope.launch {
+            repository.observeSavedReplies().collect { replies ->
+                _savedReplies.value = replies
+            }
+        }
+    }
+
+    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+        autocompleteController.onTriggerChanged(kind, query)
+    }
+
+    private fun seedParticipantsFromPr(detail: PullRequestDetail) {
+        val participants = buildList {
+            if (detail.authorLogin.isNotBlank()) {
+                add(SimpleUser(login = detail.authorLogin, avatarUrl = detail.authorAvatarUrl))
+            }
+            detail.assignees.forEach { login ->
+                if (login.isNotBlank()) add(SimpleUser(login = login))
+            }
+            detail.requestedReviewers.forEach { login ->
+                if (login.isNotBlank()) add(SimpleUser(login = login))
+            }
+            detail.comments.forEach { comment ->
+                if (comment.authorLogin.isNotBlank()) {
+                    add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+                }
+            }
+        }
+        autocompleteController.seedParticipants(participants)
+    }
+
     fun bind(repoFullName: String, prNumber: Int) {
+        val parts = repoFullName.split('/', limit = 2)
+        if (parts.size == 2) {
+            autocompleteController.bindRepo(parts[0], parts[1])
+        }
         val next = PrKey(repoFullName, prNumber)
         if (prKey.value != next) {
             detailJob?.cancel()
@@ -569,6 +618,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 if (prKey.value != next) return@launch
                 val seeded = cachedFromRepository ?: snapshot
                 if (seeded != null) {
+                    seedParticipantsFromPr(seeded)
                     prSnapshots[next] = seeded
                     localState.update {
                         it.copy(loadedPr = seeded, isLoading = false, errorMessage = null)
@@ -587,7 +637,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 }
                 val loaded = deferred.await()
                 if (prKey.value != next) return@launch
-                if (loaded != null) prSnapshots[next] = loaded
+                if (loaded != null) {
+                    seedParticipantsFromPr(loaded)
+                    prSnapshots[next] = loaded
+                }
                 localState.update {
                     it.copy(
                         loadedPr = loaded ?: it.loadedPr,

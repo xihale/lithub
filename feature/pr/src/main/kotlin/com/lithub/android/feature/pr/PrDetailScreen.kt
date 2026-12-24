@@ -100,6 +100,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
@@ -148,6 +149,7 @@ import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -155,6 +157,7 @@ import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.SavedReply
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -166,6 +169,7 @@ fun PrDetailScreen(
     onOpenDiff: (repoFullName: String, prNumber: Int) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
+    onOpenSavedReplies: (() -> Unit)? = null,
     targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: PrDetailViewModel = hiltViewModel(),
@@ -176,6 +180,11 @@ fun PrDetailScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasCommentDraft by viewModel.hasCommentDraft.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
+    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit = remember(viewModel) {
+        { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
+    }
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -422,6 +431,11 @@ fun PrDetailScreen(
                         pendingCommentCount = uiState.pendingCommentCount,
                         onExpand = { isCommentFullscreen = true },
                         onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
+                        savedReplies = savedReplies,
+                        onOpenSavedRepliesSettings = onOpenSavedReplies,
+                        suggestions = composerAutocomplete.suggestions,
+                        isLoadingSuggestions = composerAutocomplete.isLoading,
+                        onTriggerChanged = onComposerTriggerChanged,
                     )
                 }
             }
@@ -763,6 +777,11 @@ fun PrDetailScreen(
                     viewModel.submitComment()
                     isCommentFullscreen = false
                 },
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedReplies,
+                suggestions = composerAutocomplete.suggestions,
+                isLoadingSuggestions = composerAutocomplete.isLoading,
+                onTriggerChanged = onComposerTriggerChanged,
             )
         }
     }
@@ -848,6 +867,11 @@ fun PrDetailScreen(
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
         onConfirmLock = viewModel::lockPullRequest,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedReplies,
+        suggestions = composerAutocomplete.suggestions,
+        isLoadingSuggestions = composerAutocomplete.isLoading,
+        onTriggerChanged = onComposerTriggerChanged,
     )
 }
 
@@ -868,6 +892,11 @@ private fun PrDetailActionFloatingDock(
     pendingCommentCount: Int,
     onExpand: () -> Unit,
     onFilesClick: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     PrActionFloatingDock(
@@ -890,6 +919,11 @@ private fun PrDetailActionFloatingDock(
         onFilesClick = onFilesClick,
         onOpenReviewSheet = viewModel::openReviewSheet,
         onOpenMergeSheet = viewModel::openMergeSheet,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
     )
 }
 
@@ -901,6 +935,11 @@ private fun PrDetailCommentFullscreenComposer(
     cursorToStartRequestId: Int,
     onCollapse: () -> Unit,
     onSend: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -911,6 +950,11 @@ private fun PrDetailCommentFullscreenComposer(
         onDraftChange = viewModel::updateCommentDraft,
         onCollapse = onCollapse,
         onSend = onSend,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
     )
 }
 
@@ -1476,6 +1520,11 @@ private fun PrActionFloatingDock(
     onFilesClick: () -> Unit,
     onOpenReviewSheet: (DiffReviewSubmitOption) -> Unit,
     onOpenMergeSheet: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1500,6 +1549,12 @@ private fun PrActionFloatingDock(
             LitHubMarkdown(markdown = draft)
         },
         onExpand = onExpand,
+        savedReplies = savedReplies,
+        showSavedRepliesAction = true,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
         contextBanner = {
             Row(
                 modifier = Modifier
