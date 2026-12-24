@@ -195,7 +195,7 @@ private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState
 
 enum class GitHubAlertType(
     val label: String,
-    @androidx.annotation.StringRes val labelRes: Int,
+    @param:androidx.annotation.StringRes val labelRes: Int,
 ) {
     NOTE("Note", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_note),
     TIP("Tip", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_tip),

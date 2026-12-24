@@ -2109,7 +2109,7 @@ internal fun ExploreTopicPickerSheet(
                             item(key = "sheet-topics-error", contentType = "error") {
                                 LitHubSyncErrorBanner(
                                     title = "Couldn't load more topics",
-                                    message = error?.asString().orEmpty(),
+                                    message = error.asString(),
                                     retryLabel = stringResource(R.string.search_action_retry),
                                     onRetry = onRetry,
                                     modifier = Modifier

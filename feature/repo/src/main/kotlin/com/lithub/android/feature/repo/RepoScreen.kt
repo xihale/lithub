@@ -16,6 +16,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.ExistingDownloadConflict
@@ -288,7 +289,7 @@ fun RepoOverviewScreen(
                     trimmed.startsWith("mailto:", ignoreCase = true) -> {
                         if (onOpenUrl === DefaultOpenUrl) {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed)))
+                                context.startActivity(Intent(Intent.ACTION_SENDTO, trimmed.toUri()))
                             }
                         } else {
                             onOpenUrl(trimmed)
@@ -1560,7 +1561,7 @@ fun RepoOverviewScreen(
                                 pendingDownloadConflict = null
                                 val opened = runCatching {
                                     val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(conflict.existingUri), "*/*")
+                                        setDataAndType(conflict.existingUri.toUri(), "*/*")
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(viewIntent)

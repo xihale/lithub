@@ -1192,7 +1192,7 @@ class RepoViewModel internal constructor(
         val previousStarsCountOverride = localOverrides.value.starsCountOverride
         val wasStarred = currentRepo?.isStarred ?: false
         val optimisticStarsCount = if (wasStarred) {
-            ((currentRepo?.starsCount ?: 0) - 1).coerceAtLeast(0)
+            (currentRepo.starsCount - 1).coerceAtLeast(0)
         } else {
             currentRepo?.starsCount ?: 0
         }

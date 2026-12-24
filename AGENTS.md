@@ -49,7 +49,7 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 
 ## 3. Repository Modules
 
-`settings.gradle.kts` defines **12 Gradle modules**:
+`settings.gradle.kts` defines **12 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
 
 | Module | Type | Unit Test Task |
 | --- | --- | --- |
@@ -65,10 +65,24 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 | `:feature:pr` | Android Library | `:feature:pr:testDebugUnitTest` |
 | `:feature:search` | Android Library | `:feature:search:testDebugUnitTest` |
 | `:feature:user` | Android Library | `:feature:user:testDebugUnitTest` |
+| `build-logic:convention` | Included Gradle build | Convention plugins |
 
 > **Important**: `:core:model` is a pure Kotlin JVM module, so `testDebugUnitTest` does **not** run `:core:model` tests. Always include `:core:model:test` when running the full test suite.
 
-## 4. Local Verification Commands
+## 4. Compiler & Lint Guardrails
+
+All modules enforce strict compiler and Android Lint rules via `build-logic` convention plugins:
+
+- **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 12 modules (`:core:model` and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
+- **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
+- **Root `lint.xml`**: Shared Android Lint policy across the repository (enforces `MissingTranslation` as an error).
+
+When adding a new module:
+- Always apply `alias(libs.plugins.lithub.kotlin.strict)` to every Kotlin module.
+- Always apply `alias(libs.plugins.lithub.android.lint)` to every Android application or library module.
+- Do not duplicate `lint { ... }` blocks or disable existing lint/compiler checks.
+
+## 5. Local Verification Commands
 
 Run these exact commands before opening or updating a pull request. They match the parallel jobs in `.github/workflows/ci.yml`:
 
@@ -104,9 +118,15 @@ Run these exact commands before opening or updating a pull request. They match t
   ```
 
 ### Android Lint
-- Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `app/build.gradle.kts`):
+- Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml`):
   ```bash
   ./gradlew :app:lintDebug
+  ```
+
+### Full Check Suite
+- Compilation, unit tests, and lint across all modules:
+  ```bash
+  ./gradlew check --configuration-cache
   ```
 
 ### Full Pre-Push Verification
@@ -133,7 +153,7 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
   ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
   ```
 
-## 5. CI Workflow
+## 6. CI Workflow
 
 `.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via `gradle/actions/setup-gradle@v4`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`:
 
@@ -148,7 +168,7 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 
 `.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
 
-## 6. Mandatory Rules for Contributors & Coding Agents
+## 7. Mandatory Rules for Contributors & Coding Agents
 
 1. **Never bypass Git hooks**: Do not pass `--no-verify` (or `-n`) to `git commit` or `git push`.
 2. **Never disable or weaken checks**: Do not disable Android Lint rules, suppress lint errors without justification, or skip/weaken unit tests to make builds or hooks pass.

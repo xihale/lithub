@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -127,6 +128,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -639,7 +641,7 @@ class MainActivity : AppCompatActivity() {
 private const val NO_EXTERNAL_BROWSER_MESSAGE = "No external browser available to open this link"
 
 private enum class TopLevelTab(
-    @androidx.annotation.StringRes val labelRes: Int,
+    @param:androidx.annotation.StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
     TODAY(R.string.nav_today, LitHubIcons.WbSunny),
@@ -827,7 +829,7 @@ private fun resolveExternalBrowserPackage(
     preferCustomTabs: Boolean,
 ): String? {
     val pm = context.packageManager
-    val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+    val probeIntent = Intent(Intent.ACTION_VIEW, "https://example.com".toUri())
         .addCategory(Intent.CATEGORY_BROWSABLE)
     val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         pm.queryIntentActivities(
@@ -880,7 +882,7 @@ private fun openUrl(
     if (trimmed.isEmpty() || trimmed.startsWith("#")) return false
     if (trimmed.startsWith("mailto:", ignoreCase = true)) {
         return runCatching {
-            val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed))
+            val emailIntent = Intent(Intent.ACTION_SENDTO, trimmed.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(emailIntent)
         }.isSuccess
@@ -891,7 +893,7 @@ private fun openUrl(
         !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
         else -> return false
     }
-    val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return false
+    val uri = runCatching { normalized.toUri() }.getOrNull() ?: return false
 
     fun openInExternalBrowser(): Boolean {
         val browserPkg = resolveExternalBrowserPackage(context, preferCustomTabs = false) ?: return false
@@ -1264,7 +1266,9 @@ private fun LitHubAppShell(
         }
     }
 
-    val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
+    val isExpandedWidth = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    } >= 840.dp
     val showBottomBar = !isExpandedWidth && !isShowingDetail
 
     CompositionLocalProvider(

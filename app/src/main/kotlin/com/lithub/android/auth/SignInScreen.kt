@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1148,7 +1149,7 @@ private fun copyToClipboard(context: Context, text: String) {
 }
 
 private fun launchUrlInCustomTabs(context: Context, url: String): Boolean {
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val uri = runCatching { url.toUri() }.getOrNull() ?: return false
     val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtLeast(640)
     return runCatching {
         val customTabsIntent = CustomTabsIntent.Builder()
