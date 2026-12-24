@@ -129,6 +129,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -373,17 +374,7 @@ fun SearchCodeScreen(
                             enter = fadeIn(motionScheme.fastEffectsSpec()),
                             exit = fadeOut(motionScheme.fastEffectsSpec()),
                         ) {
-                            Text(
-                                text = stringResource(R.string.search_action_cancel),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(0.dp))
-                                    .clickable(onClick = exitSearchMode)
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                            )
+                            SearchCancelAction(onClick = exitSearchMode)
                         }
                     }
 
@@ -873,38 +864,42 @@ private fun SearchSuggestionsStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(suggestions, key = { it.id }, contentType = { "search_suggestion" }) { suggestion ->
-            Surface(
+            LitHubTouchTarget(
                 onClick = { onSelectSuggestion(suggestion) },
-                shape = RoundedCornerShape(0.dp),
-                color = if (suggestion.isQualifierKey) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                } else {
-                    extended.cardSurface
-                },
-                border = null,
-                modifier = Modifier.height(34.dp),
+                role = Role.Button,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    shape = RoundedCornerShape(0.dp),
+                    color = if (suggestion.isQualifierKey) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        extended.cardSurface
+                    },
+                    border = null,
+                    modifier = Modifier.height(34.dp),
                 ) {
-                    if (suggestion.language != null) {
-                        LitHubLanguageDot(language = suggestion.language, size = 8.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (suggestion.language != null) {
+                            LitHubLanguageDot(language = suggestion.language, size = 8.dp)
+                        }
+                        Text(
+                            text = suggestion.label,
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (suggestion.isQualifierKey) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            ),
+                            maxLines = 1,
+                        )
                     }
-                    Text(
-                        text = suggestion.label,
-                        style = LitHubMonoMetaTextStyle.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (suggestion.isQualifierKey) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        ),
-                        maxLines = 1,
-                    )
                 }
             }
         }
@@ -1328,7 +1323,28 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
-private fun SearchFocusPane(
+internal fun SearchCancelAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.search_action_cancel),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+internal fun SearchFocusPane(
     searchHistory: ImmutableList<SearchHistoryEntry>,
     activeScope: SearchScope,
     onSelectHistory: (SearchHistoryEntry) -> Unit,
@@ -1362,15 +1378,17 @@ private fun SearchFocusPane(
                 LitHubSectionHeader(
                     title = stringResource(R.string.search_recent_searches),
                     trailing = {
-                        Text(
-                            text = stringResource(R.string.search_clear_all),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(0.dp))
-                                .clickable(onClick = onClearHistory)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+                        LitHubTouchTarget(
+                            onClick = onClearHistory,
+                            role = Role.Button,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_clear_all),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     },
                 )
             }
@@ -1451,25 +1469,29 @@ private fun SearchFocusPane(
                     key = { it.first },
                     contentType = { "short_operator" },
                 ) { (label, insert) ->
-                    Surface(
+                    LitHubTouchTarget(
                         onClick = { onSelectQualifier(insert) },
-                        shape = RoundedCornerShape(0.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.height(34.dp),
+                        role = Role.Button,
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(0.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.height(34.dp),
                         ) {
-                            Text(
-                                text = label,
-                                style = LitHubMonoMetaTextStyle.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                ),
-                                maxLines = 1,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = LitHubMonoMetaTextStyle.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -3246,7 +3268,7 @@ private fun AutoPaginateEffect(
     }
 }
 
-private fun LazyListScope.paginationFooterItem(
+internal fun LazyListScope.paginationFooterItem(
     pagination: ScopePaginationState,
     onLoadMore: () -> Unit,
 ) {
@@ -3282,21 +3304,25 @@ private fun LazyListScope.paginationFooterItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Surface(
+                        LitHubTouchTarget(
                             onClick = onLoadMore,
-                            shape = RoundedCornerShape(0.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.height(28.dp),
+                            role = Role.Button,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
+                            Surface(
+                                shape = RoundedCornerShape(0.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.height(28.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.search_action_retry),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.search_action_retry),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }

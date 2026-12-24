@@ -69,6 +69,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -522,28 +523,33 @@ fun <T> SettingsSegmentedRow(
                 animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                 label = "settingsSegmentText_$label",
             )
-            Surface(
+            LitHubTouchTarget(
                 onClick = { onSelect(value) },
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .height(34.dp),
-                shape = RoundedCornerShape(0.dp),
-                color = bgColor,
-                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                shadowElevation = 0.dp,
+                role = Role.Tab,
+                modifier = Modifier.weight(1f),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Surface(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(34.dp),
+                    shape = RoundedCornerShape(0.dp),
+                    color = bgColor,
+                    border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
+                    shadowElevation = 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

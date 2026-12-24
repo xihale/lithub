@@ -100,6 +100,8 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFoo
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -769,7 +771,7 @@ internal fun CodeBrowserScreen(
 }
 
 @Composable
-private fun CodeBreadcrumbBar(
+internal fun CodeBreadcrumbBar(
     repoName: String,
     currentPath: String,
     isFile: Boolean,
@@ -791,22 +793,24 @@ private fun CodeBreadcrumbBar(
             .fillMaxWidth()
             .background(extended.surfaceInset.copy(alpha = 0.6f))
             .horizontalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
     ) {
-        Text(
-            text = repoName,
-            style = LitHubMonoMetaTextStyle.copy(
-                fontWeight = if (segments.isEmpty()) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = if (segments.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            modifier = Modifier
-                .clip(LitHubControlShape)
-                .clickable { onSelectPath("") }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-        )
+        LitHubTouchTarget(
+            onClick = { onSelectPath("") },
+            role = Role.Button,
+        ) {
+            Text(
+                text = repoName,
+                style = LitHubMonoMetaTextStyle.copy(
+                    fontWeight = if (segments.isEmpty()) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = if (segments.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
         segments.forEachIndexed { index, segment ->
             Text(
                 text = "/",
@@ -816,27 +820,30 @@ private fun CodeBreadcrumbBar(
             val isLast = index == segments.lastIndex
             val isClickable = !(isLast && isFile)
             val targetPath = segments.take(index + 1).joinToString("/")
-            Text(
-                text = segment,
-                style = LitHubMonoMetaTextStyle.copy(
-                    fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = when {
-                    isLast -> MaterialTheme.colorScheme.onSurface
-                    else -> MaterialTheme.colorScheme.primary
-                },
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(LitHubControlShape)
-                    .then(
-                        if (isClickable) {
-                            Modifier.clickable { onSelectPath(targetPath) }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-            )
+            val segmentText: @Composable () -> Unit = {
+                Text(
+                    text = segment,
+                    style = LitHubMonoMetaTextStyle.copy(
+                        fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = when {
+                        isLast -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+            if (isClickable) {
+                LitHubTouchTarget(
+                    onClick = { onSelectPath(targetPath) },
+                    role = Role.Button,
+                ) {
+                    segmentText()
+                }
+            } else {
+                segmentText()
+            }
         }
     }
 }

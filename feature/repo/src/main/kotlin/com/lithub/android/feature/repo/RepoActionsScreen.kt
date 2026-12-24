@@ -1188,7 +1188,7 @@ private fun WorkflowJobSection(
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(LitHubControlShape)
                     .clickable(onClick = onOpenLogs)
                     .padding(horizontal = 8.dp, vertical = 6.dp),

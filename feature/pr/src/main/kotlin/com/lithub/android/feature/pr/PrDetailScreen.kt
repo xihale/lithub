@@ -120,6 +120,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
@@ -1069,50 +1070,54 @@ private fun PrHeaderBlock(
                 )
 
                 if (headBranch.isNotEmpty() || baseBranch.isNotEmpty()) {
-                    Surface(
+                    LitHubTouchTarget(
                         onClick = onOpenCommits,
-                        modifier = Modifier.height(24.dp),
-                        shape = LitHubControlShape,
-                        color = extended.surfaceInset,
+                        role = Role.Button,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            modifier = Modifier.height(24.dp),
+                            shape = LitHubControlShape,
+                            color = extended.surfaceInset,
                         ) {
-                            when {
-                                headBranch.isNotEmpty() && baseBranch.isNotEmpty() -> {
-                                    Text(
-                                        text = headBranch,
-                                        style = LitHubMonoMetaTextStyle,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    Text(
-                                        text = " → ",
-                                        style = LitHubMonoMetaTextStyle,
-                                        color = extended.textTertiary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                    Text(
-                                        text = baseBranch,
-                                        style = LitHubMonoMetaTextStyle,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
-                                else -> {
-                                    Text(
-                                        text = headBranch.ifEmpty { baseBranch },
-                                        style = LitHubMonoMetaTextStyle,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                when {
+                                    headBranch.isNotEmpty() && baseBranch.isNotEmpty() -> {
+                                        Text(
+                                            text = headBranch,
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Text(
+                                            text = " → ",
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = extended.textTertiary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Text(
+                                            text = baseBranch,
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = headBranch.ifEmpty { baseBranch },
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1456,7 +1461,7 @@ private fun CheckRunRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PrActionFloatingDock(
+internal fun PrActionFloatingDock(
     draft: String,
     isPosting: Boolean,
     focusRequester: FocusRequester,
@@ -1502,43 +1507,43 @@ private fun PrActionFloatingDock(
         onExpand = onExpand,
         contextBanner = {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(role = Role.Button, onClick = onFilesClick)
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                LitHubTouchTarget(
+                    onClick = onFilesClick,
+                    role = Role.Button,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.Code,
-                        contentDescription = null,
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = if (changedFilesCount > 0) stringResource(R.string.pr_files_count, changedFilesCount) else stringResource(R.string.pr_files_label),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    if (additions > 0 || deletions > 0) {
-                        Text(
-                            text = "+$additions",
-                            style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                            color = extended.emerald,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Code,
+                            contentDescription = null,
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "-$deletions",
-                            style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                            color = extended.coral,
+                            text = if (changedFilesCount > 0) stringResource(R.string.pr_files_count, changedFilesCount) else stringResource(R.string.pr_files_label),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
+                        if (additions > 0 || deletions > 0) {
+                            Text(
+                                text = "+$additions",
+                                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                                color = extended.emerald,
+                            )
+                            Text(
+                                text = "-$deletions",
+                                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                                color = extended.coral,
+                            )
+                        }
                     }
                 }
 
@@ -1571,29 +1576,31 @@ private fun PrActionFloatingDock(
                     }
 
                     Box {
-                        Row(
-                            modifier = Modifier
-                                .clip(LitHubControlShape)
-                                .clickable(role = Role.Button, onClick = { actionMenuExpanded = true })
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        LitHubTouchTarget(
+                            onClick = { actionMenuExpanded = true },
+                            role = Role.Button,
                         ) {
-                            Text(
-                                text = actionLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = actionTint,
-                                maxLines = 1,
-                            )
-                            if (hasPendingReview && viewerCanReview) {
-                                PendingReviewCountBadge(count = pendingCommentCount)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = actionLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = actionTint,
+                                    maxLines = 1,
+                                )
+                                if (hasPendingReview && viewerCanReview) {
+                                    PendingReviewCountBadge(count = pendingCommentCount)
+                                }
+                                Icon(
+                                    imageVector = LitHubIcons.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.pr_review_merge_actions_cd),
+                                    tint = actionTint,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
-                            Icon(
-                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.pr_review_merge_actions_cd),
-                                tint = actionTint,
-                                modifier = Modifier.size(16.dp),
-                            )
                         }
 
                         if (actionMenuExpanded) {
