@@ -101,6 +101,7 @@
     <string name="pr_open_diff_review">Open diff review</string>
     <string name="pr_view_commits">View commits</string>
     <string name="pr_toggle_ci_checks">Toggle CI checks</string>
+    <string name="pr_edit_pr">Edit pull request</string>
     <string name="pr_mark_ready_review">Mark ready for review</string>
     <string name="pr_convert_to_draft">Convert to draft</string>
     <string name="pr_merge_pr_ellipsis">Merge pull request…</string>
