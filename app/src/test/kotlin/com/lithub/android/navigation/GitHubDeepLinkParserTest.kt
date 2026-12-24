@@ -289,11 +289,29 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses releases and release tags`() {
+    fun `parses releases, release tags, and release ids`() {
         assertEquals(
-            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null),
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases"),
         )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=9876543210"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/9876543210"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=invalid"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=0"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/latest"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/0"))
         assertEquals(
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "v1.2.3"),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/tag/v1.2.3"),

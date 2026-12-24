@@ -155,8 +155,10 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.NotificationDestination
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.resolveNotificationDestination
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableList
@@ -178,6 +180,9 @@ fun InboxScreen(
     },
     onOpenActions: (owner: String, repo: String) -> Unit = { owner, repo ->
         onOpenRepo(owner, repo)
+    },
+    onOpenWorkflowRun: (owner: String, repo: String, runId: Long) -> Unit = { owner, repo, _ ->
+        onOpenActions(owner, repo)
     },
     onOpenUrl: (url: String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
@@ -352,6 +357,9 @@ fun InboxScreen(
                 }
                 is NotificationDestination.Commit -> {
                     onOpenCommit(destination.owner, destination.repo, destination.sha)
+                }
+                is NotificationDestination.WorkflowRun -> {
+                    onOpenWorkflowRun(destination.owner, destination.repo, destination.runId)
                 }
                 is NotificationDestination.Actions -> {
                     onOpenActions(destination.owner, destination.repo)

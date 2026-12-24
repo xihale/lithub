@@ -1448,6 +1448,9 @@ private fun LitHubAppShell(
                             onOpenActions = { owner, repo ->
                                 pushDetail(LitHubRoute.RepoActions(owner, repo))
                             },
+                            onOpenWorkflowRun = { owner, repo, runId ->
+                                pushDetail(LitHubRoute.WorkflowRunDetail(owner, repo, runId))
+                            },
                             onOpenUrl = onOpenUrl,
                             onIssueClick = onOpenIssue,
                             onIssueCommentClick = { owner, repo, number, targetCommentId ->

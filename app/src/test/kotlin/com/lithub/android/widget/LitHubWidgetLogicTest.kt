@@ -4,6 +4,8 @@ import com.lithub.android.core.database.ContributionCalendarCacheCodec
 import com.lithub.android.core.database.ContributionCalendarCacheEntry
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.NotificationItem
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import kotlinx.coroutines.CancellationException
@@ -777,6 +779,88 @@ class LitHubWidgetLogicTest {
 
         assertFalse("updateWidgets must not run after cancellation", widgetsUpdated)
         assertNotNull("Expected CancellationException to propagate", caughtCancellation)
+    }
+
+    @Test
+    fun summaryNotificationTargetUrl_routesAllNotificationTypesViaSharedCoreRouter() {
+        fun sampleNotification(
+            subjectType: String,
+            repoFullName: String = "xihale/lithub",
+            subjectNumber: Int? = null,
+            subjectUrl: String? = null,
+            latestCommentUrl: String? = null,
+        ) = NotificationItem(
+            id = "n-1",
+            repoFullName = repoFullName,
+            title = "Update",
+            subjectType = subjectType,
+            subjectNumber = subjectNumber,
+            reason = NotificationReason.MENTION,
+            authorLogin = "xihale",
+            updatedAtRelative = "5m",
+            subjectUrl = subjectUrl,
+            latestCommentUrl = latestCommentUrl,
+        )
+
+        assertEquals(
+            "https://github.com/xihale/lithub/commit/abcdef1234",
+            summaryNotificationTargetUrl(
+                sampleNotification(
+                    subjectType = "Commit",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/commits/abcdef1234",
+                ),
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/19",
+            summaryNotificationTargetUrl(
+                sampleNotification(
+                    subjectType = "Discussion",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/discussions/19",
+                ),
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/releases?release_id=321",
+            summaryNotificationTargetUrl(
+                sampleNotification(
+                    subjectType = "Release",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/releases/321",
+                ),
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/998877",
+            summaryNotificationTargetUrl(
+                sampleNotification(
+                    subjectType = "WorkflowRun",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/actions/runs/998877",
+                ),
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/security/dependabot",
+            summaryNotificationTargetUrl(sampleNotification(subjectType = "RepositoryVulnerabilityAlert")),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/invitations",
+            summaryNotificationTargetUrl(sampleNotification(subjectType = "RepositoryInvitation")),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42#discussion_r77",
+            summaryNotificationTargetUrl(
+                sampleNotification(
+                    subjectType = "PullRequest",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/pulls/42",
+                    latestCommentUrl = "https://api.github.com/repos/xihale/lithub/pulls/comments/77",
+                ),
+            ),
+        )
+        assertNull(
+            summaryNotificationTargetUrl(
+                sampleNotification(subjectType = "Issue", repoFullName = "invalid", subjectNumber = 1),
+            ),
+        )
     }
 
     private fun fakeRepo(
