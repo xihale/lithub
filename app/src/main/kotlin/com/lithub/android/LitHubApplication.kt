@@ -2,6 +2,7 @@ package com.lithub.android
 
 import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -371,7 +372,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
 
     override fun onLowMemory() {
         super.onLowMemory()
-        onTrimMemory(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
+        onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
