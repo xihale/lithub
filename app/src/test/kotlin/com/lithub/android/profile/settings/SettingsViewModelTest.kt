@@ -8,11 +8,6 @@ import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
-import com.lithub.android.core.model.NotificationItem
-import com.lithub.android.core.model.OfflinePendingAction
-import com.lithub.android.core.model.PullRequestDetail
-import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.SavedReply
 import com.lithub.android.profile.AccountPreferencesSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,11 +67,11 @@ class SettingsViewModelTest {
     private class FakeSettingsRepository(
         var refreshResult: Result<Unit> = Result.success(Unit),
     ) : LitHubRepository by unimplementedRepo {
-        override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
-        override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
-        override fun observeNotifications(): Flow<List<NotificationItem>> = MutableStateFlow(emptyList())
-        override fun observeSavedReplies(): Flow<List<SavedReply>> = MutableStateFlow(emptyList())
-        override fun observePendingActions(): Flow<List<OfflinePendingAction>> = MutableStateFlow(emptyList())
+        override fun observeRepoCount(): Flow<Int> = MutableStateFlow(0)
+        override fun observeActivePullRequestCount(): Flow<Int> = MutableStateFlow(0)
+        override fun observeUnreadNotificationCount(): Flow<Int> = MutableStateFlow(0)
+        override fun observeSavedReplyCount(): Flow<Int> = MutableStateFlow(0)
+        override fun observePendingActionCount(): Flow<Int> = MutableStateFlow(0)
         override suspend fun refreshAll(): Result<Unit> = refreshResult
 
         private companion object {

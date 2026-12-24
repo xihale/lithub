@@ -78,8 +78,7 @@ internal val SETTINGS_CODE_PREVIEW_SAMPLE: String = """
         limit: Int = 25,
     ): Flow<List<T>> = fetchStream(repo).map { items ->
         val summary =
-            "Synced ${'$'}{items.size}/${'$'}limit items for ${'$'}repo " +
-            "(etag=W/\"a7f3c9\", retries=0, compression=gzip)"
+            "Synced ${'$'}{items.size}/${'$'}limit items for ${'$'}repo (etag=W/\"a7f3c9\", retries=0)"
         items.filter { it.isOpen && !it.isDraft }
             .sortedByDescending { it.updatedAtEpochMs }
             .also { logger.debug(summary) }
