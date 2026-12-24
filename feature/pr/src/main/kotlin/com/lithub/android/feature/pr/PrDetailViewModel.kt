@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -269,6 +270,7 @@ private data class PrLocalOverrides(
     val descriptionReactions: Map<String, Int> = emptyMap(),
     val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
+    val bodyOverride: String? = null,
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
     val isPostingComment: Boolean = false,
@@ -384,6 +386,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
     private var repoSettingsJob: Job? = null
+    private var isTogglingPrTaskCheckbox = false
+    private val togglingCommentTaskIds = mutableSetOf<Long>()
     private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
     private val observedPr = prKey
@@ -432,6 +436,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     }
                 }
             loaded.copy(
+                body = local.bodyOverride ?: loaded.body,
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
@@ -545,6 +550,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
             repoSettingsJob?.cancel()
+            isTogglingPrTaskCheckbox = false
+            togglingCommentTaskIds.clear()
             val snapshot = prSnapshots[next]
             prKey.value = next
             _commentDraft.value = ""
@@ -631,6 +638,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     milestoneOverride = null,
                     requestedReviewersOverride = null,
                     commentReactionOverrides = emptyMap(),
+                    bodyOverride = null,
                     editedCommentBodies = emptyMap(),
                     deletedCommentIds = emptySet(),
                     errorMessage = if (loaded == null) GitHubError.Unknown else null,
@@ -1230,6 +1238,65 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun toggleCommentTaskCheckbox(comment: TimelineComment, checkboxIndex: Int, checked: Boolean) {
+        val key = prKey.value
+        val ownerRepo = repoOwnerAndName()
+        val currentLogin = uiState.value.currentUserLogin
+        val commentId = comment.databaseId
+        val canToggle = key != null &&
+            ownerRepo != null &&
+            commentId > 0L &&
+            comment.authorLogin.equals(currentLogin, ignoreCase = true) &&
+            commentId !in togglingCommentTaskIds
+        if (!canToggle) return
+
+        val (owner, repo) = ownerRepo
+        val currentBody = uiState.value.pr?.comments
+            ?.firstOrNull { it.databaseId == commentId }
+            ?.body
+            ?: localState.value.editedCommentBodies[commentId]
+            ?: comment.body
+        val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
+        if (updatedBody == currentBody) return
+
+        val previousOverride = localState.value.editedCommentBodies[commentId]
+        togglingCommentTaskIds.add(commentId)
+        localState.update { state ->
+            state.copy(editedCommentBodies = state.editedCommentBodies + (commentId to updatedBody))
+        }
+
+        scope.launch {
+            try {
+                repository.updateIssueComment(owner, repo, commentId, updatedBody)
+                    .onSuccess { updated ->
+                        if (prKey.value == key) {
+                            localState.update { state ->
+                                state.copy(editedCommentBodies = state.editedCommentBodies + (commentId to updated.body))
+                            }
+                        }
+                    }
+                    .onFailure { error ->
+                        if (prKey.value == key) {
+                            localState.update { state ->
+                                val restoredBodies = if (previousOverride != null) {
+                                    state.editedCommentBodies + (commentId to previousOverride)
+                                } else {
+                                    state.editedCommentBodies - commentId
+                                }
+                                state.copy(
+                                    editedCommentBodies = restoredBodies,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbarMessage = null,
+                                )
+                            }
+                        }
+                    }
+            } finally {
+                togglingCommentTaskIds.remove(commentId)
+            }
         }
     }
 
@@ -1840,6 +1907,56 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    fun togglePullRequestTaskCheckbox(checkboxIndex: Int, checked: Boolean) {
+        val key = prKey.value
+        val pr = uiState.value.pr
+        val canToggle = key != null &&
+            pr != null &&
+            (pr.viewerCanClose || pr.viewerCanWrite) &&
+            !isTogglingPrTaskCheckbox
+        if (!canToggle) return
+
+        val previousBody = pr.body
+        val updatedBody = toggleMarkdownTaskCheckbox(previousBody, checkboxIndex, checked)
+        if (updatedBody == previousBody) return
+
+        val previousBodyOverride = localState.value.bodyOverride
+        val repoName = pr.repoFullName.ifBlank { key.repoFullName }
+        val number = pr.number.takeIf { it > 0 } ?: key.prNumber
+        isTogglingPrTaskCheckbox = true
+        localState.update { it.copy(bodyOverride = updatedBody) }
+
+        scope.launch {
+            try {
+                repository.updatePullRequest(
+                    repoFullName = repoName,
+                    prNumber = number,
+                    body = updatedBody,
+                ).onSuccess { updated ->
+                    if (prKey.value == key) {
+                        val persistedBody = updated.body
+                        prSnapshots[key]?.let { snapshot ->
+                            prSnapshots[key] = snapshot.copy(body = persistedBody)
+                        }
+                        localState.update { it.copy(bodyOverride = persistedBody) }
+                    }
+                }.onFailure { error ->
+                    if (prKey.value == key) {
+                        localState.update {
+                            it.copy(
+                                bodyOverride = previousBodyOverride,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbarMessage = null,
+                            )
+                        }
+                    }
+                }
+            } finally {
+                isTogglingPrTaskCheckbox = false
             }
         }
     }

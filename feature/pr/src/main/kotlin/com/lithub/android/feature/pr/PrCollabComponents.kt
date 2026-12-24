@@ -2597,6 +2597,7 @@ internal fun DetailCommentCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onToggleReaction: (String) -> Unit,
+    onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
 ) {
@@ -2718,6 +2719,7 @@ internal fun DetailCommentCard(
                 contentHorizontalPadding = 16.dp,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
+                onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
 
             if (codeSnippetContent != null && !comment.codeSnippet.isNullOrBlank()) {

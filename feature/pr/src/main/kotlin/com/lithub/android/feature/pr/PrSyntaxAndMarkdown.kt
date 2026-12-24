@@ -38,6 +38,7 @@ import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.countMarkdownTaskCheckboxes
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -265,6 +266,7 @@ internal fun CollapsibleLitHubMarkdown(
     contentHorizontalPadding: Dp = 16.dp,
     onLinkClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
+    onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     LitHubMarkdown(
         markdown = markdown,
@@ -274,6 +276,7 @@ internal fun CollapsibleLitHubMarkdown(
         contentHorizontalPadding = contentHorizontalPadding,
         onLinkClick = onLinkClick,
         onUserClick = onUserClick,
+        onTaskCheckboxToggle = onTaskCheckboxToggle,
     )
 }
 
@@ -285,11 +288,18 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
     contentHorizontalPadding: Dp = 16.dp,
     onLinkClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
+    onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
+    var checkboxOffset = 0
     segments.forEachIndexed { index, segment ->
         val isLast = index == segments.lastIndex
         when (segment) {
             is PrMarkdownSegment.Markdown -> {
+                val segmentOffset = checkboxOffset
+                checkboxOffset += countMarkdownTaskCheckboxes(segment.text)
+                val segmentToggle: ((Int, Boolean) -> Unit)? = onTaskCheckboxToggle?.let { toggle ->
+                    { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
+                }
                 item(
                     key = "${keyPrefix}_md_$index",
                     contentType = "pr_markdown_segment",
@@ -307,6 +317,7 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
                             contentHorizontalPadding = contentHorizontalPadding,
                             onLinkClick = onLinkClick,
                             onUserClick = onUserClick,
+                            onTaskCheckboxToggle = segmentToggle,
                         )
                     }
                 }
@@ -343,6 +354,7 @@ internal fun PrMarkdownWithSuggestions(
     baseWebUrl: String? = null,
     onLinkClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
+    onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val segments = remember(markdown) { parsePrMarkdownSegments(markdown) }
     if (segments.size == 1 && segments[0] is PrMarkdownSegment.Markdown) {
@@ -353,6 +365,7 @@ internal fun PrMarkdownWithSuggestions(
             baseWebUrl = baseWebUrl,
             onLinkClick = onLinkClick,
             onUserClick = onUserClick,
+            onTaskCheckboxToggle = onTaskCheckboxToggle,
         )
         return
     }
@@ -361,15 +374,22 @@ internal fun PrMarkdownWithSuggestions(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        var checkboxOffset = 0
         segments.forEach { segment ->
             when (segment) {
                 is PrMarkdownSegment.Markdown -> {
+                    val segmentOffset = checkboxOffset
+                    checkboxOffset += countMarkdownTaskCheckboxes(segment.text)
+                    val segmentToggle: ((Int, Boolean) -> Unit)? = onTaskCheckboxToggle?.let { toggle ->
+                        { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
+                    }
                     LitHubMarkdown(
                         markdown = segment.text,
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                         onLinkClick = onLinkClick,
                         onUserClick = onUserClick,
+                        onTaskCheckboxToggle = segmentToggle,
                     )
                 }
 

@@ -160,6 +160,7 @@ internal fun LazyListScope.detailTimelineItems(
     onTimelineEventsExpandedChange: (Boolean) -> Unit,
     onLoadNextTimelinePage: () -> Unit,
     onToggleCommentReaction: (TimelineComment, String) -> Unit,
+    onToggleCommentTaskCheckbox: ((TimelineComment, Int, Boolean) -> Unit)? = null,
     onReplyClick: (String) -> Unit,
     onQuoteReplyClick: (String) -> Unit,
     onEditCommentClick: (TimelineComment) -> Unit,
@@ -198,6 +199,11 @@ internal fun LazyListScope.detailTimelineItems(
             onEditClick = { onEditCommentClick(comment) },
             onDeleteClick = { onDeleteCommentClick(comment) },
             onToggleReaction = { apiContent -> onToggleCommentReaction(comment, apiContent) },
+            onTaskCheckboxToggle = if (canEditOrDelete && onToggleCommentTaskCheckbox != null) {
+                { checkboxIndex, checked -> onToggleCommentTaskCheckbox(comment, checkboxIndex, checked) }
+            } else {
+                null
+            },
             codeSnippetContent = codeSnippetContent,
         )
     }
