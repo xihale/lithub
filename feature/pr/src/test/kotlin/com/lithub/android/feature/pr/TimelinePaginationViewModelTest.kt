@@ -226,13 +226,13 @@ class TimelinePaginationViewModelTest {
             awaitCondition { !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.OPEN && repo.timelineRequests.size == 1 }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
-            // 6. performReviewAction (APPROVE) issues 1 tail refresh
+            // 6. openReviewSheet (APPROVE) + submitReview issues 1 tail refresh
             repo.timelineRequests.clear()
             repo.tailExtraEvents = listOf(
                 timelineEvent("pr-tail-comment", "commented", body = "Ship it"),
                 timelineEvent("pr-tail-review", "reviewed", body = "Approved"),
             )
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             vm.submitReview()
             awaitCondition { vm.uiState.value.reviewDecision == PrReviewAction.APPROVE && vm.uiState.value.timelineEvents.any { it.id == "pr-tail-review" } }

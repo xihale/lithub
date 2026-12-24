@@ -118,7 +118,6 @@ data class PrDetailUiState(
     val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
-    val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
@@ -280,7 +279,6 @@ private data class PrLocalOverrides(
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
-    val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
@@ -462,7 +460,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             descriptionReactions = local.descriptionReactions.toImmutableMap(),
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
-            isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
             isPostingComment = local.isPostingComment,
             commentFocusRequestId = local.commentFocusRequestId,
@@ -1603,10 +1600,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun dismissCommentSheet() {
-        localState.update { it.copy(isCommentSheetOpen = false, replyToAuthor = null) }
-    }
-
     fun updateCommentDraft(text: String) {
         localState.update { it.copy(commentDraft = text) }
     }
@@ -1625,7 +1618,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 .onSuccess {
                     localState.update {
                         it.copy(
-                            isCommentSheetOpen = false,
                             isPostingComment = false,
                             commentDraft = "",
                             replyToAuthor = null,
@@ -1959,14 +1951,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun updateReviewSummaryDraft(text: String) {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(reviewSummaryDraft = text) }
-    }
-
-    fun performReviewAction(action: PrReviewAction) {
-        when (action) {
-            PrReviewAction.SQUASH_AND_MERGE -> openMergeSheet()
-            PrReviewAction.APPROVE -> openReviewSheet(DiffReviewSubmitOption.APPROVE)
-            PrReviewAction.REQUEST_CHANGES -> openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
-        }
     }
 
     fun submitReview() {

@@ -104,7 +104,7 @@ class DiffReviewViewModelTest {
         val harness = createHarness()
         try {
             val vm = harness.viewModel
-            vm.openLineComposer(lineNumber = 10)
+            vm.onDiffLineClicked(lineNumber = 10)
 
             val uiCountBeforeTyping = harness.uiStateEmissions.size
             val replyCountBeforeComposer = harness.replyEmissions.size
@@ -159,9 +159,9 @@ class DiffReviewViewModelTest {
             val vm = harness.viewModel
 
             // Dismissing inline composer with a dirty draft prompts confirmation and clears composerDraft on discard
-            vm.openLineComposer(lineNumber = 10, replyTo = "alice")
-            assertEquals("@alice ", vm.composerDraft.value)
-            vm.updateComposerDraft("@alice will fix")
+            vm.onDiffLineClicked(lineNumber = 10)
+            assertEquals("", vm.composerDraft.value)
+            vm.updateComposerDraft("will fix")
             vm.dismissLineComposer()
             assertTrue(vm.uiState.value.showDiscardDialog)
             vm.confirmDiscardAction()
@@ -169,7 +169,7 @@ class DiffReviewViewModelTest {
             assertNull(vm.uiState.value.activeComposerLine)
 
             // Submitting inline comment trims body and clears composerDraft
-            vm.openLineComposer(lineNumber = 12)
+            vm.onDiffLineClicked(lineNumber = 12)
             vm.updateComposerDraft("  Please rename this variable  ")
             vm.submitInlineComment()
             assertEquals("Please rename this variable", harness.repo.lastInlineCommentBody)
@@ -201,7 +201,7 @@ class DiffReviewViewModelTest {
             assertEquals("", vm.reviewSummaryDraft.value)
 
             // selectFile clears composerDraft and replyDraft (after discard confirmation) while preserving reviewSummaryDraft
-            vm.openLineComposer(lineNumber = 10)
+            vm.onDiffLineClicked(lineNumber = 10)
             vm.updateComposerDraft("unsent inline")
             vm.openThreadReply("thread-1")
             assertTrue(vm.uiState.value.showDiscardDialog)
