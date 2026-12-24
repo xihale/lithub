@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -40,8 +42,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -49,12 +54,10 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -117,7 +120,8 @@ fun UserProfileScreen(
             val totalItems = layoutInfo.totalItemsCount
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }.distinctUntilChanged()
+        }
+            .distinctUntilChanged()
             .collect { nearBottom ->
                 if (nearBottom) {
                     viewModel.loadMoreStarred()
@@ -149,7 +153,8 @@ fun UserProfileScreen(
             val totalItems = layoutInfo.totalItemsCount
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }.distinctUntilChanged()
+        }
+            .distinctUntilChanged()
             .collect { nearBottom ->
                 if (nearBottom) {
                     viewModel.loadMoreRepos()
@@ -181,7 +186,8 @@ fun UserProfileScreen(
             val totalItems = layoutInfo.totalItemsCount
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }.distinctUntilChanged()
+        }
+            .distinctUntilChanged()
             .collect { nearBottom ->
                 if (nearBottom) {
                     viewModel.loadMoreOrgMembers()
@@ -198,15 +204,14 @@ fun UserProfileScreen(
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val profile = uiState.profile
     val activeLogin = profile?.login?.takeIf { it.isNotBlank() } ?: username.trim()
-    val displayTitle =
-        remember(profile?.name, profile?.login, activeLogin) {
-            val rawName = profile?.name?.trim().orEmpty()
-            if (rawName.isNotEmpty() && !rawName.equals(activeLogin, ignoreCase = true)) {
-                rawName
-            } else {
-                activeLogin.ifBlank { "Profile" }
-            }
+    val displayTitle = remember(profile?.name, profile?.login, activeLogin) {
+        val rawName = profile?.name?.trim().orEmpty()
+        if (rawName.isNotEmpty() && !rawName.equals(activeLogin, ignoreCase = true)) {
+            rawName
+        } else {
+            activeLogin.ifBlank { "Profile" }
         }
+    }
 
     val isOwnProfile = profile?.isCurrentUser == true
     val selectedGist = uiState.selectedGist
@@ -218,295 +223,282 @@ fun UserProfileScreen(
         )
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(chromeState.nestedScrollConnection),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = {
-                    LitHubSnackbarHost(hostState = snackbarHostState)
-                },
-                topBar = {
-                    ZenAutoHideHeader(state = chromeState) {
-                        LitHubTopAppBar(
-                            modifier = Modifier.statusBarsPadding(),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            navigationIcon = {
-                                IconButton(
-                                    onClick = {
-                                        if (canReturnFromSocial) {
-                                            viewModel.closeSocialSubview()
-                                        } else {
-                                            onBack()
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.ArrowBack,
-                                        contentDescription = stringResource(R.string.user_back_cd),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            },
-                            title = {
-                                if (isSocialSubview) {
-                                    Text(
-                                        text = displayTitle,
-                                        style =
-                                        MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                } else {
-                                    AnimatedVisibility(
-                                        visible = showTopBarTitle && profile != null,
-                                        enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
-                                        exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
-                                    ) {
-                                        Text(
-                                            text = displayTitle,
-                                            style =
-                                            MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                if (!isSocialSubview && uiState.selectedTab == UserProfileTab.GISTS && isOwnProfile) {
-                                    IconButton(onClick = viewModel::openCreateGistDialog) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Add,
-                                            contentDescription = stringResource(R.string.user_new_gist_cd),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                }
-                                if (!isSocialSubview && activeLogin.isNotBlank()) {
-                                    IconButton(
-                                        onClick = { shareUserProfile(context, activeLogin) },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Share,
-                                            contentDescription = stringResource(R.string.user_share_profile_cd),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    val externalUrlOpener = LocalExternalUrlOpener.current
-                                    IconButton(
-                                        onClick = {
-                                            val profileUrl = "https://github.com/$activeLogin"
-                                            externalUrlOpener?.invoke(profileUrl) ?: onOpenUrl(profileUrl)
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = stringResource(R.string.user_open_in_browser),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            },
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            LitHubSnackbarHost(hostState = snackbarHostState)
+        },
+        topBar = {
+            ZenAutoHideHeader(state = chromeState) {
+            LitHubTopAppBar(
+                modifier = Modifier.statusBarsPadding(),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (canReturnFromSocial) {
+                                viewModel.closeSocialSubview()
+                            } else {
+                                onBack()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = stringResource(R.string.user_back_cd),
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },
-            ) { innerPadding ->
-                LitHubPullToRefreshBox(
-                    isRefreshing = uiState.isRefreshing,
-                    onRefresh = viewModel::refresh,
-                    modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    when {
-                        isSocialSubview -> {
-                            SocialTabContent(
-                                segment = uiState.socialSegment,
-                                followersCount = profile?.followers ?: uiState.followers.size,
-                                followingCount = profile?.following ?: uiState.following.size,
-                                followers = uiState.followers,
-                                isLoadingFollowers = uiState.isLoadingFollowers,
-                                followersError = uiState.followersError,
-                                following = uiState.following,
-                                isLoadingFollowing = uiState.isLoadingFollowing,
-                                followingError = uiState.followingError,
-                                onSelectSegment = viewModel::selectSocialSegment,
-                                onRetry = viewModel::retrySocial,
-                                onUserClick = onUserClick,
-                                hasMoreFollowers = uiState.hasMoreFollowers,
-                                isLoadingMoreFollowers = uiState.isLoadingMoreFollowers,
-                                hasMoreFollowing = uiState.hasMoreFollowing,
-                                isLoadingMoreFollowing = uiState.isLoadingMoreFollowing,
-                                onLoadMore = viewModel::loadMoreSocial,
+                title = {
+                    if (isSocialSubview) {
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        AnimatedVisibility(
+                            visible = showTopBarTitle && profile != null,
+                            enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
+                            exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                        ) {
+                            Text(
+                                text = displayTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (!isSocialSubview && uiState.selectedTab == UserProfileTab.GISTS && isOwnProfile) {
+                        IconButton(onClick = viewModel::openCreateGistDialog) {
+                            Icon(
+                                imageVector = LitHubIcons.Add,
+                                contentDescription = stringResource(R.string.user_new_gist_cd),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    if (!isSocialSubview && activeLogin.isNotBlank()) {
+                        IconButton(
+                            onClick = { shareUserProfile(context, activeLogin) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Share,
+                                contentDescription = stringResource(R.string.user_share_profile_cd),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        val externalUrlOpener = LocalExternalUrlOpener.current
+                        IconButton(
+                            onClick = {
+                                val profileUrl = "https://github.com/$activeLogin"
+                                externalUrlOpener?.invoke(profileUrl) ?: onOpenUrl(profileUrl)
+                            },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.OpenInNew,
+                                contentDescription = stringResource(R.string.user_open_in_browser),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
+            )
+            }
+        },
+    ) { innerPadding ->
+        LitHubPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            when {
+                isSocialSubview -> {
+                    SocialTabContent(
+                        segment = uiState.socialSegment,
+                        followersCount = profile?.followers ?: uiState.followers.size,
+                        followingCount = profile?.following ?: uiState.following.size,
+                        followers = uiState.followers,
+                        isLoadingFollowers = uiState.isLoadingFollowers,
+                        followersError = uiState.followersError,
+                        following = uiState.following,
+                        isLoadingFollowing = uiState.isLoadingFollowing,
+                        followingError = uiState.followingError,
+                        onSelectSegment = viewModel::selectSocialSegment,
+                        onRetry = viewModel::retrySocial,
+                        onUserClick = onUserClick,
+                        hasMoreFollowers = uiState.hasMoreFollowers,
+                        isLoadingMoreFollowers = uiState.isLoadingMoreFollowers,
+                        hasMoreFollowing = uiState.hasMoreFollowing,
+                        isLoadingMoreFollowing = uiState.isLoadingMoreFollowing,
+                        onLoadMore = viewModel::loadMoreSocial,
+                    )
+                }
+
+                uiState.isLoadingProfile && profile == null -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 0.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
+                    ) {
+                        item(key = "hero_skeleton") {
+                            UserProfileHeroSkeleton()
+                        }
+                        item(key = "list_skeleton") {
+                            LitHubListSkeleton(itemCount = 5, showDividers = false)
+                        }
+                    }
+                }
+
+                uiState.profileError != null && profile == null -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 24.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
+                    ) {
+                        item(key = "profile_error") {
+                            LitHubErrorState(
+                                error = uiState.profileError!!,
+                                title = stringResource(R.string.user_load_profile_error),
+                                onRetry = viewModel::retryProfile,
+                            )
+                        }
+                    }
+                }
+
+                profile != null -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 0.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
+                    ) {
+                        item(key = "hero", contentType = "hero") {
+                            UserProfileHeroCard(
+                                profile = profile,
+                                isFollowPending = uiState.isFollowPending,
+                                onToggleFollow = viewModel::toggleFollow,
+                                onOpenUrl = onOpenUrl,
+                                onOpenSocial = viewModel::openSocial,
                             )
                         }
 
-                        uiState.isLoadingProfile && profile == null -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
-                            ) {
-                                item(key = "hero_skeleton") {
-                                    UserProfileHeroSkeleton()
-                                }
-                                item(key = "list_skeleton") {
-                                    UserProfileListSkeleton(itemCount = 5)
-                                }
-                            }
+                        val isOrganization = profile.type.equals("Organization", ignoreCase = true)
+                        stickyHeader(key = "tabs", contentType = "tabs") {
+                            UserProfileTabStrip(
+                                selectedTab = uiState.selectedTab,
+                                publicRepos = profile.publicRepos,
+                                isOrganization = isOrganization,
+                                onSelectTab = viewModel::selectTab,
+                            )
                         }
 
-                        uiState.profileError != null && profile == null -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding =
-                                PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 24.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
-                            ) {
-                                item(key = "profile_error") {
-                                    LitHubErrorState(
-                                        error = uiState.profileError!!,
-                                        title = stringResource(R.string.user_load_profile_error),
-                                        onRetry = viewModel::retryProfile,
-                                    )
-                                }
-                            }
-                        }
+                        when (uiState.selectedTab) {
+                            UserProfileTab.OVERVIEW -> overviewTabItems(
+                                ownerLogin = profile.login,
+                                pinnedRepos = uiState.pinnedRepos,
+                                popularRepos = uiState.popularRepos,
+                                isLoadingRepos = uiState.isLoadingRepos,
+                                contributionCalendar = uiState.contributionCalendar,
+                                events = uiState.events,
+                                isLoadingEvents = uiState.isLoadingEvents,
+                                eventsError = uiState.eventsError,
+                                onRetryEvents = viewModel::retryEvents,
+                                onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
+                                onRepoClick = onRepoClick,
+                            )
 
-                        profile != null -> {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
-                            ) {
-                                item(key = "hero", contentType = "hero") {
-                                    UserProfileHeroCard(
-                                        profile = profile,
-                                        isFollowPending = uiState.isFollowPending,
-                                        onToggleFollow = viewModel::toggleFollow,
-                                        onOpenUrl = onOpenUrl,
-                                        onOpenSocial = viewModel::openSocial,
-                                    )
-                                }
+                            UserProfileTab.REPOSITORIES -> repositoriesTabItems(
+                                ownerLogin = profile.login,
+                                repos = uiState.sortedRepos,
+                                selectedSort = uiState.repoSort,
+                                isLoading = uiState.isLoadingRepos,
+                                errorMessage = uiState.reposError,
+                                onSelectSort = viewModel::selectRepoSort,
+                                onRetry = viewModel::retryRepos,
+                                onRepoClick = onRepoClick,
+                                hasMore = uiState.hasMoreRepos,
+                                isLoadingMore = uiState.isLoadingMoreRepos,
+                                loadMoreError = uiState.reposLoadMoreError,
+                                onLoadMore = viewModel::loadMoreRepos,
+                            )
 
-                                val isOrganization = profile.type.equals("Organization", ignoreCase = true)
-                                stickyHeader(key = "tabs", contentType = "tabs") {
-                                    UserProfileTabStrip(
-                                        selectedTab = uiState.selectedTab,
-                                        publicRepos = profile.publicRepos,
-                                        isOrganization = isOrganization,
-                                        onSelectTab = viewModel::selectTab,
-                                    )
-                                }
+                            UserProfileTab.STARRED -> starredTabItems(
+                                starredRepos = uiState.starredRepos,
+                                isLoading = uiState.isLoadingStarred,
+                                errorMessage = uiState.starredError,
+                                onRetry = viewModel::retryStarred,
+                                onRepoClick = onRepoClick,
+                                hasMore = uiState.hasMoreStarred,
+                                isLoadingMore = uiState.isLoadingMoreStarred,
+                                loadMoreError = uiState.starredLoadMoreError,
+                                onLoadMore = viewModel::loadMoreStarred,
+                            )
 
-                                when (uiState.selectedTab) {
-                                    UserProfileTab.OVERVIEW ->
-                                        overviewTabItems(
-                                            ownerLogin = profile.login,
-                                            pinnedRepos = uiState.pinnedRepos,
-                                            popularRepos = uiState.popularRepos,
-                                            isLoadingRepos = uiState.isLoadingRepos,
-                                            contributionCalendar = uiState.contributionCalendar,
-                                            events = uiState.events,
-                                            isLoadingEvents = uiState.isLoadingEvents,
-                                            eventsError = uiState.eventsError,
-                                            onRetryEvents = viewModel::retryEvents,
-                                            onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
-                                            onRepoClick = onRepoClick,
-                                        )
+                            UserProfileTab.GISTS -> gistsTabItems(
+                                gists = uiState.gists,
+                                isLoading = uiState.isLoadingGists,
+                                errorMessage = uiState.gistsError,
+                                onRetry = viewModel::retryGists,
+                                onGistClick = viewModel::openGist,
+                            )
 
-                                    UserProfileTab.REPOSITORIES ->
-                                        repositoriesTabItems(
-                                            ownerLogin = profile.login,
-                                            repos = uiState.sortedRepos,
-                                            selectedSort = uiState.repoSort,
-                                            isLoading = uiState.isLoadingRepos,
-                                            errorMessage = uiState.reposError,
-                                            onSelectSort = viewModel::selectRepoSort,
-                                            onRetry = viewModel::retryRepos,
-                                            onRepoClick = onRepoClick,
-                                            hasMore = uiState.hasMoreRepos,
-                                            isLoadingMore = uiState.isLoadingMoreRepos,
-                                            loadMoreError = uiState.reposLoadMoreError,
-                                            onLoadMore = viewModel::loadMoreRepos,
-                                        )
+                            UserProfileTab.MEMBERS -> orgMembersTabItems(
+                                members = uiState.orgMembers,
+                                isLoading = uiState.isLoadingOrgMembers,
+                                errorMessage = uiState.orgMembersError,
+                                hasMore = uiState.hasMoreOrgMembers,
+                                isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                                loadMoreError = uiState.orgMembersLoadMoreError,
+                                onRetry = viewModel::retryOrgMembers,
+                                onLoadMore = viewModel::loadMoreOrgMembers,
+                                onUserClick = onUserClick,
+                            )
 
-                                    UserProfileTab.STARRED ->
-                                        starredTabItems(
-                                            starredRepos = uiState.starredRepos,
-                                            isLoading = uiState.isLoadingStarred,
-                                            errorMessage = uiState.starredError,
-                                            onRetry = viewModel::retryStarred,
-                                            onRepoClick = onRepoClick,
-                                            hasMore = uiState.hasMoreStarred,
-                                            isLoadingMore = uiState.isLoadingMoreStarred,
-                                            loadMoreError = uiState.starredLoadMoreError,
-                                            onLoadMore = viewModel::loadMoreStarred,
-                                        )
+                            UserProfileTab.TEAMS -> orgTeamsTabItems(
+                                teams = uiState.orgTeams,
+                                isLoading = uiState.isLoadingOrgTeams,
+                                errorMessage = uiState.orgTeamsError,
+                                isScopeMissing = uiState.orgTeamsScopeMissing,
+                                onRetry = viewModel::retryOrgTeams,
+                            )
 
-                                    UserProfileTab.GISTS ->
-                                        gistsTabItems(
-                                            gists = uiState.gists,
-                                            isLoading = uiState.isLoadingGists,
-                                            errorMessage = uiState.gistsError,
-                                            onRetry = viewModel::retryGists,
-                                            onGistClick = viewModel::openGist,
-                                        )
-
-                                    UserProfileTab.MEMBERS ->
-                                        orgMembersTabItems(
-                                            members = uiState.orgMembers,
-                                            isLoading = uiState.isLoadingOrgMembers,
-                                            errorMessage = uiState.orgMembersError,
-                                            hasMore = uiState.hasMoreOrgMembers,
-                                            isLoadingMore = uiState.isLoadingMoreOrgMembers,
-                                            loadMoreError = uiState.orgMembersLoadMoreError,
-                                            onRetry = viewModel::retryOrgMembers,
-                                            onLoadMore = viewModel::loadMoreOrgMembers,
-                                            onUserClick = onUserClick,
-                                        )
-
-                                    UserProfileTab.TEAMS ->
-                                        orgTeamsTabItems(
-                                            teams = uiState.orgTeams,
-                                            isLoading = uiState.isLoadingOrgTeams,
-                                            errorMessage = uiState.orgTeamsError,
-                                            isScopeMissing = uiState.orgTeamsScopeMissing,
-                                            onRetry = viewModel::retryOrgTeams,
-                                        )
-
-                                    UserProfileTab.SOCIAL -> Unit
-                                }
-                            }
+                            UserProfileTab.SOCIAL -> Unit
                         }
                     }
                 }
             }
         }
+        }
+    }
 
         if (selectedGist != null) {
             LitHubPredictiveBackContainer(
@@ -582,10 +574,9 @@ fun UserProfileScreen(
 }
 
 private fun shareUserProfile(context: Context, login: String) {
-    val shareIntent =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "https://github.com/$login")
-        }
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "https://github.com/$login")
+    }
     context.startActivity(Intent.createChooser(shareIntent, "Share @$login"))
 }

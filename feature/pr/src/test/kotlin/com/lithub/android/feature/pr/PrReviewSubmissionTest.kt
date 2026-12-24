@@ -121,7 +121,7 @@ class PrReviewSubmissionTest {
         )
 
     @Test
-    fun prDetail_performReviewAction_opensSheetPreselectedWithoutSubmitting() {
+    fun prDetail_openReviewSheet_opensSheetPreselectedWithoutSubmitting() {
         val repo = FakePrRepository(samplePr())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
@@ -129,7 +129,7 @@ class PrReviewSubmissionTest {
         try {
             vm.bind("acme/lithub", 418)
 
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.APPROVE, vm.uiState.value.selectedReviewOption)
             assertTrue(repo.submittedReviews.isEmpty())
@@ -137,7 +137,7 @@ class PrReviewSubmissionTest {
             vm.dismissReviewSheet()
             assertFalse(vm.uiState.value.isReviewSheetOpen)
 
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.REQUEST_CHANGES, vm.uiState.value.selectedReviewOption)
             assertTrue(repo.submittedReviews.isEmpty())
@@ -158,11 +158,11 @@ class PrReviewSubmissionTest {
         val c2 = scope.launch { vmClosed.uiState.collect {} }
         try {
             vmNonReviewer.bind("acme/lithub", 418)
-            vmNonReviewer.performReviewAction(PrReviewAction.APPROVE)
+            vmNonReviewer.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertFalse(vmNonReviewer.uiState.value.isReviewSheetOpen)
 
             vmClosed.bind("acme/lithub", 418)
-            vmClosed.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vmClosed.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             assertFalse(vmClosed.uiState.value.isReviewSheetOpen)
         } finally {
             c1.cancel()
@@ -179,7 +179,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             vm.submitReview()
 
             assertEquals(1, repo.submittedReviews.size)
@@ -202,7 +202,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             vm.updateReviewSummaryDraft("   ")
             vm.submitReview()
             assertTrue(repo.submittedReviews.isEmpty())
@@ -220,7 +220,7 @@ class PrReviewSubmissionTest {
             assertEquals("REQUEST_CHANGES", repo.submittedReviews[0].event)
             assertEquals("Please guard the retry loop.", repo.submittedReviews[0].body)
             assertFalse(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("", vm.reviewSummaryDraft.value)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -236,7 +236,7 @@ class PrReviewSubmissionTest {
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("acme/lithub", 418)
-            vm.performReviewAction(PrReviewAction.REQUEST_CHANGES)
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
             vm.updateReviewSummaryDraft("Guard token refresh")
 
             vm.submitReview()
@@ -251,13 +251,13 @@ class PrReviewSubmissionTest {
             assertEquals(1, repo.submittedReviews.size)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.REQUEST_CHANGES, vm.uiState.value.selectedReviewOption)
-            assertEquals("Guard token refresh", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Guard token refresh", vm.reviewSummaryDraft.value)
 
             gate.complete(Result.failure(IOException("Network unavailable")))
 
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("Guard token refresh", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Guard token refresh", vm.reviewSummaryDraft.value)
             assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             collector.cancel()

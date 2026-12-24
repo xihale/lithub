@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -94,6 +96,8 @@ fun LitHubFreePanCodeSurface(
     scrollToLineRequestId: Int = 0,
     resetScrollOnLinesChange: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
 ) {
     if (lines.isEmpty()) {
         Box(modifier = modifier)
@@ -114,6 +118,8 @@ fun LitHubFreePanCodeSurface(
             scrollToLineRequestId = scrollToLineRequestId,
             resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
+            overrideLineIndex = overrideLineIndex,
+            overrideLine = overrideLine,
             modifier = modifier,
         )
     } else {
@@ -130,6 +136,8 @@ fun LitHubFreePanCodeSurface(
             scrollToLineRequestId = scrollToLineRequestId,
             resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
+            overrideLineIndex = overrideLineIndex,
+            overrideLine = overrideLine,
             modifier = modifier,
         )
     }
@@ -150,30 +158,18 @@ private fun WrappedCodeSurface(
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
     val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
     val selectedAccent = MaterialTheme.colorScheme.primary
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val maxLineNumber =
-        remember(lines.size, lineNumbers) {
-            max(lines.size, lineNumbers?.maxOrNull() ?: 0)
-        }
-    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
-    val gutterWidthDp =
-        remember(gutterDigits, textMeasurer, density) {
-            val digitsWidthPx =
-                textMeasurer
-                    .measure(
-                        text = "9".repeat(gutterDigits),
-                        style = LitHubCodeTextStyle,
-                        softWrap = false,
-                        maxLines = 1,
-                    ).size.width
-            with(density) { digitsWidthPx.toDp() } + 18.dp
-        }
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 18.dp,
+    )
 
     LaunchedEffect(lines, resetScrollOnLinesChange) {
         if (resetScrollOnLinesChange) {
@@ -204,14 +200,12 @@ private fun WrappedCodeSurface(
             ) { index, line ->
                 val isSelected = selectedLineRange != null && index in selectedLineRange
                 val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
-                val bgColor =
-                    when {
-                        isSelected -> selectedLineBg
-                        else -> lineBackgrounds?.getOrNull(index) ?: Color.Transparent
-                    }
+                val bgColor = when {
+                    isSelected -> selectedLineBg
+                    else -> lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                }
                 Row(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .background(bgColor)
                         .then(
@@ -220,51 +214,31 @@ private fun WrappedCodeSurface(
                             } else {
                                 Modifier
                             },
-                        ).drawBehind {
-                            if (isSelected) {
-                                drawRect(
-                                    color = selectedAccent,
-                                    topLeft = Offset.Zero,
-                                    size = Size(2.5.dp.toPx(), size.height),
-                                )
-                            }
-                        }.padding(end = 12.dp),
+                        )
+                        .codeSelectionAccentBar(
+                            isSelected = isSelected,
+                            accentColor = selectedAccent,
+                        )
+                        .padding(end = 12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (showLineNumbers) {
-                        DisableSelection {
-                            Text(
-                                text = displayLineNumber.toString(),
-                                style =
-                                if (isSelected) {
-                                    LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                } else {
-                                    LitHubCodeTextStyle
-                                },
-                                color = if (isSelected) selectedAccent else extended.textTertiary,
-                                textAlign = TextAlign.End,
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier =
-                                Modifier
-                                    .width(gutterWidthDp)
-                                    .then(
-                                        if (onLineClick != null) {
-                                            Modifier.clickable { onLineClick(index) }
-                                        } else {
-                                            Modifier
-                                        },
-                                    ).padding(start = 8.dp, end = 10.dp),
-                            )
-                        }
+                        CodeLineNumberCell(
+                            lineNumber = displayLineNumber,
+                            isSelected = isSelected,
+                            selectedAccent = selectedAccent,
+                            defaultTextColor = extended.textTertiary,
+                            modifier = Modifier.width(gutterWidthDp),
+                            onClick = onLineClick?.let { callback -> { callback(index) } },
+                        )
                     }
+                    val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                     Text(
-                        text = line,
+                        text = renderedLine,
                         style = LitHubCodeTextStyle,
                         color = plainTextColor,
                         softWrap = true,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .weight(1f)
                             .padding(start = if (showLineNumbers) 0.dp else 12.dp),
                     )
@@ -289,6 +263,8 @@ private fun FreePan2DCodeSurface(
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    overrideLineIndex: Int? = null,
+    overrideLine: AnnotatedString? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
@@ -299,23 +275,11 @@ private fun FreePan2DCodeSurface(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    val maxLineNumber =
-        remember(lines.size, lineNumbers) {
-            max(lines.size, lineNumbers?.maxOrNull() ?: 0)
-        }
-    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
-    val gutterWidthDp =
-        remember(gutterDigits, textMeasurer, density) {
-            val digitsWidthPx =
-                textMeasurer
-                    .measure(
-                        text = "9".repeat(gutterDigits),
-                        style = LitHubCodeTextStyle,
-                        softWrap = false,
-                        maxLines = 1,
-                    ).size.width
-            with(density) { digitsWidthPx.toDp() } + 20.dp
-        }
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 20.dp,
+    )
     val gutterWidthPx = if (showLineNumbers) with(density) { gutterWidthDp.toPx() } else 0f
     val horizontalPaddingPx = with(density) { 24.dp.toPx() }
     val dividerStrokePx = with(density) { 0.5.dp.toPx() }
@@ -323,8 +287,7 @@ private fun FreePan2DCodeSurface(
     // Measure the widest line once (accounting for tabs & wide chars) for an accurate horizontal extent.
     // Scan synchronously for small files; offload larger scans to Dispatchers.Default.
     val widestLine by produceState(
-        initialValue =
-        remember(lines) {
+        initialValue = remember(lines) {
             if (lines.size <= SYNC_MAX_LINE_SCAN_THRESHOLD) {
                 findWidestLine(lines)
             } else {
@@ -334,30 +297,28 @@ private fun FreePan2DCodeSurface(
         lines,
     ) {
         if (lines.size > SYNC_MAX_LINE_SCAN_THRESHOLD) {
-            value =
-                withContext(Dispatchers.Default) {
-                    findWidestLine(lines)
-                }
+            value = withContext(Dispatchers.Default) {
+                findWidestLine(lines)
+            }
         }
     }
-    val contentWidthPx =
-        remember(widestLine, textMeasurer, horizontalPaddingPx) {
-            val measured =
-                textMeasurer
-                    .measure(
-                        text = widestLine,
-                        style = LitHubCodeTextStyle,
-                        softWrap = false,
-                        maxLines = 1,
-                    ).size.width
-            measured + horizontalPaddingPx
-        }
+    val contentWidthPx = remember(widestLine, textMeasurer, horizontalPaddingPx) {
+        val measured = textMeasurer.measure(
+            text = widestLine,
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        measured + horizontalPaddingPx
+    }
 
-    val gutterListState =
-        rememberLazyListState(
-            initialFirstVisibleItemIndex = listState.firstVisibleItemIndex,
-            initialFirstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
-        )
+    val (initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset) = remember {
+        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+    }
+    val gutterListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
+    )
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }
     val coroutineScope = rememberCoroutineScope()
@@ -424,74 +385,71 @@ private fun FreePan2DCodeSurface(
     fun launchIndependentFlings(velocity: Velocity) {
         flingJobs.cancelAll()
         if (velocity.y.isFinite() && abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.y =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.y,
-                    ).animateDecay(splineDecay) {
-                        val stepY = value - lastValue
-                        lastValue = value
-                        if (stepY != 0f) {
-                            val targetScrollY = -stepY
-                            val consumedY = listState.dispatchRawDelta(targetScrollY)
-                            if (showLineNumbers) {
-                                gutterListState.dispatchRawDelta(consumedY)
-                            }
-                            if (consumedY == 0f || abs(targetScrollY - consumedY) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
+            flingJobs.y = coroutineScope.launch {
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = velocity.y,
+                ).animateDecay(splineDecay) {
+                    val stepY = value - lastValue
+                    lastValue = value
+                    if (stepY != 0f) {
+                        val targetScrollY = -stepY
+                        val consumedY = listState.dispatchRawDelta(targetScrollY)
+                        if (showLineNumbers) {
+                            gutterListState.dispatchRawDelta(consumedY)
+                        }
+                        if (consumedY == 0f || abs(targetScrollY - consumedY) > FLING_STOP_EPSILON_PX) {
+                            cancelAnimation()
                         }
                     }
                 }
+            }
         }
         if (velocity.x.isFinite() && abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.x =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.x,
-                    ).animateDecay(splineDecay) {
-                        val stepX = value - lastValue
-                        lastValue = value
-                        if (stepX != 0f) {
-                            val maxScrollX = currentMaxScrollX()
-                            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                            val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
-                            scrollXState.floatValue = nextX
-                            val consumedX = prevX - nextX
-                            if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
+            flingJobs.x = coroutineScope.launch {
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = velocity.x,
+                ).animateDecay(splineDecay) {
+                    val stepX = value - lastValue
+                    lastValue = value
+                    if (stepX != 0f) {
+                        val maxScrollX = currentMaxScrollX()
+                        val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
+                        val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
+                        scrollXState.floatValue = nextX
+                        val consumedX = prevX - nextX
+                        if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
+                            cancelAnimation()
                         }
                     }
                 }
+            }
         }
     }
 
     Box(
-        modifier =
-        modifier
+        modifier = modifier
             .clipToBounds()
             .onSizeChanged { size ->
                 viewportWidthPxState.intValue = size.width
                 scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
-            }.drawBehind {
+            }
+            .drawBehind {
                 val info = listState.layoutInfo
                 val hasSelection = selectedLineRange != null
                 val hasBackgrounds = !lineBackgrounds.isNullOrEmpty()
                 if (!hasSelection && !hasBackgrounds) return@drawBehind
-                val accentWidthPx = 2.5.dp.toPx()
+                val accentWidthPx = CODE_SELECTION_ACCENT_WIDTH.toPx()
                 info.visibleItemsInfo.forEach { item ->
                     val isSelected = selectedLineRange != null && item.index in selectedLineRange
-                    val bg =
-                        if (isSelected) {
-                            selectedLineBg
-                        } else {
-                            lineBackgrounds?.getOrNull(item.index) ?: Color.Transparent
-                        }
+                    val bg = if (isSelected) {
+                        selectedLineBg
+                    } else {
+                        lineBackgrounds?.getOrNull(item.index) ?: Color.Transparent
+                    }
                     if (bg != Color.Transparent) {
                         drawRect(
                             color = bg,
@@ -507,7 +465,8 @@ private fun FreePan2DCodeSurface(
                         )
                     }
                 }
-            }.pointerInput(listState, splineDecay) {
+            }
+            .pointerInput(listState, splineDecay) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
                     flingJobs.cancelAll()
@@ -523,10 +482,9 @@ private fun FreePan2DCodeSurface(
 
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change =
-                            event.changes.firstOrNull { it.id == activePointerId }
-                                ?: event.changes.firstOrNull { it.pressed }
-                                ?: break
+                        val change = event.changes.firstOrNull { it.id == activePointerId }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break
 
                         if (change.id != activePointerId) {
                             activePointerId = change.id
@@ -568,10 +526,9 @@ private fun FreePan2DCodeSurface(
                                         (accumulated.y < 0f && !listState.canScrollForward)
                                 val maxScrollX = currentMaxScrollX()
                                 val currentX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                                val atHorizontalEdge =
-                                    maxScrollX <= 0f ||
-                                        (accumulated.x > 0f && currentX <= 0f) ||
-                                        (accumulated.x < 0f && currentX >= maxScrollX)
+                                val atHorizontalEdge = maxScrollX <= 0f ||
+                                    (accumulated.x > 0f && currentX <= 0f) ||
+                                    (accumulated.x < 0f && currentX >= maxScrollX)
                                 if ((primarilyVertical && atVerticalEdge) ||
                                     (!primarilyVertical && atHorizontalEdge)
                                 ) {
@@ -604,8 +561,7 @@ private fun FreePan2DCodeSurface(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(start = if (showLineNumbers) gutterWidthDp else 0.dp)
                         .clipToBounds(),
@@ -614,8 +570,7 @@ private fun FreePan2DCodeSurface(
                         state = listState,
                         userScrollEnabled = false,
                         contentPadding = contentPadding,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { translationX = -scrollXState.floatValue },
                     ) {
@@ -625,8 +580,7 @@ private fun FreePan2DCodeSurface(
                             contentType = { _, _ -> "code_line" },
                         ) { index, line ->
                             Box(
-                                modifier =
-                                Modifier
+                                modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
                                         if (onRowClick != null) {
@@ -637,15 +591,15 @@ private fun FreePan2DCodeSurface(
                                     ),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
+                                val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                                 Text(
-                                    text = line,
+                                    text = renderedLine,
                                     style = LitHubCodeTextStyle,
                                     color = plainTextColor,
                                     softWrap = false,
                                     maxLines = 1,
                                     overflow = TextOverflow.Visible,
-                                    modifier =
-                                    Modifier
+                                    modifier = Modifier
                                         .wrapContentWidth(align = Alignment.Start, unbounded = true)
                                         .padding(horizontal = 12.dp),
                                 )
@@ -655,8 +609,7 @@ private fun FreePan2DCodeSurface(
                 }
                 if (showLineNumbers) {
                     Box(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .width(gutterWidthDp)
                             .fillMaxHeight()
                             .background(gutterBgColor)
@@ -682,40 +635,20 @@ private fun FreePan2DCodeSurface(
                             ) { index, _ ->
                                 val isSelected = selectedLineRange != null && index in selectedLineRange
                                 val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
-                                DisableSelection {
-                                    Text(
-                                        text = displayLineNumber.toString(),
-                                        style =
-                                        if (isSelected) {
-                                            LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                        } else {
-                                            LitHubCodeTextStyle
-                                        },
-                                        color = if (isSelected) selectedAccent else extended.textTertiary,
-                                        textAlign = TextAlign.End,
-                                        softWrap = false,
-                                        maxLines = 1,
-                                        modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                            .drawBehind {
-                                                if (isSelected) {
-                                                    drawRect(
-                                                        color = selectedAccent,
-                                                        topLeft = Offset.Zero,
-                                                        size = Size(2.5.dp.toPx(), size.height),
-                                                    )
-                                                }
-                                            }.then(
-                                                if (onLineClick != null) {
-                                                    Modifier.clickable { onLineClick(index) }
-                                                } else {
-                                                    Modifier
-                                                },
-                                            ).padding(start = 8.dp, end = 10.dp),
-                                    )
-                                }
+                                CodeLineNumberCell(
+                                    lineNumber = displayLineNumber,
+                                    isSelected = isSelected,
+                                    selectedAccent = selectedAccent,
+                                    defaultTextColor = extended.textTertiary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                        .codeSelectionAccentBar(
+                                            isSelected = isSelected,
+                                            accentColor = selectedAccent,
+                                        ),
+                                    onClick = onLineClick?.let { callback -> { callback(index) } },
+                                )
                             }
                         }
                     }
@@ -732,7 +665,10 @@ private fun FreePan2DCodeSurface(
  * panning and flings are forwarded to the parent scroll container through [NestedScrollDispatcher].
  */
 @Composable
-fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun LitHubFreePanInlineCodeViewport(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val coroutineScope = rememberCoroutineScope()
     val splineDecay = rememberSplineBasedDecay<Float>()
     val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
@@ -742,7 +678,8 @@ fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Com
     val contentWidthPxState = remember { mutableIntStateOf(0) }
     val flingJobs = remember { FreePanFlingJobs() }
 
-    fun currentMaxScrollX(): Float = max(0, contentWidthPxState.intValue - viewportWidthPxState.intValue).toFloat()
+    fun currentMaxScrollX(): Float =
+        max(0, contentWidthPxState.intValue - viewportWidthPxState.intValue).toFloat()
 
     SideEffect {
         val maxScroll = currentMaxScrollX()
@@ -765,11 +702,10 @@ fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Com
         }
         if (delta.y != 0f) {
             val availableY = Offset(0f, delta.y)
-            val preConsumed =
-                nestedScrollDispatcher.dispatchPreScroll(
-                    available = availableY,
-                    source = NestedScrollSource.UserInput,
-                )
+            val preConsumed = nestedScrollDispatcher.dispatchPreScroll(
+                available = availableY,
+                source = NestedScrollSource.UserInput,
+            )
             val remainingY = availableY - preConsumed
             nestedScrollDispatcher.dispatchPostScroll(
                 consumed = Offset(consumedX, preConsumed.y),
@@ -782,51 +718,49 @@ fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Com
     fun launchIndependentFlings(velocity: Velocity) {
         flingJobs.cancelAll()
         if (velocity.x.isFinite() && abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.x =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.x,
-                    ).animateDecay(splineDecay) {
-                        val stepX = value - lastValue
-                        lastValue = value
-                        if (stepX != 0f) {
-                            val maxScrollX = currentMaxScrollX()
-                            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                            val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
-                            scrollXState.floatValue = nextX
-                            val consumedX = prevX - nextX
-                            if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
+            flingJobs.x = coroutineScope.launch {
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = velocity.x,
+                ).animateDecay(splineDecay) {
+                    val stepX = value - lastValue
+                    lastValue = value
+                    if (stepX != 0f) {
+                        val maxScrollX = currentMaxScrollX()
+                        val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
+                        val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
+                        scrollXState.floatValue = nextX
+                        val consumedX = prevX - nextX
+                        if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
+                            cancelAnimation()
                         }
                     }
                 }
+            }
         }
         if (velocity.y.isFinite() && abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.y =
-                coroutineScope.launch {
-                    val verticalVelocity = Velocity(0f, velocity.y)
-                    val preConsumed = nestedScrollDispatcher.dispatchPreFling(verticalVelocity)
-                    val remaining = verticalVelocity - preConsumed
-                    nestedScrollDispatcher.dispatchPostFling(
-                        consumed = preConsumed,
-                        available = remaining,
-                    )
-                }
+            flingJobs.y = coroutineScope.launch {
+                val verticalVelocity = Velocity(0f, velocity.y)
+                val preConsumed = nestedScrollDispatcher.dispatchPreFling(verticalVelocity)
+                val remaining = verticalVelocity - preConsumed
+                nestedScrollDispatcher.dispatchPostFling(
+                    consumed = preConsumed,
+                    available = remaining,
+                )
+            }
         }
     }
 
     Box(
-        modifier =
-        modifier
+        modifier = modifier
             .clipToBounds()
             .nestedScroll(noopNestedScrollConnection, nestedScrollDispatcher)
             .onSizeChanged { size ->
                 viewportWidthPxState.intValue = size.width
                 scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
-            }.pointerInput(splineDecay) {
+            }
+            .pointerInput(splineDecay) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
                     flingJobs.cancelAll()
@@ -842,10 +776,9 @@ fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Com
 
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change =
-                            event.changes.firstOrNull { it.id == activePointerId }
-                                ?: event.changes.firstOrNull { it.pressed }
-                                ?: break
+                        val change = event.changes.firstOrNull { it.id == activePointerId }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break
 
                         if (change.id != activePointerId) {
                             activePointerId = change.id
@@ -916,14 +849,227 @@ fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Com
             },
     ) {
         Box(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .wrapContentWidth(align = Alignment.Start, unbounded = true)
                 .onSizeChanged { size ->
                     contentWidthPxState.intValue = size.width
                     scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
-                }.graphicsLayer { translationX = -scrollXState.floatValue },
+                }
+                .graphicsLayer { translationX = -scrollXState.floatValue },
             content = content,
+        )
+    }
+}
+
+/**
+ * Non-virtualized inline code block for use inside enclosing vertically scrollable containers
+ * (such as `LazyColumn` or `verticalScroll`).
+ * - **Wrap mode (`wrapLines = true`)**: Renders soft-wrapped lines inside a [SelectionContainer]
+ *   with a non-selectable line-number gutter.
+ * - **Unwrapped mode (`wrapLines = false`)**: Renders a pinned, non-selectable line-number gutter
+ *   next to a horizontally pannable [LitHubFreePanInlineCodeViewport].
+ */
+@Composable
+fun LitHubInlineCodeBlock(
+    lines: List<AnnotatedString>,
+    wrapLines: Boolean,
+    modifier: Modifier = Modifier,
+    showLineNumbers: Boolean = true,
+    lineNumbers: List<Int>? = null,
+    selectedLineRange: IntRange? = null,
+    onLineClick: ((Int) -> Unit)? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
+    val selectedAccent = MaterialTheme.colorScheme.primary
+    val gutterWidthDp = rememberCodeGutterWidthDp(
+        lineCount = lines.size,
+        lineNumbers = lineNumbers,
+        horizontalPadding = 20.dp,
+    )
+
+    val codeContainerModifier = modifier
+        .fillMaxWidth()
+        .background(extended.codeWell)
+        .padding(vertical = 8.dp)
+
+    if (wrapLines) {
+        SelectionContainer {
+            Column(modifier = codeContainerModifier) {
+                lines.forEachIndexed { index, line ->
+                    val isSelected = selectedLineRange != null && index in selectedLineRange
+                    val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isSelected) selectedLineBg else Color.Transparent)
+                            .codeSelectionAccentBar(
+                                isSelected = isSelected,
+                                accentColor = selectedAccent,
+                            )
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        if (showLineNumbers) {
+                            CodeLineNumberCell(
+                                lineNumber = displayLineNumber,
+                                isSelected = isSelected,
+                                selectedAccent = selectedAccent,
+                                defaultTextColor = extended.textTertiary,
+                                modifier = Modifier.width(gutterWidthDp),
+                                onClick = onLineClick?.let { callback -> { callback(index) } },
+                            )
+                        }
+                        Text(
+                            text = line,
+                            style = LitHubCodeTextStyle,
+                            color = plainTextColor,
+                            softWrap = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = if (showLineNumbers) 0.dp else 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Row(modifier = codeContainerModifier) {
+            if (showLineNumbers) {
+                Column(
+                    modifier = Modifier
+                        .width(gutterWidthDp)
+                        .drawBehind {
+                            val stroke = 0.5.dp.toPx()
+                            drawLine(
+                                color = extended.hairline,
+                                start = Offset(size.width - stroke / 2f, 0f),
+                                end = Offset(size.width - stroke / 2f, size.height),
+                                strokeWidth = stroke,
+                            )
+                        },
+                ) {
+                    lines.forEachIndexed { index, _ ->
+                        val isSelected = selectedLineRange != null && index in selectedLineRange
+                        val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
+                        CodeLineNumberCell(
+                            lineNumber = displayLineNumber,
+                            isSelected = isSelected,
+                            selectedAccent = selectedAccent,
+                            defaultTextColor = extended.textTertiary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                .codeSelectionAccentBar(
+                                    isSelected = isSelected,
+                                    accentColor = selectedAccent,
+                                ),
+                            onClick = onLineClick?.let { callback -> { callback(index) } },
+                        )
+                    }
+                }
+            }
+            LitHubFreePanInlineCodeViewport(
+                modifier = Modifier.weight(1f),
+            ) {
+                SelectionContainer {
+                    Column {
+                        lines.forEachIndexed { index, line ->
+                            val isSelected = selectedLineRange != null && index in selectedLineRange
+                            Text(
+                                text = line,
+                                style = LitHubCodeTextStyle,
+                                color = plainTextColor,
+                                softWrap = false,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                    .padding(horizontal = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal val CODE_SELECTION_ACCENT_WIDTH = 2.5.dp
+
+internal fun calculateCodeGutterDigits(
+    lineCount: Int,
+    lineNumbers: List<Int>? = null,
+): Int {
+    val maxLineNumber = max(0, max(lineCount, lineNumbers?.maxOrNull() ?: 0))
+    return max(2, maxLineNumber.toString().length)
+}
+
+@Composable
+internal fun rememberCodeGutterWidthDp(
+    lineCount: Int,
+    lineNumbers: List<Int>? = null,
+    horizontalPadding: Dp = 20.dp,
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val gutterDigits = remember(lineCount, lineNumbers) {
+        calculateCodeGutterDigits(lineCount = lineCount, lineNumbers = lineNumbers)
+    }
+    return remember(gutterDigits, textMeasurer, density, horizontalPadding) {
+        val digitsWidthPx = textMeasurer.measure(
+            text = "9".repeat(gutterDigits),
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        with(density) { digitsWidthPx.toDp() } + horizontalPadding
+    }
+}
+
+internal fun Modifier.codeSelectionAccentBar(
+    isSelected: Boolean,
+    accentColor: Color,
+): Modifier = drawBehind {
+    if (isSelected) {
+        drawRect(
+            color = accentColor,
+            topLeft = Offset.Zero,
+            size = Size(CODE_SELECTION_ACCENT_WIDTH.toPx(), size.height),
+        )
+    }
+}
+
+@Composable
+internal fun CodeLineNumberCell(
+    lineNumber: Int,
+    isSelected: Boolean,
+    selectedAccent: Color,
+    defaultTextColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    DisableSelection {
+        Text(
+            text = lineNumber.toString(),
+            style = if (isSelected) {
+                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                LitHubCodeTextStyle
+            },
+            color = if (isSelected) selectedAccent else defaultTextColor,
+            textAlign = TextAlign.End,
+            softWrap = false,
+            maxLines = 1,
+            modifier = modifier
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = 8.dp, end = 10.dp),
         )
     }
 }
@@ -945,18 +1091,18 @@ private fun OptionalSelectionContainer(
     }
 }
 
-private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString = lines.maxByOrNull { line ->
-    var weight = 0
-    val text = line.text
-    for (i in text.indices) {
-        weight +=
-            when (val ch = text[i]) {
+private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString =
+    lines.maxByOrNull { line ->
+        var weight = 0
+        val text = line.text
+        for (i in text.indices) {
+            weight += when (val ch = text[i]) {
                 '\t' -> 4
                 else -> if (ch.code > 0x7F) 2 else 1
             }
-    }
-    weight
-} ?: AnnotatedString("")
+        }
+        weight
+    } ?: AnnotatedString("")
 
 private const val SYNC_MAX_LINE_SCAN_THRESHOLD = 200
 private const val SELECTION_CONTAINER_MAX_LINES = 1_000

@@ -5,11 +5,15 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
-import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.TopicSearchItem
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKey
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.CreateRepoRequest
@@ -46,18 +50,14 @@ import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoStarListsState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
-import com.lithub.android.core.model.TopicSearchItem
-import com.lithub.android.core.model.TrackedFilter
-import com.lithub.android.core.model.TrackedItemKey
-import com.lithub.android.core.model.TrackedItemKind
-import com.lithub.android.core.model.TrackedItemSummary
-import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
@@ -66,7 +66,9 @@ import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 data class TrackedItemsCacheSnapshot(
     val items: List<TrackedItemSummary>,
@@ -83,60 +85,39 @@ data class NotificationBatchResult(
 }
 
 interface LitHubRepository {
-    fun observePinnedRepos(): Flow<List<RepoSummary>>
-
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
-
     suspend fun setPinnedRepoIds(ids: List<String>) {}
-
     suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
-
     fun observeTrackedFilter(): Flow<TrackedFilter> = flowOf(TrackedFilter.ASSIGNED)
-
     suspend fun setTrackedFilter(filter: TrackedFilter) {}
-
     fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = flowOf(false)
-
     suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
-
     fun observeTrackedKind(): Flow<TrackedItemKind> = flowOf(TrackedItemKind.ALL)
-
     suspend fun setTrackedKind(kind: TrackedItemKind) {}
-
     fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
-
     suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean = false
-
     fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> = flowOf(emptyList())
-
     fun observeCachedTrackedItems(
         filter: TrackedFilter,
         kind: TrackedItemKind = TrackedItemKind.ALL,
         watchedRepos: List<String> = emptyList(),
         perPage: Int = 20,
     ): Flow<List<TrackedItemSummary>> = observeCachedTrackedItems()
-
     suspend fun getCachedTrackedItemsSnapshot(
         filter: TrackedFilter,
         kind: TrackedItemKind = TrackedItemKind.ALL,
         watchedReposOverride: List<String>? = null,
         perPage: Int = 20,
     ): TrackedItemsCacheSnapshot? = null
-
     fun observeCachedTrackedItemsSnapshot(
         filter: TrackedFilter,
         kind: TrackedItemKind = TrackedItemKind.ALL,
         watchedReposOverride: List<String>? = null,
         perPage: Int = 20,
     ): Flow<TrackedItemsCacheSnapshot?> = flowOf(null)
-
     fun observeTrackedWatchedRepos(): Flow<List<String>> = flowOf(emptyList())
-
     suspend fun saveTrackedWatchedRepos(repos: List<String>) {}
-
-    suspend fun fetchMaintainedRepos(forceRefresh: Boolean = false): Result<List<RepoSummary>> =
-        Result.success(emptyList())
-
+    suspend fun fetchMaintainedRepos(forceRefresh: Boolean = false): Result<List<RepoSummary>> = Result.success(emptyList())
     suspend fun fetchTrackedItems(
         filter: TrackedFilter,
         kind: TrackedItemKind = TrackedItemKind.ALL,
@@ -145,117 +126,80 @@ interface LitHubRepository {
         watchedReposOverride: List<String>? = null,
         forceRefresh: Boolean = false,
     ): Result<List<TrackedItemSummary>> = Result.success(emptyList())
-
     fun observeAllRepos(): Flow<List<RepoSummary>>
-
+    fun observeRepoCount(): Flow<Int> =
+        observeAllRepos().map { it.size }.distinctUntilChanged()
+    fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> =
+        observeAllRepos().map { it.take(limit.coerceAtLeast(0)) }.distinctUntilChanged()
     fun observeRepo(owner: String, name: String): Flow<RepoSummary?>
-
     fun observeActivePullRequests(): Flow<List<PullRequestDetail>>
-
+    fun observeActivePullRequestCount(): Flow<Int> =
+        observeActivePullRequests().map { it.size }.distinctUntilChanged()
+    fun observeTopActivePullRequests(limit: Int): Flow<List<PullRequestDetail>> =
+        observeActivePullRequests().map { it.take(limit.coerceAtLeast(0)) }.distinctUntilChanged()
     fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?>
-
     fun observeNotifications(): Flow<List<NotificationItem>>
-
+    fun observeUnreadNotificationCount(): Flow<Int> =
+        observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged()
     fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>>
-
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
-
     fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = flowOf(emptyList())
-
-    fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> = flowOf(
-        com.lithub.android.core.model
-            .FollowingFeedPreferences(),
-    )
-
+    fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
+        flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
     suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
-
     fun searchCode(query: String): Flow<List<CodeSearchMatch>>
-
     fun searchRepos(query: String): Flow<List<RepoSummary>>
-
     fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>>
-
     fun searchRepositories(query: String): Flow<List<RepoSummary>> = searchRepos(query)
-
     fun searchUsers(query: String, sort: String? = null): Flow<List<UserSummary>>
-
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
-
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
-
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
-
     suspend fun setThemeMode(mode: ThemeMode)
-
     fun observeCodeTheme(): Flow<CodeTheme>
-
     suspend fun setCodeTheme(theme: CodeTheme)
-
     fun observeDynamicColor(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
-
     suspend fun setDynamicColor(enabled: Boolean) {}
-
     suspend fun getCacheStorageStats(): CacheStorageStats = CacheStorageStats()
-
     suspend fun toggleStar(owner: String, name: String)
-
     suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> =
         Result.failure(UnsupportedOperationException("Star update not supported"))
-
     suspend fun getRepoStarLists(
         owner: String,
         name: String,
         forceRefresh: Boolean = false,
-    ): Result<RepoStarListsState> = Result.failure(UnsupportedOperationException("Star lists not supported"))
-
+    ): Result<RepoStarListsState> =
+        Result.failure(UnsupportedOperationException("Star lists not supported"))
     suspend fun updateRepoStarLists(
         owner: String,
         name: String,
         repoNodeId: String,
         listIds: List<String>,
     ): Result<List<String>> = Result.failure(UnsupportedOperationException("Star lists update not supported"))
-
     suspend fun createUserStarList(
         name: String,
         description: String = "",
         isPrivate: Boolean = false,
     ): Result<UserStarList> = Result.failure(UnsupportedOperationException("Creating star lists not supported"))
-
-    suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
-
     suspend fun toggleNotificationSaved(notificationId: String)
-
     suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
         notificationIds.distinct().forEach { toggleNotificationSaved(it) }
     }
-
     suspend fun markNotificationReadResult(notificationId: String): Result<Unit>
-
     suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(notificationIds) {
-            markNotificationReadResult(it)
-        }
-
+        runFallbackNotificationBatch(notificationIds) { markNotificationReadResult(it) }
     suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = Result.success(Unit)
-
     suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(notificationIds) {
-            markNotificationUnreadResult(it)
-        }
-
+        runFallbackNotificationBatch(notificationIds) { markNotificationUnreadResult(it) }
     suspend fun markAllNotificationsRead(): Result<Unit>
-
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
-
     suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment>
-
     suspend fun submitPullRequestReview(
         repoFullName: String,
         prNumber: Int,
         event: String,
         body: String = "",
     ): Result<Unit>
-
     suspend fun mergePullRequest(
         repoFullName: String,
         prNumber: Int,
@@ -263,92 +207,70 @@ interface LitHubRepository {
         commitTitle: String? = null,
         commitMessage: String? = null,
     ): Result<Unit>
-
-    suspend fun createIssue(owner: String, repo: String, title: String, body: String = ""): Result<CreatedIssue>
-
+    suspend fun createIssue(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String = "",
+    ): Result<CreatedIssue>
     suspend fun getRepoDirectoryContents(
         owner: String,
         repo: String,
         path: String = "",
         ref: String? = null,
     ): Result<List<RepoContentItem>>
-
-    suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String? = null): Result<CodeFile>
-
+    suspend fun getRepoFileContent(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String? = null,
+    ): Result<CodeFile>
     suspend fun refreshAll(): Result<Unit>
-
     suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAll()
-
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
-
     suspend fun clearLocalData()
-
     fun trimMemory(level: Int) {}
 
     // --- Users & Social ---
     suspend fun getUserProfile(username: String): Result<UserProfileDetail>
-
-    suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = Result.success(emptyList())
-
+    suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> =
+        Result.success(emptyList())
     suspend fun getUserRepos(username: String, sort: String = "updated"): Result<List<RepoSummary>>
-
     suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>>
-
     suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>>
-
     suspend fun getUserFollowers(username: String): Result<List<UserSummary>>
-
     suspend fun getUserFollowing(username: String): Result<List<UserSummary>>
-
-    suspend fun getUserPublicEvents(username: String, isOrganization: Boolean = false): Result<List<GitHubEventItem>>
-
+    suspend fun getUserPublicEvents(
+        username: String,
+        isOrganization: Boolean = false,
+    ): Result<List<GitHubEventItem>>
     suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar>
-
     suspend fun getReceivedEvents(username: String? = null): Result<List<GitHubEventItem>>
-
     suspend fun getReceivedEventsPaged(
         username: String? = null,
         page: Int = 1,
         perPage: Int = 30,
-    ): Result<PagedResult<GitHubEventItem>> = getReceivedEvents(username).map {
-        PagedResult(items = it, page = 1, hasNextPage = false)
-    }
-
+    ): Result<PagedResult<GitHubEventItem>> =
+        getReceivedEvents(username).map { PagedResult(items = it, page = 1, hasNextPage = false) }
     suspend fun getUserGists(username: String): Result<List<GistSummary>>
-
     suspend fun getGistDetail(gistId: String): Result<GistSummary>
-
     suspend fun followUser(username: String): Result<Unit>
-
     suspend fun unfollowUser(username: String): Result<Unit>
-
     suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo>
 
     // --- Repository Deep Dive ---
     suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>>
-
     suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>>
-
     suspend fun getRepoCommits(owner: String, repo: String, branch: String? = null): Result<List<CommitSummary>>
-
     suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail>
-
     suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>>
-
     suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>>
-
     suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>>
-
     suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String>
-
     suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>>
-
     suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>>
-
     suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState>
-
     suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary>
-
     suspend fun getRepoForksPaged(
         owner: String,
         repo: String,
@@ -356,7 +278,6 @@ interface LitHubRepository {
         page: Int = 1,
         perPage: Int = 30,
     ): Result<PagedResult<RepoSummary>>
-
     suspend fun getRepoIssues(
         owner: String,
         repo: String,
@@ -366,7 +287,6 @@ interface LitHubRepository {
 
     // --- Issues & PR Write Actions ---
     suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail>
-
     suspend fun updateIssue(
         owner: String,
         repo: String,
@@ -378,17 +298,10 @@ interface LitHubRepository {
         assignees: List<String>? = null,
         milestone: Int? = null,
     ): Result<IssueDetail>
-
     suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment>
-
     suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>>
-
-    suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit>
-
     suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit>
-
     suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean>
-
     suspend fun updatePullRequest(
         repoFullName: String,
         prNumber: Int,
@@ -396,76 +309,58 @@ interface LitHubRepository {
         body: String? = null,
         state: String? = null,
     ): Result<PullRequestDetail>
-
     suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>>
-
-    suspend fun muteNotificationThread(threadId: String): Result<Unit>
-
     suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) {
-            muteNotificationThread(it)
-        }
+        unsupportedNotificationBatch(threadIds, "Mute notification threads not supported")
 
     // --- Triage Metadata & PR Draft / Review Threads ---
     suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>>
-
     suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>>
-
     suspend fun getRepoMilestones(owner: String, repo: String, state: String = "open"): Result<List<RepoMilestone>>
-
     suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>>
-
-    suspend fun setIssueAssignees(
-        owner: String,
-        repo: String,
-        number: Int,
-        assignees: List<String>,
-    ): Result<IssueDetail>
-
+    suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail>
     suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail>
-
     suspend fun requestPullRequestReviewers(
         owner: String,
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
     ): Result<Unit>
-
     suspend fun removePullRequestReviewers(
         owner: String,
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
     ): Result<Unit>
-
     suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit>
-
     suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit>
-
     suspend fun getPullRequestReviewThreads(
         owner: String,
         repo: String,
         number: Int,
     ): Result<List<PullRequestReviewThread>>
-
     suspend fun resolveReviewThread(threadId: String): Result<Unit>
-
     suspend fun unresolveReviewThread(threadId: String): Result<Unit>
 
     // --- Comment Edit, Delete & Per-Comment Reactions ---
-    suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment>
-
+    suspend fun updateIssueComment(
+        owner: String,
+        repo: String,
+        commentId: Long,
+        body: String,
+    ): Result<TimelineComment>
     suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit>
-
-    suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>>
-
+    suspend fun getIssueCommentReactions(
+        owner: String,
+        repo: String,
+        commentId: Long,
+    ): Result<List<CommentReaction>>
     suspend fun deleteIssueCommentReaction(
         owner: String,
         repo: String,
         commentId: Long,
         reactionId: Long,
     ): Result<Unit>
-
     suspend fun toggleIssueCommentReaction(
         owner: String,
         repo: String,
@@ -486,13 +381,9 @@ interface LitHubRepository {
 
     // --- GitHub Actions Write Controls ---
     suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit>
-
     suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit>
-
     suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit>
-
     suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>>
-
     suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit>
 
     // --- Paged Search ---
@@ -557,11 +448,8 @@ interface LitHubRepository {
 
     // --- Search History ---
     fun observeSearchHistory(limit: Int = 20): Flow<List<SearchHistoryEntry>> = flowOf(emptyList())
-
     suspend fun recordSearchHistory(query: String, scope: String) {}
-
     suspend fun deleteSearchHistory(id: Long) {}
-
     suspend fun clearSearchHistory() {}
 
     // --- Paged Repository & PR Lists ---
@@ -601,7 +489,11 @@ interface LitHubRepository {
     ): Result<PagedResult<ReleaseItem>> =
         Result.failure(UnsupportedOperationException("Paged repo releases not supported"))
 
-    suspend fun getRepoReleaseById(owner: String, repo: String, releaseId: Long): Result<ReleaseItem> =
+    suspend fun getRepoReleaseById(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<ReleaseItem> =
         Result.failure(UnsupportedOperationException("Release lookup by ID not supported"))
 
     suspend fun getRepoWorkflowRunsPaged(
@@ -622,13 +514,15 @@ interface LitHubRepository {
         prNumber: Int,
         page: Int = 1,
         perPage: Int = 50,
-    ): Result<PagedResult<DiffFile>> = Result.failure(UnsupportedOperationException("Paged PR files not supported"))
+    ): Result<PagedResult<DiffFile>> =
+        Result.failure(UnsupportedOperationException("Paged PR files not supported"))
 
     suspend fun getCommitRangeDiffFiles(
         repoFullName: String,
         baseSha: String,
         headSha: String,
-    ): Result<List<DiffFile>> = Result.failure(UnsupportedOperationException("Commit range diff not supported"))
+    ): Result<List<DiffFile>> =
+        Result.failure(UnsupportedOperationException("Commit range diff not supported"))
 
     // --- Paged User Lists ---
     suspend fun getUserReposPaged(
@@ -667,12 +561,8 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Paged user following not supported"))
 
     // --- Inbox Remote Done / Unsubscribe / Background Sync ---
-    suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> = markNotificationDoneResult(threadId)
-
     suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) {
-            markNotificationDoneRemote(it)
-        }
+        unsupportedNotificationBatch(threadIds, "Mark notifications done remotely not supported")
 
     suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unmark notification done not supported"))
@@ -681,14 +571,15 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Unsubscribe notification thread not supported"))
 
     suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) {
-            unsubscribeNotificationThread(it)
-        }
+        runFallbackNotificationBatch(threadIds) { unsubscribeNotificationThread(it) }
 
     suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
         Result.failure(UnsupportedOperationException("Background notification sync not supported"))
 
-    suspend fun loadMoreNotifications(page: Int, perPage: Int = 50): Result<PagedResult<NotificationItem>> =
+    suspend fun loadMoreNotifications(
+        page: Int,
+        perPage: Int = 50,
+    ): Result<PagedResult<NotificationItem>> =
         Result.success(PagedResult(items = emptyList(), page = page.coerceAtLeast(1), hasNextPage = false))
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
@@ -698,7 +589,8 @@ interface LitHubRepository {
         repo: String,
         number: Int,
         page: Int = 1,
-    ): Result<List<PrTimelineEvent>> = Result.failure(UnsupportedOperationException("Issue timeline not supported"))
+    ): Result<List<PrTimelineEvent>> =
+        Result.failure(UnsupportedOperationException("Issue timeline not supported"))
 
     suspend fun getIssueTimelinePaged(
         owner: String,
@@ -716,14 +608,23 @@ interface LitHubRepository {
             )
         }
 
-    suspend fun getPullRequestReviews(owner: String, repo: String, number: Int): Result<List<PrReviewSummary>> =
+    suspend fun getPullRequestReviews(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<List<PrReviewSummary>> =
         Result.failure(UnsupportedOperationException("PR reviews not supported"))
 
-    suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> =
+    suspend fun replyToReviewThread(
+        threadId: String,
+        body: String,
+    ): Result<PrReviewThreadComment> =
         Result.failure(UnsupportedOperationException("Reply to review thread not supported"))
 
-    fun observePendingPullRequestReview(repoFullName: String, prNumber: Int): Flow<PendingPullRequestReview?> =
-        kotlinx.coroutines.flow.flowOf(null)
+    fun observePendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+    ): Flow<PendingPullRequestReview?> = kotlinx.coroutines.flow.flowOf(null)
 
     suspend fun getPendingPullRequestReview(
         owner: String,
@@ -745,13 +646,15 @@ interface LitHubRepository {
         pullRequestReviewId: String,
         event: String,
         body: String,
-    ): Result<Unit> = Result.failure(UnsupportedOperationException("Submit pending review not supported"))
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Submit pending review not supported"))
 
     suspend fun deletePendingPullRequestReview(
         repoFullName: String,
         prNumber: Int,
         pullRequestReviewId: String,
-    ): Result<Unit> = Result.failure(UnsupportedOperationException("Delete pending review not supported"))
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Delete pending review not supported"))
 
     suspend fun createPullRequestReviewThread(
         owner: String,
@@ -763,7 +666,8 @@ interface LitHubRepository {
         side: String = "RIGHT",
         body: String,
         pullRequestReviewId: String? = null,
-    ): Result<PrReviewThread> = Result.failure(UnsupportedOperationException("Create review thread not supported"))
+    ): Result<PrReviewThread> =
+        Result.failure(UnsupportedOperationException("Create review thread not supported"))
 
     suspend fun setPullRequestFileViewed(
         owner: String,
@@ -771,7 +675,8 @@ interface LitHubRepository {
         number: Int,
         path: String,
         viewed: Boolean,
-    ): Result<Unit> = Result.failure(UnsupportedOperationException("Set PR file viewed not supported"))
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Set PR file viewed not supported"))
 
     suspend fun getCheckRunAnnotations(
         owner: String,
@@ -780,10 +685,19 @@ interface LitHubRepository {
     ): Result<List<CheckRunAnnotation>> =
         Result.failure(UnsupportedOperationException("Check run annotations not supported"))
 
-    suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String? = null): Result<Unit> =
+    suspend fun lockIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        lockReason: String? = null,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Lock issue not supported"))
 
-    suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> =
+    suspend fun unlockIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unlock issue not supported"))
 
     suspend fun searchRepoIssuesPaged(
@@ -801,7 +715,10 @@ interface LitHubRepository {
 
     // --- Phase 3: Discussions (B1) ---
 
-    suspend fun getRepoDiscussionCategories(owner: String, repo: String): Result<List<DiscussionCategory>> =
+    suspend fun getRepoDiscussionCategories(
+        owner: String,
+        repo: String,
+    ): Result<List<DiscussionCategory>> =
         Result.failure(UnsupportedOperationException("Discussion categories not supported"))
 
     suspend fun getRepoDiscussions(
@@ -809,9 +726,14 @@ interface LitHubRepository {
         repo: String,
         categoryId: String? = null,
         pageSize: Int = 25,
-    ): Result<List<DiscussionSummary>> = Result.failure(UnsupportedOperationException("Discussions not supported"))
+    ): Result<List<DiscussionSummary>> =
+        Result.failure(UnsupportedOperationException("Discussions not supported"))
 
-    suspend fun getDiscussionDetail(owner: String, repo: String, number: Int): Result<DiscussionDetail> =
+    suspend fun getDiscussionDetail(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<DiscussionDetail> =
         Result.failure(UnsupportedOperationException("Discussion detail not supported"))
 
     suspend fun createDiscussion(
@@ -820,20 +742,29 @@ interface LitHubRepository {
         categoryId: String,
         title: String,
         body: String,
-    ): Result<DiscussionSummary> = Result.failure(UnsupportedOperationException("Create discussion not supported"))
+    ): Result<DiscussionSummary> =
+        Result.failure(UnsupportedOperationException("Create discussion not supported"))
 
     suspend fun addDiscussionComment(
         discussionId: String,
         body: String,
         replyToId: String? = null,
-    ): Result<DiscussionComment> = Result.failure(UnsupportedOperationException("Add discussion comment not supported"))
+    ): Result<DiscussionComment> =
+        Result.failure(UnsupportedOperationException("Add discussion comment not supported"))
 
-    suspend fun markDiscussionCommentAsAnswer(commentId: String, isAnswer: Boolean): Result<Unit> =
+    suspend fun markDiscussionCommentAsAnswer(
+        commentId: String,
+        isAnswer: Boolean,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Mark discussion answer not supported"))
 
     // --- Phase 3: File Tree, File CRUD & Branch Management (B2 & B3) ---
 
-    suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> =
+    suspend fun getRepoFileTree(
+        owner: String,
+        repo: String,
+        ref: String,
+    ): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Repo file tree not supported"))
 
     suspend fun upsertRepoFile(
@@ -844,7 +775,8 @@ interface LitHubRepository {
         commitMessage: String,
         branch: String,
         sha: String? = null,
-    ): Result<String> = Result.failure(UnsupportedOperationException("Upsert repo file not supported"))
+    ): Result<String> =
+        Result.failure(UnsupportedOperationException("Upsert repo file not supported"))
 
     suspend fun deleteRepoFile(
         owner: String,
@@ -853,12 +785,22 @@ interface LitHubRepository {
         commitMessage: String,
         branch: String,
         sha: String,
-    ): Result<Unit> = Result.failure(UnsupportedOperationException("Delete repo file not supported"))
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Delete repo file not supported"))
 
-    suspend fun createBranch(owner: String, repo: String, newBranchName: String, fromBranch: String): Result<Unit> =
+    suspend fun createBranch(
+        owner: String,
+        repo: String,
+        newBranchName: String,
+        fromBranch: String,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Create branch not supported"))
 
-    suspend fun deleteBranch(owner: String, repo: String, branchName: String): Result<Unit> =
+    suspend fun deleteBranch(
+        owner: String,
+        repo: String,
+        branchName: String,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Delete branch not supported"))
 
     // --- Phase 3: File Commit History & Commit Comments (B4) ---
@@ -869,9 +811,14 @@ interface LitHubRepository {
         path: String,
         ref: String? = null,
         page: Int = 1,
-    ): Result<PagedResult<CommitSummary>> = Result.failure(UnsupportedOperationException("File commits not supported"))
+    ): Result<PagedResult<CommitSummary>> =
+        Result.failure(UnsupportedOperationException("File commits not supported"))
 
-    suspend fun getCommitComments(owner: String, repo: String, sha: String): Result<List<CommitCommentItem>> =
+    suspend fun getCommitComments(
+        owner: String,
+        repo: String,
+        sha: String,
+    ): Result<List<CommitCommentItem>> =
         Result.failure(UnsupportedOperationException("Commit comments not supported"))
 
     suspend fun addCommitComment(
@@ -881,61 +828,102 @@ interface LitHubRepository {
         body: String,
         path: String? = null,
         line: Int? = null,
-    ): Result<CommitCommentItem> = Result.failure(UnsupportedOperationException("Add commit comment not supported"))
+    ): Result<CommitCommentItem> =
+        Result.failure(UnsupportedOperationException("Add commit comment not supported"))
 
     // --- Phase 3: Gist CRUD & Comments (B5) ---
 
-    suspend fun createGist(description: String, files: Map<String, String>, isPublic: Boolean): Result<GistSummary> =
+    suspend fun createGist(
+        description: String,
+        files: Map<String, String>,
+        isPublic: Boolean,
+    ): Result<GistSummary> =
         Result.failure(UnsupportedOperationException("Create gist not supported"))
 
-    suspend fun updateGist(gistId: String, description: String, files: Map<String, String?>): Result<GistSummary> =
+    suspend fun updateGist(
+        gistId: String,
+        description: String,
+        files: Map<String, String?>,
+    ): Result<GistSummary> =
         Result.failure(UnsupportedOperationException("Update gist not supported"))
 
-    suspend fun deleteGist(gistId: String): Result<Unit> =
+    suspend fun deleteGist(
+        gistId: String,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Delete gist not supported"))
 
-    suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
+    suspend fun getGistComments(
+        gistId: String,
+    ): Result<List<GistCommentItem>> =
         Result.failure(UnsupportedOperationException("Gist comments not supported"))
 
-    suspend fun addGistComment(gistId: String, body: String): Result<GistCommentItem> =
+    suspend fun addGistComment(
+        gistId: String,
+        body: String,
+    ): Result<GistCommentItem> =
         Result.failure(UnsupportedOperationException("Add gist comment not supported"))
 
     // --- Phase 3: Star Lists Write, Org Members & Teams (B7, B8) ---
 
-    suspend fun createStarList(name: String, description: String? = null): Result<UserStarList> = createUserStarList(
+    suspend fun createStarList(
+        name: String,
+        description: String? = null,
+    ): Result<UserStarList> = createUserStarList(
         name = name,
         description = description.orEmpty(),
         isPrivate = false,
     )
 
-    suspend fun deleteStarList(listId: String): Result<Unit> =
+    suspend fun deleteStarList(
+        listId: String,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Delete star list not supported"))
 
-    suspend fun updateRepoStarLists(owner: String, repo: String, listIds: List<String>): Result<List<String>> =
+    suspend fun updateRepoStarLists(
+        owner: String,
+        repo: String,
+        listIds: List<String>,
+    ): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Update repo star lists not supported"))
 
-    suspend fun getOrgMembersPaged(org: String, page: Int = 1): Result<PagedResult<UserSummary>> =
+    suspend fun getOrgMembersPaged(
+        org: String,
+        page: Int = 1,
+    ): Result<PagedResult<UserSummary>> =
         Result.failure(UnsupportedOperationException("Org members not supported"))
 
-    suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> =
+    suspend fun getOrgTeams(
+        org: String,
+    ): Result<List<OrgTeamSummary>> =
         Result.failure(UnsupportedOperationException("Org teams not supported"))
 
     // --- Phase 3: Repo Governance, Actions Artifacts & Security Alerts (B9, B10, B12) ---
 
-    suspend fun getRepoContributorStats(owner: String, repo: String): Result<List<RepoContributor>> =
+    suspend fun getRepoContributorStats(
+        owner: String,
+        repo: String,
+    ): Result<List<RepoContributor>> =
         Result.failure(UnsupportedOperationException("Repo contributor stats not supported"))
 
-    suspend fun updateRepoTopics(owner: String, repo: String, topics: List<String>): Result<List<String>> =
+    suspend fun updateRepoTopics(
+        owner: String,
+        repo: String,
+        topics: List<String>,
+    ): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Update repo topics not supported"))
 
-    suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
+    suspend fun getRepoSettings(
+        owner: String,
+        repo: String,
+    ): Result<RepoSettings> =
         Result.failure(UnsupportedOperationException("Repo settings not supported"))
 
     suspend fun updateRepoSettings(
         owner: String,
         repo: String,
         request: UpdateRepoSettingsRequest,
-    ): Result<RepoSettings> = Result.failure(UnsupportedOperationException("Update repo settings not supported"))
+    ): Result<RepoSettings> =
+        Result.failure(UnsupportedOperationException("Update repo settings not supported"))
 
     suspend fun createRelease(
         owner: String,
@@ -945,7 +933,8 @@ interface LitHubRepository {
         body: String,
         draft: Boolean = false,
         prerelease: Boolean = false,
-    ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Create release not supported"))
+    ): Result<ReleaseItem> =
+        Result.failure(UnsupportedOperationException("Create release not supported"))
 
     suspend fun updateRelease(
         owner: String,
@@ -956,28 +945,55 @@ interface LitHubRepository {
         body: String,
         draft: Boolean,
         prerelease: Boolean,
-    ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Update release not supported"))
+    ): Result<ReleaseItem> =
+        Result.failure(UnsupportedOperationException("Update release not supported"))
 
-    suspend fun deleteRelease(owner: String, repo: String, releaseId: Long): Result<Unit> =
+    suspend fun deleteRelease(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Delete release not supported"))
 
-    suspend fun generateReleaseNotes(owner: String, repo: String, tagName: String): Result<String> =
+    suspend fun generateReleaseNotes(
+        owner: String,
+        repo: String,
+        tagName: String,
+    ): Result<String> =
         Result.failure(UnsupportedOperationException("Generate release notes not supported"))
 
-    suspend fun getWorkflowRunArtifacts(owner: String, repo: String, runId: Long): Result<List<WorkflowArtifact>> =
+    suspend fun getWorkflowRunArtifacts(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<List<WorkflowArtifact>> =
         Result.failure(UnsupportedOperationException("Workflow run artifacts not supported"))
 
-    suspend fun resolveArtifactDownloadUrl(owner: String, repo: String, artifactId: Long): Result<String> =
+    suspend fun resolveArtifactDownloadUrl(
+        owner: String,
+        repo: String,
+        artifactId: Long,
+    ): Result<String> =
         Result.failure(UnsupportedOperationException("Resolve artifact download URL not supported"))
 
-    suspend fun getDependabotAlerts(owner: String, repo: String): Result<List<SecurityAlertItem>> =
+    suspend fun getDependabotAlerts(
+        owner: String,
+        repo: String,
+    ): Result<List<SecurityAlertItem>> =
         Result.failure(UnsupportedOperationException("Dependabot alerts not supported"))
 
     // --- Phase 4: Local Saved Replies (B11) & Offline Pending Actions ---
 
     fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
 
-    suspend fun saveSavedReply(title: String, body: String, id: Long = 0L): Result<Long> =
+    fun observeSavedReplyCount(): Flow<Int> =
+        observeSavedReplies().map { it.size }.distinctUntilChanged()
+
+    suspend fun saveSavedReply(
+        title: String,
+        body: String,
+        id: Long = 0L,
+    ): Result<Long> =
         Result.failure(UnsupportedOperationException("Saved replies not supported"))
 
     suspend fun deleteSavedReply(id: Long): Result<Unit> =
@@ -985,14 +1001,22 @@ interface LitHubRepository {
 
     fun observePendingActions(): Flow<List<OfflinePendingAction>> = flowOf(emptyList())
 
-    suspend fun enqueuePendingAction(
-        actionType: String,
-        targetKey: String,
-        payloadJson: String,
-        accountLogin: String? = null,
-    ): Result<Long> = Result.failure(UnsupportedOperationException("Offline pending actions not supported"))
+    fun observePendingActionCount(): Flow<Int> =
+        observePendingActions().map { it.size }.distinctUntilChanged()
 
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
+}
+
+private fun unsupportedNotificationBatch(
+    ids: List<String>,
+    message: String,
+): NotificationBatchResult {
+    val uniqueCount = ids.distinct().size
+    if (uniqueCount == 0) return NotificationBatchResult()
+    return NotificationBatchResult(
+        failedCount = uniqueCount,
+        lastError = UnsupportedOperationException(message),
+    )
 }
 
 private suspend fun runFallbackNotificationBatch(

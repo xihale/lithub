@@ -30,7 +30,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1997,7 +1996,6 @@ private fun SwipeableNotificationRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NotificationRowContent(
     item: NotificationItem,

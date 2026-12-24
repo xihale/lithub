@@ -1,7 +1,12 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,12 +40,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,7 +76,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,47 +87,45 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
-import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
-import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
-import com.lithub.android.core.designsystem.component.LocalImagePreviewer
-import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
-import com.lithub.android.core.designsystem.component.isImageFilePath
-import com.lithub.android.core.designsystem.component.litHubMarkdownItems
-import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
-import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -132,8 +133,8 @@ import com.lithub.android.core.model.ReleaseAsset
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContributor
-import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoWatchState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
@@ -621,8 +622,7 @@ internal fun ForkRepoSheet(
                     }
                 }
                 Text(
-                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment " +
-                        "freely or open pull requests.",
+                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment freely or open pull requests.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1078,453 +1078,8 @@ private fun BranchTagRow(
     }
 }
 
-// --- 3. Repo Issues & PRs Filter Bar + Repo Issues Sheet + New Issue Composer ---
+// --- 3. Repo Issues Sheet + New Issue Composer ---
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RepoListFilterBar(
-    searchQuery: String,
-    searchPlaceholder: String,
-    labelFilter: String?,
-    authorFilter: String?,
-    sortOption: RepoIssueSort,
-    availableLabels: List<RepoLabel>,
-    isLoadingLabels: Boolean,
-    hasActiveFilters: Boolean,
-    onSearchQueryChange: (String) -> Unit,
-    onSearchSubmit: () -> Unit,
-    onLabelFilterChange: (String?) -> Unit,
-    onAuthorFilterChange: (String?) -> Unit,
-    onSortOptionChange: (RepoIssueSort) -> Unit,
-    onClearFilters: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    var showLabelSheet by remember { mutableStateOf(false) }
-    var showAuthorDialog by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        // Full-width flat search row directly on canvas (zero box margins, zero background fill)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Search,
-                contentDescription = null,
-                tint = extended.textTertiary,
-                modifier = Modifier.size(16.dp),
-            )
-            Box(modifier = Modifier.weight(1f)) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = searchPlaceholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (searchQuery.isNotEmpty()) {
-                LitHubIconButton(
-                    onClick = { onSearchQueryChange("") },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Clear search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-
-        LitHubHairlineDivider()
-
-        // Inline flat filter actions directly on the canvas
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RepoFilterChip(
-                text = labelFilter ?: "Label",
-                active = !labelFilter.isNullOrBlank(),
-                onClick = { showLabelSheet = true },
-            )
-
-            RepoFilterChip(
-                text = authorFilter?.let { "@$it" } ?: "Author",
-                active = !authorFilter.isNullOrBlank(),
-                leadingIcon = LitHubIcons.Person,
-                onClick = { showAuthorDialog = true },
-            )
-
-            Box {
-                RepoFilterChip(
-                    text = sortOption.label,
-                    active = sortOption != RepoIssueSort.UPDATED,
-                    leadingIcon = LitHubIcons.Sort,
-                    onClick = { showSortMenu = true },
-                )
-                LitHubDropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                ) {
-                    RepoIssueSort.entries.forEach { option ->
-                        LitHubDropdownMenuItem(
-                            text = option.label,
-                            trailingIcon = if (option == sortOption) {
-                                {
-                                    Icon(
-                                        imageVector = LitHubIcons.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                showSortMenu = false
-                                onSortOptionChange(option)
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (hasActiveFilters) {
-                Row(
-                    modifier = Modifier
-                        .clickable(onClick = onClearFilters)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = null,
-                        tint = extended.coral,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = extended.coral,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        LitHubHairlineDivider()
-    }
-
-    if (showLabelSheet) {
-        val labelSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        LitHubModalBottomSheet(
-            onDismissRequest = { showLabelSheet = false },
-            sheetState = labelSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        ) {
-            RepoLabelFilterPickerContent(
-                selectedLabel = labelFilter,
-                availableLabels = availableLabels,
-                isLoading = isLoadingLabels,
-                onSelectLabel = { chosen ->
-                    showLabelSheet = false
-                    onLabelFilterChange(chosen)
-                },
-                onDismiss = { showLabelSheet = false },
-            )
-        }
-    }
-
-    if (showAuthorDialog) {
-        RepoAuthorFilterDialog(
-            initialAuthor = authorFilter.orEmpty(),
-            onConfirm = { author ->
-                showAuthorDialog = false
-                onAuthorFilterChange(author)
-            },
-            onClear = {
-                showAuthorDialog = false
-                onAuthorFilterChange(null)
-            },
-            onDismiss = { showAuthorDialog = false },
-        )
-    }
-}
-
-@Composable
-private fun RepoFilterChip(text: String, active: Boolean, onClick: () -> Unit, leadingIcon: ImageVector? = null) {
-    val contentColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
-        modifier = Modifier
-            .background(
-                if (active) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                } else {
-                    Color.Transparent
-                },
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun RepoLabelFilterPickerContent(
-    selectedLabel: String?,
-    availableLabels: List<RepoLabel>,
-    isLoading: Boolean,
-    onSelectLabel: (String?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var customInput by remember(selectedLabel) { mutableStateOf(selectedLabel.orEmpty()) }
-    val filteredLabels = remember(availableLabels, customInput) {
-        val q = customInput.trim()
-        if (q.isEmpty()) {
-            availableLabels
-        } else {
-            availableLabels.filter { it.name.contains(q, ignoreCase = true) }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "Filter by label",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (!selectedLabel.isNullOrBlank()) {
-                TextButton(onClick = { onSelectLabel(null) }) {
-                    Text("Clear")
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LitHubOutlinedTextField(
-                value = customInput,
-                onValueChange = { customInput = it },
-                placeholder = { Text("Type or pick a label") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() })
-                    },
-                ),
-            )
-            FilledTonalButton(
-                onClick = { onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() }) },
-                shape = LitHubControlShape,
-            ) {
-                Text("Apply")
-            }
-        }
-
-        when {
-            isLoading && availableLabels.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                }
-            }
-            filteredLabels.isNotEmpty() -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp),
-                ) {
-                    items(
-                        items = filteredLabels,
-                        key = { it.name },
-                        contentType = { "filter_label_option" },
-                    ) { label ->
-                        val isSelected = label.name.equals(selectedLabel, ignoreCase = true)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectLabel(label.name) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            LitHubLabelChip(
-                                name = label.name,
-                                colorHex = label.colorHex,
-                            )
-                            if (label.description.isNotBlank()) {
-                                Text(
-                                    text = label.description,
-                                    style = LitHubMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            else -> {
-                Text(
-                    text = if (availableLabels.isEmpty()) {
-                        "Enter any label name above and tap Apply."
-                    } else {
-                        "No matching repository labels."
-                    },
-                    style = LitHubMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.repo_action_cancel))
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepoAuthorFilterDialog(
-    initialAuthor: String,
-    onConfirm: (String?) -> Unit,
-    onClear: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var authorInput by remember(initialAuthor) { mutableStateOf(initialAuthor) }
-    LitHubAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Filter by author") },
-        text = {
-            LitHubOutlinedTextField(
-                value = authorInput,
-                onValueChange = { authorInput = it },
-                placeholder = { Text("GitHub username (e.g. octocat)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onConfirm(authorInput.trim().removePrefix("@").takeIf { it.isNotEmpty() })
-                    },
-                ),
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onConfirm(authorInput.trim().removePrefix("@").takeIf { it.isNotEmpty() })
-                },
-            ) {
-                Text("Apply")
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (initialAuthor.isNotBlank()) {
-                    TextButton(onClick = onClear) {
-                        Text("Clear")
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            }
-        },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoIssuesScreen(
     owner: String,
@@ -1546,257 +1101,162 @@ internal fun RepoIssuesScreen(
     onCreateIssue: (title: String, body: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var isFilterExpanded by remember { mutableStateOf(true) }
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        RepoSubpageScaffold(
-            title = "Issues",
-            subtitle = "$owner/$repoName",
-            onBack = onDismiss,
-            isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
-            showTopBarDivider = true,
-            transientBackEnabled = isFilterExpanded && !state.isComposerOpen,
-            onTransientBack = { isFilterExpanded = false },
-            actions = {
-                IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
-                    Box {
-                        Icon(
-                            imageVector = LitHubIcons.Search,
-                            contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
-                            tint = if (state.hasActiveFilters) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        if (state.hasActiveFilters) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = onOpenComposer,
-                    modifier = Modifier.padding(end = 6.dp),
+    RepoWorkItemListScaffold(
+        title = "Issues",
+        subtitle = "$owner/$repoName",
+        filterState = state.filterState,
+        searchQuery = state.searchQuery,
+        searchPlaceholder = "Filter issues by keyword…",
+        labelFilter = state.labelFilter,
+        authorFilter = state.authorFilter,
+        sortOption = state.sortOption,
+        availableLabels = state.availableLabels,
+        isLoadingLabels = state.isLoadingLabels,
+        hasActiveFilters = state.hasActiveFilters,
+        items = state.issues,
+        isLoading = state.isLoading,
+        isRefreshing = state.isRefreshing,
+        errorMessage = state.errorMessage,
+        hasMore = state.hasMore,
+        isLoadingMore = state.isLoadingMore,
+        isComposerOpen = state.isComposerOpen,
+        isComposerSubmitting = state.isCreatingIssue,
+        onSelectFilter = onSelectFilter,
+        onSearchQueryChange = onSearchQueryChange,
+        onSearchSubmit = onSearchSubmit,
+        onLabelFilterChange = onLabelFilterChange,
+        onAuthorFilterChange = onAuthorFilterChange,
+        onSortOptionChange = onSortOptionChange,
+        onClearFilters = onClearFilters,
+        onRetry = onRetry,
+        onRefresh = onRefresh,
+        onLoadMore = onLoadMore,
+        onDismissComposer = onDismissComposer,
+        onDismiss = onDismiss,
+        itemKey = { it.number },
+        itemContentType = { "repo_issue" },
+        showTopBarDivider = true,
+        tintFilterIconWhenExpanded = false,
+        centerErrorState = true,
+        loadingMoreKey = "issues_loading_more",
+        primaryAction = {
+            TextButton(
+                onClick = onOpenComposer,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "New",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        emptyContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 32.dp)
+                    .padding(bottom = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = LitHubIcons.Add,
+                        imageVector = LitHubIcons.IssueOpened,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(30.dp),
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "New",
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        text = if (state.hasActiveFilters) "No matching issues" else "No ${state.filterState} issues",
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
                     )
-                }
-            },
-        ) { _ ->
-            Column(
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                LitHubSegmentedControl(
-                    options = listOf("Open", "Closed"),
-                    selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
-                    onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                AnimatedVisibility(
-                    visible = isFilterExpanded,
-                    enter = LitHubMotion.expandEnter(),
-                    exit = LitHubMotion.collapseExit(),
-                ) {
-                    RepoListFilterBar(
-                        searchQuery = state.searchQuery,
-                        searchPlaceholder = "Filter issues by keyword…",
-                        labelFilter = state.labelFilter,
-                        authorFilter = state.authorFilter,
-                        sortOption = state.sortOption,
-                        availableLabels = state.availableLabels,
-                        isLoadingLabels = state.isLoadingLabels,
-                        hasActiveFilters = state.hasActiveFilters,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onSearchSubmit = onSearchSubmit,
-                        onLabelFilterChange = onLabelFilterChange,
-                        onAuthorFilterChange = onAuthorFilterChange,
-                        onSortOptionChange = onSortOptionChange,
-                        onClearFilters = onClearFilters,
+                    Text(
+                        text = if (state.hasActiveFilters) {
+                            "Try adjusting or clearing your active filters."
+                        } else {
+                            "Issues for $owner/$repoName will appear here."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
-                }
-
-                when {
-                    state.isLoading && state.issues.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                    state.errorMessage != null && state.issues.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LitHubErrorState(
-                            error = state.errorMessage,
-                            onRetry = onRetry,
-                        )
-                    }
-                    state.issues.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(horizontal = 32.dp)
-                            .padding(bottom = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.IssueOpened,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                modifier = Modifier.size(30.dp),
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
+                    if (state.hasActiveFilters) {
+                        TextButton(onClick = onClearFilters) {
                             Text(
-                                text = if (state.hasActiveFilters) {
-                                    "No matching issues"
-                                } else {
-                                    "No ${state.filterState} issues"
-                                },
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                text = "Clear filters",
+                                style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.primary,
                             )
+                        }
+                    } else if (state.filterState == "open") {
+                        TextButton(onClick = onOpenComposer) {
+                            Icon(
+                                imageVector = LitHubIcons.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (state.hasActiveFilters) {
-                                    "Try adjusting or clearing your active filters."
-                                } else {
-                                    "Issues for $owner/$repoName will appear here."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
+                                text = "New Issue",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
                             )
-                            if (state.hasActiveFilters) {
-                                TextButton(onClick = onClearFilters) {
-                                    Text(
-                                        text = "Clear filters",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            } else if (state.filterState == "open") {
-                                TextButton(onClick = onOpenComposer) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Add,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "New Issue",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    else -> {
-                        val issuesListState = rememberLazyListState()
-                        LaunchedEffect(
-                            issuesListState,
-                            state.issues.size,
-                            state.hasMore,
-                            state.isLoading,
-                            state.isLoadingMore,
-                        ) {
-                            if (!state.hasMore || state.isLoading || state.isLoadingMore || state.issues.isEmpty()) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val lastVisible = issuesListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                lastVisible >= (state.issues.size - 4).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        onLoadMore()
-                                    }
-                                }
-                        }
-                        LazyColumn(
-                            state = issuesListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                        ) {
-                            itemsIndexed(
-                                items = state.issues,
-                                key = { _, issue -> issue.number },
-                                contentType = { _, _ -> "repo_issue" },
-                            ) { index, issue ->
-                                RepoIssueRow(
-                                    issue = issue,
-                                    labelColors = labelColors,
-                                    onClick = { onOpenIssue(issue.number) },
-                                )
-                                if (index < state.issues.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                }
-                            }
-                            if (state.isLoadingMore) {
-                                item(key = "issues_loading_more") {
-                                    LitHubPaginationLoadingFooter()
-                                }
-                            }
                         }
                     }
                 }
             }
-        }
-
-        if (state.isComposerOpen) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = { if (!state.isCreatingIssue) onDismissComposer() },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                NewIssueComposerContent(
-                    repoFullName = "$owner/$repoName",
-                    isSubmitting = state.isCreatingIssue,
-                    onCancel = onDismissComposer,
-                    onSubmit = onCreateIssue,
-                )
-            }
-        }
-    }
+        },
+        composerContent = {
+            NewIssueComposerContent(
+                repoFullName = "$owner/$repoName",
+                isSubmitting = state.isCreatingIssue,
+                onCancel = onDismissComposer,
+                onSubmit = onCreateIssue,
+            )
+        },
+        itemContent = { issue ->
+            RepoIssueRow(
+                issue = issue,
+                labelColors = labelColors,
+                onClick = { onOpenIssue(issue.number) },
+            )
+        },
+    )
 }
 
 @Composable
-private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> = emptyMap(), onClick: () -> Unit) {
+private fun RepoIssueRow(
+    issue: IssueSummary,
+    labelColors: Map<String, String> = emptyMap(),
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val isClosed = issue.state.equals("closed", ignoreCase = true)
     val normalizedReason = issue.stateReason?.lowercase()
@@ -2182,7 +1642,6 @@ private fun NewIssueComposerContent(
 
 // --- 4. Repo Pull Requests Sheet ---
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoPullRequestsScreen(
     owner: String,
@@ -2207,43 +1666,49 @@ internal fun RepoPullRequestsScreen(
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var isFilterExpanded by remember { mutableStateOf(true) }
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
     }
 
-    RepoSubpageScaffold(
+    RepoWorkItemListScaffold(
         title = "Pull Requests",
         subtitle = "$owner/$repoName",
-        onBack = onDismiss,
+        filterState = state.filterState,
+        searchQuery = state.searchQuery,
+        searchPlaceholder = "Filter pull requests by keyword...",
+        labelFilter = state.labelFilter,
+        authorFilter = state.authorFilter,
+        sortOption = state.sortOption,
+        availableLabels = state.availableLabels,
+        isLoadingLabels = state.isLoadingLabels,
+        hasActiveFilters = state.hasActiveFilters,
+        items = state.pullRequests,
+        isLoading = state.isLoading,
         isRefreshing = state.isRefreshing,
+        errorMessage = state.errorMessage,
+        hasMore = state.hasMore,
+        isLoadingMore = state.isLoadingMore,
+        isComposerOpen = state.isComposerOpen,
+        isComposerSubmitting = state.isCreatingPr,
+        onSelectFilter = onSelectFilter,
+        onSearchQueryChange = onSearchQueryChange,
+        onSearchSubmit = onSearchSubmit,
+        onLabelFilterChange = onLabelFilterChange,
+        onAuthorFilterChange = onAuthorFilterChange,
+        onSortOptionChange = onSortOptionChange,
+        onClearFilters = onClearFilters,
+        onRetry = onRetry,
         onRefresh = onRefresh,
-        transientBackEnabled = isFilterExpanded && !state.isComposerOpen,
-        onTransientBack = { isFilterExpanded = false },
-        actions = {
-            IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
-                Box {
-                    Icon(
-                        imageVector = LitHubIcons.Search,
-                        contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
-                        tint = if (state.hasActiveFilters || isFilterExpanded) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    if (state.hasActiveFilters) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
-            }
+        onLoadMore = onLoadMore,
+        onDismissComposer = onDismissComposer,
+        onDismiss = onDismiss,
+        itemKey = { it.number },
+        itemContentType = { "repo_pr" },
+        showTopBarDivider = false,
+        tintFilterIconWhenExpanded = true,
+        centerErrorState = false,
+        loadingMoreKey = "prs_loading_more",
+        primaryAction = {
             FilledTonalButton(
                 onClick = onOpenComposer,
                 shape = LitHubControlShape,
@@ -2266,138 +1731,32 @@ internal fun RepoPullRequestsScreen(
                 )
             }
         },
-    ) { _ ->
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LitHubSegmentedControl(
-                options = listOf("Open", "Closed"),
-                selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
-                onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            AnimatedVisibility(
-                visible = isFilterExpanded,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+        emptyContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
             ) {
-                RepoListFilterBar(
-                    searchQuery = state.searchQuery,
-                    searchPlaceholder = "Filter pull requests by keyword...",
-                    labelFilter = state.labelFilter,
-                    authorFilter = state.authorFilter,
-                    sortOption = state.sortOption,
-                    availableLabels = state.availableLabels,
-                    isLoadingLabels = state.isLoadingLabels,
-                    hasActiveFilters = state.hasActiveFilters,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onSearchSubmit = onSearchSubmit,
-                    onLabelFilterChange = onLabelFilterChange,
-                    onAuthorFilterChange = onAuthorFilterChange,
-                    onSortOptionChange = onSortOptionChange,
-                    onClearFilters = onClearFilters,
-                )
-            }
-
-            when {
-                state.isLoading && state.pullRequests.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && state.pullRequests.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubErrorState(
-                        error = state.errorMessage,
-                        onRetry = onRetry,
+                if (state.hasActiveFilters) {
+                    LitHubEmptyState(
+                        title = "No matching pull requests",
+                        subtitle = "Try adjusting or clearing your active filters.",
+                        icon = LitHubIcons.GitPullRequest,
+                        actionLabel = "Clear filters",
+                        onAction = onClearFilters,
+                    )
+                } else {
+                    LitHubEmptyState(
+                        title = "No ${state.filterState} pull requests",
+                        subtitle = "Pull requests for $owner/$repoName will appear here.",
+                        icon = LitHubIcons.GitPullRequest,
+                        actionLabel = if (state.filterState == "open") "New PR" else null,
+                        onAction = if (state.filterState == "open") onOpenComposer else null,
                     )
                 }
-                state.pullRequests.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    if (state.hasActiveFilters) {
-                        LitHubEmptyState(
-                            title = "No matching pull requests",
-                            subtitle = "Try adjusting or clearing your active filters.",
-                            icon = LitHubIcons.GitPullRequest,
-                            actionLabel = "Clear filters",
-                            onAction = onClearFilters,
-                        )
-                    } else {
-                        LitHubEmptyState(
-                            title = "No ${state.filterState} pull requests",
-                            subtitle = "Pull requests for $owner/$repoName will appear here.",
-                            icon = LitHubIcons.GitPullRequest,
-                            actionLabel = if (state.filterState == "open") "New PR" else null,
-                            onAction = if (state.filterState == "open") onOpenComposer else null,
-                        )
-                    }
-                }
-                else -> {
-                    val prsListState = rememberLazyListState()
-                    LaunchedEffect(
-                        prsListState,
-                        state.pullRequests.size,
-                        state.hasMore,
-                        state.isLoading,
-                        state.isLoadingMore,
-                    ) {
-                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.pullRequests.isEmpty()) {
-                            return@LaunchedEffect
-                        }
-                        snapshotFlow {
-                            val lastVisible = prsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                            lastVisible >= (state.pullRequests.size - 4).coerceAtLeast(0)
-                        }
-                            .distinctUntilChanged()
-                            .collect { nearBottom ->
-                                if (nearBottom) {
-                                    onLoadMore()
-                                }
-                            }
-                    }
-                    LazyColumn(
-                        state = prsListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                    ) {
-                        itemsIndexed(
-                            items = state.pullRequests,
-                            key = { _, pr -> pr.number },
-                            contentType = { _, _ -> "repo_pr" },
-                        ) { index, pr ->
-                            RepoPullRequestRow(
-                                pr = pr,
-                                commentCount = state.commentCounts[pr.number] ?: 0,
-                                labelColors = labelColors,
-                                onClick = {
-                                    val targetRepo = pr.repoFullName.ifBlank { "$owner/$repoName" }
-                                    onOpenPr(targetRepo, pr.number)
-                                },
-                            )
-                            if (index < state.pullRequests.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                            }
-                        }
-                        if (state.isLoadingMore) {
-                            item(key = "prs_loading_more") {
-                                LitHubPaginationLoadingFooter()
-                            }
-                        }
-                    }
-                }
             }
-        }
-    }
-
-    if (state.isComposerOpen) {
-        LitHubPredictiveBackContainer(
-            enabled = true,
-            onBack = { if (!state.isCreatingPr) onDismissComposer() },
-        ) {
+        },
+        composerContent = {
             CreatePullRequestSheetContent(
                 repoFullName = "$owner/$repoName",
                 defaultBranch = defaultBranch.ifBlank { "main" },
@@ -2410,8 +1769,19 @@ internal fun RepoPullRequestsScreen(
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
             )
-        }
-    }
+        },
+        itemContent = { pr ->
+            RepoPullRequestRow(
+                pr = pr,
+                commentCount = state.commentCounts[pr.number] ?: 0,
+                labelColors = labelColors,
+                onClick = {
+                    val targetRepo = pr.repoFullName.ifBlank { "$owner/$repoName" }
+                    onOpenPr(targetRepo, pr.number)
+                },
+            )
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2901,6 +2271,7 @@ private fun RepoPullRequestRow(
     }
 }
 
+
 // --- 7. Releases Screen ---
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2928,14 +2299,7 @@ internal fun RepoReleasesScreen(
     onOpenEditRelease: (ReleaseItem) -> Unit = {},
     onDismissReleaseComposer: () -> Unit = {},
     onGenerateReleaseNotes: (tagName: String, onGenerated: (String) -> Unit) -> Unit = { _, _ -> },
-    onSaveRelease: (
-        editing: ReleaseItem?,
-        tagName: String,
-        name: String,
-        body: String,
-        draft: Boolean,
-        prerelease: Boolean,
-    ) -> Unit = { _, _, _, _, _, _ -> },
+    onSaveRelease: (editing: ReleaseItem?, tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteRelease: (ReleaseItem) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -3186,110 +2550,110 @@ private fun ReleaseCard(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ReleaseTagBadgesRow(
-                release = release,
-                isLatest = isLatest,
-                horizontalSpacing = 8.dp,
-                modifier = Modifier.weight(1f),
-            )
-            if (release.htmlUrl.isNotBlank()) {
-                val externalUrlOpener = LocalExternalUrlOpener.current
-                IconButton(
-                    onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open release in browser",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
-        if (release.name.isNotBlank() && release.name != release.tagName) {
-            Text(
-                text = release.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-
-        val metaLine = listOf(release.authorLogin, publishedRelative)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-        if (metaLine.isNotBlank()) {
-            Text(
-                text = metaLine,
-                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (release.body.isNotBlank()) {
-            val (previewMarkdown, isTruncated) = remember(release.body) {
-                val lines = release.body.lines()
-                val exceedsLines = lines.size > 12
-                val exceedsChars = release.body.length > 600
-                if (!exceedsLines && !exceedsChars) {
-                    release.body to false
-                } else {
-                    val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
-                    val charCapped = if (lineCapped.length > 600) {
-                        lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
-                    } else {
-                        lineCapped
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReleaseTagBadgesRow(
+                    release = release,
+                    isLatest = isLatest,
+                    horizontalSpacing = 8.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (release.htmlUrl.isNotBlank()) {
+                    val externalUrlOpener = LocalExternalUrlOpener.current
+                    IconButton(
+                        onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.OpenInNew,
+                            contentDescription = "Open release in browser",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
-                    charCapped.trimEnd() + "\n…" to true
                 }
             }
-            LitHubMarkdown(
-                markdown = previewMarkdown,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-            if (isTruncated) {
+
+            if (release.name.isNotBlank() && release.name != release.tagName) {
                 Text(
-                    text = "Tap to read full release notes",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = release.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-        }
 
-        if (release.assets.isNotEmpty()) {
-            Text(
-                text = "ASSETS (${release.assets.size})",
-                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset),
-            ) {
-                release.assets.forEachIndexed { index, asset ->
-                    ReleaseAssetRow(
-                        asset = asset,
-                        downloadTask = downloadsByUrl[asset.downloadUrl],
-                        onDownloadAsset = onDownloadAsset,
-                        onPauseDownload = onPauseDownload,
-                        onResumeDownload = onResumeDownload,
-                        onRetryDownload = onRetryDownload,
-                        onCancelDownload = onCancelDownload,
-                        onOpenUrl = onOpenUrl,
+            val metaLine = listOf(release.authorLogin, publishedRelative)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            if (metaLine.isNotBlank()) {
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (release.body.isNotBlank()) {
+                val (previewMarkdown, isTruncated) = remember(release.body) {
+                    val lines = release.body.lines()
+                    val exceedsLines = lines.size > 12
+                    val exceedsChars = release.body.length > 600
+                    if (!exceedsLines && !exceedsChars) {
+                        release.body to false
+                    } else {
+                        val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
+                        val charCapped = if (lineCapped.length > 600) {
+                            lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
+                        } else {
+                            lineCapped
+                        }
+                        charCapped.trimEnd() + "\n…" to true
+                    }
+                }
+                LitHubMarkdown(
+                    markdown = previewMarkdown,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                )
+                if (isTruncated) {
+                    Text(
+                        text = "Tap to read full release notes",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
-        }
+
+            if (release.assets.isNotEmpty()) {
+                Text(
+                    text = "ASSETS (${release.assets.size})",
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(LitHubControlShape)
+                        .background(extended.surfaceInset),
+                ) {
+                    release.assets.forEachIndexed { index, asset ->
+                        ReleaseAssetRow(
+                            asset = asset,
+                            downloadTask = downloadsByUrl[asset.downloadUrl],
+                            onDownloadAsset = onDownloadAsset,
+                            onPauseDownload = onPauseDownload,
+                            onResumeDownload = onResumeDownload,
+                            onRetryDownload = onRetryDownload,
+                            onCancelDownload = onCancelDownload,
+                            onOpenUrl = onOpenUrl,
+                        )
+                    }
+                }
+            }
     }
 }
 
@@ -3359,24 +2723,19 @@ private fun ReleaseAssetRow(
                 val subtitle = when (activeTask?.status) {
                     DownloadStatus.QUEUED -> "Preparing download…"
                     DownloadStatus.RUNNING -> {
-                        val downloaded =
-                            Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
-                        val total =
-                            activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+                        val downloaded = Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
+                        val total = activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
                         val sizePart = if (total != null) "$downloaded / $total" else downloaded
                         listOfNotNull(
                             if (!activeTask.isIndeterminate) "${activeTask.progressPercent}%" else null,
                             sizePart,
-                            activeTask.speedBytesPerSec.takeIf { it > 0L }
-                                ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
+                            activeTask.speedBytesPerSec.takeIf { it > 0L }?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
                             activeTask.threadCount.takeIf { it > 1 }?.let { "${it}T" },
                         ).joinToString(" · ")
                     }
                     DownloadStatus.PAUSED -> {
-                        val downloaded =
-                            Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
-                        val total =
-                            activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+                        val downloaded = Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
+                        val total = activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
                         val sizePart = if (total != null) "$downloaded / $total" else downloaded
                         "Paused · ${activeTask.progressPercent}% · $sizePart"
                     }
@@ -3527,11 +2886,9 @@ private fun ReleaseAssetRow(
             }
         }
         if (activeTask != null &&
-            (
-                activeTask.status == DownloadStatus.QUEUED ||
-                    activeTask.status == DownloadStatus.RUNNING ||
-                    activeTask.status == DownloadStatus.PAUSED
-                )
+            (activeTask.status == DownloadStatus.QUEUED ||
+                activeTask.status == DownloadStatus.RUNNING ||
+                activeTask.status == DownloadStatus.PAUSED)
         ) {
             if (activeTask.isIndeterminate && activeTask.status != DownloadStatus.PAUSED) {
                 LinearProgressIndicator(
@@ -3619,10 +2976,7 @@ private fun ReleaseDetailSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (release.name.isNotBlank() &&
-                                    release.tagName.isNotBlank() &&
-                                    release.name != release.tagName
-                                ) {
+                                if (release.name.isNotBlank() && release.tagName.isNotBlank() && release.name != release.tagName) {
                                     Text(
                                         text = release.tagName,
                                         style = MaterialTheme.typography.bodySmall,
@@ -3668,8 +3022,7 @@ private fun ReleaseDetailSheet(
                             if (release.htmlUrl.isNotBlank()) {
                                 val externalUrlOpener = LocalExternalUrlOpener.current
                                 IconButton(
-                                    onClick =
-                                    { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
+                                    onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.OpenInNew,
@@ -3801,12 +3154,7 @@ private fun ReleaseDetailSheet(
         LitHubAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete release?") },
-            text = {
-                Text(
-                    "Delete release \"${release.name.ifBlank { release.tagName }}\"? This action cannot be " +
-                        "undone.",
-                )
-            },
+            text = { Text("Delete release \"${release.name.ifBlank { release.tagName }}\"? This action cannot be undone.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -4025,15 +3373,7 @@ private fun ReleaseComposerSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(
-                            if (isEditing) {
-                                "Save changes"
-                            } else if (isDraft) {
-                                "Save draft"
-                            } else {
-                                "Publish release"
-                            },
-                        )
+                        Text(if (isEditing) "Save changes" else if (isDraft) "Save draft" else "Publish release")
                     }
                 }
             }
@@ -4147,7 +3487,10 @@ internal fun RepoPeopleScreen(
 }
 
 @Composable
-private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
+private fun RepoUserRow(
+    user: UserSummary,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4195,7 +3538,10 @@ private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RepoContributorRow(contributor: RepoContributor, onClick: () -> Unit) {
+private fun RepoContributorRow(
+    contributor: RepoContributor,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4222,8 +3568,7 @@ private fun RepoContributorRow(contributor: RepoContributor, onClick: () -> Unit
             )
             if (contributor.contributions > 0) {
                 Text(
-                    text = "${formatCompactCount(contributor.contributions)} " +
-                        "${if (contributor.contributions == 1) "commit" else "commits"}",
+                    text = "${formatCompactCount(contributor.contributions)} ${if (contributor.contributions == 1) "commit" else "commits"}",
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -4413,3 +3758,4 @@ private fun ReleaseTagBadgesRow(
         }
     }
 }
+

@@ -43,6 +43,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -94,7 +96,6 @@ data class PrDetailUiState(
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
@@ -118,8 +119,6 @@ data class PrDetailUiState(
     val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
-    val isCommentSheetOpen: Boolean = false,
-    val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -128,8 +127,6 @@ data class PrDetailUiState(
     val allowedMergeMethods: ImmutableList<PrMergeMethod> = PrMergeMethod.entries.toImmutableList(),
     val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
-    val mergeCommitTitle: String = "",
-    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
@@ -155,8 +152,6 @@ data class PrDetailUiState(
     val triageSelectedMilestoneNumber: Int? = null,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
-    val editCommentDraft: String = "",
-    val editCommentInitialDraft: String = "",
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
@@ -181,9 +176,6 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
-
-    val hasUnsavedCommentEdit: Boolean
-        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 
     val hasPendingReview: Boolean
         get() = pendingReview != null
@@ -236,7 +228,10 @@ internal fun canDeletePullRequestHeadBranch(
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
 
-private data class CommentReactionOverride(val reactions: Map<String, Int>, val viewerReactions: Set<String>)
+private data class CommentReactionOverride(
+    val reactions: Map<String, Int>,
+    val viewerReactions: Set<String>,
+)
 
 private data class PrLocalOverrides(
     val loadedPr: PullRequestDetail? = null,
@@ -254,7 +249,6 @@ private data class PrLocalOverrides(
     val pendingReview: PendingPullRequestReview? = null,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
@@ -277,8 +271,6 @@ private data class PrLocalOverrides(
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
-    val isCommentSheetOpen: Boolean = false,
-    val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -287,11 +279,10 @@ private data class PrLocalOverrides(
     val allowedMergeMethods: List<PrMergeMethod> = PrMergeMethod.entries,
     val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
-    val mergeCommitTitle: String = "",
-    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
+    val repoSettingsLoadedForRepo: String? = null,
     val isDeleteBranchDialogOpen: Boolean = false,
     val isDeletingHeadBranch: Boolean = false,
     val isHeadBranchDeleted: Boolean = false,
@@ -312,8 +303,6 @@ private data class PrLocalOverrides(
     val triageSelectedUsers: Set<String> = emptySet(),
     val triageSelectedMilestoneNumber: Int? = null,
     val editingCommentId: Long? = null,
-    val editCommentDraft: String = "",
-    val editCommentInitialDraft: String = "",
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
@@ -350,6 +339,40 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
+    private val _commentDraft = MutableStateFlow("")
+    val commentDraft: StateFlow<String> = _commentDraft.asStateFlow()
+    private val _reviewSummaryDraft = MutableStateFlow("")
+    val reviewSummaryDraft: StateFlow<String> = _reviewSummaryDraft.asStateFlow()
+    private val _editCommentDraft = MutableStateFlow("")
+    val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
+    private val _editCommentInitialDraft = MutableStateFlow("")
+    private val _mergeCommitTitle = MutableStateFlow("")
+    val mergeCommitTitle: StateFlow<String> = _mergeCommitTitle.asStateFlow()
+    private val _mergeCommitMessage = MutableStateFlow("")
+    val mergeCommitMessage: StateFlow<String> = _mergeCommitMessage.asStateFlow()
+
+    val hasCommentDraft: StateFlow<Boolean> = _commentDraft
+        .map { it.isNotBlank() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val hasUnsavedCommentEdit: StateFlow<Boolean> = combine(
+        localState.map { it.editingCommentId }.distinctUntilChanged(),
+        _editCommentDraft,
+        _editCommentInitialDraft,
+    ) { editingId, draft, initial ->
+        editingId != null && draft != initial
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
@@ -377,10 +400,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         authRepository.authState,
         repository.observeManualTrackedItems(),
     ) { key, pr, local, auth, trackedItems ->
-        val isCurrentTracked = key != null &&
-            trackedItems.any {
-                it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
-            }
+        val isCurrentTracked = key != null && trackedItems.any {
+            it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
+        }
         val currentLogin = (auth as? AuthState.SignedIn)?.user?.login
         val matchingObservedPr = pr?.takeIf {
             key != null &&
@@ -413,13 +435,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
-                milestoneNumber =
-                if (local.milestoneOverride != null) local.milestoneOverride.second else loaded.milestoneNumber,
+                milestoneNumber = if (local.milestoneOverride != null) local.milestoneOverride.second else loaded.milestoneNumber,
                 requestedReviewers = local.requestedReviewersOverride ?: loaded.requestedReviewers,
                 isDraft = local.isDraftOverride ?: loaded.isDraft,
                 locked = local.lockedOverride?.first ?: loaded.locked,
-                activeLockReason =
-                if (local.lockedOverride != null) local.lockedOverride.second else loaded.activeLockReason,
+                activeLockReason = if (local.lockedOverride != null) local.lockedOverride.second else loaded.activeLockReason,
                 comments = mergedComments,
             )
         }
@@ -440,7 +460,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             pendingReview = local.pendingReview,
             isReviewSheetOpen = local.isReviewSheetOpen,
             selectedReviewOption = local.selectedReviewOption,
-            reviewSummaryDraft = local.reviewSummaryDraft,
             isSubmittingReview = local.isSubmittingReview,
             isDiscardingReview = local.isDiscardingReview,
             isLoadingTimeline = local.isLoadingTimeline,
@@ -462,8 +481,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             descriptionReactions = local.descriptionReactions.toImmutableMap(),
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
-            isCommentSheetOpen = local.isCommentSheetOpen,
-            commentDraft = local.commentDraft,
             isPostingComment = local.isPostingComment,
             commentFocusRequestId = local.commentFocusRequestId,
             commentCursorToStartId = local.commentCursorToStartId,
@@ -472,8 +489,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             allowedMergeMethods = local.allowedMergeMethods.toImmutableList(),
             isLoadingMergeSettings = local.isLoadingMergeSettings,
             selectedMergeMethod = local.selectedMergeMethod,
-            mergeCommitTitle = local.mergeCommitTitle,
-            mergeCommitMessage = local.mergeCommitMessage,
             isMerging = local.isMerging,
             deleteBranchOnMerge = local.deleteBranchOnMerge,
             isLoadingRepoSettings = local.isLoadingRepoSettings,
@@ -497,8 +512,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             triageSelectedUsers = local.triageSelectedUsers.toImmutableSet(),
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             editingCommentId = local.editingCommentId,
-            editCommentDraft = local.editCommentDraft,
-            editCommentInitialDraft = local.editCommentInitialDraft,
             showEditCommentDiscardDialog = local.showEditCommentDiscardDialog,
             isSavingCommentEdit = local.isSavingCommentEdit,
             deletingCommentId = local.deletingCommentId,
@@ -534,6 +547,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repoSettingsJob?.cancel()
             val snapshot = prSnapshots[next]
             prKey.value = next
+            _commentDraft.value = ""
+            _reviewSummaryDraft.value = ""
+            _editCommentDraft.value = ""
+            _editCommentInitialDraft.value = ""
+            _mergeCommitTitle.value = ""
+            _mergeCommitMessage.value = ""
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
@@ -587,7 +606,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (localState.value.isRefreshing) return
         detailJob?.cancel()
         detailJob = scope.launch {
-            localState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            localState.update {
+                it.copy(
+                    isRefreshing = true,
+                    errorMessage = null,
+                    repoSettingsLoadedForRepo = null,
+                )
+            }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
             }
@@ -707,20 +732,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repository.getPendingPullRequestReview(owner, repo, prNumber)
                 .onSuccess { pending ->
                     if (prKey.value == expectedKey) {
-                        localState.update { state ->
-                            val nextDraft = if (
-                                pending != null &&
-                                pending.body.isNotBlank() &&
-                                state.reviewSummaryDraft.isBlank()
-                            ) {
-                                pending.body
-                            } else {
-                                state.reviewSummaryDraft
+                        if (pending != null && pending.body.isNotBlank()) {
+                            _reviewSummaryDraft.update { current ->
+                                if (current.isBlank()) pending.body else current
                             }
-                            state.copy(
-                                pendingReview = pending,
-                                reviewSummaryDraft = nextDraft,
-                            )
+                        }
+                        localState.update { state ->
+                            state.copy(pendingReview = pending)
                         }
                     }
                 }
@@ -750,43 +768,42 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    private fun refreshTimelineTail(repoFullName: String, prNumber: Int, refreshReviews: Boolean = false) {
+    private fun refreshTimelineTail(
+        repoFullName: String,
+        prNumber: Int,
+        refreshReviews: Boolean = false,
+    ) {
         val parts = repoFullName.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
         val owner = parts[0]
         val repo = parts[1]
         val expectedKey = PrKey(repoFullName, prNumber)
         val current = localState.value
-        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+        val targetPage = resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
 
         timelineJob?.cancel()
         timelineJob = scope.launch {
-            repository.withForceRefresh {
-                repository.getIssueTimelinePaged(owner, repo, prNumber, page = targetPage)
-            }.onSuccess { pageResult ->
-                if (prKey.value == expectedKey) {
-                    localState.update { state ->
-                        val updatedLastPage = pageResult.lastPage
-                            ?: if (pageResult.hasNextPage) {
-                                targetPage + 1
-                            } else {
-                                maxOf(state.timelineLastPage ?: 1, targetPage)
-                            }
-                        val fetchedCurrentTail =
-                            targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
-                        state.copy(
-                            timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items),
-                            timelineCurrentPage = if (fetchedCurrentTail) {
-                                maxOf(state.timelineCurrentPage, pageResult.page)
-                            } else {
-                                state.timelineCurrentPage
-                            },
-                            timelineLastPage = updatedLastPage,
-                            timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
-                        )
+            fetchTimelineTailPage(repository, owner, repo, prNumber, targetPage)
+                .onSuccess { pageResult ->
+                    if (prKey.value == expectedKey) {
+                        localState.update { state ->
+                            val merged = mergeTimelineTailPage(
+                                existingEvents = state.timelineEvents,
+                                currentPage = state.timelineCurrentPage,
+                                lastPage = state.timelineLastPage,
+                                hasMore = state.timelineHasMore,
+                                targetPage = targetPage,
+                                pageResult = pageResult,
+                            )
+                            state.copy(
+                                timelineEvents = merged.timelineEvents,
+                                timelineCurrentPage = merged.timelineCurrentPage,
+                                timelineLastPage = merged.timelineLastPage,
+                                timelineHasMore = merged.timelineHasMore,
+                            )
+                        }
                     }
                 }
-            }
         }
         if (refreshReviews) {
             reviewsJob?.cancel()
@@ -945,8 +962,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -969,8 +985,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             )
             localState.update {
                 it.copy(
-                    snackbarMessage =
-                    if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
+                    snackbarMessage = if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
                 )
             }
         }
@@ -1000,8 +1015,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1072,8 +1086,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         } else {
                             state.descriptionViewerReactions - apiContent
                         },
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1102,7 +1115,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         reactions = optimisticCounts,
                         viewerReactions = optimisticViewer,
                     )
-                    ),
+                ),
             )
         }
 
@@ -1116,9 +1129,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                     reactions = baseReactions,
                                     viewerReactions = baseViewerReactions,
                                 )
-                                ),
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            ),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1128,14 +1140,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun quoteReply(body: String) {
         val quote = formatQuoteReply(body)
         if (quote.isEmpty()) return
-        localState.update { state ->
-            val nextDraft = if (state.commentDraft.isBlank()) {
+        _commentDraft.update { current ->
+            if (current.isBlank()) {
                 "\n\n$quote"
             } else {
-                "${state.commentDraft.trimEnd()}\n\n$quote"
+                "${current.trimEnd()}\n\n$quote"
             }
+        }
+        localState.update { state ->
             state.copy(
-                commentDraft = nextDraft,
                 commentCursorToStartId = state.commentCursorToStartId + 1,
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
@@ -1145,11 +1158,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun openEditComment(comment: TimelineComment) {
         val currentLogin = uiState.value.currentUserLogin
         if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
+        _editCommentInitialDraft.value = comment.body
+        _editCommentDraft.value = comment.body
         localState.update {
             it.copy(
                 editingCommentId = comment.databaseId,
-                editCommentDraft = comment.body,
-                editCommentInitialDraft = comment.body,
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
@@ -1159,7 +1172,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun requestDismissEditComment() {
         val state = localState.value
         if (state.editingCommentId == null || state.isSavingCommentEdit) return
-        if (state.editCommentDraft != state.editCommentInitialDraft) {
+        if (_editCommentDraft.value != _editCommentInitialDraft.value) {
             localState.update { it.copy(showEditCommentDiscardDialog = true) }
         } else {
             dismissEditComment()
@@ -1172,11 +1185,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun dismissEditComment() {
         if (localState.value.isSavingCommentEdit) return
+        _editCommentDraft.value = ""
+        _editCommentInitialDraft.value = ""
         localState.update {
             it.copy(
                 editingCommentId = null,
-                editCommentDraft = "",
-                editCommentInitialDraft = "",
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
@@ -1184,25 +1197,25 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateEditCommentDraft(body: String) {
-        localState.update { it.copy(editCommentDraft = body) }
+        _editCommentDraft.value = body
     }
 
     fun saveCommentEdit() {
         val (owner, repo) = repoOwnerAndName() ?: return
         val commentId = localState.value.editingCommentId ?: return
-        val body = localState.value.editCommentDraft.trim()
+        val body = _editCommentDraft.value.trim()
         if (body.isEmpty() || localState.value.isSavingCommentEdit) return
 
         scope.launch {
             localState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
+                    _editCommentDraft.value = ""
+                    _editCommentInitialDraft.value = ""
                     localState.update { state ->
                         state.copy(
                             editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
                             editingCommentId = null,
-                            editCommentDraft = "",
-                            editCommentInitialDraft = "",
                             showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbarMessage = "Comment updated",
@@ -1213,8 +1226,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1263,8 +1275,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1303,8 +1314,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isUpdatingDraft = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1349,67 +1359,36 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
         val (owner, repo) = repoOwnerAndName() ?: return
         val local = localState.value
-        val alreadyLoaded = when (kind) {
-            TriagePickerKind.LABELS -> local.repoLabels.isNotEmpty()
-            TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> local.repoAssignees.isNotEmpty()
-            TriagePickerKind.MILESTONE -> local.repoMilestones.isNotEmpty()
-        }
+        val alreadyLoaded = hasLoadedTriageOptions(kind, local.repoLabels, local.repoAssignees, local.repoMilestones)
         if (alreadyLoaded && !force) return
         val expectedKey = prKey.value ?: return
 
         triageLoadJob?.cancel()
         triageLoadJob = scope.launch {
             localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-            when (kind) {
-                TriagePickerKind.LABELS -> {
-                    repository.getRepoLabels(owner, repo)
-                        .onSuccess { labels ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoLabels = labels, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+            val result = fetchTriageOptions(repository, owner, repo, kind)
+            if (prKey.value != expectedKey) return@launch
+            localState.update {
+                when (result) {
+                    is TriageOptionsFetchResult.Labels -> it.copy(
+                        repoLabels = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
-                    repository.getRepoAssignees(owner, repo)
-                        .onSuccess { users ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoAssignees = users, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+                    is TriageOptionsFetchResult.Assignees -> it.copy(
+                        repoAssignees = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.MILESTONE -> {
-                    repository.getRepoMilestones(owner, repo)
-                        .onSuccess { milestones ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoMilestones = milestones, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
+                    is TriageOptionsFetchResult.Milestones -> it.copy(
+                        repoMilestones = result.items,
+                        isLoadingTriageOptions = false,
+                    )
+
+                    is TriageOptionsFetchResult.Failure -> it.copy(
+                        isLoadingTriageOptions = false,
+                        triageLoadError = result.error,
+                    )
                 }
             }
         }
@@ -1471,8 +1450,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     labelsOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error),
-                                    snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1500,8 +1478,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     assigneesOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error),
-                                    snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1528,8 +1505,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                     milestoneOverride = updated.milestone to updated.milestoneNumber,
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbarMessage =
-                                    if (nextNumber == null) "Cleared milestone" else "Updated milestone",
+                                    snackbarMessage = if (nextNumber == null) "Cleared milestone" else "Updated milestone",
                                 )
                             }
                         }
@@ -1538,8 +1514,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     milestoneOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error),
-                                    snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1607,21 +1582,17 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun openCommentSheet(replyTo: String? = null) {
+        _commentDraft.update { current -> appendReplyMention(current, replyTo) }
         localState.update { state ->
             state.copy(
                 replyToAuthor = replyTo,
-                commentDraft = appendReplyMention(state.commentDraft, replyTo),
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
     }
 
-    fun dismissCommentSheet() {
-        localState.update { it.copy(isCommentSheetOpen = false, replyToAuthor = null) }
-    }
-
     fun updateCommentDraft(text: String) {
-        localState.update { it.copy(commentDraft = text) }
+        _commentDraft.value = text
     }
 
     fun submitComment() {
@@ -1629,18 +1600,17 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val pr = uiState.value.pr
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
-        val body = localState.value.commentDraft.trim()
+        val body = _commentDraft.value.trim()
         if (body.isEmpty() || localState.value.isPostingComment) return
 
         localState.update { it.copy(isPostingComment = true) }
         scope.launch {
             repository.postPullRequestComment(repoName, number, body)
                 .onSuccess {
+                    _commentDraft.value = ""
                     localState.update {
                         it.copy(
-                            isCommentSheetOpen = false,
                             isPostingComment = false,
-                            commentDraft = "",
                             replyToAuthor = null,
                             snackbarMessage = "Comment posted to #$number",
                         )
@@ -1651,8 +1621,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1675,13 +1644,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val repo = parts[1]
         val expectedKey = prKey.value
         repoSettingsJob?.cancel()
+        localState.update {
+            it.copy(
+                isLoadingRepoSettings = true,
+                isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
+            )
+        }
         repoSettingsJob = scope.launch {
-            localState.update {
-                it.copy(
-                    isLoadingRepoSettings = true,
-                    isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
-                )
-            }
             repository.getRepoSettings(owner, repo)
                 .onSuccess { settings ->
                     if (prKey.value != expectedKey) return@onSuccess
@@ -1698,6 +1667,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             deleteBranchOnMerge = settings.deleteBranchOnMerge,
                             isLoadingRepoSettings = false,
                             isLoadingMergeSettings = false,
+                            repoSettingsLoadedForRepo = repoFullName.trim().lowercase(),
                         )
                     }
                 }
@@ -1718,7 +1688,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val state = uiState.value
         val pr = state.pr ?: return
         if (!pr.viewerCanMerge || state.effectivePrState != PrState.OPEN) return
+        val normalizedRepo = pr.repoFullName.trim().lowercase()
+        var shouldLoadSettings = false
+        _mergeCommitTitle.value = defaultMergeCommitTitle(pr)
+        _mergeCommitMessage.value = ""
         localState.update { current ->
+            val hasFreshSettings = current.repoSettingsLoadedForRepo == normalizedRepo
+            val hasInFlightSettings = !hasFreshSettings &&
+                (repoSettingsJob?.isActive == true || current.isLoadingRepoSettings)
+            shouldLoadSettings = !hasFreshSettings && !hasInFlightSettings
             val allowed = current.allowedMergeMethods.ifEmpty { PrMergeMethod.entries }
             val nextSelected = if (current.selectedMergeMethod in allowed) {
                 current.selectedMergeMethod
@@ -1728,11 +1706,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             current.copy(
                 isMergeSheetOpen = true,
                 selectedMergeMethod = nextSelected,
-                mergeCommitTitle = defaultMergeCommitTitle(pr),
-                mergeCommitMessage = "",
+                isLoadingMergeSettings = hasInFlightSettings || shouldLoadSettings,
             )
         }
-        loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        if (shouldLoadSettings) {
+            loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        }
     }
 
     fun dismissMergeSheet() {
@@ -1745,11 +1724,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateMergeCommitTitle(title: String) {
-        localState.update { it.copy(mergeCommitTitle = title) }
+        _mergeCommitTitle.value = title
     }
 
     fun updateMergeCommitMessage(message: String) {
-        localState.update { it.copy(mergeCommitMessage = message) }
+        _mergeCommitMessage.value = message
     }
 
     fun confirmMerge() {
@@ -1764,12 +1743,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val commitTitle = if (method == PrMergeMethod.REBASE) {
             null
         } else {
-            localState.value.mergeCommitTitle.trim().takeIf { it.isNotEmpty() }
+            _mergeCommitTitle.value.trim().takeIf { it.isNotEmpty() }
         }
         val commitMessage = if (method == PrMergeMethod.REBASE) {
             null
         } else {
-            localState.value.mergeCommitMessage.trim().takeIf { it.isNotEmpty() }
+            _mergeCommitMessage.value.trim().takeIf { it.isNotEmpty() }
         }
 
         scope.launch {
@@ -1795,8 +1774,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1902,8 +1880,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1974,15 +1951,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun updateReviewSummaryDraft(text: String) {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
-        localState.update { it.copy(reviewSummaryDraft = text) }
-    }
-
-    fun performReviewAction(action: PrReviewAction) {
-        when (action) {
-            PrReviewAction.SQUASH_AND_MERGE -> openMergeSheet()
-            PrReviewAction.APPROVE -> openReviewSheet(DiffReviewSubmitOption.APPROVE)
-            PrReviewAction.REQUEST_CHANGES -> openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
-        }
+        _reviewSummaryDraft.value = text
     }
 
     fun submitReview() {
@@ -1995,7 +1964,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (!canReview) return
 
         val option = currentLocal.selectedReviewOption
-        val summary = currentLocal.reviewSummaryDraft.trim()
+        val summary = _reviewSummaryDraft.value.trim()
         val activePending = currentLocal.pendingReview
         val effectivePendingCount = activePending?.commentCount ?: 0
         if (!canSubmitPrReview(option, summary, effectivePendingCount)) {
@@ -2046,6 +2015,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
             result.onSuccess {
                 if (prKey.value != key) return@onSuccess
+                _reviewSummaryDraft.value = ""
                 localState.update { local ->
                     val nextDecision = when (option) {
                         DiffReviewSubmitOption.APPROVE -> PrReviewAction.APPROVE
@@ -2055,7 +2025,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     local.copy(
                         isSubmittingReview = false,
                         isReviewSheetOpen = false,
-                        reviewSummaryDraft = "",
                         pendingReview = null,
                         reviewDecision = nextDecision,
                         snackbarMessage = "Review submitted (${option.label})",
@@ -2073,8 +2042,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     isSubmittingReview = false,
                                     pendingReview = null,
-                                    snackbarMessage = "Your pending review was already submitted or discarded on " +
-                                        "GitHub. Your summary draft was kept so you can submit a new review.",
+                                    snackbarMessage = "Your pending review was already submitted or discarded on GitHub. Your summary draft was kept so you can submit a new review.",
                                 )
                             }
                             refreshTimelineTail(repoName, number, refreshReviews = true)
@@ -2183,15 +2151,16 @@ private fun computeLatestReviewerSummaries(reviews: List<PrReviewSummary>): List
     return latestByReviewer.values.toList()
 }
 
-private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> = runs.map { run ->
-    PrCheckRunItem(
-        id = run.id,
-        name = run.name,
-        status = run.status,
-        duration = run.duration,
-        checkRunId = run.checkRunId,
-        appSlug = run.appSlug,
-        outputTitle = run.outputTitle,
-        outputSummary = run.outputSummary,
-    )
-}
+private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =
+    runs.map { run ->
+        PrCheckRunItem(
+            id = run.id,
+            name = run.name,
+            status = run.status,
+            duration = run.duration,
+            checkRunId = run.checkRunId,
+            appSlug = run.appSlug,
+            outputTitle = run.outputTitle,
+            outputSummary = run.outputSummary,
+        )
+    }

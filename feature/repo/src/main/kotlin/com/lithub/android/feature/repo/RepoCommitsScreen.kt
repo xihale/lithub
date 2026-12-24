@@ -38,7 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -80,6 +79,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -101,9 +101,7 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // --- 5. Commits History & Commit Detail / Unified Diff Sheet ---
@@ -870,42 +868,12 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
                 .replace('\n', ' ')
         }
     }
-    val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
-    val cachedHighlightedLines = remember(joinedCode, inferredLanguage, isDark, codeTheme) {
-        if (normalizedLines.isEmpty()) {
-            emptyList()
-        } else {
-            LitHubSyntaxHighlighter.getCachedHighlightedLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
-    val plainLines = remember(normalizedLines) { normalizedLines.map(::AnnotatedString) }
-    val highlightedLines by produceState(
-        initialValue = cachedHighlightedLines ?: plainLines,
-        joinedCode,
-        inferredLanguage,
-        isDark,
-        codeTheme,
-    ) {
-        if (cachedHighlightedLines != null) {
-            value = cachedHighlightedLines
-            return@produceState
-        }
-        value = plainLines
-        if (normalizedLines.isEmpty()) return@produceState
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
+    val highlightedLines = rememberHighlightedCodeLines(
+        lines = normalizedLines,
+        languageOrFileName = inferredLanguage,
+        isDark = isDark,
+        codeTheme = codeTheme,
+    )
 
     if (hunk.header.isNotBlank()) {
         Box(
@@ -970,7 +938,7 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
                         DiffLineType.DELETE -> extended.coral
                         DiffLineType.CONTEXT -> extended.textTertiary
                     }
-                    val highlightedLine = highlightedLines.getOrElse(index) { plainLines[index] }
+                    val highlightedLine = highlightedLines.getOrElse(index) { AnnotatedString(normalizedLines[index]) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

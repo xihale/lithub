@@ -3,11 +3,11 @@ package com.lithub.android.feature.today
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.TrackedItemsCacheSnapshot
 import com.lithub.android.core.model.ActivityEvent
-import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingFeedPreferences
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -21,8 +21,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,6 +33,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class TodayViewModelLoadStateTest {
+
     private fun sampleTrackedItem(number: Int) = TrackedItemSummary(
         owner = "xihale",
         repo = "lithub",
@@ -58,8 +59,7 @@ class TodayViewModelLoadStateTest {
         additions = 10,
         deletions = 2,
         changedFilesCount = 2,
-        checks =
-        PrCheckSummary(
+        checks = PrCheckSummary(
             passed = 1,
             total = 1,
             status = CheckStatus.PASSING,
@@ -72,33 +72,30 @@ class TodayViewModelLoadStateTest {
         trackedFetchResult: Result<List<TrackedItemSummary>> = Result.success(emptyList()),
         refreshAllResult: Result<Unit> = Result.success(Unit),
     ): TestHarness {
-        val repo =
-            FakeTodayRepository(
-                initialPrs = initialPrs,
-                initialTrackedSnapshot = initialTrackedSnapshot,
-                trackedFetchResult = trackedFetchResult,
-                refreshAllResult = refreshAllResult,
-            )
+        val repo = FakeTodayRepository(
+            initialPrs = initialPrs,
+            initialTrackedSnapshot = initialTrackedSnapshot,
+            trackedFetchResult = trackedFetchResult,
+            refreshAllResult = refreshAllResult,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm =
-            TodayViewModel(
-                repository = repo,
-                customScope = scope,
-                ioDispatcher = Dispatchers.Unconfined,
-                computeDispatcher = Dispatchers.Unconfined,
-                initialTrackedDelayMs = 0L,
-                initialFollowingDelayMs = 0L,
-            )
+        val vm = TodayViewModel(
+            repository = repo,
+            customScope = scope,
+            ioDispatcher = Dispatchers.Unconfined,
+            computeDispatcher = Dispatchers.Unconfined,
+            initialTrackedDelayMs = 0L,
+            initialFollowingDelayMs = 0L,
+        )
         val collector = scope.launch { vm.uiState.collect {} }
         return TestHarness(repo, vm, scope, collector)
     }
 
     @Test
     fun trackedFailure_withoutCache_setsErrorLoadState_andRetryRecovers() {
-        val harness =
-            createHarness(
-                trackedFetchResult = Result.failure(SocketTimeoutException("timeout")),
-            )
+        val harness = createHarness(
+            trackedFetchResult = Result.failure(SocketTimeoutException("timeout")),
+        )
         try {
             val failed = harness.viewModel.uiState.value
             assertEquals(GitHubError.Timeout, failed.trackedError)
@@ -121,16 +118,14 @@ class TodayViewModelLoadStateTest {
     @Test
     fun trackedFailure_withCachedItems_setsStaleContentAndPreservesItems() {
         val cached = listOf(sampleTrackedItem(10))
-        val harness =
-            createHarness(
-                initialTrackedSnapshot =
-                TrackedItemsCacheSnapshot(
-                    items = cached,
-                    updatedAtEpochMs = 1L,
-                    isFresh = false,
-                ),
-                trackedFetchResult = Result.failure(UnknownHostException("api.github.com")),
-            )
+        val harness = createHarness(
+            initialTrackedSnapshot = TrackedItemsCacheSnapshot(
+                items = cached,
+                updatedAtEpochMs = 1L,
+                isFresh = false,
+            ),
+            trackedFetchResult = Result.failure(UnknownHostException("api.github.com")),
+        )
         try {
             val state = harness.viewModel.uiState.value
             assertEquals(GitHubError.NoInternet, state.trackedError)
@@ -147,11 +142,10 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun manualRefreshFailure_withCachedPrs_setsStaleFeedAndEmitsNoDuplicateSnackbar() {
-        val harness =
-            createHarness(
-                initialPrs = listOf(samplePr(412)),
-                refreshAllResult = Result.failure(UnknownHostException("api.github.com")),
-            )
+        val harness = createHarness(
+            initialPrs = listOf(samplePr(412)),
+            refreshAllResult = Result.failure(UnknownHostException("api.github.com")),
+        )
         try {
             harness.viewModel.refresh()
 
@@ -175,11 +169,10 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun manualRefreshFailure_withoutCachedContent_setsErrorFeedAndEmitsNoDuplicateSnackbar() {
-        val harness =
-            createHarness(
-                initialPrs = emptyList(),
-                refreshAllResult = Result.failure(SocketTimeoutException("timeout")),
-            )
+        val harness = createHarness(
+            initialPrs = emptyList(),
+            refreshAllResult = Result.failure(SocketTimeoutException("timeout")),
+        )
         try {
             harness.viewModel.refresh()
 
@@ -211,7 +204,6 @@ class TodayViewModelLoadStateTest {
         var refreshAllResult: Result<Unit>,
     ) : LitHubRepository by unimplementedRepo {
         private val prsFlow = MutableStateFlow(initialPrs)
-        private val pinnedReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
         private val allReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
         private val activityFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
         private val followingFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
@@ -222,23 +214,13 @@ class TodayViewModelLoadStateTest {
         private val trackedSnapshotFlow = MutableStateFlow(initialTrackedSnapshot)
 
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = prsFlow
-
-        override fun observePinnedRepos(): Flow<List<RepoSummary>> = pinnedReposFlow
-
         override fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
-
         override fun observeAllRepos(): Flow<List<RepoSummary>> = allReposFlow
-
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = activityFlow
-
         override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = followingFlow
-
         override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = followingPrefsFlow
-
         override fun observeTrackedFilter(): Flow<TrackedFilter> = trackedFilterFlow
-
         override fun observeTrackedKind(): Flow<TrackedItemKind> = trackedKindFlow
-
         override fun observeTrackedWatchedRepos(): Flow<List<String>> = watchedReposFlow
 
         override fun observeCachedTrackedItemsSnapshot(
@@ -273,12 +255,11 @@ class TodayViewModelLoadStateTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                error("Unexpected call to LitHubRepository.${method.name}")
-            } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
+            LitHubRepository::class.java.classLoader,
+            arrayOf(LitHubRepository::class.java),
+        ) { _, method, _ ->
+            error("Unexpected call to LitHubRepository.${method.name}")
+        } as LitHubRepository
     }
 }

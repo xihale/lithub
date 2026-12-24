@@ -2,7 +2,6 @@ package com.lithub.android.core.network
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +13,6 @@ class GitHubLinkHeaderParserTest {
                 """api.github.com/search/repositories?q=kotlin&page=5>; rel="last""""
 
         assertTrue(GitHubLinkHeaderParser.hasNextPage(header, itemCount = 5, perPage = 20))
-        assertEquals(2, GitHubLinkHeaderParser.parseNextPageNumber(header))
         assertEquals(5, GitHubLinkHeaderParser.parseLastPageNumber(header))
     }
 
@@ -25,7 +23,6 @@ class GitHubLinkHeaderParserTest {
                 """issues?page=1>; rel="first""""
 
         assertFalse(GitHubLinkHeaderParser.hasNextPage(header, itemCount = 30, perPage = 30))
-        assertNull(GitHubLinkHeaderParser.parseNextPageNumber(header))
     }
 
     @Test
@@ -44,6 +41,5 @@ class GitHubLinkHeaderParserTest {
             "https://api.github.com/users/octocat/repos?per_page=30&page=3",
             GitHubLinkHeaderParser.parseRelUrl(header, "next"),
         )
-        assertEquals(3, GitHubLinkHeaderParser.parseNextPageNumber(header))
     }
 }

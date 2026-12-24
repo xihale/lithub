@@ -174,11 +174,7 @@ class TrackedItemsTest {
 
         assertEquals(
             emptyList<String>(),
-            buildTrackedRepoSearchQueries(
-                listOf("owner/very-long-repository-name"),
-                TrackedItemKind.ISSUE,
-                maxQueryLength = 20,
-            ),
+            buildTrackedRepoSearchQueries(listOf("owner/very-long-repository-name"), TrackedItemKind.ISSUE, maxQueryLength = 20),
         )
     }
 
@@ -559,12 +555,7 @@ class TrackedItemsTest {
                                                     put("author", buildJsonObject { put("login", "octocat") })
                                                     put("updatedAt", "2026-01-15T12:00:00Z")
                                                     put("createdAt", "2026-01-10T12:00:00Z")
-                                                    put(
-                                                        "labels",
-                                                        buildJsonObject {
-                                                            put("nodes", JsonArray(emptyList()))
-                                                        },
-                                                    )
+                                                    put("labels", buildJsonObject { put("nodes", JsonArray(emptyList())) })
                                                 },
                                             )
                                         },
@@ -580,21 +571,9 @@ class TrackedItemsTest {
 
         val repository = createRepository(pinnedKeys = keys, api = api)
 
-        val allItems = repository.fetchTrackedItems(
-            TrackedFilter.PINNED,
-            TrackedItemKind.ALL,
-            forceRefresh = true,
-        ).getOrThrow()
-        val prItems = repository.fetchTrackedItems(
-            TrackedFilter.PINNED,
-            TrackedItemKind.PR,
-            forceRefresh = true,
-        ).getOrThrow()
-        val issueItems = repository.fetchTrackedItems(
-            TrackedFilter.PINNED,
-            TrackedItemKind.ISSUE,
-            forceRefresh = true,
-        ).getOrThrow()
+        val allItems = repository.fetchTrackedItems(TrackedFilter.PINNED, TrackedItemKind.ALL, forceRefresh = true).getOrThrow()
+        val prItems = repository.fetchTrackedItems(TrackedFilter.PINNED, TrackedItemKind.PR, forceRefresh = true).getOrThrow()
+        val issueItems = repository.fetchTrackedItems(TrackedFilter.PINNED, TrackedItemKind.ISSUE, forceRefresh = true).getOrThrow()
 
         assertEquals(listOf(1, 2, 3), allItems.map { it.number })
         assertEquals(listOf(1, 3), prItems.map { it.number })
@@ -634,13 +613,15 @@ class TrackedItemsTest {
         }
     }
 
-    private fun createRepository(pinnedKeys: List<TrackedItemKey>, api: GitHubApiService): DefaultLitHubRepository =
-        DefaultLitHubRepository(
-            repoDao = NoOpRepoDao(),
-            notificationDao = NoOpNotificationDao(),
-            preferences = PinnedUserPreferencesStore(pinnedKeys),
-            apiService = api,
-        )
+    private fun createRepository(
+        pinnedKeys: List<TrackedItemKey>,
+        api: GitHubApiService,
+    ): DefaultLitHubRepository = DefaultLitHubRepository(
+        repoDao = NoOpRepoDao(),
+        notificationDao = NoOpNotificationDao(),
+        preferences = PinnedUserPreferencesStore(pinnedKeys),
+        apiService = api,
+    )
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =
         Proxy.newProxyInstance(
@@ -650,7 +631,9 @@ class TrackedItemsTest {
             handler(method.name, args)
         } as GitHubApiService
 
-    private class PinnedUserPreferencesStore(pinnedKeys: List<TrackedItemKey>) : UserPreferencesStore {
+    private class PinnedUserPreferencesStore(
+        pinnedKeys: List<TrackedItemKey>,
+    ) : UserPreferencesStore {
         private val pinnedFlow = MutableStateFlow(pinnedKeys)
         private val cachedUserState = MutableStateFlow<GitHubUser?>(
             GitHubUser(login = "octocat", name = "Octocat", avatarUrl = ""),
@@ -666,36 +649,24 @@ class TrackedItemsTest {
         override val themeMode: Flow<ThemeMode> = themeState
         override fun observeCodeTheme(): Flow<CodeTheme> = codeThemeState
         override fun observeDynamicColor(): Flow<Boolean> = dynamicColorState
-        override suspend fun setThemeMode(mode: ThemeMode) {
-            themeState.value = mode
-        }
-        override suspend fun setCodeTheme(theme: CodeTheme) {
-            codeThemeState.value = theme
-        }
-        override suspend fun setDynamicColor(enabled: Boolean) {
-            dynamicColorState.value = enabled
-        }
+        override suspend fun setThemeMode(mode: ThemeMode) { themeState.value = mode }
+        override suspend fun setCodeTheme(theme: CodeTheme) { codeThemeState.value = theme }
+        override suspend fun setDynamicColor(enabled: Boolean) { dynamicColorState.value = enabled }
         override suspend fun getAccessToken(): String? = "ghp_test_token"
         override suspend fun setAccessToken(token: String?) {}
-        override suspend fun setOAuthClientId(clientId: String?) {
-            clientIdState.value = clientId
-        }
-        override suspend fun setCachedUser(user: GitHubUser?) {
-            cachedUserState.value = user
-        }
+        override suspend fun setOAuthClientId(clientId: String?) { clientIdState.value = clientId }
+        override suspend fun setCachedUser(user: GitHubUser?) { cachedUserState.value = user }
         override suspend fun getPendingPkceSession(): PendingPkceSession? = pendingPkce
-        override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
-            pendingPkce = session
-        }
+        override suspend fun setPendingPkceSession(session: PendingPkceSession?) { pendingPkce = session }
         override suspend fun clearAuthSession() {}
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = pinnedFlow
     }
 
     private class NoOpRepoDao : RepoDao {
         override fun observeAll(): Flow<List<RepoEntity>> = flowOf(emptyList())
-        override fun observeAllSummaries(): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> =
-            flowOf(emptyList())
-        override fun observePinned(): Flow<List<RepoEntity>> = flowOf(emptyList())
+        override fun observeAllSummaries(): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> = flowOf(emptyList())
+        override fun observeCount(): Flow<Int> = flowOf(0)
+        override fun observeTopSummaries(limit: Int): Flow<List<com.lithub.android.core.database.RepoSummaryProjection>> = flowOf(emptyList())
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = emptyList()
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -707,6 +678,7 @@ class TrackedItemsTest {
 
     private class NoOpNotificationDao : NotificationDao {
         override fun observeAll(): Flow<List<NotificationEntity>> = flowOf(emptyList())
+        override fun observeUnreadCount(): Flow<Int> = flowOf(0)
         override suspend fun getAllOnce(): List<NotificationEntity> = emptyList()
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}

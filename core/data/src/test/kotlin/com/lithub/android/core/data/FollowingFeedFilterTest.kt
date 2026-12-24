@@ -4,7 +4,9 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.FollowingFeedProcessor
 import com.lithub.android.core.model.GitHubEventItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class FollowingFeedFilterTest {
 
@@ -180,5 +182,99 @@ class FollowingFeedFilterTest {
         assertEquals("23993862121", result[1].event.id)
         assertEquals(4, result[1].count)
         assertEquals("commented 4 times on PR #21154 in QwenLM/qwen-code", result[1].summaryText)
+    }
+
+    @Test
+    fun `filterAndSort preserves exact tie-breaking for numeric ids, non-numeric ids, invalid timestamps, and duplicates`() {
+        val events = listOf(
+            event("alpha", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
+            event("zeta", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
+            event("100", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
+            event("20", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
+            event("100", "PushEvent", "a", "org/repo", "duplicate id should be ignored", "2026-12-19T12:00:00Z"),
+            event("50", "PushEvent", "a", "org/repo", "invalid timestamp", "not-a-timestamp"),
+            event("bad-b", "PushEvent", "a", "org/repo", "blank timestamp", "   "),
+            event("bad-a", "PushEvent", "a", "org/repo", "blank timestamp", ""),
+            event("999", "PushEvent", "a", "org/repo", "newest", "2026-12-18T13:00:00Z"),
+        )
+        val prefs = FollowingFeedPreferences(hideStarForkNoise = false, collapseRepeatedEvents = false)
+
+        val actual = FollowingFeedProcessor.filterAndSort(events, prefs)
+        val expected = legacySort(events)
+
+        assertEquals(expected.map { it.id }, actual.map { it.id })
+        assertEquals(
+            listOf("999", "100", "20", "zeta", "alpha", "50", "bad-b", "bad-a"),
+            actual.map { it.id },
+        )
+    }
+
+    @Test
+    fun `precomputed filterAndSort matches legacy ordering and reduces sort runtime on 100-event feed`() {
+        val events = List(100) { index ->
+            // Pseudo-shuffled timestamps so sorting performs real comparisons
+            val shuffled = (index * 37 + 13) % 100
+            val hour = 10 + (shuffled / 60)
+            val minute = shuffled % 60
+            val second = (index * 19) % 60
+            event(
+                id = (30_000_000_000L + ((index * 53) % 100)).toString(),
+                type = if (index % 2 == 0) "IssueCommentEvent" else "PushEvent",
+                actor = "actor${index % 15}",
+                repo = "org/repo${index % 10}",
+                summary = if (index % 2 == 0) {
+                    "commented on #${index + 1} in org/repo${index % 10}"
+                } else {
+                    "pushed to main in org/repo${index % 10}"
+                },
+                createdAt = "2026-12-18T%02d:%02d:%02dZ".format(hour, minute, second),
+            )
+        }
+        val prefs = FollowingFeedPreferences(hideStarForkNoise = false, collapseRepeatedEvents = false)
+
+        // Verify exact ordering equivalence first
+        val precomputedOrder = FollowingFeedProcessor.filterAndSort(events, prefs)
+        val legacyOrder = legacySort(events)
+        assertEquals(legacyOrder.map { it.id }, precomputedOrder.map { it.id })
+
+        // Warm up JIT for both paths
+        repeat(100) {
+            FollowingFeedProcessor.filterAndSort(events, prefs)
+            legacySort(events)
+        }
+
+        val iterations = 500
+        val legacyStart = System.nanoTime()
+        repeat(iterations) {
+            legacySort(events)
+        }
+        val legacyDurationNs = System.nanoTime() - legacyStart
+
+        val precomputedStart = System.nanoTime()
+        repeat(iterations) {
+            FollowingFeedProcessor.filterAndSort(events, prefs)
+        }
+        val precomputedDurationNs = System.nanoTime() - precomputedStart
+
+        assertTrue(
+            "Expected precomputed filterAndSort (${precomputedDurationNs / 1_000_000}ms) to be faster than " +
+                "per-comparison Instant.parse sort (${legacyDurationNs / 1_000_000}ms) over $iterations runs",
+            precomputedDurationNs < legacyDurationNs,
+        )
+    }
+
+    private fun legacySort(events: List<GitHubEventItem>): List<GitHubEventItem> {
+        val seen = HashSet<String>(events.size)
+        return events
+            .filter { seen.add(it.id) }
+            .sortedWith(
+                compareByDescending<GitHubEventItem> { item ->
+                    val trimmed = item.createdAt.trim()
+                    if (trimmed.isEmpty()) Long.MIN_VALUE
+                    else runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
+                }
+                    .thenByDescending { it.id.toLongOrNull() ?: Long.MIN_VALUE }
+                    .thenByDescending { it.id },
+            )
     }
 }

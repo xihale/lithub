@@ -61,8 +61,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
 
         val createIndexSql = executedSql[1]
         assertEquals(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` (`query`, " +
-                "`scope`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` (`query`, `scope`)",
             createIndexSql,
         )
     }
@@ -105,30 +104,29 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
-    fun `UserPreferencesDataStore inbox notification prompt dismissal persists without altering sync or biometric`() =
-        runBlocking {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try {
-                val dataStore = PreferenceDataStoreFactory.create(
-                    scope = scope,
-                    produceFile = { File(tempFolder.root, "inbox_prompt_prefs.preferences_pb") },
-                )
-                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+    fun `UserPreferencesDataStore inbox notification prompt dismissal persists without altering sync or biometric prefs`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "inbox_prompt_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
-                assertFalse(store.getInboxNotificationPromptDismissed())
-                assertTrue(store.getBackgroundSyncEnabled())
-                assertFalse(store.biometricLockEnabled.first())
+            assertFalse(store.getInboxNotificationPromptDismissed())
+            assertTrue(store.getBackgroundSyncEnabled())
+            assertFalse(store.biometricLockEnabled.first())
 
-                store.setInboxNotificationPromptDismissed(true)
+            store.setInboxNotificationPromptDismissed(true)
 
-                assertTrue(store.inboxNotificationPromptDismissed.first())
-                assertTrue(store.getInboxNotificationPromptDismissed())
-                assertTrue(store.getBackgroundSyncEnabled())
-                assertFalse(store.biometricLockEnabled.first())
-            } finally {
-                scope.cancel()
-            }
+            assertTrue(store.inboxNotificationPromptDismissed.first())
+            assertTrue(store.getInboxNotificationPromptDismissed())
+            assertTrue(store.getBackgroundSyncEnabled())
+            assertFalse(store.biometricLockEnabled.first())
+        } finally {
+            scope.cancel()
         }
+    }
 
     @Test
     fun `MIGRATION_4_5 creates saved_replies and offline_pending_actions tables and index`() {
@@ -168,8 +166,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertTrue(pendingActionsSql.contains("`createdAtMs` INTEGER NOT NULL"))
 
         assertEquals(
-            "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` ON " +
-                "`offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
+            "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
             executedSql[2],
         )
     }
@@ -320,8 +317,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
             executedSql[1],
         )
         assertEquals(
-            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON `download_tasks` (`status`, " +
-                "`updatedAtMs`)",
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON `download_tasks` (`status`, `updatedAtMs`)",
             executedSql[2],
         )
         assertTrue(executedSql[3].contains("CREATE TABLE IF NOT EXISTS `download_chunks`"))
@@ -360,61 +356,122 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
-    fun `UserPreferencesDataStore appearance and modern platform preferences default, persist, and normalize`() =
-        runBlocking {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try {
-                val dataStore = PreferenceDataStoreFactory.create(
-                    scope = scope,
-                    produceFile = { File(tempFolder.root, "appearance_prefs.preferences_pb") },
-                )
-                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+    fun `MIGRATION_8_9 rebuilds repos and active_pull_requests with NOCASE collation and adds missing indexes`() {
+        assertEquals(8, LitHubDatabase.MIGRATION_8_9.startVersion)
+        assertEquals(9, LitHubDatabase.MIGRATION_8_9.endVersion)
 
-                // Defaults
-                assertFalse(store.pureBlackDarkMode.first())
-                assertFalse(store.hideStatusBar.first())
-                assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
-                assertTrue(store.hapticFeedbackEnabled.first())
-                assertTrue(store.openLinksInCustomTabs.first())
-                assertFalse(store.reducedMotionEnabled.first())
-                assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
-                assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
-
-                // Updates & normalization
-                store.setPureBlackDarkMode(true)
-                store.setHideStatusBar(true)
-                store.setSvgDarkModeAdaptation(" smart_invert ")
-                store.setHapticFeedbackEnabled(false)
-                store.setOpenLinksInCustomTabs(false)
-                store.setReducedMotionEnabled(true)
-                store.setThemeContrast("high")
-                store.setDefaultStartTab("explore")
-
-                assertTrue(store.pureBlackDarkMode.first())
-                assertTrue(store.hideStatusBar.first())
-                assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT, store.svgDarkModeAdaptation.first())
-                assertFalse(store.hapticFeedbackEnabled.first())
-                assertFalse(store.openLinksInCustomTabs.first())
-                assertTrue(store.reducedMotionEnabled.first())
-                assertEquals(UserPreferencesDataStore.CONTRAST_HIGH, store.themeContrast.first())
-                assertEquals(UserPreferencesDataStore.START_TAB_EXPLORE, store.defaultStartTab.first())
-
-                // Additional valid values & invalid fallbacks
-                store.setSvgDarkModeAdaptation("OFF")
-                store.setThemeContrast("MEDIUM")
-                store.setDefaultStartTab("INBOX")
-                assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_OFF, store.svgDarkModeAdaptation.first())
-                assertEquals(UserPreferencesDataStore.CONTRAST_MEDIUM, store.themeContrast.first())
-                assertEquals(UserPreferencesDataStore.START_TAB_INBOX, store.defaultStartTab.first())
-
-                store.setSvgDarkModeAdaptation("invalid_mode")
-                store.setThemeContrast("ultra")
-                store.setDefaultStartTab("unknown_tab")
-                assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
-                assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
-                assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
-            } finally {
-                scope.cancel()
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
             }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_8_9.migrate(fakeDb)
+
+        assertEquals(15, executedSql.size)
+        assertTrue(executedSql[0].contains("CREATE TABLE IF NOT EXISTS `repos_new`"))
+        assertTrue(executedSql[0].contains("`owner` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[0].contains("`name` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[1].contains("INSERT INTO `repos_new`"))
+        assertEquals("DROP TABLE `repos`", executedSql[2])
+        assertEquals("ALTER TABLE `repos_new` RENAME TO `repos`", executedSql[3])
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)",
+            executedSql[4],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)",
+            executedSql[5],
+        )
+
+        assertTrue(executedSql[6].contains("CREATE TABLE IF NOT EXISTS `active_pull_requests_new`"))
+        assertTrue(executedSql[6].contains("`repoFullName` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[7].contains("INSERT INTO `active_pull_requests_new`"))
+        assertEquals("DROP TABLE `active_pull_requests`", executedSql[8])
+        assertEquals("ALTER TABLE `active_pull_requests_new` RENAME TO `active_pull_requests`", executedSql[9])
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)",
+            executedSql[10],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)",
+            executedSql[11],
+        )
+
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)",
+            executedSql[12],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)",
+            executedSql[13],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)",
+            executedSql[14],
+        )
+    }
+
+    @Test
+    fun `UserPreferencesDataStore appearance and modern platform preferences default, persist, and normalize`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "appearance_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+            // Defaults
+            assertFalse(store.pureBlackDarkMode.first())
+            assertFalse(store.hideStatusBar.first())
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
+            assertTrue(store.hapticFeedbackEnabled.first())
+            assertTrue(store.openLinksInCustomTabs.first())
+            assertFalse(store.reducedMotionEnabled.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
+
+            // Updates & normalization
+            store.setPureBlackDarkMode(true)
+            store.setHideStatusBar(true)
+            store.setSvgDarkModeAdaptation(" smart_invert ")
+            store.setHapticFeedbackEnabled(false)
+            store.setOpenLinksInCustomTabs(false)
+            store.setReducedMotionEnabled(true)
+            store.setThemeContrast("high")
+            store.setDefaultStartTab("explore")
+
+            assertTrue(store.pureBlackDarkMode.first())
+            assertTrue(store.hideStatusBar.first())
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT, store.svgDarkModeAdaptation.first())
+            assertFalse(store.hapticFeedbackEnabled.first())
+            assertFalse(store.openLinksInCustomTabs.first())
+            assertTrue(store.reducedMotionEnabled.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_HIGH, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_EXPLORE, store.defaultStartTab.first())
+
+            // Additional valid values & invalid fallbacks
+            store.setSvgDarkModeAdaptation("OFF")
+            store.setThemeContrast("MEDIUM")
+            store.setDefaultStartTab("INBOX")
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_OFF, store.svgDarkModeAdaptation.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_MEDIUM, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_INBOX, store.defaultStartTab.first())
+
+            store.setSvgDarkModeAdaptation("invalid_mode")
+            store.setThemeContrast("ultra")
+            store.setDefaultStartTab("unknown_tab")
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
+        } finally {
+            scope.cancel()
         }
+    }
 }

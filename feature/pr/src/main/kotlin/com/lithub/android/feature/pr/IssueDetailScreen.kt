@@ -4,7 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -20,18 +23,24 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -45,14 +54,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -64,26 +74,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
-import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
+
+import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -91,8 +105,8 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.IssueDetail
-import com.lithub.android.core.model.TimelineComment
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,10 +136,9 @@ fun IssueDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val copyToClipboard: (label: String, text: String, feedback: String) -> Unit = { label, text, feedback ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val copied = clipboard != null &&
-            runCatching {
-                clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            }.isSuccess
+        val copied = clipboard != null && runCatching {
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        }.isSuccess
         if (copied) {
             haptics.confirm()
             coroutineScope.launch {
@@ -183,588 +196,334 @@ fun IssueDetailScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollChromeState.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                forceHidden = explicitImmersiveActive,
+            ) {
+            Box(modifier = Modifier.statusBarsPadding()) {
+                val extendedTopBar = LitHubTheme.extendedColors
+                val viewerCanEdit = uiState.issue?.viewerCanEdit == true
+                val isLocked = uiState.issue?.locked == true
+                ThreadDetailTopBar(
+                    repoFullName = "$owner/$repo",
+                    number = issueNumber,
+                    hasEntity = uiState.issue != null,
+                    entityLabel = "issue",
+                    isTracked = uiState.isTracked,
+                    showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                    onEnterImmersive = { isExplicitImmersive = true },
+                    onBack = onBack,
+                    onRepoClick = { onRepoClick(owner, repo) },
+                    onCopyRef = {
+                        val ref = "$owner/$repo#$issueNumber"
+                        copyToClipboard("Issue reference", ref, "Copied $ref")
+                    },
+                    onOpenInBrowser = {
+                        val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                        externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
+                    },
+                    onToggleTracked = viewModel::toggleTracked,
+                ) { dismiss ->
+                    if (viewerCanEdit) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extendedTopBar.hairline,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_edit_issue),
+                            leadingIcon = LitHubIcons.Edit,
+                            onClick = {
+                                dismiss()
+                                viewModel.openEditSheet()
+                            },
+                        )
+                        if (uiState.isOpen) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_close_completed),
+                                leadingIcon = LitHubIcons.CheckCircleOutline,
+                                leadingIconTint = extendedTopBar.purple,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("completed")
+                                },
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_close_not_planned),
+                                leadingIcon = LitHubIcons.Close,
+                                leadingIconTint = extendedTopBar.coral,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("not_planned")
+                                },
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_close_duplicate),
+                                leadingIcon = LitHubIcons.Close,
+                                leadingIconTint = extendedTopBar.amber,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState("duplicate")
+                                },
+                            )
+                        } else {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_reopen_issue),
+                                leadingIcon = LitHubIcons.CheckCircleOutline,
+                                leadingIconTint = extendedTopBar.emerald,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleIssueState(null)
+                                },
+                            )
+                        }
+                        LitHubDropdownMenuItem(
+                            text = stringResource(
+                                if (isLocked) R.string.pr_unlock_conversation else R.string.pr_lock_conversation_ellipsis,
+                            ),
+                            leadingIcon = LitHubIcons.Key,
+                            enabled = !uiState.isUpdatingLock,
+                            onClick = {
+                                dismiss()
+                                if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
+                            },
+                        )
+                    }
+                }
+            }
+            }
+        },
+        snackbarHost = {
+            LitHubSnackbarHost(
+                hostState = snackbarHostState,
+                windowInsets = if (uiState.issue == null || hideBottomChrome) {
+                    WindowInsets.navigationBars
+                } else {
+                    WindowInsets(0, 0, 0, 0)
+                },
+            )
+        },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = uiState.issue != null && !hideBottomChrome,
+                enter = LitHubMotion.bottomBarEnter(),
+                exit = LitHubMotion.bottomBarExit(),
+            ) {
+                IssueFloatingCommentBar(
+                    draft = uiState.commentDraft,
+                    isPosting = uiState.isPostingComment,
+                    focusRequester = commentFocusRequester,
+                    cursorToStartRequestId = uiState.commentCursorToStartId,
+                    onDraftChange = viewModel::updateCommentDraft,
+                    onExpand = { isCommentFullscreen = true },
+                    onSend = viewModel::postComment,
+                )
+            }
+        },
+    ) { innerPadding ->
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        LitHubPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(scrollChromeState.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                ZenAutoHideHeader(
-                    state = scrollChromeState,
-                    forceHidden = explicitImmersiveActive,
-                ) {
-                    Box(modifier = Modifier.statusBarsPadding()) {
-                        val extendedTopBar = LitHubTheme.extendedColors
-                        val viewerCanEdit = uiState.issue?.viewerCanEdit == true
-                        val isLocked = uiState.issue?.locked == true
-                        ThreadDetailTopBar(
-                            repoFullName = "$owner/$repo",
-                            number = issueNumber,
-                            hasEntity = uiState.issue != null,
-                            entityLabel = "issue",
-                            isTracked = uiState.isTracked,
-                            showImmersiveToggle = zenMode.isImmersiveReadingActive,
-                            onEnterImmersive = { isExplicitImmersive = true },
-                            onBack = onBack,
-                            onRepoClick = { onRepoClick(owner, repo) },
-                            onCopyRef = {
-                                val ref = "$owner/$repo#$issueNumber"
-                                copyToClipboard("Issue reference", ref, "Copied $ref")
-                            },
-                            onOpenInBrowser = {
-                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
-                                externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
-                            },
-                            onToggleTracked = viewModel::toggleTracked,
-                        ) { dismiss ->
-                            if (viewerCanEdit) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extendedTopBar.hairline,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.pr_edit_issue),
-                                    leadingIcon = LitHubIcons.Edit,
-                                    onClick = {
-                                        dismiss()
-                                        viewModel.openEditSheet()
-                                    },
-                                )
-                                if (uiState.isOpen) {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_completed),
-                                        leadingIcon = LitHubIcons.CheckCircleOutline,
-                                        leadingIconTint = extendedTopBar.purple,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("completed")
-                                        },
-                                    )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_not_planned),
-                                        leadingIcon = LitHubIcons.Close,
-                                        leadingIconTint = extendedTopBar.coral,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("not_planned")
-                                        },
-                                    )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_duplicate),
-                                        leadingIcon = LitHubIcons.Close,
-                                        leadingIconTint = extendedTopBar.amber,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("duplicate")
-                                        },
-                                    )
-                                } else {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_reopen_issue),
-                                        leadingIcon = LitHubIcons.CheckCircleOutline,
-                                        leadingIconTint = extendedTopBar.emerald,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState(null)
-                                        },
-                                    )
-                                }
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(
-                                        if (isLocked) {
-                                            R.string.pr_unlock_conversation
-                                        } else {
-                                            R.string.pr_lock_conversation_ellipsis
-                                        },
-                                    ),
-                                    leadingIcon = LitHubIcons.Key,
-                                    enabled = !uiState.isUpdatingLock,
-                                    onClick = {
-                                        dismiss()
-                                        if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
-                                    },
-                                )
-                            }
-                        }
+                .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
+        ) {
+            when {
+                uiState.issue == null && (uiState.isLoading || uiState.errorMessage == null) -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 0.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                    ) {
+                        item(key = "issue-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
                     }
                 }
-            },
-            snackbarHost = {
-                LitHubSnackbarHost(
-                    hostState = snackbarHostState,
-                    windowInsets = if (uiState.issue == null || hideBottomChrome) {
-                        WindowInsets.navigationBars
-                    } else {
-                        WindowInsets(0, 0, 0, 0)
-                    },
-                )
-            },
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = uiState.issue != null && !hideBottomChrome,
-                    enter = LitHubMotion.bottomBarEnter(),
-                    exit = LitHubMotion.bottomBarExit(),
-                ) {
-                    IssueFloatingCommentBar(
-                        draft = uiState.commentDraft,
-                        isPosting = uiState.isPostingComment,
-                        focusRequester = commentFocusRequester,
-                        cursorToStartRequestId = uiState.commentCursorToStartId,
-                        onDraftChange = viewModel::updateCommentDraft,
-                        onExpand = { isCommentFullscreen = true },
-                        onSend = viewModel::postComment,
-                    )
-                }
-            },
-        ) { innerPadding ->
-            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            LitHubPullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
-                onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
-            ) {
-                when {
-                    uiState.issue == null && (uiState.isLoading || uiState.errorMessage == null) -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = 0.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                            ),
-                        ) {
-                            item(key = "issue-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
-                        }
-                    }
 
-                    uiState.issue == null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LitHubErrorState(
-                                error = uiState.errorMessage ?: com.lithub.android.core.model.GitHubError.Unknown,
-                                title = stringResource(R.string.pr_unable_load_issue, issueNumber),
-                                onRetry = viewModel::refresh,
+                uiState.issue == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LitHubErrorState(
+                            error = uiState.errorMessage ?: com.lithub.android.core.model.GitHubError.Unknown,
+                            title = stringResource(R.string.pr_unable_load_issue, issueNumber),
+                            onRetry = viewModel::refresh,
+                        )
+                    }
+                }
+
+                else -> {
+                    val issue = uiState.issue!!
+                    val extended = LitHubTheme.extendedColors
+                    val baseRawImageUrl = remember(owner, repo) {
+                        "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                    }
+                    val baseWebUrl = remember(owner, repo) {
+                        "https://github.com/$owner/$repo/blob/HEAD/"
+                    }
+                    val issueBodyBlocks = rememberParsedMarkdown(
+                        markdown = issue.body,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                    )
+                    val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
+                    val collapseLowSignal = zenMode.isMinimalistUiActive
+                    val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
+                        partitionDetailTimeline(
+                            timelineEvents = uiState.timelineEvents,
+                            comments = issue.comments,
+                            collapseLowSignal = collapseLowSignal,
+                            dedupeClosedAfterMerged = false,
+                        )
+                    }
+                    val displayEvents = timelinePartition.displayEvents
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val stableBottomPadding = navBarBottom + 96.dp
+                    val listBottomPadding = if (uiState.commentDraft.isBlank()) {
+                        stableBottomPadding
+                    } else {
+                        maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
+                    }
+                    DetailTimelineEffects(
+                        targetCommentId = targetCommentId,
+                        timelinePartition = timelinePartition,
+                        comments = issue.comments,
+                        timelineEventsExpanded = timelineEventsExpanded,
+                        hasScrolledToTargetComment = hasScrolledToTargetComment,
+                        listState = listState,
+                        timelineHasMore = uiState.timelineHasMore,
+                        isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                        isLoadingTimeline = uiState.isLoadingTimeline,
+                        onMarkScrolled = { hasScrolledToTargetComment = true },
+                        onHighlightedCommentChange = { highlightedCommentId = it },
+                        getHighlightedCommentId = { highlightedCommentId },
+                        onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 0.dp,
+                            bottom = listBottomPadding,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        item(key = "issue-header") {
+                            IssueHeaderCard(
+                                issue = issue,
+                                isOpen = uiState.isOpen,
+                                onCopyTitle = {
+                                    copyToClipboard("Issue title", issue.title, "Copied issue title")
+                                },
+                                onUserClick = onUserClick,
+                                onEditTriage = viewModel::openTriagePicker,
                             )
                         }
-                    }
 
-                    else -> {
-                        val issue = uiState.issue!!
-                        val extended = LitHubTheme.extendedColors
-                        val baseRawImageUrl = remember(owner, repo) {
-                            "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                        if (issue.locked) {
+                            item(key = "issue-locked-banner") {
+                                LockedConversationBanner(lockReason = issue.activeLockReason)
+                            }
                         }
-                        val baseWebUrl = remember(owner, repo) {
-                            "https://github.com/$owner/$repo/blob/HEAD/"
+
+                        if (issue.body.isBlank()) {
+                            item(key = "issue-body-empty", contentType = "issue_body_empty") {
+                                Text(
+                                    text = stringResource(R.string.pr_no_description),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = extended.textTertiary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                )
+                            }
+                        } else {
+                            item(key = "issue-body-top-spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                            litHubMarkdownItems(
+                                blocks = issueBodyBlocks,
+                                keyPrefix = "issue-body",
+                                onLinkClick = onOpenUrl,
+                                onUserClick = onUserClick,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                detailsState = issueBodyDetailsState,
+                            )
                         }
-                        val issueBodyBlocks = rememberParsedMarkdown(
-                            markdown = issue.body,
+
+                        item(key = "issue-description-reactions", contentType = "issue_description_reactions") {
+                            CommentReactionBar(
+                                reactions = uiState.reactionCounts,
+                                viewerReactions = uiState.userReactedContents,
+                                onToggleReaction = viewModel::addReaction,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            )
+                        }
+
+                        item(key = "issue-comments-header") {
+                            val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
+                            LitHubCommentSectionHeader(
+                                title = stringResource(if (showActivityOnly) R.string.pr_section_activity else R.string.pr_section_discussion),
+                                count = if (showActivityOnly) displayEvents.size else issue.comments.size,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
+                            )
+                        }
+
+                        detailTimelineItems(
+                            partition = timelinePartition,
+                            comments = issue.comments,
+                            threadAuthor = issue.author,
+                            currentUserLogin = uiState.currentUserLogin,
+                            currentRepoFullName = "$owner/$repo",
                             baseRawImageUrl = baseRawImageUrl,
                             baseWebUrl = baseWebUrl,
+                            highlightedCommentId = highlightedCommentId,
+                            timelineEventsExpanded = timelineEventsExpanded,
+                            timelineHasMore = uiState.timelineHasMore,
+                            isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                            keys = IssueDetailTimelineKeys,
+                            isPullRequest = false,
+                            fallbackCloseReason = if (!uiState.isOpen) issue.stateReason else null,
+                            onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
+                            onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                            onToggleCommentReaction = viewModel::toggleCommentReaction,
+                            onReplyClick = viewModel::startReply,
+                            onQuoteReplyClick = viewModel::quoteReply,
+                            onEditCommentClick = viewModel::openEditComment,
+                            onDeleteCommentClick = viewModel::requestDeleteComment,
+                            onEmptyCommentsClick = { commentFocusRequester.requestFocus() },
+                            onUserClick = onUserClick,
+                            onOpenUrl = onOpenUrl,
                         )
-                        val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
-                        val collapseLowSignal = zenMode.isMinimalistUiActive
-                        val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
-                            partitionDetailTimeline(
-                                timelineEvents = uiState.timelineEvents,
-                                comments = issue.comments,
-                                collapseLowSignal = collapseLowSignal,
-                                dedupeClosedAfterMerged = false,
-                            )
-                        }
-                        val commentsById = timelinePartition.commentsById
-                        val commentsByDbId = timelinePartition.commentsByDbId
-                        val displayEvents = timelinePartition.displayEvents
-                        val primaryEvents = timelinePartition.primaryEvents
-                        val lowSignalEvents = timelinePartition.lowSignalEvents
-                        val unmatchedComments = timelinePartition.unmatchedComments
-                        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                        val stableBottomPadding = navBarBottom + 96.dp
-                        val listBottomPadding = if (uiState.commentDraft.isBlank()) {
-                            stableBottomPadding
-                        } else {
-                            maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
-                        }
-                        val loadingMoreTrailingCount = if (uiState.isLoadingMoreTimeline) 1 else 0
-                        val useTimelineBranch = displayEvents.isNotEmpty()
-                        val targetOffsetFromEnd = remember(
-                            targetCommentId,
-                            timelinePartition,
-                            issue.comments,
-                            useTimelineBranch,
-                            timelineEventsExpanded,
-                            loadingMoreTrailingCount,
-                        ) {
-                            calculateTargetCommentOffsetFromEnd(
-                                targetCommentId = targetCommentId,
-                                partition = timelinePartition,
-                                comments = issue.comments,
-                                useTimelineBranch = useTimelineBranch,
-                                timelineEventsExpanded = timelineEventsExpanded,
-                                loadingMoreTrailingCount = loadingMoreTrailingCount,
-                            )
-                        }
-                        DetailCommentDeepLinkEffect(
-                            targetCommentId = targetCommentId,
-                            targetOffsetFromEnd = targetOffsetFromEnd,
-                            hasScrolledToTargetComment = hasScrolledToTargetComment,
-                            listState = listState,
-                            onMarkScrolled = { hasScrolledToTargetComment = true },
-                            onHighlightedCommentChange = { highlightedCommentId = it },
-                            getHighlightedCommentId = { highlightedCommentId },
-                        )
-                        LaunchedEffect(
-                            listState,
-                            uiState.timelineHasMore,
-                            uiState.isLoadingMoreTimeline,
-                            uiState.isLoadingTimeline,
-                        ) {
-                            if (!uiState.timelineHasMore || uiState.isLoadingMoreTimeline ||
-                                uiState.isLoadingTimeline
-                            ) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val layoutInfo = listState.layoutInfo
-                                val totalItems = layoutInfo.totalItemsCount
-                                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                totalItems > 0 && lastVisibleIndex >= (totalItems - 5).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearEnd ->
-                                    if (nearEnd) {
-                                        viewModel.loadNextTimelinePage()
-                                    }
-                                }
-                        }
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = 0.dp,
-                                bottom = listBottomPadding,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
-                        ) {
-                            item(key = "issue-header") {
-                                IssueHeaderCard(
-                                    issue = issue,
-                                    isOpen = uiState.isOpen,
-                                    onCopyTitle = {
-                                        copyToClipboard("Issue title", issue.title, "Copied issue title")
-                                    },
-                                    onUserClick = onUserClick,
-                                    onEditTriage = viewModel::openTriagePicker,
-                                )
-                            }
-
-                            if (issue.locked) {
-                                item(key = "issue-locked-banner") {
-                                    LockedConversationBanner(lockReason = issue.activeLockReason)
-                                }
-                            }
-
-                            if (issue.body.isBlank()) {
-                                item(key = "issue-body-empty", contentType = "issue_body_empty") {
-                                    Text(
-                                        text = stringResource(R.string.pr_no_description),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = extended.textTertiary,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                                    )
-                                }
-                            } else {
-                                item(key = "issue-body-top-spacer", contentType = "spacer") {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                }
-                                litHubMarkdownItems(
-                                    blocks = issueBodyBlocks,
-                                    keyPrefix = "issue-body",
-                                    onLinkClick = onOpenUrl,
-                                    onUserClick = onUserClick,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    detailsState = issueBodyDetailsState,
-                                )
-                            }
-
-                            item(key = "issue-description-reactions", contentType = "issue_description_reactions") {
-                                CommentReactionBar(
-                                    reactions = uiState.reactionCounts,
-                                    viewerReactions = uiState.userReactedContents,
-                                    onToggleReaction = viewModel::addReaction,
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                                )
-                            }
-
-                            item(key = "issue-comments-header") {
-                                val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
-                                LitHubCommentSectionHeader(
-                                    title = stringResource(
-                                        if (showActivityOnly) {
-                                            R.string.pr_section_activity
-                                        } else {
-                                            R.string.pr_section_discussion
-                                        },
-                                    ),
-                                    count = if (showActivityOnly) displayEvents.size else issue.comments.size,
-                                    modifier =
-                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
-                                )
-                            }
-
-                            if (displayEvents.isNotEmpty()) {
-                                val latestClosedEventId = if (!uiState.isOpen) {
-                                    displayEvents.lastOrNull { it.eventType.equals("closed", ignoreCase = true) }?.id
-                                } else {
-                                    null
-                                }
-                                itemsIndexed(
-                                    items = primaryEvents,
-                                    key = { index, event -> "issue-timeline-${event.id.ifBlank { "event" }}-$index" },
-                                    contentType = { _, event ->
-                                        if (event.eventType.equals("commented", ignoreCase = true)) {
-                                            "issue_comment"
-                                        } else {
-                                            "issue_timeline_event"
-                                        }
-                                    },
-                                ) { eventIndex, event ->
-                                    if (event.eventType.equals("commented", ignoreCase = true)) {
-                                        val matchedComment = commentsById[event.id]
-                                            ?: commentsByDbId[event.id]
-                                        val effectiveComment = matchedComment ?: TimelineComment(
-                                            id = event.id,
-                                            authorLogin = event.actorLogin,
-                                            body = event.body,
-                                            createdAtRelative = event.createdAt,
-                                            authorAvatarUrl = event.actorAvatarUrl,
-                                            databaseId = event.id.toLongOrNull() ?: 0L,
-                                        )
-                                        val canEditOrDelete = effectiveComment.databaseId > 0L &&
-                                            effectiveComment.authorLogin.equals(
-                                                uiState.currentUserLogin,
-                                                ignoreCase =
-                                                true,
-                                            )
-                                        val slabColor = if (eventIndex % 2 == 0) {
-                                            LitHubTheme.extendedColors.codeWell
-                                        } else {
-                                            MaterialTheme.colorScheme.background
-                                        }
-                                        DetailCommentCard(
-                                            comment = effectiveComment,
-                                            threadAuthor = issue.author,
-                                            canEditOrDelete = canEditOrDelete,
-                                            baseRawImageUrl = baseRawImageUrl,
-                                            baseWebUrl = baseWebUrl,
-                                            stateKeyPrefix = "issue-comment",
-                                            highlightLabel = "issueCommentHighlight",
-                                            surfaceColor = slabColor,
-                                            isHighlighted = highlightedCommentId != null &&
-                                                (
-                                                    effectiveComment.databaseId == highlightedCommentId ||
-                                                        effectiveComment.id == highlightedCommentId.toString()
-                                                    ),
-                                            onToggleReaction = { apiContent ->
-                                                viewModel.toggleCommentReaction(effectiveComment, apiContent)
-                                            },
-                                            onReplyClick = { viewModel.startReply(effectiveComment.authorLogin) },
-                                            onQuoteReplyClick = { viewModel.quoteReply(effectiveComment.body) },
-                                            onEditClick = { viewModel.openEditComment(effectiveComment) },
-                                            onDeleteClick = { viewModel.requestDeleteComment(effectiveComment) },
-                                            onUserClick = onUserClick,
-                                            onOpenUrl = onOpenUrl,
-                                        )
-                                    } else {
-                                        PrTimelineEventRow(
-                                            event = event,
-                                            baseRawImageUrl = baseRawImageUrl,
-                                            baseWebUrl = baseWebUrl,
-                                            currentRepoFullName = "$owner/$repo",
-                                            onUserClick = onUserClick,
-                                            onOpenUrl = onOpenUrl,
-                                            isPullRequest = false,
-                                            fallbackCloseReason =
-                                            if (event.id == latestClosedEventId) issue.stateReason else null,
-                                            modifier = Modifier.animateItem(),
-                                        )
-                                    }
-                                }
-
-                                if (lowSignalEvents.isNotEmpty()) {
-                                    item(key = "issue-low-signal-events-toggle") {
-                                        val count = lowSignalEvents.size
-                                        LitHubZenDisclosureRow(
-                                            label = stringResource(
-                                                if (count == 1) {
-                                                    R.string.pr_timeline_event_one
-                                                } else {
-                                                    R.string.pr_timeline_event_many
-                                                },
-                                                count,
-                                            ),
-                                            expanded = timelineEventsExpanded,
-                                            onToggle = {
-                                                val nextExpanded = !timelineEventsExpanded
-                                                timelineEventsExpanded = nextExpanded
-                                                if (nextExpanded && uiState.timelineHasMore &&
-                                                    !uiState.isLoadingMoreTimeline
-                                                ) {
-                                                    viewModel.loadNextTimelinePage()
-                                                }
-                                            },
-                                        )
-                                    }
-                                    if (timelineEventsExpanded) {
-                                        itemsIndexed(
-                                            items = lowSignalEvents,
-                                            key = { index, event ->
-                                                "issue-timeline-low-${event.id.ifBlank { "event" }}-$index"
-                                            },
-                                            contentType = { _, _ -> "issue_timeline_event" },
-                                        ) { _, event ->
-                                            PrTimelineEventRow(
-                                                event = event,
-                                                baseRawImageUrl = baseRawImageUrl,
-                                                baseWebUrl = baseWebUrl,
-                                                currentRepoFullName = "$owner/$repo",
-                                                onUserClick = onUserClick,
-                                                onOpenUrl = onOpenUrl,
-                                                isPullRequest = false,
-                                                modifier = Modifier.animateItem(),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (unmatchedComments.isNotEmpty()) {
-                                    itemsIndexed(
-                                        items = unmatchedComments,
-                                        key = { _, item -> "issue-extra-comment-${item.id}" },
-                                        contentType = { _, _ -> "issue_comment" },
-                                    ) { index, comment ->
-                                        val canEditOrDelete = comment.databaseId > 0L &&
-                                            comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
-                                        val slabColor = if (index % 2 == 0) {
-                                            LitHubTheme.extendedColors.codeWell
-                                        } else {
-                                            MaterialTheme.colorScheme.background
-                                        }
-                                        DetailCommentCard(
-                                            comment = comment,
-                                            threadAuthor = issue.author,
-                                            canEditOrDelete = canEditOrDelete,
-                                            baseRawImageUrl = baseRawImageUrl,
-                                            baseWebUrl = baseWebUrl,
-                                            stateKeyPrefix = "issue-comment",
-                                            highlightLabel = "issueCommentHighlight",
-                                            surfaceColor = slabColor,
-                                            isHighlighted = highlightedCommentId != null &&
-                                                (
-                                                    comment.databaseId == highlightedCommentId ||
-                                                        comment.id == highlightedCommentId.toString()
-                                                    ),
-                                            onToggleReaction = { apiContent ->
-                                                viewModel.toggleCommentReaction(comment, apiContent)
-                                            },
-                                            onReplyClick = { viewModel.startReply(comment.authorLogin) },
-                                            onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
-                                            onEditClick = { viewModel.openEditComment(comment) },
-                                            onDeleteClick = { viewModel.requestDeleteComment(comment) },
-                                            onUserClick = onUserClick,
-                                            onOpenUrl = onOpenUrl,
-                                        )
-                                    }
-                                }
-
-                                if (uiState.isLoadingMoreTimeline) {
-                                    item(key = "issue-timeline-loading-more", contentType = "issue_timeline_loading") {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 12.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(20.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        }
-                                    }
-                                }
-                            } else if (issue.comments.isEmpty()) {
-                                item(key = "issue-no-comments") {
-                                    LitHubCommentEmptyCard(
-                                        title = stringResource(R.string.pr_no_comments),
-                                        subtitle = null,
-                                        onClick = { commentFocusRequester.requestFocus() },
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(
-                                    items = issue.comments,
-                                    key = { _, item -> item.id },
-                                    contentType = { _, _ -> "issue_comment" },
-                                ) { index, comment ->
-                                    val canEditOrDelete = comment.databaseId > 0L &&
-                                        comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
-                                    val slabColor = if (index % 2 == 0) {
-                                        LitHubTheme.extendedColors.codeWell
-                                    } else {
-                                        MaterialTheme.colorScheme.background
-                                    }
-                                    DetailCommentCard(
-                                        comment = comment,
-                                        threadAuthor = issue.author,
-                                        canEditOrDelete = canEditOrDelete,
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        stateKeyPrefix = "issue-comment",
-                                        highlightLabel = "issueCommentHighlight",
-                                        surfaceColor = slabColor,
-                                        isHighlighted = highlightedCommentId != null &&
-                                            (
-                                                comment.databaseId == highlightedCommentId ||
-                                                    comment.id == highlightedCommentId.toString()
-                                                ),
-                                        onToggleReaction = { apiContent ->
-                                            viewModel.toggleCommentReaction(comment, apiContent)
-                                        },
-                                        onReplyClick = { viewModel.startReply(comment.authorLogin) },
-                                        onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
-                                        onEditClick = { viewModel.openEditComment(comment) },
-                                        onDeleteClick = { viewModel.requestDeleteComment(comment) },
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
+    }
 
-        ZenImmersiveRevealPill(
-            visible = explicitImmersiveActive,
-            onReveal = { isExplicitImmersive = false },
-            modifier = Modifier.align(Alignment.BottomEnd),
-        )
+    ZenImmersiveRevealPill(
+        visible = explicitImmersiveActive,
+        onReveal = { isExplicitImmersive = false },
+        modifier = Modifier.align(Alignment.BottomEnd),
+    )
     }
 
     if (isCommentFullscreen) {
@@ -804,59 +563,44 @@ fun IssueDetailScreen(
         )
     }
 
-    uiState.activeTriagePicker?.let { pickerKind ->
-        TriagePickerSheet(
-            kind = pickerKind,
-            isLoading = uiState.isLoadingTriageOptions,
-            isSaving = uiState.isSavingTriage,
-            errorMessage = uiState.triageLoadError,
-            availableLabels = uiState.repoLabels,
-            selectedLabels = uiState.triageSelectedLabels,
-            availableUsers = uiState.repoAssignees,
-            selectedUsers = uiState.triageSelectedAssignees,
-            availableMilestones = uiState.repoMilestones,
-            selectedMilestoneNumber = uiState.triageSelectedMilestoneNumber,
-            onToggleLabel = viewModel::toggleTriageLabel,
-            onToggleUser = viewModel::toggleTriageAssignee,
-            onSelectMilestone = viewModel::selectTriageMilestone,
-            onRetry = viewModel::retryLoadTriageOptions,
-            onSave = viewModel::saveTriageSelection,
-            onDismiss = viewModel::dismissTriagePicker,
-        )
-    }
-
-    if (uiState.editingCommentId != null) {
-        EditCommentBottomSheet(
-            bodyDraft = uiState.editCommentDraft,
-            isSaving = uiState.isSavingCommentEdit,
-            hasUnsavedChanges = uiState.hasUnsavedCommentEdit,
-            showDiscardDialog = uiState.showEditCommentDiscardDialog,
-            onBodyChange = viewModel::updateEditCommentDraft,
-            onDismiss = viewModel::requestDismissEditComment,
-            onKeepEditing = viewModel::keepEditingComment,
-            onConfirmDiscard = viewModel::dismissEditComment,
-            onSave = viewModel::saveCommentEdit,
-        )
-    }
-
-    if (uiState.deletingCommentId != null) {
-        DeleteCommentConfirmDialog(
-            isDeleting = uiState.isDeletingComment,
-            onDismiss = viewModel::dismissDeleteComment,
-            onConfirm = viewModel::confirmDeleteComment,
-        )
-    }
-
-    if (uiState.isLockDialogOpen) {
-        LockConversationDialog(
-            isSubmitting = uiState.isUpdatingLock,
-            onDismiss = viewModel::dismissLockDialog,
-            onConfirm = viewModel::lockIssue,
-        )
-    }
+    DetailTriageAndCommentSheets(
+        activeTriagePicker = uiState.activeTriagePicker,
+        isLoadingTriageOptions = uiState.isLoadingTriageOptions,
+        isSavingTriage = uiState.isSavingTriage,
+        triageLoadError = uiState.triageLoadError,
+        availableLabels = uiState.repoLabels,
+        selectedLabels = uiState.triageSelectedLabels,
+        availableUsers = uiState.repoAssignees,
+        selectedUsers = uiState.triageSelectedAssignees,
+        availableMilestones = uiState.repoMilestones,
+        selectedMilestoneNumber = uiState.triageSelectedMilestoneNumber,
+        onToggleLabel = viewModel::toggleTriageLabel,
+        onToggleUser = viewModel::toggleTriageAssignee,
+        onSelectMilestone = viewModel::selectTriageMilestone,
+        onRetryTriageLoad = viewModel::retryLoadTriageOptions,
+        onSaveTriageSelection = viewModel::saveTriageSelection,
+        onDismissTriagePicker = viewModel::dismissTriagePicker,
+        editingCommentId = uiState.editingCommentId,
+        editCommentDraft = { uiState.editCommentDraft },
+        isSavingCommentEdit = uiState.isSavingCommentEdit,
+        hasUnsavedCommentEdit = { uiState.hasUnsavedCommentEdit },
+        showEditCommentDiscardDialog = uiState.showEditCommentDiscardDialog,
+        onEditCommentDraftChange = viewModel::updateEditCommentDraft,
+        onRequestDismissEditComment = viewModel::requestDismissEditComment,
+        onKeepEditingComment = viewModel::keepEditingComment,
+        onConfirmDiscardEditComment = viewModel::dismissEditComment,
+        onSaveCommentEdit = viewModel::saveCommentEdit,
+        deletingCommentId = uiState.deletingCommentId,
+        isDeletingComment = uiState.isDeletingComment,
+        onDismissDeleteComment = viewModel::dismissDeleteComment,
+        onConfirmDeleteComment = viewModel::confirmDeleteComment,
+        isLockDialogOpen = uiState.isLockDialogOpen,
+        isUpdatingLock = uiState.isUpdatingLock,
+        onDismissLockDialog = viewModel::dismissLockDialog,
+        onConfirmLock = viewModel::lockIssue,
+    )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IssueHeaderCard(
     issue: IssueDetail,
@@ -949,52 +693,50 @@ private fun IssueHeaderCard(
                         fallbackName = issue.author,
                         size = 20.dp,
                     )
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                append(issue.author)
-                            }
-                            if (issue.authorRole.isNotBlank()) {
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(" (${issue.authorRole})")
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(issue.author)
                                 }
-                            }
-                            withStyle(SpanStyle(color = extended.textTertiary)) {
-                                append(
-                                    if (relativeTime.isNotBlank()) " opened $relativeTime" else " opened",
-                                )
-                            }
-                        },
-                        style = LitHubMetaTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (!isOpen && (!issue.closedBy.isNullOrBlank() || !issue.closedAt.isNullOrBlank())) {
-                    val closedSummary = buildString {
-                        append("Closed")
-                        if (!issue.closedBy.isNullOrBlank()) append(" by ${issue.closedBy}")
-                        if (!issue.closedAt.isNullOrBlank()) append(" ${issue.closedAt}")
+                                if (issue.authorRole.isNotBlank()) {
+                                    withStyle(SpanStyle(color = extended.textTertiary)) {
+                                        append(" (${issue.authorRole})")
+                                    }
+                                }
+                                withStyle(SpanStyle(color = extended.textTertiary)) {
+                                    append(
+                                        if (relativeTime.isNotBlank()) " opened $relativeTime" else " opened",
+                                    )
+                                }
+                            },
+                            style = LitHubMetaTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        text = closedSummary,
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+
+                    if (!isOpen && (!issue.closedBy.isNullOrBlank() || !issue.closedAt.isNullOrBlank())) {
+                        val closedSummary = buildString {
+                            append("Closed")
+                            if (!issue.closedBy.isNullOrBlank()) append(" by ${issue.closedBy}")
+                            if (!issue.closedAt.isNullOrBlank()) append(" ${issue.closedAt}")
+                        }
+                        Text(
+                            text = closedSummary,
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
             }
 
-            if (!issue.issueType.isNullOrBlank() || issue.labels.isNotEmpty() || issue.assignees.isNotEmpty() ||
-                !issue.milestone.isNullOrBlank() || issue.viewerCanEdit
-            ) {
+            if (!issue.issueType.isNullOrBlank() || issue.labels.isNotEmpty() || issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank() || issue.viewerCanEdit) {
                 TriageMetadataSection(
                     labels = issue.labels,
                     assignees = issue.assignees,

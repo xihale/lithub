@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Enforce translation completeness across all localized resource modules. -->
+    <issue id="MissingTranslation" severity="error" />
+
+    <!--
+        Keep dependency/toolchain version advisories visible without breaking deterministic
+        builds pinned to AGP 8.13.2, Kotlin 2.3.20, targetSdk 36, and arm64-v8a.
+    -->
+    <issue id="AndroidGradlePluginVersion" severity="informational" />
+    <issue id="GradleDependency" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
+    <issue id="OldTargetApi" severity="informational" />
+    <issue id="ChromeOsAbiSupport" severity="informational" />
+
+    <!--
+        Static RemoteViews widget picker preview layouts intentionally contain placeholder
+        sample values and spacer frames; keep these checks active everywhere else.
+    -->
+    <issue id="HardcodedText">
+        <ignore regexp=".*app/src/main/res/layout/widget_preview_.*\.xml$" />
+    </issue>
+    <issue id="DisableBaselineAlignment">
+        <ignore regexp=".*app/src/main/res/layout/widget_preview_.*\.xml$" />
+    </issue>
+    <issue id="UselessLeaf">
+        <ignore regexp=".*app/src/main/res/layout/widget_preview_.*\.xml$" />
+    </issue>
+    <issue id="UseCompoundDrawables">
+        <ignore regexp=".*app/src/main/res/layout/widget_preview_.*\.xml$" />
+    </issue>
+    <issue id="TooManyViews">
+        <ignore regexp=".*app/src/main/res/layout/widget_preview_.*\.xml$" />
+    </issue>
+
+    <!--
+        Pre-existing Composable parameter ordering tracked by file so all new files enforce
+        ModifierParameter strictly without breaking existing positional callers in this change.
+    -->
+    <issue id="ModifierParameter">
+        <ignore regexp=".*app/src/main/kotlin/com/lithub/android/auth/SignInScreen\.kt$" />
+        <ignore regexp=".*app/src/main/kotlin/com/lithub/android/profile/ProfileScreen\.kt$" />
+        <ignore regexp=".*app/src/main/kotlin/com/lithub/android/profile/settings/SettingsComponents\.kt$" />
+        <ignore regexp=".*app/src/main/kotlin/com/lithub/android/widget/WidgetConfigScaffold\.kt$" />
+        <ignore regexp=".*app/src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubAvatar\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubCommentComponents\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubComponents\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubLabelChip\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubLoadStateComponents\.kt$" />
+        <ignore regexp=".*core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton\.kt$" />
+        <ignore regexp=".*feature/inbox/src/main/kotlin/com/lithub/android/feature/inbox/InboxScreen\.kt$" />
+        <ignore regexp=".*feature/pr/src/main/kotlin/com/lithub/android/feature/pr/DiffReviewScreen\.kt$" />
+        <ignore regexp=".*feature/pr/src/main/kotlin/com/lithub/android/feature/pr/IssueDetailScreen\.kt$" />
+        <ignore regexp=".*feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents\.kt$" />
+        <ignore regexp=".*feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrDetailScreen\.kt$" />
+        <ignore regexp=".*feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrSyntaxAndMarkdown\.kt$" />
+        <ignore regexp=".*feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoCodeScreen\.kt$" />
+        <ignore regexp=".*feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoCommitsScreen\.kt$" />
+        <ignore regexp=".*feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoScreen\.kt$" />
+        <ignore regexp=".*feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoSubpageScaffold\.kt$" />
+        <ignore regexp=".*feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchScreen\.kt$" />
+        <ignore regexp=".*feature/today/src/main/kotlin/com/lithub/android/feature/today/TodayScreen\.kt$" />
+        <ignore regexp=".*feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileSections\.kt$" />
+    </issue>
+
+    <!--
+        Pre-existing quantity strings and unused resource entries tracked by file pending
+        dedicated localization/resource cleanup; new modules and resource files remain enforced.
+    -->
+    <issue id="PluralsCandidate">
+        <ignore regexp=".*app/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*core/designsystem/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/inbox/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/pr/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/today/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/user/src/main/res/values/strings\.xml$" />
+    </issue>
+    <issue id="UnusedResources">
+        <ignore regexp=".*app/src/main/res/drawable/widget_dot_muted\.xml$" />
+        <ignore regexp=".*app/src/main/res/values/colors\.xml$" />
+        <ignore regexp=".*app/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*core/designsystem/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/inbox/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/pr/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/repo/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/search/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/today/src/main/res/values/strings\.xml$" />
+        <ignore regexp=".*feature/user/src/main/res/values/strings\.xml$" />
+    </issue>
+</lint>

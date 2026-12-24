@@ -35,8 +35,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,30 +52,26 @@ class Phase2WaveAContractTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
-        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = state.map { list ->
-            list.map { it.toSummaryProjection() }
-        }
-        override fun observePinned(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observeCount(): Flow<Int> = state.map { it.size }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.take(limit).map { it.toSummaryProjection() } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) {
-            state.value = repos
-        }
+        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
         override suspend fun toggleStar(repoId: String) = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() {
-            state.value = emptyList()
-        }
+        override suspend fun deleteAll() { state.value = emptyList() }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+        override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
-            state.value = notifications
-        }
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
@@ -85,9 +83,7 @@ class Phase2WaveAContractTest {
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() {
-            state.value = emptyList()
-        }
+        override suspend fun deleteAll() { state.value = emptyList() }
     }
 
     private class FakePreferences(var token: String? = "ghp_test") : UserPreferencesStore {
@@ -98,16 +94,12 @@ class Phase2WaveAContractTest {
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) {
-            this.token = token
-        }
+        override suspend fun setAccessToken(token: String?) { this.token = token }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
         override suspend fun setCachedUser(user: GitHubUser?) = Unit
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() {
-            token = null
-        }
+        override suspend fun clearAuthSession() { token = null }
     }
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =
@@ -139,21 +131,20 @@ class Phase2WaveAContractTest {
     )
 
     @Test
-    fun `getIssueTimeline maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
-        runBlocking {
-            val timelineJson = listOf(
-                Json.parseToJsonElement(
-                    """
+    fun `getIssueTimeline maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() = runBlocking {
+        val timelineJson = listOf(
+            Json.parseToJsonElement(
+                """
                 {
                   "event": "committed",
                   "sha": "abc1234def5678",
                   "message": "feat: add timeline",
                   "author": { "name": "Alice", "date": "2026-01-01T00:00:00Z" }
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-                Json.parseToJsonElement(
-                    """
+                """.trimIndent(),
+            ) as JsonObject,
+            Json.parseToJsonElement(
+                """
                 {
                   "id": 901,
                   "event": "labeled",
@@ -161,10 +152,10 @@ class Phase2WaveAContractTest {
                   "created_at": "2026-01-02T00:00:00Z",
                   "label": { "name": "enhancement", "color": "a2eeef" }
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-                Json.parseToJsonElement(
-                    """
+                """.trimIndent(),
+            ) as JsonObject,
+            Json.parseToJsonElement(
+                """
                 {
                   "id": 902,
                   "event": "renamed",
@@ -172,10 +163,10 @@ class Phase2WaveAContractTest {
                   "created_at": "2026-01-03T00:00:00Z",
                   "rename": { "from": "Old title", "to": "New title" }
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-                Json.parseToJsonElement(
-                    """
+                """.trimIndent(),
+            ) as JsonObject,
+            Json.parseToJsonElement(
+                """
                 {
                   "id": 903,
                   "event": "locked",
@@ -183,10 +174,10 @@ class Phase2WaveAContractTest {
                   "lock_reason": "resolved",
                   "created_at": "2026-01-04T00:00:00Z"
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-                Json.parseToJsonElement(
-                    """
+                """.trimIndent(),
+            ) as JsonObject,
+            Json.parseToJsonElement(
+                """
                 {
                   "id": 904,
                   "event": "reviewed",
@@ -195,10 +186,10 @@ class Phase2WaveAContractTest {
                   "body": "LGTM!",
                   "submitted_at": "2026-01-05T00:00:00Z"
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-                Json.parseToJsonElement(
-                    """
+                """.trimIndent(),
+            ) as JsonObject,
+            Json.parseToJsonElement(
+                """
                 {
                   "id": 905,
                   "event": "review_requested",
@@ -206,60 +197,60 @@ class Phase2WaveAContractTest {
                   "requested_reviewer": { "login": "dave" },
                   "created_at": "2026-01-06T00:00:00Z"
                 }
-                    """.trimIndent(),
-                ) as JsonObject,
-            )
+                """.trimIndent(),
+            ) as JsonObject,
+        )
 
-            val api = fakeApi { method, _ ->
-                when (method) {
-                    "getIssueTimeline" -> responseWithLink(timelineJson)
-                    "getPullRequestReviews" -> listOf(
-                        GitHubPullRequestReviewDto(
-                            id = 77L,
-                            user = GitHubOwnerDto(login = "reviewer1", avatarUrl = "https://avatars.example/r1"),
-                            state = "CHANGES_REQUESTED",
-                            body = "Please add tests",
-                            submittedAt = "2026-01-05T00:00:00Z",
-                        ),
-                    )
-                    else -> error("Unexpected API call: $method")
-                }
+        val api = fakeApi { method, _ ->
+            when (method) {
+                "getIssueTimeline" -> responseWithLink(timelineJson)
+                "getPullRequestReviews" -> listOf(
+                    GitHubPullRequestReviewDto(
+                        id = 77L,
+                        user = GitHubOwnerDto(login = "reviewer1", avatarUrl = "https://avatars.example/r1"),
+                        state = "CHANGES_REQUESTED",
+                        body = "Please add tests",
+                        submittedAt = "2026-01-05T00:00:00Z",
+                    ),
+                )
+                else -> error("Unexpected API call: $method")
             }
-            val repo = newRepo(api)
-
-            val events = repo.getIssueTimeline("octocat", "hello", 12, page = 1).getOrThrow()
-            assertEquals(6, events.size)
-            assertEquals("committed", events[0].eventType)
-            assertEquals("abc1234def5678", events[0].commitSha)
-            assertEquals("feat: add timeline", events[0].commitMessage)
-            assertEquals("Alice", events[0].actorLogin)
-
-            assertEquals("labeled", events[1].eventType)
-            assertEquals("enhancement", events[1].labelName)
-            assertEquals("a2eeef", events[1].labelColor)
-
-            assertEquals("renamed", events[2].eventType)
-            assertEquals("Old title", events[2].renameFrom)
-            assertEquals("New title", events[2].renameTo)
-
-            assertEquals("locked", events[3].eventType)
-            assertEquals("resolved", events[3].lockReason)
-
-            assertEquals("reviewed", events[4].eventType)
-            assertEquals("approved", events[4].reviewState)
-            assertEquals("LGTM!", events[4].body)
-            assertEquals("reviewer1", events[4].actorLogin)
-
-            assertEquals("review_requested", events[5].eventType)
-            assertEquals("dave", events[5].targetLogin)
-
-            val reviews = repo.getPullRequestReviews("octocat", "hello", 12).getOrThrow()
-            assertEquals(1, reviews.size)
-            assertEquals(77L, reviews[0].id)
-            assertEquals("reviewer1", reviews[0].reviewerLogin)
-            assertEquals("CHANGES_REQUESTED", reviews[0].state)
-            assertEquals("Please add tests", reviews[0].body)
         }
+        val repo = newRepo(api)
+
+        val events = repo.getIssueTimeline("octocat", "hello", 12, page = 1).getOrThrow()
+        assertEquals(6, events.size)
+        assertEquals("committed", events[0].eventType)
+        assertEquals("abc1234def5678", events[0].commitSha)
+        assertEquals("feat: add timeline", events[0].commitMessage)
+        assertEquals("Alice", events[0].actorLogin)
+
+        assertEquals("labeled", events[1].eventType)
+        assertEquals("enhancement", events[1].labelName)
+        assertEquals("a2eeef", events[1].labelColor)
+
+        assertEquals("renamed", events[2].eventType)
+        assertEquals("Old title", events[2].renameFrom)
+        assertEquals("New title", events[2].renameTo)
+
+        assertEquals("locked", events[3].eventType)
+        assertEquals("resolved", events[3].lockReason)
+
+        assertEquals("reviewed", events[4].eventType)
+        assertEquals("approved", events[4].reviewState)
+        assertEquals("LGTM!", events[4].body)
+        assertEquals("reviewer1", events[4].actorLogin)
+
+        assertEquals("review_requested", events[5].eventType)
+        assertEquals("dave", events[5].targetLogin)
+
+        val reviews = repo.getPullRequestReviews("octocat", "hello", 12).getOrThrow()
+        assertEquals(1, reviews.size)
+        assertEquals(77L, reviews[0].id)
+        assertEquals("reviewer1", reviews[0].reviewerLogin)
+        assertEquals("CHANGES_REQUESTED", reviews[0].state)
+        assertEquals("Please add tests", reviews[0].body)
+    }
 
     @Test
     fun `getIssueTimelinePaged fetches single page on 500-event thread and preserves page offsets`() = runBlocking {
@@ -300,18 +291,9 @@ class Phase2WaveAContractTest {
                         }
                     }
                     val linkHeader = when (page) {
-                        1 ->
-                            """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&""" +
-                                """page=2>; rel="next", <https://api.github.com/repos/octocat/hello/issues/42/""" +
-                                """timeline?per_page=100&page=5>; rel="last""""
-                        5 ->
-                            """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&""" +
-                                """page=1>; rel="first", <https://api.github.com/repos/octocat/hello/issues/42/""" +
-                                """timeline?per_page=100&page=4>; rel="prev""""
-                        else ->
-                            """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&""" +
-                                """page=${page + 1}>; rel="next", <https://api.github.com/repos/octocat/hello/""" +
-                                """issues/42/timeline?per_page=100&page=5>; rel="last""""
+                        1 -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=2>; rel="next", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=5>; rel="last""""
+                        5 -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=1>; rel="first", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=4>; rel="prev""""
+                        else -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=${page + 1}>; rel="next", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=5>; rel="last""""
                     }
                     responseWithLink(items, linkHeader = linkHeader)
                 }
@@ -352,31 +334,25 @@ class Phase2WaveAContractTest {
     }
 
     @Test
-    fun `review threads parse full comment metadata and support reply, multi-line create, and mark file viewed`() =
-        runBlocking {
-            val capturedGraphQl = mutableListOf<GraphQlRequestDto>()
-            val api = fakeApi { method, args ->
-                when (method) {
-                    "getPullRequest" -> GitHubPullRequestDto(
-                        id = 55L,
-                        nodeId = "PR_kwDO_node_55",
-                        number = 55,
-                        title = "Deep review",
-                    )
-                    "getPullRequestFiles" -> listOf(
-                        GitHubPullRequestFileDto(
-                            filename = "src/Main.kt",
-                            status = "modified",
-                            additions = 3,
-                            deletions = 1,
-                        ),
-                    )
-                    "executeGraphQl" -> {
-                        val req = args?.firstOrNull() as GraphQlRequestDto
-                        capturedGraphQl.add(req)
-                        when {
-                            req.query.contains("reviewThreads(first: 100)") -> Json.parseToJsonElement(
-                                """
+    fun `review threads parse full comment metadata and support reply, multi-line create, and mark file viewed`() = runBlocking {
+        val capturedGraphQl = mutableListOf<GraphQlRequestDto>()
+        val api = fakeApi { method, args ->
+            when (method) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 55L,
+                    nodeId = "PR_kwDO_node_55",
+                    number = 55,
+                    title = "Deep review",
+                )
+                "getPullRequestFiles" -> listOf(
+                    GitHubPullRequestFileDto(filename = "src/Main.kt", status = "modified", additions = 3, deletions = 1),
+                )
+                "executeGraphQl" -> {
+                    val req = args?.firstOrNull() as GraphQlRequestDto
+                    capturedGraphQl.add(req)
+                    when {
+                        req.query.contains("reviewThreads(first: 100)") -> Json.parseToJsonElement(
+                            """
                             {
                               "data": {
                                 "repository": {
@@ -400,10 +376,7 @@ class Phase2WaveAContractTest {
                                                 "databaseId": 1001,
                                                 "body": "Consider extracting helper",
                                                 "createdAt": "2026-01-01T10:00:00Z",
-                                                "author": {
-                                                  "login": "alice",
-                                                  "avatarUrl": "https://avatars.example/alice"
-                                                }
+                                                "author": { "login": "alice", "avatarUrl": "https://avatars.example/alice" }
                                               }
                                             ]
                                           }
@@ -414,10 +387,10 @@ class Phase2WaveAContractTest {
                                 }
                               }
                             }
-                                """.trimIndent(),
-                            ) as JsonObject
-                            req.query.contains("addPullRequestReviewThreadReply") -> Json.parseToJsonElement(
-                                """
+                            """.trimIndent(),
+                        ) as JsonObject
+                        req.query.contains("addPullRequestReviewThreadReply") -> Json.parseToJsonElement(
+                            """
                             {
                               "data": {
                                 "addPullRequestReviewThreadReply": {
@@ -431,10 +404,10 @@ class Phase2WaveAContractTest {
                                 }
                               }
                             }
-                                """.trimIndent(),
-                            ) as JsonObject
-                            req.query.contains("addPullRequestReviewThread(") -> Json.parseToJsonElement(
-                                """
+                            """.trimIndent(),
+                        ) as JsonObject
+                        req.query.contains("addPullRequestReviewThread(") -> Json.parseToJsonElement(
+                            """
                             {
                               "data": {
                                 "addPullRequestReviewThread": {
@@ -461,71 +434,71 @@ class Phase2WaveAContractTest {
                                 }
                               }
                             }
-                                """.trimIndent(),
-                            ) as JsonObject
-                            req.query.contains("markFileAsViewed") || req.query.contains("unmarkFileAsViewed") ->
-                                buildJsonObject {
-                                    put("data", buildJsonObject {})
-                                }
-                            else -> error("Unexpected GraphQL query: ${req.query}")
-                        }
+                            """.trimIndent(),
+                        ) as JsonObject
+                        req.query.contains("markFileAsViewed") || req.query.contains("unmarkFileAsViewed") ->
+                            buildJsonObject {
+                                put("data", buildJsonObject {})
+                            }
+                        else -> error("Unexpected GraphQL query: ${req.query}")
                     }
-                    else -> error("Unexpected API call: $method")
                 }
+                else -> error("Unexpected API call: $method")
             }
-            val repo = newRepo(api)
-
-            val threads = repo.getPullRequestReviewThreads("octocat", "hello", 55).getOrThrow()
-            assertEquals(1, threads.size)
-            val t = threads[0]
-            assertEquals("PRRT_1", t.threadId)
-            assertEquals("src/Main.kt", t.path)
-            assertEquals(42, t.line)
-            assertEquals(38, t.startLine)
-            assertEquals("LEFT", t.diffSide)
-            assertTrue(t.isOutdated)
-            assertEquals(listOf(1001L), t.commentDatabaseIds)
-            assertEquals(1, t.comments.size)
-            assertEquals("PRRC_1", t.comments[0].id)
-            assertEquals("alice", t.comments[0].authorLogin)
-            assertEquals("Consider extracting helper", t.comments[0].body)
-
-            val reply = repo.replyToReviewThread("PRRT_1", "Done!").getOrThrow()
-            assertEquals("PRRC_2", reply.id)
-            assertEquals(1002L, reply.databaseId)
-            assertEquals("bob", reply.authorLogin)
-
-            val created = repo.createPullRequestReviewThread(
-                owner = "octocat",
-                repo = "hello",
-                number = 55,
-                path = "src/Main.kt",
-                startLine = 15,
-                line = 20,
-                side = "RIGHT",
-                body = "Multi-line comment",
-            ).getOrThrow()
-            assertEquals("PRRT_NEW", created.threadId)
-            assertEquals(15, created.startLine)
-            assertEquals(20, created.line)
-
-            val createVars = capturedGraphQl[2].variables!!
-            assertEquals("PR_kwDO_node_55", createVars["pullRequestId"]?.jsonPrimitive?.content)
-            assertEquals(15, createVars["startLine"]?.jsonPrimitive?.int)
-            assertEquals(20, createVars["line"]?.jsonPrimitive?.int)
-
-            // Load diff files into cache then toggle viewed via GraphQL
-            val initialFiles = repo.getDiffFiles("octocat/hello", 55)
-            assertFalse(initialFiles[0].isViewed)
-
-            repo.setPullRequestFileViewed("octocat", "hello", 55, "src/Main.kt", viewed = true).getOrThrow()
-            assertTrue(capturedGraphQl.last().query.contains("markFileAsViewed"))
-            assertTrue(repo.getDiffFiles("octocat/hello", 55)[0].isViewed)
-
-            repo.setPullRequestFileViewed("octocat", "hello", 55, "src/Main.kt", viewed = false).getOrThrow()
-            assertTrue(capturedGraphQl.last().query.contains("unmarkFileAsViewed"))
-            assertFalse(repo.getDiffFiles("octocat/hello", 55)[0].isViewed)
         }
+        val repo = newRepo(api)
+
+        val threads = repo.getPullRequestReviewThreads("octocat", "hello", 55).getOrThrow()
+        assertEquals(1, threads.size)
+        val t = threads[0]
+        assertEquals("PRRT_1", t.threadId)
+        assertEquals("src/Main.kt", t.path)
+        assertEquals(42, t.line)
+        assertEquals(38, t.startLine)
+        assertEquals("LEFT", t.diffSide)
+        assertTrue(t.isOutdated)
+        assertEquals(listOf(1001L), t.commentDatabaseIds)
+        assertEquals(1, t.comments.size)
+        assertEquals("PRRC_1", t.comments[0].id)
+        assertEquals("alice", t.comments[0].authorLogin)
+        assertEquals("Consider extracting helper", t.comments[0].body)
+
+        val reply = repo.replyToReviewThread("PRRT_1", "Done!").getOrThrow()
+        assertEquals("PRRC_2", reply.id)
+        assertEquals(1002L, reply.databaseId)
+        assertEquals("bob", reply.authorLogin)
+
+        val created = repo.createPullRequestReviewThread(
+            owner = "octocat",
+            repo = "hello",
+            number = 55,
+            path = "src/Main.kt",
+            startLine = 15,
+            line = 20,
+            side = "RIGHT",
+            body = "Multi-line comment",
+        ).getOrThrow()
+        assertEquals("PRRT_NEW", created.threadId)
+        assertEquals(15, created.startLine)
+        assertEquals(20, created.line)
+
+        val createVars = capturedGraphQl[2].variables!!
+        assertEquals("PR_kwDO_node_55", createVars["pullRequestId"]?.jsonPrimitive?.content)
+        assertEquals(15, createVars["startLine"]?.jsonPrimitive?.int)
+        assertEquals(20, createVars["line"]?.jsonPrimitive?.int)
+
+        // Load diff files into cache then toggle viewed via GraphQL
+        val initialFiles = repo.getDiffFiles("octocat/hello", 55)
+        assertFalse(initialFiles[0].isViewed)
+
+        repo.setPullRequestFileViewed("octocat", "hello", 55, "src/Main.kt", viewed = true).getOrThrow()
+        assertTrue(capturedGraphQl.last().query.contains("markFileAsViewed"))
+        assertTrue(repo.getDiffFiles("octocat/hello", 55)[0].isViewed)
+
+        repo.setPullRequestFileViewed("octocat", "hello", 55, "src/Main.kt", viewed = false).getOrThrow()
+        assertTrue(capturedGraphQl.last().query.contains("unmarkFileAsViewed"))
+        assertFalse(repo.getDiffFiles("octocat/hello", 55)[0].isViewed)
+    }
 
     @Test
     fun `check runs expose metadata and getCheckRunAnnotations maps annotations`() = runBlocking {

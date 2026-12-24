@@ -1,56 +1,206 @@
-# AGENTS.md
+# LitHub Contributor & Agent Guide
 
-Guidelines and local verification commands for contributors and coding agents working in the LitHub Android repository.
+This guide documents the required toolchain, local environment setup, Git hook guardrails, CI workflow, and exact Gradle verification commands for `xihale/lithub`.
 
-## Code Style & Formatting
+## 1. Environment Setup
+
+### Required Toolchain
+- **JDK 21**: All Kotlin/Android modules target Java/JVM 21 (`jvmToolchain(21)` in `app/build.gradle.kts` and `core/model/build.gradle.kts`).
+- **Android SDK Platform**: **Android 16 (API 36)** (`platforms;android-36`).
+  - `compileSdk = 36` (defined once in `gradle/libs.versions.toml` as `compileSdk = "36"` and referenced via `libs.versions.compileSdk.get().toInt()` in all 11 Android modules), `minSdk = 26`, `targetSdk = 36`.
+  - **Android Gradle Plugin**: `8.13.2` (officially supports up to `compileSdk = 36`).
+  - Do **not** raise `compileSdk` above 36 or add `android.suppressUnsupportedCompileSdk` to `gradle.properties` without upgrading AGP and ensuring standard CI runners provide the corresponding Android platform.
+  - When updating AndroidX, Jetpack, or third-party Android dependencies in `gradle/libs.versions.toml`, verify every AAR's `minCompileSdk` is `<= 36` via `checkDebugAarMetadata`.
+- **Gradle Wrapper**: Always use `./gradlew` (Gradle 8.13).
+- **Gradle Configuration Cache**: Enabled by default in `gradle.properties` (`org.gradle.configuration-cache=true`, `org.gradle.configuration-cache.parallel=true`). Keep custom Gradle tasks configuration-cache compatible (avoid `Project` references during task execution).
+
+### Local Configuration (`local.properties`)
+Copy `local.properties.example` to `local.properties` at the repository root and configure your local values:
+
+```bash
+cp local.properties.example local.properties
+```
+
+Properties in `local.properties`:
+- `sdk.dir`: Path to your local Android SDK (if `ANDROID_HOME` is not set). It must include `platforms/android-36`.
+- `lithub.github.clientId`: GitHub OAuth App Client ID (or set environment variable `LITHUB_GITHUB_CLIENT_ID`).
+
+Never commit `local.properties` or any keystore files (`*.jks`, `*.keystore`).
+Secrets are not required for local debug builds, unit tests, or Android Lint. When `local.properties` and `LITHUB_GITHUB_CLIENT_ID` are absent, `app/build.gradle.kts` defaults `GITHUB_CLIENT_ID` to `""`.
+
+## 2. Git Hooks Setup
+
+Install the version-controlled Git hooks in `.githooks/` with a single Gradle command:
+
+```bash
+./gradlew installGitHooks
+```
+
+This sets `git config core.hooksPath .githooks` and ensures all scripts under `.githooks/` are executable.
+
+### Active Hooks
+- **`.githooks/pre-commit`**: Runs fast checks on staged files in strict mode (`set -euo pipefail`). It rejects:
+  - Unresolved Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
+  - Blocked sensitive files (`local.properties`, `*.jks`, `*.keystore`).
+- **`.githooks/pre-push`**: Runs the full unit test suite and Android Lint in strict mode before pushing:
+  ```bash
+  ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
+  ```
+
+## 3. Repository Modules
+
+`settings.gradle.kts` defines **12 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
+
+| Module | Type | Unit Test Task |
+| --- | --- | --- |
+| `:app` | Android Application | `:app:testDebugUnitTest` |
+| `:core:model` | Pure Kotlin JVM Library | `:core:model:test` |
+| `:core:designsystem` | Android Library | `:core:designsystem:testDebugUnitTest` |
+| `:core:network` | Android Library | `:core:network:testDebugUnitTest` |
+| `:core:database` | Android Library | `:core:database:testDebugUnitTest` |
+| `:core:data` | Android Library | `:core:data:testDebugUnitTest` |
+| `:feature:today` | Android Library | `:feature:today:testDebugUnitTest` |
+| `:feature:inbox` | Android Library | `:feature:inbox:testDebugUnitTest` |
+| `:feature:repo` | Android Library | `:feature:repo:testDebugUnitTest` |
+| `:feature:pr` | Android Library | `:feature:pr:testDebugUnitTest` |
+| `:feature:search` | Android Library | `:feature:search:testDebugUnitTest` |
+| `:feature:user` | Android Library | `:feature:user:testDebugUnitTest` |
+| `build-logic:convention` | Included Gradle build | Convention plugins |
+
+> **Important**: `:core:model` is a pure Kotlin JVM module, so `testDebugUnitTest` does **not** run `:core:model` tests. Always include `:core:model:test` when running the full test suite.
+
+## 4. Compiler & Lint Guardrails
+
+All modules enforce strict compiler and Android Lint rules via `build-logic` convention plugins:
+
+- **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 12 modules (`:core:model` and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
+- **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
+- **Root `lint.xml`**: Shared Android Lint policy across the repository (enforces `MissingTranslation` as an error).
+
+When adding a new module:
+- Always apply `alias(libs.plugins.lithub.kotlin.strict)` to every Kotlin module.
+- Always apply `alias(libs.plugins.lithub.android.lint)` to every Android application or library module.
+- Do not duplicate `lint { ... }` blocks or disable existing lint/compiler checks.
+
+## 5. Code Style & Static Analysis
 
 - Kotlin formatting is enforced via **Spotless** with **ktlint**, backed by the root `.editorconfig` (`kotlin.code.style=official`, 120-character maximum line length, PascalCase allowed on `@Composable` functions).
 - Static analysis is enforced via **Detekt** using `config/detekt/detekt.yml` and pre-existing findings tracked in `config/detekt/baseline.xml`.
-- Gradle configuration cache (`org.gradle.configuration-cache=true`, `org.gradle.configuration-cache.parallel=true`) is enabled in `gradle.properties`. Keep all Gradle tasks and build scripts configuration-cache compatible.
-
-## Local Verification Commands
-
-Run these commands from the repository root:
 
 ### Formatting (Spotless + ktlint)
-
-- **Auto-format all Kotlin sources and `.gradle.kts` scripts**:
+- Auto-format all Kotlin sources and `.gradle.kts` scripts:
   ```bash
   ./gradlew spotlessApply
   ```
-- **Verify formatting strictly (fails with non-zero exit code on any drift)**:
+- Verify formatting strictly (fails with non-zero exit code on drift):
   ```bash
   ./gradlew spotlessCheck
   ```
 
 ### Static Analysis (Detekt)
-
-- **Run Detekt across all 12 modules against `config/detekt/baseline.xml`**:
+- Run Detekt across all 12 modules against `config/detekt/baseline.xml`:
   ```bash
   ./gradlew detekt
   ```
-- **Run both formatting and static analysis checks together**:
+- Run both formatting and static analysis checks together:
   ```bash
   ./gradlew spotlessCheck detekt
   ```
-- **Regenerate Detekt baseline** (only when intentionally updating pre-existing findings, never to hide new regressions):
+- Regenerate Detekt baseline (only when intentionally updating pre-existing findings, never to hide new regressions):
   ```bash
   ./gradlew detektBaseline
   ```
 
-### Unit Tests & Android Lint
+## 6. Local Verification Commands
 
-- **Run all JVM and Android debug unit tests**:
+Run these exact commands before opening or updating a pull request. They match the parallel jobs in `.github/workflows/ci.yml`:
+
+### Debug Builds
+- Assemble the debug APK (verifies all 12 modules and AAR metadata):
+  ```bash
+  ./gradlew :app:assembleDebug
+  ```
+- Fast Kotlin compilation check for `:app` and its dependencies:
+  ```bash
+  ./gradlew :app:compileDebugKotlin
+  ```
+
+### Unit Tests (All 12 Modules)
+- Run all unit tests across all 12 modules:
   ```bash
   ./gradlew testDebugUnitTest :core:model:test
   ```
-- **Run Android Lint** (preserves `error += "MissingTranslation"` and `checkDependencies = true`):
+- Run tests for individual modules:
+  ```bash
+  ./gradlew :app:testDebugUnitTest
+  ./gradlew :core:model:test
+  ./gradlew :core:designsystem:testDebugUnitTest
+  ./gradlew :core:network:testDebugUnitTest
+  ./gradlew :core:database:testDebugUnitTest
+  ./gradlew :core:data:testDebugUnitTest
+  ./gradlew :feature:today:testDebugUnitTest
+  ./gradlew :feature:inbox:testDebugUnitTest
+  ./gradlew :feature:repo:testDebugUnitTest
+  ./gradlew :feature:pr:testDebugUnitTest
+  ./gradlew :feature:search:testDebugUnitTest
+  ./gradlew :feature:user:testDebugUnitTest
+  ```
+
+### Android Lint
+- Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml`):
   ```bash
   ./gradlew :app:lintDebug
   ```
 
-## Guardrails
+### Full Check Suite
+- Compilation, unit tests, and lint across all modules:
+  ```bash
+  ./gradlew check --configuration-cache
+  ```
 
-- Do not disable Detekt rules broadly or add blanket `@Suppress` annotations to bypass checks.
-- Do not weaken existing Android Lint rules (including `MissingTranslation` error severity and `checkDependencies = true`).
-- Do not add project-level repositories; `settings.gradle.kts` enforces `RepositoriesMode.FAIL_ON_PROJECT_REPOS`.
+### Full Pre-Push Verification
+- Matches `.githooks/pre-push` exactly:
+  ```bash
+  ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
+  ```
+
+### Local Release Signing & Release Builds
+Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `packageReleaseBundle`) depend on `:app:verifyReleaseSigning` and fail closed unless valid release signing credentials are configured or debug release signing is explicitly opted into.
+
+- Verify release signing configuration:
+  ```bash
+  ./gradlew :app:verifyReleaseSigning
+  ```
+- Production release signing requires all four properties (via `local.properties`, Gradle `-P` properties, or environment variables):
+  - `lithub.release.storeFile` / `LITHUB_RELEASE_STORE_FILE`
+  - `lithub.release.storePassword` / `LITHUB_RELEASE_STORE_PASSWORD`
+  - `lithub.release.keyAlias` / `LITHUB_RELEASE_KEY_ALIAS`
+  - `lithub.release.keyPassword` / `LITHUB_RELEASE_KEY_PASSWORD`
+- Local debug-signed release testing (without production keystore credentials):
+  ```bash
+  ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
+  ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
+  ```
+
+## 7. CI Workflow
+
+`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via `gradle/actions/setup-gradle@v4`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`:
+
+- **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
+- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test testDebugUnitTest`.
+- **`lint`**: installs the same SDK platform, then runs `./gradlew :app:lintDebug`.
+
+Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
+
+- **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
+- **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
+
+`.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
+
+## 8. Mandatory Rules for Contributors & Coding Agents
+
+1. **Never bypass Git hooks**: Do not pass `--no-verify` (or `-n`) to `git commit` or `git push`.
+2. **Never disable or weaken checks**: Do not disable Android Lint rules, suppress lint errors without justification, or skip/weaken unit tests to make builds or hooks pass.
+3. **Never commit secrets or conflict markers**: Keep `local.properties`, `*.jks`, and `*.keystore` untracked, and resolve all merge conflict markers before staging.
+4. **Keep `AGENTS.md` up to date**: Whenever CI workflows, Gradle tasks, module definitions, or local verification checks change, update `AGENTS.md` in the same pull request.
+5. **Do not bypass Detekt/Spotless**: Do not disable Detekt rules broadly, add blanket `@Suppress` annotations to bypass checks, or weaken `MissingTranslation`/`checkDependencies`.

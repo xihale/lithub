@@ -256,7 +256,7 @@ fun upgradeAvatarUrlForPreview(url: String): String {
     }
 }
 
-private enum class ViewerBackdrop(@androidx.annotation.StringRes val labelRes: Int) {
+private enum class ViewerBackdrop(@param:androidx.annotation.StringRes val labelRes: Int) {
     DARK(R.string.designsystem_image_backdrop_dark),
     LIGHT(R.string.designsystem_image_backdrop_light),
 }

@@ -2,10 +2,7 @@ package com.lithub.android.profile.settings
 
 import androidx.annotation.StringRes
 import com.lithub.android.R
-import com.lithub.android.core.model.CacheStorageStats
-import com.lithub.android.core.model.CodeTheme
-import com.lithub.android.core.model.ThemeMode
-import com.lithub.android.core.model.ZenModeConfig
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -38,20 +35,22 @@ data class SyncIntervalStop(
     override val showAxisLabel: Boolean = false,
 ) : MagneticSliderStop
 
-val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> =
-    listOf(
-        SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-        SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
-        SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
-        SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-        SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
-        SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
-        SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
-        SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
-        SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
-    )
+val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
+    SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+    SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
+    SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
+    SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
+    SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
+    SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
+    SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
+)
 
-fun nearestSyncIntervalIndex(minutes: Int, stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS): Int {
+fun nearestSyncIntervalIndex(
+    minutes: Int,
+    stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS,
+): Int {
     if (stops.isEmpty()) return 0
     val clamped = minutes.coerceAtLeast(15)
     var bestIndex = 0
@@ -70,25 +69,27 @@ fun nearestSyncIntervalIndex(minutes: Int, stops: List<SyncIntervalStop> = SYNC_
  * Nonlinear lock timeout detents giving fine control for short windows (0s–2m)
  * alongside relaxed intervals up to 1 hour.
  */
-val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> =
-    listOf(
-        BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
-        BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
-        BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
-        BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
-        BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
-        BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-    )
+val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> = listOf(
+    BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
+    BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
+    BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
+    BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
+    BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
+    BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+)
 
 /**
  * Maps any persisted timeout in seconds to the nearest preset stop index.
  * Ties prefer the shorter (more secure) timeout.
  */
-fun nearestBiometricTimeoutIndex(seconds: Int, stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS): Int {
+fun nearestBiometricTimeoutIndex(
+    seconds: Int,
+    stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS,
+): Int {
     if (stops.isEmpty()) return 0
     val clamped = seconds.coerceAtLeast(0)
     var bestIndex = 0
@@ -109,7 +110,11 @@ fun nearestBiometricTimeoutIndex(seconds: Int, stops: List<BiometricTimeoutStop>
  * pulled onto the notch; outside, it smoothly eases to the midpoint (0.5) so
  * adjacent intervals join continuously without jumps.
  */
-fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 0.22f): Float {
+fun magneticDetentPosition(
+    rawIndex: Float,
+    stopCount: Int,
+    snapRadius: Float = 0.22f,
+): Float {
     if (stopCount <= 1) return 0f
     val maxIndex = (stopCount - 1).toFloat()
     val clamped = rawIndex.coerceIn(0f, maxIndex)
@@ -118,14 +123,13 @@ fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 
     val distance = abs(delta)
     val clampedRadius = snapRadius.coerceIn(0.05f, 0.45f)
     val wellEdgeOutput = clampedRadius * 0.08f
-    val warpedDistance =
-        if (distance <= clampedRadius) {
-            distance * 0.08f
-        } else {
-            val t = ((distance - clampedRadius) / (0.5f - clampedRadius)).coerceIn(0f, 1f)
-            val eased = t * t
-            wellEdgeOutput + (0.5f - wellEdgeOutput) * eased
-        }
+    val warpedDistance = if (distance <= clampedRadius) {
+        distance * 0.08f
+    } else {
+        val t = ((distance - clampedRadius) / (0.5f - clampedRadius)).coerceIn(0f, 1f)
+        val eased = t * t
+        wellEdgeOutput + (0.5f - wellEdgeOutput) * eased
+    }
     return (nearest + if (delta < 0f) -warpedDistance else warpedDistance).coerceIn(0f, maxIndex)
 }
 
@@ -136,8 +140,8 @@ fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 
 enum class SettingsCategory(
     val title: String,
     val description: String,
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int,
 ) {
     ZEN(
         title = "Focus & Zen",
@@ -192,12 +196,15 @@ enum class SettingsCategory(
 /**
  * Primary visual groups displayed on the Settings Hub, ordered by user impact.
  */
-enum class SettingsGroup(val title: String, @StringRes val titleRes: Int, val categories: List<SettingsCategory>) {
+enum class SettingsGroup(
+    val title: String,
+    @param:StringRes val titleRes: Int,
+    val categories: List<SettingsCategory>,
+) {
     PERSONALIZE(
         title = "Personalize",
         titleRes = R.string.settings_group_personalize,
-        categories =
-        listOf(
+        categories = listOf(
             SettingsCategory.ZEN,
             SettingsCategory.APPEARANCE_READING,
             SettingsCategory.WIDGETS,
@@ -206,8 +213,7 @@ enum class SettingsGroup(val title: String, @StringRes val titleRes: Int, val ca
     ACCOUNT_AND_APP(
         title = "Account & App",
         titleRes = R.string.settings_group_account_app,
-        categories =
-        listOf(
+        categories = listOf(
             SettingsCategory.ACCOUNTS,
             SettingsCategory.PRIVACY,
             SettingsCategory.SYNC_STORAGE,
@@ -218,20 +224,18 @@ enum class SettingsGroup(val title: String, @StringRes val titleRes: Int, val ca
 /**
  * Secondary destinations tucked inside the collapsed "Advanced & About" disclosure on the Settings Hub.
  */
-val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> =
-    listOf(
-        SettingsCategory.NETWORK,
-        SettingsCategory.ABOUT,
-    )
+val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> = listOf(
+    SettingsCategory.NETWORK,
+    SettingsCategory.ABOUT,
+)
 
-internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> =
-    listOf(
-        SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
-    )
+internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
+    SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
+)
 
 internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {
     if (minutes <= DNS_REFRESH_INTERVAL_STOPS.first().minutes) return 0
@@ -257,16 +261,11 @@ internal fun formatRelativeRefreshTime(lastRefreshedAtMs: Long, nowMs: Long = Sy
  * Pure formatting helpers for live category summaries and setting labels.
  */
 object SettingsFormatters {
+
     fun formatCacheBytes(bytes: Long): String = when {
         bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
-        bytes < 1024L * 1024L -> String.format("%.1f KB", bytes / 1024.0)
-        else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-    }
-
-    fun themeModeLabel(mode: ThemeMode): String = when (mode) {
-        ThemeMode.SYSTEM -> "System"
-        ThemeMode.LIGHT -> "Light"
-        ThemeMode.DARK -> "Dark"
+        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
     }
 
     fun languageLabel(tag: String): String = when {
@@ -296,149 +295,10 @@ object SettingsFormatters {
         else -> "Auto"
     }
 
-    fun contrastLabel(contrastKey: String): String = when (contrastKey.uppercase()) {
-        "MEDIUM" -> "Medium"
-        "HIGH" -> "High"
-        else -> "Standard"
-    }
-
-    fun startTabLabel(tabKey: String): String = when (tabKey.uppercase()) {
-        "INBOX" -> "Inbox"
-        "EXPLORE" -> "Explore"
-        "PROFILE" -> "Profile"
-        else -> "Today"
-    }
-
-    fun zenModeSummary(config: ZenModeConfig): String = when {
-        !config.enabled -> "Off"
-        config.activePillarCount == 4 -> "On · All 4 pillars active"
-        config.activePillarCount == 0 -> "On · No pillars enabled"
-        else -> "On · ${config.activePillarCount} of 4 pillars"
-    }
-
     fun codeFontSizeLabel(codeFontSizeSp: Int): String = when (codeFontSizeSp.coerceIn(11, 18)) {
         in 11..12 -> "Small text"
         in 13..14 -> "Medium text"
         in 15..16 -> "Large text"
         else -> "Extra-large text"
     }
-
-    fun appearanceAndReadingSummary(
-        themeMode: ThemeMode,
-        codeTheme: CodeTheme,
-        codeFontSizeSp: Int,
-        pureBlackDarkMode: Boolean = false,
-        appLanguageTag: String = "",
-    ): String = buildList {
-        add(themeModeLabel(themeMode))
-        if (pureBlackDarkMode && themeMode != ThemeMode.LIGHT) add("Pure Black")
-        add(codeTheme.label)
-        add(codeFontSizeLabel(codeFontSizeSp))
-        if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
-    }.joinToString(" · ")
-
-    fun appearanceSummary(
-        themeMode: ThemeMode,
-        pureBlackDarkMode: Boolean,
-        dynamicColor: Boolean,
-        appLanguageTag: String,
-        hideStatusBar: Boolean = false,
-    ): String = buildList {
-        add(themeModeLabel(themeMode))
-        if (pureBlackDarkMode) add("Pure Black")
-        if (dynamicColor) add("Dynamic Color")
-        if (hideStatusBar) add("Status bar hidden")
-        if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
-    }.joinToString(" · ")
-
-    fun readingSummary(
-        codeTheme: CodeTheme,
-        codeFontSizeSp: Int,
-        svgAdaptationKey: String,
-        codeWordWrapDefault: Boolean,
-    ): String = buildList {
-        add(codeTheme.label)
-        add(codeFontSizeLabel(codeFontSizeSp))
-        if (svgAdaptationKey.equals("OFF", ignoreCase = true)) {
-            add("Original diagrams")
-        } else {
-            add("Dark-mode diagrams")
-        }
-        if (codeWordWrapDefault) add("Word wrap")
-    }.joinToString(" · ")
-
-    fun syncAndStorageSummary(
-        backgroundSyncEnabled: Boolean,
-        backgroundSyncIntervalMinutes: Int,
-        pendingActionsCount: Int,
-        stats: CacheStorageStats,
-    ): String = buildList {
-        if (backgroundSyncEnabled) {
-            add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
-        } else {
-            add("Manual sync")
-        }
-        if (pendingActionsCount > 0) {
-            add("$pendingActionsCount pending")
-        }
-        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
-    }.joinToString(" · ")
-
-    fun syncSummary(
-        backgroundSyncEnabled: Boolean,
-        backgroundSyncIntervalMinutes: Int,
-        pendingActionsCount: Int,
-    ): String = buildList {
-        if (backgroundSyncEnabled) {
-            add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
-        } else {
-            add("Manual sync")
-        }
-        if (pendingActionsCount > 0) {
-            add("$pendingActionsCount pending")
-        }
-    }.joinToString(" · ")
-
-    fun networkSummary(dohEnabled: Boolean, sniDisguiseEnabled: Boolean, activeHost: String): String = buildList {
-        when {
-            dohEnabled && sniDisguiseEnabled -> {
-                add("Encrypted DNS")
-                add("Connection privacy")
-            }
-            dohEnabled -> add("Encrypted DNS")
-            sniDisguiseEnabled -> add("Connection privacy")
-            else -> add("Standard connection")
-        }
-        add(activeHost.ifBlank { "github.com" })
-    }.joinToString(" · ")
-
-    fun privacySummary(
-        biometricLockEnabled: Boolean,
-        biometricLockTimeoutSeconds: Int,
-        privacyScreenEnabled: Boolean,
-    ): String = buildList {
-        if (biometricLockEnabled) {
-            add("Biometric lock (${biometricTimeoutLabel(biometricLockTimeoutSeconds)})")
-        } else {
-            add("App lock off")
-        }
-        if (privacyScreenEnabled) add("Screenshots blocked")
-    }.joinToString(" · ")
-
-    fun storageSummary(stats: CacheStorageStats, cachedRepoCount: Int): String = buildList {
-        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
-        if (cachedRepoCount > 0) add("$cachedRepoCount repos")
-    }.joinToString(" · ")
-
-    fun accountsSummary(activeAccountLogin: String?, accountCount: Int, savedRepliesCount: Int): String = buildList {
-        if (!activeAccountLogin.isNullOrBlank()) {
-            add("@$activeAccountLogin")
-        }
-        if (accountCount > 1) {
-            add("$accountCount accounts")
-        }
-        if (savedRepliesCount > 0) {
-            add("$savedRepliesCount saved ${if (savedRepliesCount == 1) "reply" else "replies"}")
-        }
-    }.joinToString(" · ").ifBlank { "Manage accounts & saved replies" }
 }

@@ -1,11 +1,17 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.model.CodeTheme
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
@@ -15,6 +21,64 @@ import dev.snipme.highlights.model.PhraseLocation
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Remembers syntax-highlighted [AnnotatedString] lines for [lines], serving warm cache hits
+ * synchronously from [LitHubSyntaxHighlighter.getCachedHighlightedLines] and computing misses
+ * asynchronously on [Dispatchers.Default] via [LitHubSyntaxHighlighter.highlightLines].
+ */
+@Composable
+fun rememberHighlightedCodeLines(
+    lines: List<String>,
+    languageOrFileName: String?,
+    isDark: Boolean = LitHubTheme.extendedColors.isDark,
+    codeTheme: CodeTheme = LocalCodeTheme.current,
+): List<AnnotatedString> {
+    val isEmpty = lines.isEmpty()
+    val joinedCode = remember(lines) { lines.joinToString("\n") }
+    val inferredLanguage = remember(languageOrFileName) {
+        LitHubSyntaxHighlighter.inferLanguage(languageOrFileName)
+    }
+    val cachedHighlightedLines = remember(isEmpty, joinedCode, inferredLanguage, isDark, codeTheme) {
+        if (isEmpty) {
+            emptyList()
+        } else {
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joinedCode,
+                language = inferredLanguage,
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
+    }
+    val plainLines = remember(lines) { lines.map(::AnnotatedString) }
+    val highlightedLines by produceState(
+        initialValue = cachedHighlightedLines ?: plainLines,
+        isEmpty,
+        joinedCode,
+        inferredLanguage,
+        isDark,
+        codeTheme,
+    ) {
+        if (cachedHighlightedLines != null) {
+            value = cachedHighlightedLines
+            return@produceState
+        }
+        value = plainLines
+        if (isEmpty) return@produceState
+        value = withContext(Dispatchers.Default) {
+            LitHubSyntaxHighlighter.highlightLines(
+                code = joinedCode,
+                language = inferredLanguage,
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
+    }
+    return cachedHighlightedLines ?: highlightedLines
+}
 
 /**
  * Syntax highlighter facade backed by [dev.snipme.highlights.Highlights] with
@@ -54,8 +118,9 @@ object LitHubSyntaxHighlighter {
         0.75f,
         true,
     ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?): Boolean =
-            size > MAX_CACHE_ENTRIES
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?,
+        ): Boolean = size > MAX_CACHE_ENTRIES
     }
 
     /**
@@ -261,12 +326,6 @@ object LitHubSyntaxHighlighter {
     }
 
     /**
-     * Returns true when [language] is highlighted by a built-in custom tokenizer
-     * rather than `dev.snipme.highlights.Highlights` (e.g. Typst).
-     */
-    fun usesCustomHighlighter(language: String?): Boolean = inferLanguage(language) == "typst"
-
-    /**
      * Highlights [code] line-by-line using [Highlights] (or a built-in tokenizer
      * for languages like Typst) while preserving multi-line comment and string
      * state across lines.
@@ -351,21 +410,6 @@ object LitHubSyntaxHighlighter {
             synchronized(codeCacheLock) { codeCache[cacheKey] = result }
         }
         return result
-    }
-
-    /**
-     * Convenience single-line highlighter.
-     */
-    fun highlightLine(
-        line: String,
-        language: String?,
-        isDark: Boolean,
-        codeTheme: CodeTheme = CodeTheme.VITESSE,
-    ): AnnotatedString {
-        if (line.isEmpty()) return AnnotatedString("")
-        return highlightLines(code = line, language = language, isDark = isDark, codeTheme = codeTheme)
-            .firstOrNull()
-            ?: AnnotatedString(line)
     }
 
     private fun sliceHighlightsByLine(
@@ -470,14 +514,7 @@ object LitHubSyntaxHighlighter {
     )
 
     private val TYPST_UNITS: Set<String> = setOf(
-        "pt",
-        "mm",
-        "cm",
-        "in",
-        "em",
-        "fr",
-        "deg",
-        "rad",
+        "pt", "mm", "cm", "in", "em", "fr", "deg", "rad",
     )
 
     private fun highlightTypst(code: String, theme: SyntaxTheme): List<CodeHighlight> {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,9 +36,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -51,8 +54,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -67,53 +70,54 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
+
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
-import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
-import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
-import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
-import com.lithub.android.core.designsystem.component.LitHubEmptyState
-import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
-import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubInlineAction
-import com.lithub.android.core.designsystem.component.LitHubLanguageDot
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
-import com.lithub.android.core.designsystem.component.LitHubRepoRow
-import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubShimmerBox
-import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
-import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
+import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
+import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
+import com.lithub.android.core.designsystem.component.LitHubInlineCodeBlock
+import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
+import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubShimmerBox
+import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
-import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
+import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
+import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -126,10 +130,6 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------
 // Hero Card & Skeleton
@@ -524,10 +524,17 @@ internal fun UserProfileHeroCard(
     )
 }
 
-private data class HeroMetaEntry(val text: String, val url: String? = null)
+private data class HeroMetaEntry(
+    val text: String,
+    val url: String? = null,
+)
 
 @Composable
-private fun InlineZenSocialLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun InlineZenSocialLink(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -613,7 +620,11 @@ private fun ProfileQuickStripStatCell(
 }
 
 @Composable
-private fun InlineEditorialStat(count: String, label: String, onClick: () -> Unit) {
+private fun InlineEditorialStat(
+    count: String,
+    label: String,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
@@ -643,7 +654,11 @@ private fun InlineEditorialStat(count: String, label: String, onClick: () -> Uni
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FollowActionButton(isFollowing: Boolean, isPending: Boolean, onClick: () -> Unit) {
+internal fun FollowActionButton(
+    isFollowing: Boolean,
+    isPending: Boolean,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -704,13 +719,7 @@ internal fun FollowActionButton(isFollowing: Boolean, isPending: Boolean, onClic
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = stringResource(
-                        if (isFollowing) {
-                            R.string.user_action_following
-                        } else {
-                            R.string.user_action_follow
-                        },
-                    ),
+                    text = stringResource(if (isFollowing) R.string.user_action_following else R.string.user_action_follow),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                 )
@@ -720,7 +729,9 @@ internal fun FollowActionButton(isFollowing: Boolean, isPending: Boolean, onClic
 }
 
 @Composable
-fun UserProfileHeroSkeleton(modifier: Modifier = Modifier) {
+fun UserProfileHeroSkeleton(
+    modifier: Modifier = Modifier,
+) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             Column(
@@ -776,45 +787,6 @@ fun UserProfileHeroSkeleton(modifier: Modifier = Modifier) {
                         .height(13.dp),
                     shape = RoundedCornerShape(0.dp),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun UserProfileListSkeleton(itemCount: Int = 5, modifier: Modifier = Modifier) {
-    LitHubShimmerGroup {
-        Column(modifier = modifier.fillMaxWidth()) {
-            repeat(itemCount) { index ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LitHubShimmerBox(
-                        modifier = Modifier.size(34.dp),
-                        shape = CircleShape,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LitHubShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
-                                .height(14.dp),
-                            shape = RoundedCornerShape(0.dp),
-                        )
-                        LitHubShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
-                                .height(11.dp),
-                            shape = RoundedCornerShape(0.dp),
-                        )
-                    }
-                }
             }
         }
     }
@@ -963,7 +935,7 @@ internal fun LazyListScope.overviewTabItems(
             )
         }
         item(key = "popular_skeleton", contentType = "skeleton") {
-            UserProfileListSkeleton(itemCount = 3)
+            LitHubListSkeleton(itemCount = 3, showDividers = false)
         }
     } else if (showcaseRepos.isNotEmpty()) {
         item(key = "popular_header", contentType = "header") {
@@ -1033,7 +1005,7 @@ internal fun LazyListScope.overviewTabItems(
     when {
         isLoadingEvents && events.isEmpty() -> {
             item(key = "events_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 4)
+                LitHubListSkeleton(itemCount = 4, showDividers = false)
             }
         }
         eventsError != null && events.isEmpty() -> {
@@ -1059,12 +1031,7 @@ internal fun LazyListScope.overviewTabItems(
             itemsIndexed(
                 items = events,
                 key = { index, event ->
-                    if (event.id.isNotBlank()) {
-                        "event_${event.id}"
-                    } else {
-                        "event_${index}_${event.createdAt}_" +
-                            "${event.repoFullName}"
-                    }
+                    if (event.id.isNotBlank()) "event_${event.id}" else "event_${index}_${event.createdAt}_${event.repoFullName}"
                 },
                 contentType = { _, _ -> "activity_event" },
             ) { index, event ->
@@ -1213,7 +1180,7 @@ internal fun LazyListScope.repositoriesTabItems(
     when {
         isLoading && repos.isEmpty() -> {
             item(key = "repos_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && repos.isEmpty() -> {
@@ -1292,7 +1259,7 @@ internal fun LazyListScope.starredTabItems(
     when {
         isLoading && starredRepos.isEmpty() -> {
             item(key = "starred_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && starredRepos.isEmpty() -> {
@@ -1503,7 +1470,7 @@ internal fun SocialTabContent(
             when {
                 isLoading && users.isEmpty() -> {
                     item(key = "social_skeleton", contentType = "skeleton") {
-                        UserProfileListSkeleton(itemCount = 6)
+                        LitHubListSkeleton(itemCount = 6, showDividers = false)
                     }
                 }
                 error != null && users.isEmpty() -> {
@@ -1592,7 +1559,11 @@ internal fun LazyListScope.userListLoadMoreFooter(
 }
 
 @Composable
-internal fun UserSummaryRow(user: UserSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UserSummaryRow(
+    user: UserSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val displayName = user.name.trim().ifEmpty { user.login }
 
@@ -1671,14 +1642,7 @@ internal fun LazyListScope.gistsTabItems(
     if (gists.isNotEmpty()) {
         item(key = "gists_count_header", contentType = "gists_header") {
             Text(
-                text = stringResource(
-                    if (gists.size == 1) {
-                        R.string.user_gist_count_one
-                    } else {
-                        R.string.user_gist_count_many
-                    },
-                    gists.size,
-                ),
+                text = stringResource(if (gists.size == 1) R.string.user_gist_count_one else R.string.user_gist_count_many, gists.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -1691,7 +1655,7 @@ internal fun LazyListScope.gistsTabItems(
     when {
         isLoading && gists.isEmpty() -> {
             item(key = "gists_skeleton", contentType = "skeleton") {
-                UserProfileListSkeleton(itemCount = 5)
+                LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         errorMessage != null && gists.isEmpty() -> {
@@ -1738,7 +1702,11 @@ internal fun LazyListScope.gistsTabItems(
 }
 
 @Composable
-private fun GistListRow(gist: GistSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun GistListRow(
+    gist: GistSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val primaryFile = gist.files.firstOrNull()
     val title = primaryFile?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
@@ -1836,11 +1804,7 @@ private fun GistListRow(gist: GistSummary, onClick: () -> Unit, modifier: Modifi
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = if (fileCount == 1) {
-                        stringResource(R.string.user_file_count_one)
-                    } else {
-                        stringResource(R.string.user_file_count_many, fileCount)
-                    },
+                    text = if (fileCount == 1) stringResource(R.string.user_file_count_one) else stringResource(R.string.user_file_count_many, fileCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1984,9 +1948,7 @@ internal fun GistDetailScreen(
                         if (isSingleFile && primaryFile?.content != null && !isLoading && errorMessage == null) {
                             IconButton(
                                 onClick = {
-                                    if (copyTextToClipboard(context, primaryTitle, primaryFile.content.orEmpty())
-                                            .copied
-                                    ) {
+                                    if (copyTextToClipboard(context, primaryTitle, primaryFile.content.orEmpty()).copied) {
                                         singleFileCopied = true
                                     }
                                 },
@@ -2005,14 +1967,7 @@ internal fun GistDetailScreen(
                             IconButton(onClick = { singleFileWrap = !singleFileWrap }) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
-                                    contentDescription =
-                                    stringResource(
-                                        if (singleFileWrap) {
-                                            R.string.user_disable_line_wrap_cd
-                                        } else {
-                                            R.string.user_wrap_lines_cd
-                                        },
-                                    ),
+                                    contentDescription = stringResource(if (singleFileWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
                                     tint = if (singleFileWrap) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -2087,7 +2042,7 @@ internal fun GistDetailScreen(
             when {
                 isLoading -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        UserProfileListSkeleton(itemCount = 4)
+                        LitHubListSkeleton(itemCount = 4, showDividers = false)
                     }
                 }
                 errorMessage != null -> {
@@ -2141,8 +2096,7 @@ internal fun GistDetailScreen(
                                         val current = pendingQuote?.takeIf { it.fileIndex == fileIndex }
                                         val nextRange: IntRange? = when {
                                             current == null -> clickedIdx..clickedIdx
-                                            current.startLine == current.endLine &&
-                                                (current.startLine - 1) == clickedIdx -> null
+                                            current.startLine == current.endLine && (current.startLine - 1) == clickedIdx -> null
                                             clickedIdx < (current.startLine - 1) -> clickedIdx..(current.endLine - 1)
                                             else -> (current.startLine - 1)..clickedIdx
                                         }
@@ -2157,8 +2111,7 @@ internal fun GistDetailScreen(
                                                 },
                                                 startLine = startIdx + 1,
                                                 endLine = endIdx + 1,
-                                                snippet =
-                                                normalizedLines.subList(startIdx, endIdx + 1).joinToString("\n"),
+                                                snippet = normalizedLines.subList(startIdx, endIdx + 1).joinToString("\n"),
                                             )
                                         }
                                     },
@@ -2174,15 +2127,15 @@ internal fun GistDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = if (comments.isNotEmpty()) {
-                                        "Comments · ${comments.size}"
-                                    } else {
-                                        "Comments"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall.tabularNumbers(),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                    Text(
+                                        text = if (comments.isNotEmpty()) {
+                                            "Comments · ${comments.size}"
+                                        } else {
+                                            "Comments"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
                             }
                         }
 
@@ -2350,9 +2303,6 @@ private fun GistInlineCodeBlock(
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
-    val codeTheme = LocalCodeTheme.current
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
 
     var localWrap by remember(file.filename) { mutableStateOf(false) }
     val wrapLines = wrapLinesOverride ?: localWrap
@@ -2369,11 +2319,14 @@ private fun GistInlineCodeBlock(
     val content = file.content
     val languageHint = file.filename.ifBlank { file.language }
     val normalizedLines = remember(content) {
-        content
-            ?.replace("\r\n", "\n")
-            ?.replace('\r', '\n')
-            ?.split('\n')
-            .orEmpty()
+        if (content.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            content
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .split('\n')
+        }
     }
     val visibleLines = remember(normalizedLines, showAllLines) {
         if (showAllLines || normalizedLines.size <= GIST_INITIAL_VISIBLE_LINES) {
@@ -2383,43 +2336,11 @@ private fun GistInlineCodeBlock(
         }
     }
     val hasMoreLines = !showAllLines && normalizedLines.size > GIST_INITIAL_VISIBLE_LINES
-    val joinedVisible = remember(visibleLines) { visibleLines.joinToString("\n") }
-    val plainLines = remember(visibleLines) { visibleLines.map(::AnnotatedString) }
-    val highlightedLines by produceState(
-        initialValue = plainLines,
-        joinedVisible,
-        languageHint,
-        isDark,
-        codeTheme,
-    ) {
-        if (joinedVisible.isEmpty()) {
-            value = emptyList()
-            return@produceState
-        }
-        value = plainLines
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedVisible,
-                language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
-
-    val gutterDigits = remember(visibleLines.size) { kotlin.math.max(2, visibleLines.size.toString().length) }
-    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
-        val digitsWidthPx = textMeasurer.measure(
-            text = "9".repeat(gutterDigits),
-            style = LitHubCodeTextStyle,
-            softWrap = false,
-            maxLines = 1,
-        ).size.width
-        with(density) { digitsWidthPx.toDp() } + 20.dp
-    }
-    val plainTextColor = MaterialTheme.colorScheme.onSurface
-    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.14f else 0.09f)
-    val selectedAccent = MaterialTheme.colorScheme.primary
+    val highlightedLines = rememberHighlightedCodeLines(
+        lines = visibleLines,
+        languageOrFileName = languageHint,
+        isDark = isDark,
+    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showHeader) {
@@ -2456,9 +2377,7 @@ private fun GistInlineCodeBlock(
                     ) {
                         LitHubIconButton(
                             onClick = {
-                                if (copyTextToClipboard(context, file.filename.ifBlank { "Gist file" }, content)
-                                        .copied
-                                ) {
+                                if (copyTextToClipboard(context, file.filename.ifBlank { "Gist file" }, content).copied) {
                                     copied = true
                                 }
                             },
@@ -2505,129 +2424,12 @@ private fun GistInlineCodeBlock(
             return@Column
         }
 
-        val codeContainerModifier = Modifier
-            .fillMaxWidth()
-            .background(extended.codeWell)
-            .padding(vertical = 8.dp)
-
-        if (wrapLines) {
-            SelectionContainer {
-                Column(modifier = codeContainerModifier) {
-                    highlightedLines.forEachIndexed { index, line ->
-                        val isSelected = selectedLineRange != null && index in selectedLineRange
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                .drawBehind {
-                                    if (isSelected) {
-                                        drawRect(
-                                            color = selectedAccent,
-                                            topLeft = Offset.Zero,
-                                            size = Size(2.5.dp.toPx(), size.height),
-                                        )
-                                    }
-                                }
-                                .padding(end = 12.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            DisableSelection {
-                                Text(
-                                    text = (index + 1).toString(),
-                                    style = if (isSelected) {
-                                        LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                                    } else {
-                                        LitHubCodeTextStyle
-                                    },
-                                    color = if (isSelected) selectedAccent else extended.textTertiary,
-                                    textAlign = TextAlign.End,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .width(gutterWidthDp)
-                                        .clickable { onSelectLine(index, normalizedLines) }
-                                        .padding(start = 8.dp, end = 10.dp),
-                                )
-                            }
-                            Text(
-                                text = line,
-                                style = LitHubCodeTextStyle,
-                                color = plainTextColor,
-                                softWrap = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Row(modifier = codeContainerModifier) {
-                Column(
-                    modifier = Modifier
-                        .width(gutterWidthDp)
-                        .drawBehind {
-                            val stroke = 0.5.dp.toPx()
-                            drawLine(
-                                color = extended.hairline,
-                                start = Offset(size.width - stroke / 2f, 0f),
-                                end = Offset(size.width - stroke / 2f, size.height),
-                                strokeWidth = stroke,
-                            )
-                        },
-                ) {
-                    highlightedLines.forEachIndexed { index, _ ->
-                        val isSelected = selectedLineRange != null && index in selectedLineRange
-                        Text(
-                            text = (index + 1).toString(),
-                            style = if (isSelected) {
-                                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-                            } else {
-                                LitHubCodeTextStyle
-                            },
-                            color = if (isSelected) selectedAccent else extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            softWrap = false,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                .drawBehind {
-                                    if (isSelected) {
-                                        drawRect(
-                                            color = selectedAccent,
-                                            topLeft = Offset.Zero,
-                                            size = Size(2.5.dp.toPx(), size.height),
-                                        )
-                                    }
-                                }
-                                .clickable { onSelectLine(index, normalizedLines) }
-                                .padding(start = 8.dp, end = 10.dp),
-                        )
-                    }
-                }
-                LitHubFreePanInlineCodeViewport(
-                    modifier = Modifier.weight(1f),
-                ) {
-                    SelectionContainer {
-                        Column {
-                            highlightedLines.forEachIndexed { index, line ->
-                                val isSelected = selectedLineRange != null && index in selectedLineRange
-                                Text(
-                                    text = line,
-                                    style = LitHubCodeTextStyle,
-                                    color = plainTextColor,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                        .padding(horizontal = 12.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        LitHubInlineCodeBlock(
+            lines = highlightedLines,
+            wrapLines = wrapLines,
+            selectedLineRange = selectedLineRange,
+            onLineClick = { index -> onSelectLine(index, normalizedLines) },
+        )
 
         if (hasMoreLines) {
             Box(
@@ -2649,7 +2451,10 @@ private fun GistInlineCodeBlock(
 }
 
 @Composable
-private fun GistQuoteContextBanner(quote: GistLineQuote, onDismiss: () -> Unit) {
+private fun GistQuoteContextBanner(
+    quote: GistLineQuote,
+    onDismiss: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier.fillMaxWidth(),

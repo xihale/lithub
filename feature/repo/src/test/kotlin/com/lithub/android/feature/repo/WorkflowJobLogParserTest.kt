@@ -1,8 +1,10 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -155,5 +157,244 @@ class WorkflowJobLogParserTest {
         // Jumping to line 2 ("Deep match needle") expands 0 and 1, keeping sibling group 5 collapsed
         val updated = expandGroupsForLine(parsed, originalLineIndex = 2, collapsedGroupIds = allCollapsed)
         assertEquals(setOf(5), updated)
+    }
+
+    @Test
+    fun findVisibleLogRowIndex_handlesFullCappedCollapsedAndMissingIndices() {
+        // Empty list returns null
+        assertNull(findVisibleLogRowIndex(emptyList(), 0))
+
+        val raw = buildList {
+            add("##[group]Setup")
+            add("Install tool A")
+            add("Install tool B")
+            add("##[endgroup]")
+            for (i in 4 until 1200) {
+                add("Line $i output")
+            }
+        }.joinToString("\n")
+        val parsed = parseJobLog(raw)
+
+        // Full expanded rows (##[endgroup] at original index 3 is omitted)
+        val fullRows = buildVisibleLogRows(
+            parsedLog = parsed,
+            showAllLines = true,
+            collapsedGroupIds = emptySet(),
+        )
+        assertEquals(0, findVisibleLogRowIndex(fullRows, 0))
+        assertEquals(1, findVisibleLogRowIndex(fullRows, 1))
+        assertEquals(2, findVisibleLogRowIndex(fullRows, 2))
+        assertNull(findVisibleLogRowIndex(fullRows, 3)) // ##[endgroup] marker
+        assertEquals(3, findVisibleLogRowIndex(fullRows, 4))
+        assertEquals(fullRows.lastIndex, findVisibleLogRowIndex(fullRows, 1199))
+        assertNull(findVisibleLogRowIndex(fullRows, -1))
+        assertNull(findVisibleLogRowIndex(fullRows, 1200))
+
+        // Capped rows hide lines past LOG_VIEWER_INITIAL_MAX_LINES
+        val cappedRows = buildVisibleLogRows(
+            parsedLog = parsed,
+            showAllLines = false,
+            collapsedGroupIds = emptySet(),
+            initialMaxLines = LOG_VIEWER_INITIAL_MAX_LINES,
+        )
+        assertEquals(0, findVisibleLogRowIndex(cappedRows, 0))
+        assertEquals(cappedRows.lastIndex, findVisibleLogRowIndex(cappedRows, LOG_VIEWER_INITIAL_MAX_LINES - 1))
+        assertNull(findVisibleLogRowIndex(cappedRows, LOG_VIEWER_INITIAL_MAX_LINES))
+        assertNull(findVisibleLogRowIndex(cappedRows, 1150))
+
+        // Collapsed group hides child lines 1 and 2, shifts subsequent indices
+        val collapsedRows = buildVisibleLogRows(
+            parsedLog = parsed,
+            showAllLines = true,
+            collapsedGroupIds = setOf(0),
+        )
+        assertEquals(0, findVisibleLogRowIndex(collapsedRows, 0))
+        assertNull(findVisibleLogRowIndex(collapsedRows, 1))
+        assertNull(findVisibleLogRowIndex(collapsedRows, 2))
+        assertNull(findVisibleLogRowIndex(collapsedRows, 3))
+        assertEquals(1, findVisibleLogRowIndex(collapsedRows, 4))
+        assertEquals(collapsedRows.lastIndex, findVisibleLogRowIndex(collapsedRows, 1199))
+    }
+
+    @Test
+    fun styleVisibleLogRow_appliesActiveAndInactiveMatchHighlightColors() {
+        val parsed = parseJobLog("2026-01-01T00:00:01Z Error: needle found twice needle")
+        val row = buildVisibleLogRows(parsed, showAllLines = true, collapsedGroupIds = emptySet()).single()
+
+        val matchBg = Color(0xFFFFE082)
+        val matchFg = Color(0xFF111111)
+        val activeBg = Color(0xFF1976D2)
+        val activeFg = Color(0xFFFFFFFF)
+
+        val (inactiveStyled, inactiveRowBg) = styleVisibleLogRow(
+            row = row,
+            searchQuery = "needle",
+            isActiveTarget = false,
+            defaultColor = Color.Black,
+            timestampColor = Color.Gray,
+            errorColor = Color.Red,
+            errorBgColor = Color(0x33FF0000),
+            warningColor = Color.Yellow,
+            warningBgColor = Color(0x33FFFF00),
+            groupColor = Color.Blue,
+            groupBgColor = Color(0x330000FF),
+            matchHighlightBg = matchBg,
+            matchHighlightFg = matchFg,
+            activeMatchHighlightBg = activeBg,
+            activeMatchHighlightFg = activeFg,
+        )
+        val (activeStyled, activeRowBg) = styleVisibleLogRow(
+            row = row,
+            searchQuery = "needle",
+            isActiveTarget = true,
+            defaultColor = Color.Black,
+            timestampColor = Color.Gray,
+            errorColor = Color.Red,
+            errorBgColor = Color(0x33FF0000),
+            warningColor = Color.Yellow,
+            warningBgColor = Color(0x33FFFF00),
+            groupColor = Color.Blue,
+            groupBgColor = Color(0x330000FF),
+            matchHighlightBg = matchBg,
+            matchHighlightFg = matchFg,
+            activeMatchHighlightBg = activeBg,
+            activeMatchHighlightFg = activeFg,
+        )
+
+        assertEquals(inactiveStyled.text, activeStyled.text)
+        assertEquals(inactiveRowBg, activeRowBg)
+
+        val inactiveMatchSpans = inactiveStyled.spanStyles.filter { it.item.background == matchBg }
+        val activeMatchSpans = activeStyled.spanStyles.filter { it.item.background == activeBg }
+        assertEquals(2, inactiveMatchSpans.size)
+        assertEquals(2, activeMatchSpans.size)
+        assertTrue(inactiveMatchSpans.all { it.item.color == matchFg })
+        assertTrue(activeMatchSpans.all { it.item.color == activeFg })
+        assertTrue(inactiveStyled.spanStyles.none { it.item.background == activeBg })
+        assertTrue(activeStyled.spanStyles.none { it.item.background == matchBg })
+    }
+
+    @Test
+    fun benchmark_tenThousandLineJumpLookupAndActiveRowRestyleIsFasterThanFullRebuild() {
+        val lineCount = 10_000
+        val raw = buildString(lineCount * 64) {
+            for (i in 0 until lineCount) {
+                if (i % 500 == 499) {
+                    append("2026-01-01T00:00:01Z Error: TimeoutException at step $i\n")
+                } else {
+                    append("2026-01-01T00:00:01Z Executing build task step $i successfully\n")
+                }
+            }
+        }
+        val parsed = parseJobLog(raw)
+        val visibleRows = buildVisibleLogRows(
+            parsedLog = parsed,
+            showAllLines = true,
+            collapsedGroupIds = emptySet(),
+        )
+        val query = "TimeoutException"
+        val matches = findSearchMatchLineIndices(parsed, query)
+        assertEquals(20, matches.size)
+
+        val defaultColor = Color.Black
+        val timestampColor = Color.Gray
+        val errorColor = Color.Red
+        val errorBgColor = Color(0x33FF0000)
+        val warningColor = Color.Yellow
+        val warningBgColor = Color(0x33FFFF00)
+        val groupColor = Color.Blue
+        val groupBgColor = Color(0x330000FF)
+        val matchBg = Color(0xFFFFE082)
+        val matchFg = Color(0xFF111111)
+        val activeBg = Color(0xFF1976D2)
+        val activeFg = Color(0xFFFFFFFF)
+
+        // Warm up JIT
+        repeat(3) {
+            val target = matches.last()
+            val idx = findVisibleLogRowIndex(visibleRows, target)!!
+            styleVisibleLogRow(
+                row = visibleRows[idx],
+                searchQuery = query,
+                isActiveTarget = true,
+                defaultColor = defaultColor,
+                timestampColor = timestampColor,
+                errorColor = errorColor,
+                errorBgColor = errorBgColor,
+                warningColor = warningColor,
+                warningBgColor = warningBgColor,
+                groupColor = groupColor,
+                groupBgColor = groupBgColor,
+                matchHighlightBg = matchBg,
+                matchHighlightFg = matchFg,
+                activeMatchHighlightBg = activeBg,
+                activeMatchHighlightFg = activeFg,
+            )
+        }
+
+        val jumpTargets = listOf(matches[0], matches[matches.size / 2], matches.last())
+
+        // Baseline: O(N) indexOfFirst + full rebuild of all 10,000 visibleRows per jump
+        var baselineTargetIdx = -1
+        var baselineActiveLineText = ""
+        val baselineStartNs = System.nanoTime()
+        for (target in jumpTargets) {
+            baselineTargetIdx = visibleRows.indexOfFirst { it.originalLineIndex == target }
+            val rebuilt = visibleRows.map { row ->
+                styleVisibleLogRow(
+                    row = row,
+                    searchQuery = query,
+                    isActiveTarget = row.originalLineIndex == target,
+                    defaultColor = defaultColor,
+                    timestampColor = timestampColor,
+                    errorColor = errorColor,
+                    errorBgColor = errorBgColor,
+                    warningColor = warningColor,
+                    warningBgColor = warningBgColor,
+                    groupColor = groupColor,
+                    groupBgColor = groupBgColor,
+                    matchHighlightBg = matchBg,
+                    matchHighlightFg = matchFg,
+                    activeMatchHighlightBg = activeBg,
+                    activeMatchHighlightFg = activeFg,
+                ).first
+            }
+            baselineActiveLineText = rebuilt[baselineTargetIdx].text
+        }
+        val baselineElapsedNs = System.nanoTime() - baselineStartNs
+
+        // Optimized: O(log N) binary search + O(1) single active-row override per jump
+        var optimizedTargetIdx = -1
+        var optimizedActiveLineText = ""
+        val optimizedStartNs = System.nanoTime()
+        for (target in jumpTargets) {
+            optimizedTargetIdx = findVisibleLogRowIndex(visibleRows, target)!!
+            val override = styleVisibleLogRow(
+                row = visibleRows[optimizedTargetIdx],
+                searchQuery = query,
+                isActiveTarget = true,
+                defaultColor = defaultColor,
+                timestampColor = timestampColor,
+                errorColor = errorColor,
+                errorBgColor = errorBgColor,
+                warningColor = warningColor,
+                warningBgColor = warningBgColor,
+                groupColor = groupColor,
+                groupBgColor = groupBgColor,
+                matchHighlightBg = matchBg,
+                matchHighlightFg = matchFg,
+                activeMatchHighlightBg = activeBg,
+                activeMatchHighlightFg = activeFg,
+            ).first
+            optimizedActiveLineText = override.text
+        }
+        val optimizedElapsedNs = System.nanoTime() - optimizedStartNs
+
+        assertEquals(baselineTargetIdx, optimizedTargetIdx)
+        assertEquals(baselineActiveLineText, optimizedActiveLineText)
+        assertTrue(
+            "Expected optimized O(log N)+O(1) jump ($optimizedElapsedNs ns) to be faster than baseline O(N) rebuild ($baselineElapsedNs ns)",
+            optimizedElapsedNs < baselineElapsedNs,
+        )
     }
 }

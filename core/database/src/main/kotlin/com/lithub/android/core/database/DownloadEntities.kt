@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
     indices = [
         Index(value = ["url"]),
         Index(value = ["status", "updatedAtMs"]),
+        Index(value = ["createdAtMs"]),
+        Index(value = ["status", "createdAtMs"]),
     ],
 )
 data class DownloadTaskEntity(

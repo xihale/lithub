@@ -5,7 +5,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.TransformOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -49,12 +48,7 @@ class LitHubMotionReducedMotionTest {
     }
 
     @Test
-    fun `overlayEnter and overlayExit omit scale springs when reducedMotion is true`() {
-        val normalEnter = LitHubMotion.overlayEnter(reducedMotion = false)
-        val reducedEnter = LitHubMotion.overlayEnter(reducedMotion = true)
-        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), reducedEnter)
-        assertNotEquals(normalEnter, reducedEnter)
-
+    fun `overlayExit omits scale springs when reducedMotion is true`() {
         val normalExit = LitHubMotion.overlayExit(reducedMotion = false)
         val reducedExit = LitHubMotion.overlayExit(reducedMotion = true)
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
@@ -102,20 +96,6 @@ class LitHubMotionReducedMotionTest {
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), detailToDetailReduced.initialContentExit)
         assertEquals(-1f, detailToDetailReduced.targetContentZIndex, 0.0001f)
         assertNotEquals(detailToDetailNormal.initialContentExit, detailToDetailReduced.initialContentExit)
-    }
-
-    @Test
-    fun `containerEnter and containerExit omit scale when reducedMotion is true`() {
-        val origin = TransformOrigin(0.25f, 0.75f)
-        val normalEnter = LitHubMotion.containerEnter(transformOrigin = origin, reducedMotion = false)
-        val reducedEnter = LitHubMotion.containerEnter(transformOrigin = origin, reducedMotion = true)
-        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), reducedEnter)
-        assertNotEquals(normalEnter, reducedEnter)
-
-        val normalExit = LitHubMotion.containerExit(transformOrigin = origin, reducedMotion = false)
-        val reducedExit = LitHubMotion.containerExit(transformOrigin = origin, reducedMotion = true)
-        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
-        assertNotEquals(normalExit, reducedExit)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.lithub.android.core.data.cache
 
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.network.GitHubOwnerDto
+import com.lithub.android.core.network.GitHubRepoDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -239,5 +241,31 @@ class RepositoryMemoryCacheTest {
         memoryCache.trimMemory(RepositoryMemoryCache.TRIM_MEMORY_MODERATE)
         assertEquals(0, memoryCache.repoFiles.size())
         assertEquals(0L, memoryCache.repoFiles.weightBytes())
+    }
+
+    @Test
+    fun `repoMetadata respects TTL and is evicted by invalidateRepo`() {
+        var now = 1_000L
+        val memoryCache = RepositoryMemoryCache(clock = { now })
+        val dto = GitHubRepoDto(
+            id = 1L,
+            name = "lithub",
+            fullName = "xihale/lithub",
+            owner = GitHubOwnerDto(login = "xihale"),
+            allowMergeCommit = true,
+            allowSquashMerge = true,
+            allowRebaseMerge = false,
+        )
+
+        memoryCache.repoMetadata.put("xihale/lithub", dto)
+        assertEquals(dto, memoryCache.repoMetadata.getFresh("xihale/lithub"))
+
+        // Still fresh before 2 minutes
+        now += 60_000L
+        assertEquals(dto, memoryCache.repoMetadata.getFresh("xihale/lithub"))
+
+        // Evicted on invalidateRepo (case-insensitive)
+        memoryCache.invalidateRepo("Xihale", "LitHub")
+        assertNull(memoryCache.repoMetadata.getStale("xihale/lithub"))
     }
 }

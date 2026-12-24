@@ -1,6 +1,7 @@
 package com.lithub.android.feature.repo
 
 import androidx.annotation.VisibleForTesting
+import com.lithub.android.core.model.GitHubError
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,19 +9,21 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSummary
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.PriorityQueue
 import javax.inject.Inject
 
 internal enum class CodeFinderMode {
@@ -71,12 +74,20 @@ internal data class FileEditSheetState(
 }
 
 @Immutable
+internal data class IndexedFilePath(
+    val path: String,
+    val pathLower: String,
+    val fileNameLower: String,
+)
+
+@Immutable
 internal data class RepoCodePowerUiState(
     // B2: File Jump & Repo Code Search
     val isFinderOpen: Boolean = false,
     val finderMode: CodeFinderMode = CodeFinderMode.FILES,
     val treeLoadedKey: String? = null,
     val allFilePaths: ImmutableList<String> = persistentListOf(),
+    val indexedFilePaths: ImmutableList<IndexedFilePath> = persistentListOf(),
     val isLoadingTree: Boolean = false,
     val treeError: GitHubError? = null,
     val fileQuery: String = "",
@@ -126,8 +137,8 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     private val scope: CoroutineScope
         get() = customScope ?: viewModelScope
 
-    private val mutableUiState = MutableStateFlow(RepoCodePowerUiState())
-    internal val uiState: StateFlow<RepoCodePowerUiState> = mutableUiState.asStateFlow()
+    private val _uiState = MutableStateFlow(RepoCodePowerUiState())
+    internal val uiState: StateFlow<RepoCodePowerUiState> = _uiState.asStateFlow()
 
     private var treeLoadJob: Job? = null
     private var codeSearchJob: Job? = null
@@ -142,7 +153,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         ref: String,
         initialMode: CodeFinderMode = CodeFinderMode.FILES,
     ) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(
                 isFinderOpen = true,
                 finderMode = initialMode,
@@ -154,34 +165,44 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun closeFinder() {
-        mutableUiState.update { it.copy(isFinderOpen = false) }
+        _uiState.update { it.copy(isFinderOpen = false) }
     }
 
-    internal fun setFinderMode(mode: CodeFinderMode, owner: String, repo: String, ref: String) {
-        mutableUiState.update { it.copy(finderMode = mode) }
+    internal fun setFinderMode(
+        mode: CodeFinderMode,
+        owner: String,
+        repo: String,
+        ref: String,
+    ) {
+        _uiState.update { it.copy(finderMode = mode) }
         if (mode == CodeFinderMode.FILES) {
             ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
         }
     }
 
     internal fun setFileQuery(query: String) {
-        mutableUiState.update { it.copy(fileQuery = query) }
+        _uiState.update { it.copy(fileQuery = query) }
     }
 
     internal fun setCodeQuery(query: String) {
-        mutableUiState.update { it.copy(codeQuery = query) }
+        _uiState.update { it.copy(codeQuery = query) }
     }
 
-    internal fun ensureFileTreeLoaded(owner: String, repo: String, ref: String, force: Boolean = false) {
+    internal fun ensureFileTreeLoaded(
+        owner: String,
+        repo: String,
+        ref: String,
+        force: Boolean = false,
+    ) {
         val cleanRef = ref.ifBlank { "HEAD" }
         val key = "$owner/$repo@$cleanRef"
-        val current = mutableUiState.value
+        val current = _uiState.value
         if (!force && current.treeLoadedKey == key && current.allFilePaths.isNotEmpty()) {
             return
         }
         treeLoadJob?.cancel()
-        treeLoadJob = viewModelScope.launch {
-            mutableUiState.update {
+        treeLoadJob = scope.launch {
+            _uiState.update {
                 it.copy(
                     isLoadingTree = true,
                     treeError = null,
@@ -192,16 +213,20 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 repo = repo,
                 ref = cleanRef,
             ).onSuccess { paths ->
-                mutableUiState.update {
+                val (immutablePaths, indexedPaths) = withContext(Dispatchers.Default) {
+                    paths.toImmutableList() to indexFilePaths(paths)
+                }
+                _uiState.update {
                     it.copy(
                         treeLoadedKey = key,
-                        allFilePaths = paths.toImmutableList(),
+                        allFilePaths = immutablePaths,
+                        indexedFilePaths = indexedPaths,
                         isLoadingTree = false,
                         treeError = null,
                     )
                 }
             }.onFailure { error ->
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         isLoadingTree = false,
                         treeError = GitHubErrorFormatter.classify(error),
@@ -212,10 +237,10 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun searchCodeInRepo(owner: String, repo: String) {
-        val query = mutableUiState.value.codeQuery.trim()
+        val query = _uiState.value.codeQuery.trim()
         if (query.isBlank()) {
             codeSearchJob?.cancel()
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     codeMatches = persistentListOf(),
                     isSearchingCode = false,
@@ -227,7 +252,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
         codeSearchJob?.cancel()
         codeSearchJob = viewModelScope.launch {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     isSearchingCode = true,
                     codeSearchError = null,
@@ -237,7 +262,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 query = "$query repo:$owner/$repo",
                 page = 1,
             ).onSuccess { paged ->
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         codeMatches = paged.items.toImmutableList(),
                         isSearchingCode = false,
@@ -246,7 +271,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }.onFailure { error ->
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         isSearchingCode = false,
                         hasSearchedCode = true,
@@ -262,7 +287,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     internal fun openCreateFileSheet(currentDirectory: String) {
         val prefix = currentDirectory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
         val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
-        mutableUiState.update {
+        _uiState.update {
             it.copy(
                 editSheet = FileEditSheetState(
                     isOpen = true,
@@ -288,11 +313,15 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    internal fun openEditFileSheet(path: String, content: String, knownSha: String? = null) {
+    internal fun openEditFileSheet(
+        path: String,
+        content: String,
+        knownSha: String? = null,
+    ) {
         val fileName = path.substringAfterLast('/')
         val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
         val defaultMessage = "Update $fileName"
-        mutableUiState.update {
+        _uiState.update {
             it.copy(
                 editSheet = FileEditSheetState(
                     isOpen = true,
@@ -318,11 +347,14 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    internal fun openDeleteFileSheet(path: String, knownSha: String? = null) {
+    internal fun openDeleteFileSheet(
+        path: String,
+        knownSha: String? = null,
+    ) {
         val fileName = path.substringAfterLast('/')
         val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
         val defaultMessage = "Delete $fileName"
-        mutableUiState.update {
+        _uiState.update {
             it.copy(
                 editSheet = FileEditSheetState(
                     isOpen = true,
@@ -349,10 +381,10 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun requestDismissEditSheet() {
-        val sheet = mutableUiState.value.editSheet
+        val sheet = _uiState.value.editSheet
         if (!sheet.isOpen || sheet.isSubmitting) return
         if (sheet.hasUnsavedChanges) {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(editSheet = it.editSheet.copy(showDiscardDialog = true))
             }
         } else {
@@ -361,20 +393,20 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun keepEditingEditSheet() {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(showDiscardDialog = false))
         }
     }
 
     internal fun dismissEditSheet() {
-        if (mutableUiState.value.editSheet.isSubmitting) return
-        mutableUiState.update {
+        if (_uiState.value.editSheet.isSubmitting) return
+        _uiState.update {
             it.copy(editSheet = FileEditSheetState())
         }
     }
 
     internal fun updateEditPath(path: String) {
-        mutableUiState.update { state ->
+        _uiState.update { state ->
             val current = state.editSheet
             val cleanName = path.trim().substringAfterLast('/')
             val autoMsg = if (current.mode == FileEditMode.CREATE &&
@@ -403,37 +435,37 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun updateEditContent(content: String) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(content = content, errorMessage = null))
         }
     }
 
     internal fun updateEditCommitMessage(message: String) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(commitMessage = message, errorMessage = null))
         }
     }
 
     internal fun updateEditCommitTarget(target: FileCommitTarget) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(commitTarget = target, errorMessage = null))
         }
     }
 
     internal fun updateEditNewBranchName(branchName: String) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(newBranchName = branchName, errorMessage = null))
         }
     }
 
     internal fun updateEditPrTitle(title: String) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(prTitle = title, errorMessage = null))
         }
     }
 
     internal fun updateEditPrBody(body: String) {
-        mutableUiState.update {
+        _uiState.update {
             it.copy(editSheet = it.editSheet.copy(prBody = body, errorMessage = null))
         }
     }
@@ -444,17 +476,13 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         baseBranch: String,
         onCompleted: (mode: FileEditMode, path: String, committedDirectly: Boolean) -> Unit,
     ) {
-        val sheet = mutableUiState.value.editSheet
+        val sheet = _uiState.value.editSheet
         if (sheet.isSubmitting) return
 
         val cleanPath = sheet.path.trim().trimStart('/')
         if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        errorMessage = GitHubError.CustomMessage("Please enter a valid file path."),
-                    ),
-                )
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(errorMessage = GitHubError.CustomMessage("Please enter a valid file path.")))
             }
             return
         }
@@ -473,17 +501,13 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             baseBranch.trim()
         }
         if (createPr && targetBranch.isBlank()) {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        errorMessage = GitHubError.CustomMessage("Please enter a new branch name."),
-                    ),
-                )
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(errorMessage = GitHubError.CustomMessage("Please enter a new branch name.")))
             }
             return
         }
         if (createPr && targetBranch == baseBranch.trim()) {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     editSheet = it.editSheet.copy(
                         errorMessage = GitHubError.CustomMessage("New branch name must differ from $baseBranch."),
@@ -494,7 +518,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
 
         scope.launch {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     editSheet = it.editSheet.copy(
                         isSubmitting = true,
@@ -514,14 +538,11 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             }
 
             if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         editSheet = it.editSheet.copy(
                             isSubmitting = false,
-                            errorMessage = GitHubError.CustomMessage(
-                                "Could not resolve current file SHA on " +
-                                    "$baseBranch.",
-                            ),
+                            errorMessage = GitHubError.CustomMessage("Could not resolve current file SHA on $baseBranch."),
                         ),
                     )
                 }
@@ -537,7 +558,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     fromBranch = baseBranch,
                 )
                 if (branchResult.isFailure) {
-                    mutableUiState.update {
+                    _uiState.update {
                         it.copy(
                             editSheet = it.editSheet.copy(
                                 isSubmitting = false,
@@ -578,7 +599,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             }
 
             if (fileOpError != null) {
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         editSheet = it.editSheet.copy(
                             isSubmitting = false,
@@ -619,7 +640,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 }
             }
 
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
                     editSheet = FileEditSheetState(),
@@ -631,7 +652,12 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    private suspend fun resolveFileSha(owner: String, repo: String, path: String, ref: String): String? {
+    private suspend fun resolveFileSha(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): String? {
         val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
         val entries = repository.getRepoDirectoryContents(
             owner = owner,
@@ -643,13 +669,18 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun consumeActionMessage() {
-        mutableUiState.update { it.copy(actionMessage = null, actionError = null) }
+        _uiState.update { it.copy(actionMessage = null, actionError = null) }
     }
 
     // --- B4: Single-File Commit History ---
 
-    internal fun openFileHistory(owner: String, repo: String, path: String, ref: String) {
-        mutableUiState.update {
+    internal fun openFileHistory(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ) {
+        _uiState.update {
             it.copy(
                 isFileHistoryOpen = true,
                 fileHistoryPath = path,
@@ -665,10 +696,10 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun loadMoreFileHistory(owner: String, repo: String, ref: String) {
-        val state = mutableUiState.value
+        val state = _uiState.value
         if (state.isLoadingFileHistory || state.isLoadingMoreFileHistory || !state.fileHistoryHasMore) return
         val nextPage = state.fileHistoryPage + 1
-        mutableUiState.update { it.copy(isLoadingMoreFileHistory = true) }
+        _uiState.update { it.copy(isLoadingMoreFileHistory = true) }
         loadFileHistoryPage(
             owner = owner,
             repo = repo,
@@ -680,13 +711,13 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun retryFileHistory(owner: String, repo: String, ref: String) {
-        val path = mutableUiState.value.fileHistoryPath
+        val path = _uiState.value.fileHistoryPath
         if (path.isBlank()) return
         openFileHistory(owner = owner, repo = repo, path = path, ref = ref)
     }
 
     internal fun closeFileHistory() {
-        mutableUiState.update { it.copy(isFileHistoryOpen = false) }
+        _uiState.update { it.copy(isFileHistoryOpen = false) }
     }
 
     private fun loadFileHistoryPage(
@@ -706,7 +737,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 ref = ref.ifBlank { null },
                 page = page,
             ).onSuccess { paged ->
-                mutableUiState.update { state ->
+                _uiState.update { state ->
                     val merged = if (append) {
                         (state.fileHistoryCommits + paged.items).distinctBy { it.sha }
                     } else {
@@ -722,7 +753,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }.onFailure { error ->
-                mutableUiState.update { state ->
+                _uiState.update { state ->
                     state.copy(
                         isLoadingFileHistory = false,
                         isLoadingMoreFileHistory = false,
@@ -735,15 +766,20 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
 
     // --- B4: Commit Comments ---
 
-    internal fun loadCommitComments(owner: String, repo: String, sha: String, force: Boolean = false) {
+    internal fun loadCommitComments(
+        owner: String,
+        repo: String,
+        sha: String,
+        force: Boolean = false,
+    ) {
         if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
         val key = "$owner/$repo@$sha"
-        if (!force && mutableUiState.value.commitCommentsKey == key && !mutableUiState.value.isLoadingCommitComments) {
+        if (!force && _uiState.value.commitCommentsKey == key && !_uiState.value.isLoadingCommitComments) {
             return
         }
         commitCommentsJob?.cancel()
         commitCommentsJob = viewModelScope.launch {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     commitCommentsKey = key,
                     commitComments = if (it.commitCommentsKey == key) it.commitComments else persistentListOf(),
@@ -757,7 +793,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 repo = repo,
                 sha = sha,
             ).onSuccess { comments ->
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         commitCommentsKey = key,
                         commitComments = comments.toImmutableList(),
@@ -766,7 +802,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }.onFailure { error ->
-                mutableUiState.update {
+                _uiState.update {
                     it.copy(
                         isLoadingCommitComments = false,
                         commitCommentsError = GitHubErrorFormatter.classify(error),
@@ -777,17 +813,21 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 
     internal fun updateCommitCommentDraft(draft: String) {
-        mutableUiState.update { it.copy(commitCommentDraft = draft, commitCommentError = null) }
+        _uiState.update { it.copy(commitCommentDraft = draft, commitCommentError = null) }
     }
 
-    internal fun submitCommitComment(owner: String, repo: String, sha: String) {
-        val body = mutableUiState.value.commitCommentDraft.trim()
-        if (body.isBlank() || mutableUiState.value.isPostingCommitComment) return
+    internal fun submitCommitComment(
+        owner: String,
+        repo: String,
+        sha: String,
+    ) {
+        val body = _uiState.value.commitCommentDraft.trim()
+        if (body.isBlank() || _uiState.value.isPostingCommitComment) return
         if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
 
         val key = "$owner/$repo@$sha"
         viewModelScope.launch {
-            mutableUiState.update {
+            _uiState.update {
                 it.copy(
                     isPostingCommitComment = true,
                     commitCommentError = null,
@@ -799,8 +839,8 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 sha = sha,
                 body = body,
             ).onSuccess { created ->
-                if (mutableUiState.value.commitCommentsKey != key) return@onSuccess
-                mutableUiState.update { state ->
+                if (_uiState.value.commitCommentsKey != key) return@onSuccess
+                _uiState.update { state ->
                     state.copy(
                         commitComments = (state.commitComments + created).toImmutableList(),
                         commitCommentDraft = "",
@@ -809,8 +849,8 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }.onFailure { error ->
-                if (mutableUiState.value.commitCommentsKey != key) return@onFailure
-                mutableUiState.update {
+                if (_uiState.value.commitCommentsKey != key) return@onFailure
+                _uiState.update {
                     it.copy(
                         isPostingCommitComment = false,
                         commitCommentError = GitHubErrorFormatter.classify(error),
@@ -821,6 +861,36 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 }
 
+internal fun indexFilePaths(paths: List<String>): ImmutableList<IndexedFilePath> {
+    if (paths.isEmpty()) return persistentListOf()
+    return paths.map { path ->
+        val pathLower = path.lowercase()
+        IndexedFilePath(
+            path = path,
+            pathLower = pathLower,
+            fileNameLower = pathLower.substringAfterLast('/'),
+        )
+    }.toImmutableList()
+}
+
+private class ScoredFilePath(
+    val score: Int,
+    val path: String,
+)
+
+private fun compareRankAsc(
+    scoreA: Int,
+    pathA: String,
+    scoreB: Int,
+    pathB: String,
+): Int {
+    val scoreCmp = scoreA.compareTo(scoreB)
+    if (scoreCmp != 0) return scoreCmp
+    val lengthCmp = pathA.length.compareTo(pathB.length)
+    if (lengthCmp != 0) return lengthCmp
+    return pathA.compareTo(pathB)
+}
+
 /**
  * Ranks repository file paths against a user query using instant fuzzy matching:
  * 1. Exact file name match
@@ -829,47 +899,76 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
  * 4. Full path substring match
  * 5. Ordered character subsequence match (fuzzy)
  */
-internal fun filterAndRankFilePaths(paths: List<String>, rawQuery: String, limit: Int = 100): List<String> {
+internal fun filterAndRankFilePaths(
+    paths: List<IndexedFilePath>,
+    rawQuery: String,
+    limit: Int = 100,
+): List<String> {
+    if (limit <= 0 || paths.isEmpty()) return emptyList()
     val query = rawQuery.trim().lowercase()
-    if (query.isEmpty()) return paths.take(limit)
+    if (query.isEmpty()) {
+        val count = minOf(limit, paths.size)
+        return List(count) { index -> paths[index].path }
+    }
 
-    val scored = ArrayList<Pair<Int, String>>(minOf(paths.size, limit * 2))
-    for (path in paths) {
-        val score = fuzzyPathScore(path = path, queryLower = query)
-        if (score >= 0) {
-            scored.add(score to path)
+    // Bounded max-heap of size `limit`: worst of the current top-K stays at the head.
+    val topK = PriorityQueue<ScoredFilePath>(limit) { a, b ->
+        compareRankAsc(b.score, b.path, a.score, a.path)
+    }
+
+    for (i in paths.indices) {
+        val entry = paths[i]
+        val score = fuzzyPathScore(entry = entry, queryLower = query)
+        if (score < 0) continue
+
+        if (topK.size < limit) {
+            topK.offer(ScoredFilePath(score = score, path = entry.path))
+        } else {
+            val worst = topK.peek()!!
+            if (compareRankAsc(score, entry.path, worst.score, worst.path) < 0) {
+                topK.poll()
+                topK.offer(ScoredFilePath(score = score, path = entry.path))
+            }
         }
     }
-    scored.sortWith(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second.length }.thenBy { it.second })
-    return scored.take(limit).map { it.second }
+
+    if (topK.isEmpty()) return emptyList()
+    val size = topK.size
+    val result = MutableList(size) { "" }
+    for (i in size - 1 downTo 0) {
+        result[i] = topK.poll()!!.path
+    }
+    return result
 }
 
-private fun fuzzyPathScore(path: String, queryLower: String): Int {
-    val pathLower = path.lowercase()
-    val fileNameLower = pathLower.substringAfterLast('/')
-    return when {
-        fileNameLower == queryLower -> 0
-        fileNameLower.startsWith(queryLower) -> 10 + (fileNameLower.length - queryLower.length)
-        fileNameLower.contains(queryLower) -> 100 + fileNameLower.indexOf(queryLower)
-        pathLower.contains(queryLower) -> 300 + pathLower.indexOf(queryLower)
-        else -> {
-            // Ordered subsequence match
-            var qi = 0
-            var gaps = 0
-            var lastMatch = -1
-            for (i in pathLower.indices) {
-                if (pathLower[i] == queryLower[qi]) {
-                    if (lastMatch >= 0 && i > lastMatch + 1) {
-                        gaps += (i - lastMatch - 1)
-                    }
-                    lastMatch = i
-                    qi++
-                    if (qi == queryLower.length) {
-                        return 600 + gaps
-                    }
-                }
+private fun fuzzyPathScore(entry: IndexedFilePath, queryLower: String): Int {
+    val fileNameLower = entry.fileNameLower
+    if (fileNameLower == queryLower) return 0
+    if (fileNameLower.startsWith(queryLower)) {
+        return 10 + (fileNameLower.length - queryLower.length)
+    }
+    val fileNameIndex = fileNameLower.indexOf(queryLower)
+    if (fileNameIndex >= 0) return 100 + fileNameIndex
+
+    val pathLower = entry.pathLower
+    val pathIndex = pathLower.indexOf(queryLower)
+    if (pathIndex >= 0) return 300 + pathIndex
+
+    // Ordered subsequence match
+    var qi = 0
+    var gaps = 0
+    var lastMatch = -1
+    for (i in pathLower.indices) {
+        if (pathLower[i] == queryLower[qi]) {
+            if (lastMatch >= 0 && i > lastMatch + 1) {
+                gaps += (i - lastMatch - 1)
             }
-            -1
+            lastMatch = i
+            qi++
+            if (qi == queryLower.length) {
+                return 600 + gaps
+            }
         }
     }
+    return -1
 }

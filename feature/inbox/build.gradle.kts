@@ -4,11 +4,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.lithub.kotlin.strict)
+    alias(libs.plugins.lithub.android.lint)
 }
 
 android {
     namespace = "com.lithub.android.feature.inbox"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         minSdk = 26
@@ -21,10 +23,6 @@ android {
 
     androidResources {
         enable = true
-    }
-
-    lint {
-        error += "MissingTranslation"
     }
 
     buildFeatures {

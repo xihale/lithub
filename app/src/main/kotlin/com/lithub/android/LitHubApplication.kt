@@ -39,6 +39,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import timber.log.Timber
+import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -47,10 +48,8 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltAndroidApp
-class LitHubApplication :
-    Application(),
-    SingletonImageLoader.Factory,
-    Configuration.Provider {
+class LitHubApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
+
     @Inject
     lateinit var okHttpClient: Lazy<OkHttpClient>
 
@@ -87,40 +86,36 @@ class LitHubApplication :
     private var imageLoaderInitialized = false
 
     private val startedActivityCount = AtomicInteger(0)
-
     @Volatile
     private var backgroundedAtMs = 0L
     private val lastPreconnectMs = AtomicLong(0L)
 
     override val workManagerConfiguration: Configuration
-        get() =
-            Configuration
-                .Builder()
-                .setWorkerFactory(workerFactory.get())
-                .build()
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory.get())
+            .build()
 
     private val imageOkHttpClient: OkHttpClient by lazy {
         // Strip GitHubAuthInterceptor and the API HTTP disk cache so Bearer tokens are never sent
         // to external image hosts and images are not double-cached on disk alongside Coil's cache.
         // Use a dedicated connection pool & dispatcher so image traffic cannot starve API calls.
-        okHttpClient
-            .get()
-            .newBuilder()
+        okHttpClient.get().newBuilder()
             .cache(null)
             .authenticator(okhttp3.Authenticator.NONE)
-            .connectionPool(
-                ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES),
-            ).dispatcher(
+            .connectionPool(ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
+            .dispatcher(
                 Dispatcher().apply {
                     maxRequests = IMAGE_MAX_REQUESTS
                     maxRequestsPerHost = IMAGE_MAX_REQUESTS_PER_HOST
                 },
-            ).apply {
+            )
+            .apply {
                 interceptors().clear()
                 addInterceptor(sniFallbackInterceptor.get())
                 addInterceptor(AvatarSizeInterceptor())
                 addInterceptor(InFlightImageCoalescerInterceptor())
-            }.build()
+            }
+            .build()
     }
 
     override fun onCreate() {
@@ -160,17 +155,14 @@ class LitHubApplication :
                 }
             }
             delay(POST_STARTUP_SYNC_DELAY_MS)
-            val isSignedIn =
-                runCatching {
-                    prefs.getFastSessionSnapshot().hasStoredCredentials ||
-                        !prefs.getAccessToken().isNullOrBlank()
-                }.getOrDefault(false)
-            val enabled =
-                runCatching { prefs.getBackgroundSyncEnabled() }
-                    .getOrDefault(true)
-            val intervalMinutes =
-                runCatching { prefs.getBackgroundSyncIntervalMinutes() }
-                    .getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
+            val isSignedIn = runCatching {
+                prefs.getFastSessionSnapshot().hasStoredCredentials ||
+                    !prefs.getAccessToken().isNullOrBlank()
+            }.getOrDefault(false)
+            val enabled = runCatching { prefs.getBackgroundSyncEnabled() }
+                .getOrDefault(true)
+            val intervalMinutes = runCatching { prefs.getBackgroundSyncIntervalMinutes() }
+                .getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
             runCatching {
                 if (isSignedIn && enabled) {
                     syncScheduler.get().schedulePeriodicSync(
@@ -182,11 +174,8 @@ class LitHubApplication :
                 }
             }
             val dnsAutoEnabled = runCatching { prefs.getDnsAutoRefreshEnabled() }.getOrDefault(true)
-            val dnsAutoInterval =
-                runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }
-                    .getOrDefault(
-                        com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
-                    )
+            val dnsAutoInterval = runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }
+                .getOrDefault(com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
             if (prefs.isDohEnabled && dnsAutoEnabled) {
                 dnsOptimizationScheduler.get().schedulePeriodicRefresh(
                     intervalMinutes = dnsAutoInterval,
@@ -199,40 +188,34 @@ class LitHubApplication :
     }
 
     private fun registerForegroundPreconnectCallbacks() {
-        registerActivityLifecycleCallbacks(
-            object : ActivityLifecycleCallbacks {
-                override fun onActivityStarted(activity: Activity) {
-                    if (startedActivityCount.incrementAndGet() == 1) {
-                        val backgroundedAt = backgroundedAtMs
-                        if (backgroundedAt != 0L &&
-                            System.currentTimeMillis() - backgroundedAt >= FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS
-                        ) {
-                            backgroundedAtMs = 0L
-                            preconnectCriticalHostsIfStale()
-                            applicationScope.launch {
-                                runCatching { tokenRefresher.get().refreshIfExpiringSoon() }
-                            }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (startedActivityCount.incrementAndGet() == 1) {
+                    val backgroundedAt = backgroundedAtMs
+                    if (backgroundedAt != 0L &&
+                        System.currentTimeMillis() - backgroundedAt >= FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS
+                    ) {
+                        backgroundedAtMs = 0L
+                        preconnectCriticalHostsIfStale()
+                        applicationScope.launch {
+                            runCatching { tokenRefresher.get().refreshIfExpiringSoon() }
                         }
                     }
                 }
+            }
 
-                override fun onActivityStopped(activity: Activity) {
-                    if (startedActivityCount.decrementAndGet() == 0) {
-                        backgroundedAtMs = System.currentTimeMillis()
-                    }
+            override fun onActivityStopped(activity: Activity) {
+                if (startedActivityCount.decrementAndGet() == 0) {
+                    backgroundedAtMs = System.currentTimeMillis()
                 }
+            }
 
-                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-
-                override fun onActivityResumed(activity: Activity) = Unit
-
-                override fun onActivityPaused(activity: Activity) = Unit
-
-                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-
-                override fun onActivityDestroyed(activity: Activity) = Unit
-            },
-        )
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     /**
@@ -254,12 +237,10 @@ class LitHubApplication :
     }
 
     private fun preconnect(url: String) {
-        val request =
-            Request
-                .Builder()
-                .url(url)
-                .head()
-                .build()
+        val request = Request.Builder()
+            .url(url)
+            .head()
+            .build()
         // Avatars load through imageOkHttpClient's own pool, so warm that client's connection.
         val client = if (request.url.host == AVATAR_HOST) imageOkHttpClient else okHttpClient.get()
         val call = client.newCall(request)
@@ -274,8 +255,7 @@ class LitHubApplication :
         val headers: okhttp3.Headers,
         val bytes: ByteArray,
     ) {
-        fun toResponse(request: Request): Response = Response
-            .Builder()
+        fun toResponse(request: Request): Response = Response.Builder()
             .request(request)
             .protocol(protocol)
             .code(code)
@@ -289,8 +269,10 @@ class LitHubApplication :
      * Collapses concurrent unauth GET image fetches for the same normalized URL into a single
      * network call. Only small successful (200, <=256KB) bodies are broadcast to followers.
      */
-    private class InFlightImageCoalescerInterceptor : Interceptor {
+    internal class InFlightImageCoalescerInterceptor : Interceptor {
         private val inFlight = ConcurrentHashMap<String, CompletableFuture<CoalescedImage?>>()
+
+        internal fun inFlightCount(): Int = inFlight.size
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -299,8 +281,8 @@ class LitHubApplication :
             }
             val key = request.url.toString()
             val promise = CompletableFuture<CoalescedImage?>()
-            val leader = inFlight.putIfAbsent(key, promise) == null
-            if (leader) {
+            val existing = inFlight.putIfAbsent(key, promise)
+            if (existing == null) {
                 try {
                     val response = chain.proceed(request)
                     if (response.code == 200) {
@@ -313,15 +295,29 @@ class LitHubApplication :
                     promise.complete(null)
                     throw t
                 } finally {
+                    promise.complete(null)
                     inFlight.remove(key, promise)
                 }
             }
-            val shared =
-                try {
-                    promise.get()
-                } catch (_: Throwable) {
-                    null
+            if (chain.call().isCanceled()) {
+                throw IOException("Canceled")
+            }
+            val shared = try {
+                val readTimeoutMs = chain.readTimeoutMillis().toLong()
+                if (readTimeoutMs > 0L) {
+                    existing.get(readTimeoutMs, TimeUnit.MILLISECONDS)
+                } else {
+                    existing.get()
                 }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
+            } catch (_: Throwable) {
+                null
+            }
+            if (chain.call().isCanceled()) {
+                throw IOException("Canceled")
+            }
             return shared?.toResponse(request) ?: chain.proceed(request)
         }
 
@@ -370,6 +366,15 @@ class LitHubApplication :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        trimMemoryCaches(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        trimMemoryCaches(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
+    }
+
+    private fun trimMemoryCaches(level: Int) {
         repositoryMemoryCache.get().trimMemory(level)
         // Only trim the singleton repository if it has already been instantiated; never force
         // eager construction from a lifecycle callback.
@@ -391,41 +396,37 @@ class LitHubApplication :
         }
     }
 
-    override fun onLowMemory() {
-        super.onLowMemory()
-        onTrimMemory(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
-    }
-
-    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader
-        .Builder(context)
-        .crossfade(true)
-        .memoryCache {
-            val cacheBytes =
-                (Runtime.getRuntime().maxMemory() * MEMORY_CACHE_PERCENT)
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        return ImageLoader.Builder(context)
+            .crossfade(true)
+            .memoryCache {
+                val cacheBytes = (Runtime.getRuntime().maxMemory() * MEMORY_CACHE_PERCENT)
                     .toLong()
                     .coerceAtMost(MEMORY_CACHE_MAX_BYTES)
-            MemoryCache
-                .Builder()
-                .maxSizeBytes(cacheBytes)
-                .weakReferencesEnabled(false)
-                .build()
-        }.diskCache {
-            DiskCache
-                .Builder()
-                .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR))
-                .maxSizeBytes(DISK_CACHE_MAX_BYTES)
-                .build()
-        }.components {
-            add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
-            add(
-                OkHttpNetworkFetcherFactory(
-                    callFactory = { imageOkHttpClient },
-                ),
-            )
-        }.build()
-        .also { imageLoaderInitialized = true }
+                MemoryCache.Builder()
+                    .maxSizeBytes(cacheBytes)
+                    .weakReferencesEnabled(false)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR))
+                    .maxSizeBytes(DISK_CACHE_MAX_BYTES)
+                    .build()
+            }
+            .components {
+                add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { imageOkHttpClient },
+                    ),
+                )
+            }
+            .build()
+            .also { imageLoaderInitialized = true }
+    }
 
-    private companion object {
+    internal companion object {
         private const val MEMORY_CACHE_PERCENT = 0.15
         private const val MEMORY_CACHE_MAX_BYTES = 16L * 1024L * 1024L
         private const val DISK_CACHE_MAX_BYTES = 50L * 1024L * 1024L
@@ -438,13 +439,12 @@ class LitHubApplication :
         private const val PRECONNECT_TIMEOUT_SECONDS = 5L
         private const val AVATAR_HOST = "avatars.githubusercontent.com"
         private const val AVATAR_DEFAULT_SIZE = "160"
-        private const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
+        internal const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
         private const val FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS = 30_000L
-        private val PRECONNECT_HOSTS =
-            listOf(
-                "https://api.github.com/",
-                "https://raw.githubusercontent.com/",
-                "https://avatars.githubusercontent.com/u/0?s=16",
-            )
+        private val PRECONNECT_HOSTS = listOf(
+            "https://api.github.com/",
+            "https://raw.githubusercontent.com/",
+            "https://avatars.githubusercontent.com/u/0?s=16",
+        )
     }
 }

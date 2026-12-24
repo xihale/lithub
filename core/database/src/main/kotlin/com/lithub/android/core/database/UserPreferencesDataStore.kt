@@ -17,13 +17,14 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.FollowingFeedPreferences
-import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubUser
-import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import com.lithub.android.core.model.ThemeMode
-import com.lithub.android.core.model.TokenProvider
 import com.lithub.android.core.model.ZenModeConfig
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import com.lithub.android.core.model.TokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -59,7 +61,6 @@ internal data class DecodeObservers(
     val onDecodeTrackedItemsMap: () -> Unit = {},
     val onDecodeManualTrackedItems: () -> Unit = {},
     val onDecodeWatchedRepos: () -> Unit = {},
-    val onDecodeContributionCalendar: () -> Unit = {},
 )
 
 @Singleton
@@ -67,10 +68,8 @@ class UserPreferencesDataStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     private val tokenCrypto: TokenCrypto,
     private val decodeObservers: DecodeObservers = DecodeObservers(),
-) : TokenProvider,
-    GitHubEndpointProvider,
-    NetworkAccelerationConfigProvider,
-    UserPreferencesStore {
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : TokenProvider, GitHubEndpointProvider, NetworkAccelerationConfigProvider, UserPreferencesStore {
 
     @Inject
     constructor(
@@ -317,21 +316,22 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> = dataStore.data
-        .map { prefs -> prefs[Keys.MANUAL_TRACKED_ITEMS_JSON] }
-        .distinctUntilChanged()
-        .map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                decodeObservers.onDecodeManualTrackedItems()
-                runCatching {
-                    trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
-                }.getOrDefault(emptyList())
+    override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> =
+        dataStore.data
+            .map { prefs -> prefs[Keys.MANUAL_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { raw ->
+                if (raw.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    decodeObservers.onDecodeManualTrackedItems()
+                    runCatching {
+                        trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
+                    }.getOrDefault(emptyList())
+                }
             }
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {
         val deduped = items.distinctBy { it.stableKey }
@@ -344,9 +344,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    private fun effectiveAccountKey(explicit: String?): String = explicit?.trim()?.takeIf { it.isNotBlank() }
-        ?: _activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }
-        ?: "default"
+    private fun effectiveAccountKey(explicit: String?): String =
+        explicit?.trim()?.takeIf { it.isNotBlank() }
+            ?: _activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }
+            ?: "default"
 
     override suspend fun getMaintainedReposCache(accountKey: String): MaintainedReposCacheEntry? {
         val targetAccountKey = effectiveAccountKey(accountKey)
@@ -394,14 +395,15 @@ class UserPreferencesDataStore internal constructor(
         watchedRepos: List<String>,
         perPage: Int,
         accountKey: String?,
-    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> = observeCachedTrackedItemsEntry(
-        filter = filter,
-        kind = kind,
-        watchedRepos = watchedRepos,
-        perPage = perPage,
-        accountKey = accountKey,
-    ).map { it?.items.orEmpty() }
-        .distinctUntilChanged()
+    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        observeCachedTrackedItemsEntry(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+            accountKey = accountKey,
+        ).map { it?.items.orEmpty() }
+            .distinctUntilChanged()
 
     override fun observeCachedTrackedItemsEntry(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -409,23 +411,24 @@ class UserPreferencesDataStore internal constructor(
         watchedRepos: List<String>,
         perPage: Int,
         accountKey: String?,
-    ): Flow<TrackedItemsCacheEntry?> = dataStore.data
-        .map { prefs -> effectiveAccountKey(accountKey) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
-        .distinctUntilChanged()
-        .map { (targetAccount, raw) ->
-            val key = CacheKeyBuilders.trackedItemsKey(
-                accountKey = targetAccount,
-                filter = filter,
-                kind = kind,
-                watchedRepos = watchedRepos,
-                perPage = perPage,
-            )
-            decodeObservers.onDecodeTrackedItemsMap()
-            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
-            entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+    ): Flow<TrackedItemsCacheEntry?> =
+        dataStore.data
+            .map { prefs -> effectiveAccountKey(accountKey) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { (targetAccount, raw) ->
+                val key = CacheKeyBuilders.trackedItemsKey(
+                    accountKey = targetAccount,
+                    filter = filter,
+                    kind = kind,
+                    watchedRepos = watchedRepos,
+                    perPage = perPage,
+                )
+                decodeObservers.onDecodeTrackedItemsMap()
+                val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
+                entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getCachedTrackedItems(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -517,17 +520,15 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    private fun normalizeWatchedRepos(repos: List<String>): List<String> = repos.asSequence()
-        .map { it.trim() }
-        .filter { entry ->
-            val slash = entry.indexOf('/')
-            slash > 0 &&
-                slash < entry.lastIndex &&
-                entry.indexOf('/', slash + 1) == -1 &&
-                entry.none(Char::isWhitespace)
-        }
-        .distinctBy { it.lowercase() }
-        .toList()
+    private fun normalizeWatchedRepos(repos: List<String>): List<String> =
+        repos.asSequence()
+            .map { it.trim() }
+            .filter { entry ->
+                val slash = entry.indexOf('/')
+                slash > 0 && slash < entry.lastIndex && entry.indexOf('/', slash + 1) == -1 && entry.none(Char::isWhitespace)
+            }
+            .distinctBy { it.lowercase() }
+            .toList()
 
     private fun decodeWatchedRepos(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -546,7 +547,8 @@ class UserPreferencesDataStore internal constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
-    override suspend fun getTrackedWatchedRepos(): List<String> = trackedWatchedReposFlow.first()
+    override suspend fun getTrackedWatchedRepos(): List<String> =
+        trackedWatchedReposFlow.first()
 
     override suspend fun saveTrackedWatchedRepos(repos: List<String>) {
         val normalized = normalizeWatchedRepos(repos)
@@ -564,7 +566,10 @@ class UserPreferencesDataStore internal constructor(
         return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedFilter.fromStorageKey(raw)
     }
 
-    override suspend fun setWidgetTrackedFilter(widgetId: Int, filter: com.lithub.android.core.model.TrackedFilter?) {
+    override suspend fun setWidgetTrackedFilter(
+        widgetId: Int,
+        filter: com.lithub.android.core.model.TrackedFilter?,
+    ) {
         dataStore.edit { prefs ->
             val key = Keys.widgetTrackedFilterKey(widgetId)
             if (filter == null) {
@@ -580,7 +585,10 @@ class UserPreferencesDataStore internal constructor(
         return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedItemKind.fromStorageKey(raw)
     }
 
-    override suspend fun setWidgetTrackedKind(widgetId: Int, kind: com.lithub.android.core.model.TrackedItemKind?) {
+    override suspend fun setWidgetTrackedKind(
+        widgetId: Int,
+        kind: com.lithub.android.core.model.TrackedItemKind?,
+    ) {
         dataStore.edit { prefs ->
             val key = Keys.widgetTrackedKindKey(widgetId)
             if (kind == null) {
@@ -614,7 +622,10 @@ class UserPreferencesDataStore internal constructor(
     ): List<com.lithub.android.core.model.TrackedItemSummary> =
         getWidgetTrackedCache(appWidgetId, effectiveAccountKey(null))?.items.orEmpty()
 
-    override suspend fun getWidgetTrackedCache(appWidgetId: Int, accountKey: String): WidgetTrackedCacheEntry? {
+    override suspend fun getWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetTrackedCacheEntry? {
         val targetAccount = effectiveAccountKey(accountKey)
         val raw = dataStore.data.first()[Keys.widgetTrackedCacheKey(appWidgetId)].orEmpty()
         return CacheEnvelopeCodecs.decodeWidgetTracked(raw, targetAccount)
@@ -711,18 +722,6 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val accessTokenFlow: Flow<String?> = dataStore.data
-        .map { prefs -> prefs[Keys.ENCRYPTED_ACCESS_TOKEN] }
-        .distinctUntilChanged()
-        .map { encrypted ->
-            if (!encrypted.isNullOrBlank()) {
-                tokenCrypto.decrypt(encrypted, PURPOSE_ACCESS_TOKEN)
-            } else {
-                null
-            }
-        }
-        .distinctUntilChanged()
-
     override val oauthClientIdFlow: Flow<String?> = dataStore.data.map { prefs ->
         prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
     }.distinctUntilChanged()
@@ -807,7 +806,8 @@ class UserPreferencesDataStore internal constructor(
         prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] ?: false
     }.distinctUntilChanged()
 
-    override suspend fun getInboxNotificationPromptDismissed(): Boolean = inboxNotificationPromptDismissed.first()
+    override suspend fun getInboxNotificationPromptDismissed(): Boolean =
+        inboxNotificationPromptDismissed.first()
 
     override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
         dataStore.edit { prefs ->
@@ -886,10 +886,8 @@ class UserPreferencesDataStore internal constructor(
     }.distinctUntilChanged()
 
     override val dnsAutoRefreshIntervalMinutes: Flow<Int> = dataStore.data.map { prefs ->
-        (
-            prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-                ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
-            )
+        (prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
             .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
     }.distinctUntilChanged()
 
@@ -1008,11 +1006,10 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun getDnsAutoRefreshEnabled(): Boolean =
         dataStore.data.first()[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
 
-    override suspend fun getDnsAutoRefreshIntervalMinutes(): Int = (
-        dataStore.data.first()[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
-        )
-        .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+    override suspend fun getDnsAutoRefreshIntervalMinutes(): Int =
+        (dataStore.data.first()[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+            .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
 
     override suspend fun getDnsOptimizationSnapshotJson(): String? =
         dataStore.data.first()[Keys.DNS_OPTIMIZATION_SNAPSHOT_JSON]?.takeIf { it.isNotBlank() }
@@ -1103,7 +1100,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun getWidgetSpotlightCache(appWidgetId: Int, accountKey: String): WidgetSpotlightCacheEntry? {
+    override suspend fun getWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetSpotlightCacheEntry? {
         val targetAccount = effectiveAccountKey(accountKey)
         val raw = dataStore.data.first()[Keys.widgetSpotlightCacheKey(appWidgetId)].orEmpty()
         return CacheEnvelopeCodecs.decodeWidgetSpotlight(raw, targetAccount)
@@ -1140,7 +1140,8 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun getRepoNodeIdsCacheJson(): String? = dataStore.data.first()[Keys.REPO_NODE_IDS_CACHE_JSON]
+    override suspend fun getRepoNodeIdsCacheJson(): String? =
+        dataStore.data.first()[Keys.REPO_NODE_IDS_CACHE_JSON]
 
     override suspend fun setRepoNodeIdsCacheJson(json: String?) {
         dataStore.edit { prefs ->
@@ -1179,19 +1180,25 @@ class UserPreferencesDataStore internal constructor(
         dynamicKeys.forEach { remove(it) }
     }
 
-    override suspend fun setActiveEndpoint(host: String, apiBaseUrl: String, webBaseUrl: String) {
+    override suspend fun setActiveEndpoint(
+        host: String,
+        apiBaseUrl: String,
+        webBaseUrl: String,
+    ) {
         val normalizedHost = host.trim().ifEmpty { StoredAccount.DEFAULT_HOST }
         val normalizedApiBaseUrl = apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }
         val normalizedWebBaseUrl = webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }
-        tokenMutex.withLock {
-            dataStore.edit { prefs ->
-                prefs[Keys.ACTIVE_ENDPOINT_HOST] = normalizedHost
-                prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL] = normalizedApiBaseUrl
-                prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL] = normalizedWebBaseUrl
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                dataStore.edit { prefs ->
+                    prefs[Keys.ACTIVE_ENDPOINT_HOST] = normalizedHost
+                    prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL] = normalizedApiBaseUrl
+                    prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL] = normalizedWebBaseUrl
+                }
+                cachedHost = normalizedHost
+                cachedApiBaseUrl = normalizedApiBaseUrl
+                cachedWebBaseUrl = normalizedWebBaseUrl
             }
-            cachedHost = normalizedHost
-            cachedApiBaseUrl = normalizedApiBaseUrl
-            cachedWebBaseUrl = normalizedWebBaseUrl
         }
     }
 
@@ -1215,20 +1222,22 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun setAccessToken(token: String?) {
         val normalized = token?.takeIf { it.isNotBlank() }
-        tokenMutex.withLock {
-            val encryptedToken = normalized?.let {
-                tokenCrypto.encrypt(it, PURPOSE_ACCESS_TOKEN)
-            }
-            dataStore.edit { prefs ->
-                prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
-                if (encryptedToken == null) {
-                    prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
-                } else {
-                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedToken
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                val encryptedToken = normalized?.let {
+                    tokenCrypto.encrypt(it, PURPOSE_ACCESS_TOKEN)
                 }
+                dataStore.edit { prefs ->
+                    prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+                    if (encryptedToken == null) {
+                        prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
+                    } else {
+                        prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedToken
+                    }
+                }
+                cachedToken = normalized
+                tokenLoaded = true
             }
-            cachedToken = normalized
-            tokenLoaded = true
         }
     }
 
@@ -1244,82 +1253,84 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override suspend fun setCachedUser(user: GitHubUser?) {
-        tokenMutex.withLock {
-            if (user == null) {
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                if (user == null) {
+                    dataStore.edit { prefs ->
+                        prefs.remove(Keys.USER_LOGIN)
+                        prefs.remove(Keys.USER_NAME)
+                        prefs.remove(Keys.USER_AVATAR_URL)
+                        prefs.remove(Keys.USER_BIO)
+                        prefs.remove(Keys.USER_PUBLIC_REPOS)
+                        prefs.remove(Keys.USER_FOLLOWERS)
+                    }
+                    return@withLock
+                }
+
+                ensureAccountsLoadedLocked()
+                val activeToken = cachedToken
+                val nextState = if (!activeToken.isNullOrBlank()) {
+                    val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
+                    val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
+                    val account = existing?.copy(
+                        login = user.login,
+                        displayName = user.name.takeIf { it.isNotBlank() },
+                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                        accessToken = activeToken,
+                    ) ?: StoredAccount(
+                        login = user.login,
+                        displayName = user.name.takeIf { it.isNotBlank() },
+                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                        accessToken = activeToken,
+                        authMethod = "token",
+                        host = cachedHost,
+                        apiBaseUrl = cachedApiBaseUrl,
+                        webBaseUrl = cachedWebBaseUrl,
+                    )
+                    MultiAccountStoreLogic.addOrUpdate(
+                        MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),
+                        account,
+                    )
+                } else {
+                    null
+                }
+
+                val encryptedAccounts = nextState?.let { state ->
+                    val encoded = MultiAccountStoreLogic.encode(state.accounts)
+                    if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+                }
+
                 dataStore.edit { prefs ->
-                    prefs.remove(Keys.USER_LOGIN)
-                    prefs.remove(Keys.USER_NAME)
-                    prefs.remove(Keys.USER_AVATAR_URL)
-                    prefs.remove(Keys.USER_BIO)
-                    prefs.remove(Keys.USER_PUBLIC_REPOS)
-                    prefs.remove(Keys.USER_FOLLOWERS)
+                    prefs[Keys.USER_LOGIN] = user.login
+                    prefs[Keys.USER_NAME] = user.name
+                    prefs[Keys.USER_AVATAR_URL] = user.avatarUrl
+                    prefs[Keys.USER_BIO] = user.bio
+                    prefs[Keys.USER_PUBLIC_REPOS] = user.publicRepos
+                    prefs[Keys.USER_FOLLOWERS] = user.followers
+                    if (nextState != null && encryptedAccounts != null) {
+                        writeAccountRegistryToPrefs(prefs, nextState, encryptedAccounts)
+                    }
                 }
-                return@withLock
-            }
 
-            ensureAccountsLoadedLocked()
-            val activeToken = cachedToken
-            val nextState = if (!activeToken.isNullOrBlank()) {
-                val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
-                val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
-                val account = existing?.copy(
-                    login = user.login,
-                    displayName = user.name.takeIf { it.isNotBlank() },
-                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                    accessToken = activeToken,
-                ) ?: StoredAccount(
-                    login = user.login,
-                    displayName = user.name.takeIf { it.isNotBlank() },
-                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                    accessToken = activeToken,
-                    authMethod = "token",
-                    host = cachedHost,
-                    apiBaseUrl = cachedApiBaseUrl,
-                    webBaseUrl = cachedWebBaseUrl,
-                )
-                MultiAccountStoreLogic.addOrUpdate(
-                    MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),
-                    account,
-                )
-            } else {
-                null
-            }
-
-            val encryptedAccounts = nextState?.let { state ->
-                val encoded = MultiAccountStoreLogic.encode(state.accounts)
-                if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
-            }
-
-            dataStore.edit { prefs ->
-                prefs[Keys.USER_LOGIN] = user.login
-                prefs[Keys.USER_NAME] = user.name
-                prefs[Keys.USER_AVATAR_URL] = user.avatarUrl
-                prefs[Keys.USER_BIO] = user.bio
-                prefs[Keys.USER_PUBLIC_REPOS] = user.publicRepos
-                prefs[Keys.USER_FOLLOWERS] = user.followers
-                if (nextState != null && encryptedAccounts != null) {
-                    writeAccountRegistryToPrefs(prefs, nextState, encryptedAccounts)
+                if (nextState != null) {
+                    _accounts.value = nextState.accounts
+                    _activeAccountLogin.value = nextState.activeAccountLogin
+                    _activeAccountKey.value = nextState.activeAccountKey
                 }
-            }
-
-            if (nextState != null) {
-                _accounts.value = nextState.accounts
-                _activeAccountLogin.value = nextState.activeAccountLogin
-                _activeAccountKey.value = nextState.activeAccountKey
             }
         }
     }
 
-    override suspend fun getPendingPkceSession(): PendingPkceSession? {
+    override suspend fun getPendingPkceSession(): PendingPkceSession? = withContext(ioDispatcher) {
         val prefs = dataStore.data.first()
-        val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return null
-        val encryptedVerifier = prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return null
+        val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val encryptedVerifier = prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return@withContext null
         val verifier = tokenCrypto.decrypt(encryptedVerifier, PURPOSE_PKCE_VERIFIER)?.takeIf { it.isNotBlank() }
-            ?: return null
-        val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return null
-        val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return null
-        val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return null
-        return PendingPkceSession(
+            ?: return@withContext null
+        val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return@withContext null
+        PendingPkceSession(
             clientId = clientId,
             codeVerifier = verifier,
             state = state,
@@ -1329,29 +1340,33 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
-        val encryptedVerifier = session?.let {
-            tokenCrypto.encrypt(it.codeVerifier, PURPOSE_PKCE_VERIFIER)
-        }
-        dataStore.edit { prefs ->
-            if (session == null) {
-                prefs.remove(Keys.PKCE_CLIENT_ID)
-                prefs.remove(Keys.PKCE_CODE_VERIFIER)
-                prefs.remove(Keys.PKCE_STATE)
-                prefs.remove(Keys.PKCE_REDIRECT_URI)
-                prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
-            } else {
-                prefs[Keys.PKCE_CLIENT_ID] = session.clientId
-                prefs[Keys.PKCE_CODE_VERIFIER] = encryptedVerifier!!
-                prefs[Keys.PKCE_STATE] = session.state
-                prefs[Keys.PKCE_REDIRECT_URI] = session.redirectUri
-                prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] = session.createdAtEpochMs
+        withContext(ioDispatcher) {
+            val encryptedVerifier = session?.let {
+                tokenCrypto.encrypt(it.codeVerifier, PURPOSE_PKCE_VERIFIER)
+            }
+            dataStore.edit { prefs ->
+                if (session == null) {
+                    prefs.remove(Keys.PKCE_CLIENT_ID)
+                    prefs.remove(Keys.PKCE_CODE_VERIFIER)
+                    prefs.remove(Keys.PKCE_STATE)
+                    prefs.remove(Keys.PKCE_REDIRECT_URI)
+                    prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
+                } else {
+                    prefs[Keys.PKCE_CLIENT_ID] = session.clientId
+                    prefs[Keys.PKCE_CODE_VERIFIER] = encryptedVerifier!!
+                    prefs[Keys.PKCE_STATE] = session.state
+                    prefs[Keys.PKCE_REDIRECT_URI] = session.redirectUri
+                    prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] = session.createdAtEpochMs
+                }
             }
         }
     }
 
     override suspend fun clearAuthSession() {
-        tokenMutex.withLock {
-            clearAuthSessionLocked()
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                clearAuthSessionLocked()
+            }
         }
     }
 
@@ -1414,10 +1429,8 @@ class UserPreferencesDataStore internal constructor(
             val dnsOnly = prefs[Keys.DNS_ONLY_MODE]
                 ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
             val dnsAutoEnabled = prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
-            val dnsAutoInterval = (
-                prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-                    ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
-                )
+            val dnsAutoInterval = (prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+                ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
                 .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
             cachedDohEnabled = doh
             cachedSniDisguiseEnabled = sni
@@ -1528,110 +1541,122 @@ class UserPreferencesDataStore internal constructor(
             return cachedToken?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present)
                 ?: TokenReadResult.Missing
         }
-        return tokenMutex.withLock {
-            val transientError = ensureAccountsLoadedLocked()
-            if (transientError != null || !accountsLoaded) {
-                return@withLock TokenReadResult.TransientError(transientError)
-            }
-            if (tokenLoaded) {
-                return@withLock cachedToken?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present)
-                    ?: TokenReadResult.Missing
-            }
-            val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
-            val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
-            if (encrypted.isNullOrBlank()) {
-                cachedToken = null
-                tokenLoaded = true
-                return@withLock TokenReadResult.Missing
-            }
-            when (val decrypted = tokenCrypto.decryptResult(encrypted, PURPOSE_ACCESS_TOKEN)) {
-                is TokenDecryptResult.Success -> {
-                    cachedToken = decrypted.plaintext
+        return withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                val transientError = ensureAccountsLoadedLocked()
+                if (transientError != null || !accountsLoaded) {
+                    return@withLock TokenReadResult.TransientError(transientError)
+                }
+                if (tokenLoaded) {
+                    return@withLock cachedToken?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present)
+                        ?: TokenReadResult.Missing
+                }
+                val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
+                val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
+                if (encrypted.isNullOrBlank()) {
+                    cachedToken = null
                     tokenLoaded = true
-                    TokenReadResult.Present(decrypted.plaintext)
+                    return@withLock TokenReadResult.Missing
                 }
-                TokenDecryptResult.PermanentFailure -> {
-                    clearAuthSessionLocked()
-                    TokenReadResult.Missing
-                }
-                is TokenDecryptResult.TransientFailure -> {
-                    // Keep persisted ciphertext intact and leave tokenLoaded = false so a later call can retry.
-                    TokenReadResult.TransientError(decrypted.cause)
+                when (val decrypted = tokenCrypto.decryptResult(encrypted, PURPOSE_ACCESS_TOKEN)) {
+                    is TokenDecryptResult.Success -> {
+                        cachedToken = decrypted.plaintext
+                        tokenLoaded = true
+                        TokenReadResult.Present(decrypted.plaintext)
+                    }
+                    TokenDecryptResult.PermanentFailure -> {
+                        clearAuthSessionLocked()
+                        TokenReadResult.Missing
+                    }
+                    is TokenDecryptResult.TransientFailure -> {
+                        // Keep persisted ciphertext intact and leave tokenLoaded = false so a later call can retry.
+                        TokenReadResult.TransientError(decrypted.cause)
+                    }
                 }
             }
         }
     }
 
     override suspend fun addOrUpdateAccount(account: StoredAccount) {
-        tokenMutex.withLock {
-            ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
-            val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
-            val active = nextState.activeAccount ?: return@withLock
-            val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
-            persistStateAndActiveAccountLocked(
-                state = nextState,
-                active = active,
-                cachedUser = null,
-                clearProfileStats = accountChanged,
-            )
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+                val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
+                val active = nextState.activeAccount ?: return@withLock
+                val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
+                persistStateAndActiveAccountLocked(
+                    state = nextState,
+                    active = active,
+                    cachedUser = null,
+                    clearProfileStats = accountChanged,
+                )
+            }
         }
     }
 
     override suspend fun commitSignedInAccount(account: StoredAccount, user: GitHubUser) {
-        tokenMutex.withLock {
-            ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
-            val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
-            val active = nextState.activeAccount ?: return@withLock
-            val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
-            persistStateAndActiveAccountLocked(
-                state = nextState,
-                active = active,
-                cachedUser = user,
-                clearProfileStats = accountChanged,
-            )
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+                val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
+                val active = nextState.activeAccount ?: return@withLock
+                val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
+                persistStateAndActiveAccountLocked(
+                    state = nextState,
+                    active = active,
+                    cachedUser = user,
+                    clearProfileStats = accountChanged,
+                )
+            }
         }
     }
 
     override suspend fun switchAccount(login: String): Boolean = switchAccount(login, host = null)
 
     override suspend fun switchAccount(login: String, host: String?): Boolean {
-        return tokenMutex.withLock {
-            ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
-            val (nextState, target) = MultiAccountStoreLogic.switchAccount(currentState, login, host)
-            if (target == null) return@withLock false
-            val changed = currentState.activeAccount?.accountKey != target.accountKey
-            persistStateAndActiveAccountLocked(
-                state = nextState,
-                active = target,
-                cachedUser = null,
-                clearProfileStats = changed,
-            )
-            true
+        return withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+                val (nextState, target) = MultiAccountStoreLogic.switchAccount(currentState, login, host)
+                if (target == null) return@withLock false
+                val changed = currentState.activeAccount?.accountKey != target.accountKey
+                persistStateAndActiveAccountLocked(
+                    state = nextState,
+                    active = target,
+                    cachedUser = null,
+                    clearProfileStats = changed,
+                )
+                true
+            }
         }
     }
 
     override suspend fun removeAccount(login: String): StoredAccount? = removeAccount(login, host = null)
 
-    override suspend fun removeAccount(login: String, host: String?): StoredAccount? = tokenMutex.withLock {
-        ensureAccountsLoadedLocked()
-        val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
-        val previousActiveKey = currentState.activeAccount?.accountKey
-        val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login, host)
-        val removedWasActive = previousActiveKey != null && nextActive?.accountKey != previousActiveKey
-        when {
-            nextActive == null -> clearAuthSessionLocked()
-            removedWasActive -> persistStateAndActiveAccountLocked(
-                state = nextState,
-                active = nextActive,
-                cachedUser = null,
-                clearProfileStats = true,
-            )
-            else -> persistAccountRegistryLocked(nextState)
+    override suspend fun removeAccount(login: String, host: String?): StoredAccount? {
+        return withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+                val previousActiveKey = currentState.activeAccount?.accountKey
+                val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login, host)
+                val removedWasActive = previousActiveKey != null && nextActive?.accountKey != previousActiveKey
+                when {
+                    nextActive == null -> clearAuthSessionLocked()
+                    removedWasActive -> persistStateAndActiveAccountLocked(
+                        state = nextState,
+                        active = nextActive,
+                        cachedUser = null,
+                        clearProfileStats = true,
+                    )
+                    else -> persistAccountRegistryLocked(nextState)
+                }
+                nextActive
+            }
         }
-        nextActive
     }
 
     private suspend fun migrateLegacyPlaintextTokenLocked(initialPrefs: Preferences): Preferences {
@@ -1922,11 +1947,12 @@ object ContributionCalendarCacheCodec {
         )
     }
 
-    private fun encodeWeeks(calendar: ContributionCalendar): String = calendar.weeks.joinToString(";") { week ->
-        week.joinToString(",") { day ->
-            "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+    private fun encodeWeeks(calendar: ContributionCalendar): String =
+        calendar.weeks.joinToString(";") { week ->
+            week.joinToString(",") { day ->
+                "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+            }
         }
-    }
 
     private fun decodeWeeks(body: String): List<List<ContributionDay>> {
         if (body.isBlank()) return emptyList()
@@ -2022,13 +2048,7 @@ internal object CacheEnvelopeCodecs {
                     val perPage = obj["perPage"]?.jsonPrimitive?.intOrNull ?: 20
                     val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return@forEach
                     val itemsEl = obj["items"] ?: return@forEach
-                    val items =
-                        trackedItemsJson.decodeFromJsonElement<
-                            List<
-                                com.lithub.android.core.model
-                                    .TrackedItemSummary,
-                                >,
-                            >(itemsEl)
+                    val items = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
                     put(
                         key,
                         TrackedItemsCacheEntry(
@@ -2063,8 +2083,7 @@ internal object CacheEnvelopeCodecs {
             if (!storedAccount.equals(expectedAccountKey, ignoreCase = true)) return null
             val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return null
             val itemsEl = obj["items"] ?: return null
-            val items =
-                trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
+            val items = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
             WidgetTrackedCacheEntry(
                 accountKey = storedAccount,
                 updatedAtEpochMs = updatedAt,

@@ -44,8 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
@@ -63,23 +63,23 @@ private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
  * When [LocalReducedMotion] is active, skips the infinite transition so placeholders stay static.
  */
 @Composable
-fun LitHubShimmerGroup(content: @Composable () -> Unit) {
+fun LitHubShimmerGroup(
+    content: @Composable () -> Unit,
+) {
     if (LocalReducedMotion.current) {
         CompositionLocalProvider(LocalShimmerProgress provides null, content = content)
         return
     }
     val transition = rememberInfiniteTransition(label = "lithubShimmerGroup")
-    val progressState =
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = 1250, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "lithubShimmerGroupOffset",
-        )
+    val progressState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "lithubShimmerGroupOffset",
+    )
     CompositionLocalProvider(LocalShimmerProgress provides progressState, content = content)
 }
 
@@ -89,15 +89,17 @@ fun LitHubShimmerGroup(content: @Composable () -> Unit) {
  * Renders a static [baseColor] fill without an infinite transition when [LocalReducedMotion] is active.
  */
 @Composable
-fun LitHubShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp)) {
+fun LitHubShimmerBox(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(0.dp),
+) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
     val reducedMotion = LocalReducedMotion.current
 
     if (reducedMotion) {
         Box(
-            modifier =
-            modifier
+            modifier = modifier
                 .clip(shape)
                 .drawWithCache {
                     onDrawBehind {
@@ -110,38 +112,33 @@ fun LitHubShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCorner
 
     val highlightColor = extended.shimmerHighlight
 
-    val progressState: State<Float> =
-        LocalShimmerProgress.current ?: run {
-            val transition = rememberInfiniteTransition(label = "lithubShimmer")
-            transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1250, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-                label = "lithubShimmerOffset",
-            )
-        }
+    val progressState: State<Float> = LocalShimmerProgress.current ?: run {
+        val transition = rememberInfiniteTransition(label = "lithubShimmer")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1250, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "lithubShimmerOffset",
+        )
+    }
 
     Box(
-        modifier =
-        modifier
+        modifier = modifier
             .clip(shape)
             .drawWithCache {
                 val bandWidth = (size.width * 0.65f).coerceAtLeast(160f)
-                val highlightBrush =
-                    Brush.linearGradient(
-                        colors =
-                        listOf(
-                            Color.Transparent,
-                            highlightColor,
-                            Color.Transparent,
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(x = bandWidth, y = size.height * 0.35f),
-                    )
+                val highlightBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        highlightColor,
+                        Color.Transparent,
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(x = bandWidth, y = size.height * 0.35f),
+                )
                 onDrawBehind {
                     drawRect(color = baseColor)
                     val progress = progressState.value
@@ -162,13 +159,16 @@ fun LitHubShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCorner
  * Powered by a single shared shimmer transition across all rows.
  */
 @Composable
-fun LitHubListSkeleton(itemCount: Int = 5, modifier: Modifier = Modifier) {
+fun LitHubListSkeleton(
+    itemCount: Int = 5,
+    modifier: Modifier = Modifier,
+    showDividers: Boolean = true,
+) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             repeat(itemCount) { index ->
                 Row(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -183,22 +183,20 @@ fun LitHubListSkeleton(itemCount: Int = 5, modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         LitHubShimmerBox(
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
                                 .height(14.dp),
                             shape = RoundedCornerShape(0.dp),
                         )
                         LitHubShimmerBox(
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
                                 .height(11.dp),
                             shape = RoundedCornerShape(0.dp),
                         )
                     }
                 }
-                if (index < itemCount - 1) {
+                if (showDividers && index < itemCount - 1) {
                     LitHubHairlineDivider(startIndent = 62.dp, endIndent = 16.dp)
                 }
             }
@@ -212,7 +210,9 @@ fun LitHubListSkeleton(itemCount: Int = 5, modifier: Modifier = Modifier) {
  * Runs on a single shared shimmer clock with zero floating box padding.
  */
 @Composable
-fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
+fun LitHubTodaySkeleton(
+    modifier: Modifier = Modifier,
+) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             SkeletonSectionHeader(
@@ -223,14 +223,7 @@ fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
                 SkeletonCompactRow(
                     iconSize = 20.dp,
                     iconShape = CircleShape,
-                    titleWidth =
-                    if (index == 0) {
-                        0.72f
-                    } else if (index == 1) {
-                        0.58f
-                    } else {
-                        0.64f
-                    },
+                    titleWidth = if (index == 0) 0.72f else if (index == 1) 0.58f else 0.64f,
                     subtitleWidth = if (index == 0) 0.44f else 0.52f,
                     dividerIndent = 48.dp,
                     showDivider = index < 2,
@@ -245,14 +238,7 @@ fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
                 SkeletonCompactRow(
                     iconSize = 22.dp,
                     iconShape = RoundedCornerShape(0.dp),
-                    titleWidth =
-                    if (index == 0) {
-                        0.46f
-                    } else if (index == 1) {
-                        0.56f
-                    } else {
-                        0.40f
-                    },
+                    titleWidth = if (index == 0) 0.46f else if (index == 1) 0.56f else 0.40f,
                     subtitleWidth = if (index == 1) 0.80f else 0.66f,
                     dividerIndent = 16.dp,
                     showDivider = index < 2,
@@ -267,14 +253,7 @@ fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
                 SkeletonCompactRow(
                     iconSize = 30.dp,
                     iconShape = CircleShape,
-                    titleWidth =
-                    if (index == 0) {
-                        0.76f
-                    } else if (index == 1) {
-                        0.62f
-                    } else {
-                        0.70f
-                    },
+                    titleWidth = if (index == 0) 0.76f else if (index == 1) 0.62f else 0.70f,
                     subtitleWidth = if (index == 0) 0.50f else 0.38f,
                     dividerIndent = 58.dp,
                     showDivider = index < 2,
@@ -288,12 +267,13 @@ fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
  * Flat edge-to-edge skeleton matching the Repo overview hero section (owner/name, description, stats).
  */
 @Composable
-fun LitHubRepoHeroSkeleton(modifier: Modifier = Modifier) {
+fun LitHubRepoHeroSkeleton(
+    modifier: Modifier = Modifier,
+) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             Column(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -307,23 +287,20 @@ fun LitHubRepoHeroSkeleton(modifier: Modifier = Modifier) {
                         shape = CircleShape,
                     )
                     LitHubShimmerBox(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth(0.56f)
                             .height(18.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                 }
                 LitHubShimmerBox(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .height(12.dp),
                     shape = RoundedCornerShape(0.dp),
                 )
                 LitHubShimmerBox(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth(0.62f)
                         .height(12.dp),
                     shape = RoundedCornerShape(0.dp),
@@ -334,22 +311,19 @@ fun LitHubRepoHeroSkeleton(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LitHubShimmerBox(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .width(64.dp)
                             .height(20.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                     LitHubShimmerBox(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .width(64.dp)
                             .height(20.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                     LitHubShimmerBox(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .width(56.dp)
                             .height(20.dp),
                         shape = RoundedCornerShape(0.dp),
@@ -365,61 +339,55 @@ fun LitHubRepoHeroSkeleton(modifier: Modifier = Modifier) {
  * Calm flat edge-to-edge markdown / README shimmer placeholder.
  */
 @Composable
-fun LitHubMarkdownSkeleton(modifier: Modifier = Modifier) {
+fun LitHubMarkdownSkeleton(
+    modifier: Modifier = Modifier,
+) {
     LitHubShimmerGroup {
         Column(
-            modifier =
-            modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.46f)
                     .height(20.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.95f)
                     .height(12.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.88f)
                     .height(12.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.62f)
                     .height(12.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             Spacer(modifier = Modifier.height(6.dp))
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.36f)
                     .height(16.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.90f)
                     .height(12.dp),
                 shape = RoundedCornerShape(0.dp),
             )
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(0.74f)
                     .height(12.dp),
                 shape = RoundedCornerShape(0.dp),
@@ -432,29 +400,29 @@ fun LitHubMarkdownSkeleton(modifier: Modifier = Modifier) {
  * Flat edge-to-edge code diff shimmer skeleton with tinted full-width `codeWell` blocks.
  */
 @Composable
-fun LitHubDiffSkeleton(hunkCount: Int = 2, modifier: Modifier = Modifier) {
+fun LitHubDiffSkeleton(
+    hunkCount: Int = 2,
+    modifier: Modifier = Modifier,
+) {
     val lineWidths = floatArrayOf(0.58f, 0.82f, 0.66f, 0.44f, 0.78f, 0.52f, 0.70f)
     val extended = LitHubTheme.extendedColors
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             repeat(hunkCount) { hunk ->
                 Box(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     LitHubShimmerBox(
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth(if (hunk == 0) 0.52f else 0.44f)
                             .height(14.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                 }
                 Column(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .background(extended.codeWell)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -466,15 +434,13 @@ fun LitHubDiffSkeleton(hunkCount: Int = 2, modifier: Modifier = Modifier) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             LitHubShimmerBox(
-                                modifier =
-                                Modifier
+                                modifier = Modifier
                                     .width(24.dp)
                                     .height(10.dp),
                                 shape = RoundedCornerShape(0.dp),
                             )
                             LitHubShimmerBox(
-                                modifier =
-                                Modifier
+                                modifier = Modifier
                                     .fillMaxWidth(((width + (hunk * 0.07f)) % 0.88f).coerceAtLeast(0.28f))
                                     .height(11.dp),
                                 shape = RoundedCornerShape(0.dp),
@@ -494,26 +460,27 @@ fun LitHubDiffSkeleton(hunkCount: Int = 2, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SkeletonSectionHeader(labelWidth: Float, trailingWidth: Float?, modifier: Modifier = Modifier) {
+private fun SkeletonSectionHeader(
+    labelWidth: Float,
+    trailingWidth: Float?,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier =
-        modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LitHubShimmerBox(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth(labelWidth)
                 .height(10.dp),
             shape = RoundedCornerShape(0.dp),
         )
         if (trailingWidth != null) {
             LitHubShimmerBox(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth(trailingWidth)
                     .height(10.dp),
                 shape = RoundedCornerShape(0.dp),
@@ -533,8 +500,7 @@ private fun SkeletonCompactRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -549,15 +515,13 @@ private fun SkeletonCompactRow(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 LitHubShimmerBox(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth(titleWidth)
                         .height(13.dp),
                     shape = RoundedCornerShape(0.dp),
                 )
                 LitHubShimmerBox(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth(subtitleWidth)
                         .height(10.dp),
                     shape = RoundedCornerShape(0.dp),
@@ -583,8 +547,7 @@ fun LitHubEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier =
-        modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -616,8 +579,7 @@ fun LitHubEmptyState(
             FilledTonalButton(
                 onClick = onAction,
                 shape = RoundedCornerShape(0.dp),
-                colors =
-                ButtonDefaults.filledTonalButtonColors(
+                colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),
@@ -665,8 +627,7 @@ fun LitHubErrorState(
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier =
-        modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -697,14 +658,12 @@ fun LitHubErrorState(
             OutlinedButton(
                 onClick = onRetry,
                 shape = RoundedCornerShape(0.dp),
-                border =
-                BorderStroke(
+                border = BorderStroke(
                     if (contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp,
                     extended.cardBorder,
                 ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                colors =
-                ButtonDefaults.outlinedButtonColors(
+                colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.cardSurface,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),
@@ -790,59 +749,4 @@ fun resolveLoadableSectionState(
     !errorMessage.isNullOrBlank() -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
     isEmpty -> LitHubLoadableSectionState.EMPTY
     else -> LitHubLoadableSectionState.CONTENT
-}
-
-/**
- * Shared state container enforcing mutual exclusion between loading, empty-with-error
- * ([LitHubErrorState]), cached-with-error ([LitHubSyncErrorBanner] plus content),
- * genuine empty ([LitHubEmptyState]), and normal content.
- */
-@Composable
-fun LitHubLoadableSection(
-    isLoading: Boolean,
-    isEmpty: Boolean,
-    errorMessage: String?,
-    onRetry: (() -> Unit)? = null,
-    errorTitle: String = "Something went wrong",
-    bannerTitle: String = "Sync failed",
-    retryLabel: String = "Retry",
-    modifier: Modifier = Modifier,
-    loadingContent: @Composable () -> Unit,
-    emptyContent: @Composable () -> Unit,
-    errorContent: @Composable (message: String) -> Unit = { message ->
-        LitHubErrorState(
-            title = errorTitle,
-            message = message,
-            retryLabel = retryLabel,
-            onRetry = onRetry,
-        )
-    },
-    errorBannerContent: @Composable (message: String) -> Unit = { message ->
-        LitHubSyncErrorBanner(
-            title = bannerTitle,
-            message = message,
-            retryLabel = retryLabel,
-            onRetry = onRetry,
-        )
-    },
-    content: @Composable () -> Unit,
-) {
-    val state =
-        resolveLoadableSectionState(
-            isLoading = isLoading,
-            isEmpty = isEmpty,
-            errorMessage = errorMessage,
-        )
-    Column(modifier = modifier) {
-        when (state) {
-            LitHubLoadableSectionState.LOADING -> loadingContent()
-            LitHubLoadableSectionState.ERROR_EMPTY -> errorContent(errorMessage.orEmpty())
-            LitHubLoadableSectionState.CONTENT_WITH_ERROR -> {
-                errorBannerContent(errorMessage.orEmpty())
-                content()
-            }
-            LitHubLoadableSectionState.EMPTY -> emptyContent()
-            LitHubLoadableSectionState.CONTENT -> content()
-        }
-    }
 }

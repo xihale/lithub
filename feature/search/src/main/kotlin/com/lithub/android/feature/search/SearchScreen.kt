@@ -3,10 +3,13 @@ package com.lithub.android.feature.search
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,11 +39,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -79,7 +84,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -98,45 +105,46 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
-import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatRelativeTime
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
-import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.UserSummary
@@ -696,30 +704,32 @@ private fun rememberQualifierHighlightTransformation(
     parsedQuery: ParsedSearchQuery,
     qualifierColor: Color,
     qualifierBackground: Color,
-): VisualTransformation = remember(parsedQuery, qualifierColor, qualifierBackground) {
-    VisualTransformation { text ->
-        if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
-            TransformedText(text, OffsetMapping.Identity)
-        } else {
-            val styled = buildAnnotatedString {
-                append(text.text)
-                for (q in parsedQuery.qualifiers) {
-                    val start = q.startIndex.coerceIn(0, text.text.length)
-                    val end = q.endIndex.coerceIn(start, text.text.length)
-                    if (end > start) {
-                        addStyle(
-                            style = SpanStyle(
-                                color = qualifierColor,
-                                background = qualifierBackground,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            start = start,
-                            end = end,
-                        )
+): VisualTransformation {
+    return remember(parsedQuery, qualifierColor, qualifierBackground) {
+        VisualTransformation { text ->
+            if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
+                TransformedText(text, OffsetMapping.Identity)
+            } else {
+                val styled = buildAnnotatedString {
+                    append(text.text)
+                    for (q in parsedQuery.qualifiers) {
+                        val start = q.startIndex.coerceIn(0, text.text.length)
+                        val end = q.endIndex.coerceIn(start, text.text.length)
+                        if (end > start) {
+                            addStyle(
+                                style = SpanStyle(
+                                    color = qualifierColor,
+                                    background = qualifierBackground,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                start = start,
+                                end = end,
+                            )
+                        }
                     }
                 }
+                TransformedText(styled, OffsetMapping.Identity)
             }
-            TransformedText(styled, OffsetMapping.Identity)
         }
     }
 }
@@ -831,11 +841,8 @@ private fun SearchInputBar(
             }
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = fadeIn(
-                    motionScheme.fastEffectsSpec(),
-                ) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
-                exit =
-                fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
+                enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
             ) {
                 LitHubIconButton(
                     onClick = onClear,
@@ -1924,207 +1931,197 @@ internal fun ExploreTopicPickerSheet(
                                 .weight(1f),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
-                            if (trimmedQuery.isEmpty()) {
-                                item(key = "sheet-header-featured") {
-                                    LitHubSectionHeader(
-                                        title = stringResource(R.string.search_featured_on_github),
-                                        modifier = Modifier.padding(horizontal = 4.dp),
-                                    )
-                                }
-                            } else if (customSlugCandidate.isNotEmpty() && !hasExactSlugMatch) {
-                                item(key = "sheet-custom-slug") {
-                                    Row(
+                        if (trimmedQuery.isEmpty()) {
+                            item(key = "sheet-header-featured") {
+                                LitHubSectionHeader(
+                                    title = stringResource(R.string.search_featured_on_github),
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                            }
+                        } else if (customSlugCandidate.isNotEmpty() && !hasExactSlugMatch) {
+                            item(key = "sheet-custom-slug") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectCustomSlug(customSlugCandidate) }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onSelectCustomSlug(customSlugCandidate) }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            .size(30.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.LocalOffer,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.search_filter_by_topic,
-                                                    customSlugCandidate,
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.search_use_custom_topic,
-                                                    customSlugCandidate,
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = extended.textTertiary,
-                                            )
-                                        }
                                         Icon(
-                                            imageVector = LitHubIcons.ArrowForward,
+                                            imageVector = LitHubIcons.LocalOffer,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }
-                                }
-                            }
-
-                            if (topics.isEmpty() && !isLoading) {
-                                item(key = "sheet-empty") {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.search_no_curated_topics,
-                                            trimmedQuery,
-                                            customSlugCandidate,
-                                        ),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.search_filter_by_topic, customSlugCandidate),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.search_use_custom_topic, customSlugCandidate),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extended.textTertiary,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = LitHubIcons.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                            } else {
-                                itemsIndexed(
-                                    items = topics,
-                                    key = { _, topic -> "sheet_topic:${topic.id}" },
-                                    contentType = { _, _ -> "sheet_topic" },
-                                ) { index, topic ->
-                                    val selected = selectedTopic?.id == topic.id
-                                    val accent = topicAccentColor(topic)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .clickable { onSelectTopic(topic) }
-                                            .padding(horizontal = 20.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .background(accent.copy(alpha = 0.14f), CircleShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (topic.language != null) {
-                                                LitHubLanguageDot(language = topic.language, size = 10.dp)
-                                            } else {
-                                                Icon(
-                                                    imageVector = topicIcon(topic),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp),
-                                                    tint = accent,
-                                                )
-                                            }
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    text = topic.label,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                    color = if (selected) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    },
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "#${topic.id}",
-                                                    style = LitHubMonoMetaTextStyle.copy(
-                                                        fontSize = 11.sp,
-                                                        color = extended.textTertiary,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (topic.subtitle.isNotBlank() && topic.subtitle != "#${topic.id}") {
-                                                Text(
-                                                    text = topic.subtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = LitHubIcons.CheckCircle,
-                                                contentDescription = stringResource(R.string.search_selected_cd),
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    }
-                                    if (index < topics.lastIndex) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                    }
-                                }
                             }
+                        }
 
-                            if (isLoadingMore) {
-                                item(key = "sheet-load-more") {
+                        if (topics.isEmpty() && !isLoading) {
+                            item(key = "sheet-empty") {
+                                Text(
+                                    text = stringResource(R.string.search_no_curated_topics, trimmedQuery, customSlugCandidate),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = topics,
+                                key = { _, topic -> "sheet_topic:${topic.id}" },
+                                contentType = { _, _ -> "sheet_topic" },
+                            ) { index, topic ->
+                                val selected = selectedTopic?.id == topic.id
+                                val accent = topicAccentColor(topic)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        )
+                                        .clickable { onSelectTopic(topic) }
+                                        .padding(horizontal = 20.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 12.dp),
+                                            .size(30.dp)
+                                            .background(accent.copy(alpha = 0.14f), CircleShape),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary,
+                                        if (topic.language != null) {
+                                            LitHubLanguageDot(language = topic.language, size = 10.dp)
+                                        } else {
+                                            Icon(
+                                                imageVector = topicIcon(topic),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = accent,
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = topic.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "#${topic.id}",
+                                                style = LitHubMonoMetaTextStyle.copy(
+                                                    fontSize = 11.sp,
+                                                    color = extended.textTertiary,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (topic.subtitle.isNotBlank() && topic.subtitle != "#${topic.id}") {
+                                            Text(
+                                                text = topic.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = LitHubIcons.CheckCircle,
+                                            contentDescription = stringResource(R.string.search_selected_cd),
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                 }
-                            } else if (error != null && topics.isNotEmpty()) {
-                                item(key = "sheet-topics-error", contentType = "error") {
-                                    LitHubSyncErrorBanner(
-                                        title = "Couldn't load more topics",
-                                        message = error?.asString().orEmpty(),
-                                        retryLabel = stringResource(R.string.search_action_retry),
-                                        onRetry = onRetry,
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                if (index < topics.lastIndex) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+                            }
+                        }
+
+                        if (isLoadingMore) {
+                            item(key = "sheet-load-more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                            }
+                        } else if (error != null && topics.isNotEmpty()) {
+                            item(key = "sheet-topics-error", contentType = "error") {
+                                LitHubSyncErrorBanner(
+                                    title = "Couldn't load more topics",
+                                    message = error.asString(),
+                                    retryLabel = stringResource(R.string.search_action_retry),
+                                    onRetry = onRetry,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -2373,13 +2370,7 @@ private fun ExploreDiscoveryFeed(
                             "Pick a topic above or type a query to search GitHub."
                         },
                         icon = LitHubIcons.Explore,
-                        actionLabel = if (selectedTopic !=
-                            null
-                        ) {
-                            stringResource(R.string.search_topic_action, selectedTopic.label)
-                        } else {
-                            stringResource(R.string.search_action_refresh)
-                        },
+                        actionLabel = if (selectedTopic != null) stringResource(R.string.search_topic_action, selectedTopic.label) else stringResource(R.string.search_action_refresh),
                         onAction = {
                             if (selectedTopic != null) {
                                 onSearchTopic(selectedTopic)
@@ -2527,14 +2518,11 @@ private fun ActiveSearchResultsPane(
                                 scopeName = if (uiState.organizationsOnly) "organizations" else "users",
                                 query = uiState.query,
                                 subtitleOverride = if (suggestReposScope) {
-                                    "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? Try searching " +
-                                        "Repositories instead."
+                                    "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? Try searching Repositories instead."
                                 } else {
                                     null
                                 },
-                                actionLabel = stringResource(
-                                    if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd,
-                                ),
+                                actionLabel = stringResource(if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd),
                                 onAction = if (suggestReposScope) {
                                     { onSwitchScope(SearchScope.REPOSITORIES) }
                                 } else {
@@ -2803,7 +2791,11 @@ private fun RepoResultCard(
 }
 
 @Composable
-private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun UserResultCard(
+    user: UserSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val badgeLabel = remember(user.type) {
         if (user.type.equals("Organization", ignoreCase = true)) "Organization" else "User"
@@ -2872,7 +2864,11 @@ private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Mod
 }
 
 @Composable
-private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun IssueResultCard(
+    issue: IssueSearchItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(issue.updatedAt) { formatRelativeTime(issue.updatedAt) }
     val repoMeta = remember(issue.repoFullName, issue.number) {
@@ -2892,9 +2888,7 @@ private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifie
     ) {
         Icon(
             imageVector = LitHubIcons.IssueOpened,
-            contentDescription = stringResource(
-                if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd,
-            ),
+            contentDescription = stringResource(if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp),
@@ -2952,7 +2946,11 @@ private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifie
 }
 
 @Composable
-private fun PrResultCard(pr: PrSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PrResultCard(
+    pr: PrSearchItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(pr.updatedAt) { formatRelativeTime(pr.updatedAt) }
     val repoMeta = remember(pr.repoFullName, pr.number) {
@@ -3034,7 +3032,11 @@ private fun PrResultCard(pr: PrSearchItem, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CodeMatchResultCard(
+    match: CodeSearchMatch,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
 
     Column(
@@ -3107,7 +3109,11 @@ private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, mod
 }
 
 @Composable
-private fun CommitResultCard(commit: CommitSearchResult, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CommitResultCard(
+    commit: CommitSearchResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(commit.committedAt) { formatRelativeTime(commit.committedAt) }
     val headline = remember(commit.message, commit.sha) {
@@ -3240,7 +3246,10 @@ private fun AutoPaginateEffect(
     }
 }
 
-private fun LazyListScope.paginationFooterItem(pagination: ScopePaginationState, onLoadMore: () -> Unit) {
+private fun LazyListScope.paginationFooterItem(
+    pagination: ScopePaginationState,
+    onLoadMore: () -> Unit,
+) {
     if (!pagination.isLoadingMore && pagination.loadMoreError == null) {
         return
     }

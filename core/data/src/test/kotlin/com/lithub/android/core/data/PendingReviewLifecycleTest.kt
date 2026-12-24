@@ -29,113 +29,70 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class PendingReviewLifecycleTest {
+
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
-
         override fun observeAll(): Flow<List<RepoEntity>> = state
-
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = MutableStateFlow(emptyList())
-
-        override fun observePinned(): Flow<List<RepoEntity>> = state
-
+        override fun observeCount(): Flow<Int> = MutableStateFlow(0)
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> = MutableStateFlow(emptyList())
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
-
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
-
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-
-        override suspend fun upsertAll(repos: List<RepoEntity>) {
-            state.value = repos
-        }
-
+        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
         override suspend fun toggleStar(repoId: String) = Unit
-
         override suspend fun count(): Int = state.value.size
-
-        override suspend fun deleteAll() {
-            state.value = emptyList()
-        }
+        override suspend fun deleteAll() { state.value = emptyList() }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
-
         override fun observeAll(): Flow<List<NotificationEntity>> = state
-
+        override fun observeUnreadCount(): Flow<Int> = MutableStateFlow(0)
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
-            state.value = notifications
-        }
-
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit
-
         override suspend fun unmarkDone(id: String) = Unit
-
         override suspend fun markDoneIds(ids: List<String>) = Unit
-
         override suspend fun toggleSaved(id: String) = Unit
-
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
-
         override suspend fun markRead(id: String) = Unit
-
         override suspend fun markReadIds(ids: List<String>) = Unit
-
         override suspend fun markUnread(id: String) = Unit
-
         override suspend fun markUnreadIds(ids: List<String>) = Unit
-
         override suspend fun markAllRead() = Unit
-
         override suspend fun count(): Int = state.value.size
-
-        override suspend fun deleteAll() {
-            state.value = emptyList()
-        }
+        override suspend fun deleteAll() { state.value = emptyList() }
     }
 
-    private class FakePreferences(var token: String? = "ghp_test", userLogin: String? = "reviewer1") :
-        UserPreferencesStore {
+    private class FakePreferences(
+        var token: String? = "ghp_test",
+        userLogin: String? = "reviewer1",
+    ) : UserPreferencesStore {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
-        override val cachedUserFlow: Flow<GitHubUser?> =
-            MutableStateFlow(
-                userLogin?.let {
-                    GitHubUser(
-                        login = it,
-                        name = it,
-                        avatarUrl = "",
-                        bio = "",
-                        publicRepos = 0,
-                        followers = 0,
-                    )
-                },
-            )
+        override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(
+            userLogin?.let {
+                GitHubUser(
+                    login = it,
+                    name = it,
+                    avatarUrl = "",
+                    bio = "",
+                    publicRepos = 0,
+                    followers = 0,
+                )
+            },
+        )
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.LIGHT)
-
         override fun observeCodeTheme(): Flow<CodeTheme> = MutableStateFlow(CodeTheme.VITESSE)
-
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
-
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
-
         override suspend fun getAccessToken(): String? = token
-
-        override suspend fun setAccessToken(token: String?) {
-            this.token = token
-        }
-
+        override suspend fun setAccessToken(token: String?) { this.token = token }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
-
         override suspend fun setCachedUser(user: GitHubUser?) = Unit
-
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
-
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-
-        override suspend fun clearAuthSession() {
-            token = null
-        }
+        override suspend fun clearAuthSession() { token = null }
     }
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =
@@ -159,44 +116,43 @@ class PendingReviewLifecycleTest {
 
     @Test
     fun getPendingPullRequestReview_returnsViewerPendingReviewAndUpdatesObservedFlow() = runBlocking {
-        val api =
-            fakeApi { method, _ ->
-                assertEquals("executeGraphQl", method)
-                parseJson(
-                    """
-                        {
-                          "data": {
-                            "repository": {
-                              "pullRequest": {
-                                "reviews": {
-                                  "nodes": [
-                                    {
-                                      "id": "PRR_other",
-                                      "databaseId": 100,
-                                      "body": "Other user draft",
-                                      "state": "PENDING",
-                                      "viewerDidAuthor": false,
-                                      "author": { "login": "someone_else" },
-                                      "comments": { "totalCount": 5 }
-                                    },
-                                    {
-                                      "id": "PRR_mine",
-                                      "databaseId": 200,
-                                      "body": "My draft summary",
-                                      "state": "PENDING",
-                                      "viewerDidAuthor": true,
-                                      "author": { "login": "reviewer1" },
-                                      "comments": { "totalCount": 2 }
-                                    }
-                                  ]
-                                }
-                              }
+        val api = fakeApi { method, _ ->
+            assertEquals("executeGraphQl", method)
+            parseJson(
+                """
+                {
+                  "data": {
+                    "repository": {
+                      "pullRequest": {
+                        "reviews": {
+                          "nodes": [
+                            {
+                              "id": "PRR_other",
+                              "databaseId": 100,
+                              "body": "Other user draft",
+                              "state": "PENDING",
+                              "viewerDidAuthor": false,
+                              "author": { "login": "someone_else" },
+                              "comments": { "totalCount": 5 }
+                            },
+                            {
+                              "id": "PRR_mine",
+                              "databaseId": 200,
+                              "body": "My draft summary",
+                              "state": "PENDING",
+                              "viewerDidAuthor": true,
+                              "author": { "login": "reviewer1" },
+                              "comments": { "totalCount": 2 }
                             }
-                          }
+                          ]
                         }
-                    """.trimIndent(),
-                )
-            }
+                      }
+                    }
+                  }
+                }
+                """.trimIndent(),
+            )
+        }
         val repository = repo(api)
 
         val result = repository.getPendingPullRequestReview("octocat", "hello-world", 42)
@@ -213,44 +169,42 @@ class PendingReviewLifecycleTest {
     @Test
     fun startPendingPullRequestReview_reusesExistingPendingReviewInsteadOfCreatingSecondOne() = runBlocking {
         var addReviewCalls = 0
-        val api =
-            fakeApi { method, args ->
-                assertEquals("executeGraphQl", method)
-                val req = args?.get(0) as GraphQlRequestDto
-                when {
-                    req.query.contains("states: [PENDING]") ->
-                        parseJson(
-                            """
+        val api = fakeApi { method, args ->
+            assertEquals("executeGraphQl", method)
+            val req = args?.get(0) as GraphQlRequestDto
+            when {
+                req.query.contains("states: [PENDING]") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "repository": {
+                          "pullRequest": {
+                            "reviews": {
+                              "nodes": [
                                 {
-                                  "data": {
-                                    "repository": {
-                                      "pullRequest": {
-                                        "reviews": {
-                                          "nodes": [
-                                            {
-                                              "id": "PRR_existing",
-                                              "databaseId": 301,
-                                              "body": "",
-                                              "state": "PENDING",
-                                              "viewerDidAuthor": true,
-                                              "author": { "login": "reviewer1" },
-                                              "comments": { "totalCount": 1 }
-                                            }
-                                          ]
-                                        }
-                                      }
-                                    }
-                                  }
+                                  "id": "PRR_existing",
+                                  "databaseId": 301,
+                                  "body": "",
+                                  "state": "PENDING",
+                                  "viewerDidAuthor": true,
+                                  "author": { "login": "reviewer1" },
+                                  "comments": { "totalCount": 1 }
                                 }
-                            """.trimIndent(),
-                        )
-                    req.query.contains("addPullRequestReview(") -> {
-                        addReviewCalls++
-                        error("Should not create a second pending review")
+                              ]
+                            }
+                          }
+                        }
+                      }
                     }
-                    else -> error("Unexpected GraphQL query: ${req.query}")
+                    """.trimIndent(),
+                )
+                req.query.contains("addPullRequestReview(") -> {
+                    addReviewCalls++
+                    error("Should not create a second pending review")
                 }
+                else -> error("Unexpected GraphQL query: ${req.query}")
             }
+        }
         val repository = repo(api)
 
         val result = repository.startPendingPullRequestReview("octocat", "hello-world", 42)
@@ -262,101 +216,95 @@ class PendingReviewLifecycleTest {
     @Test
     fun createPullRequestReviewThread_attachesToPendingReviewAndIncrementsCommentCount() = runBlocking {
         val capturedVars = mutableListOf<JsonObject?>()
-        val api =
-            fakeApi { method, args ->
-                if (method == "getPullRequest") {
-                    return@fakeApi GitHubPullRequestDto(nodeId = "PR_node_42", number = 42)
-                }
-                assertEquals("executeGraphQl", method)
-                val req = args?.get(0) as GraphQlRequestDto
-                capturedVars += req.variables
-                when {
-                    req.query.contains("states: [PENDING]") ->
-                        parseJson(
-                            """
-                                {
-                                  "data": {
-                                    "repository": {
-                                      "pullRequest": {
-                                        "reviews": { "nodes": [] }
-                                      }
-                                    }
-                                  }
-                                }
-                            """.trimIndent(),
-                        )
-                    req.query.contains("addPullRequestReview(") ->
-                        parseJson(
-                            """
-                                {
-                                  "data": {
-                                    "addPullRequestReview": {
-                                      "pullRequestReview": {
-                                        "id": "PRR_new_1",
-                                        "databaseId": 999,
-                                        "body": "",
-                                        "state": "PENDING",
-                                        "author": { "login": "reviewer1" },
-                                        "comments": { "totalCount": 0 }
-                                      }
-                                    }
-                                  }
-                                }
-                            """.trimIndent(),
-                        )
-                    req.query.contains("addPullRequestReviewThread(") ->
-                        parseJson(
-                            """
-                                {
-                                  "data": {
-                                    "addPullRequestReviewThread": {
-                                      "thread": {
-                                        "id": "PRRT_pending_1",
-                                        "isResolved": false,
-                                        "isOutdated": false,
-                                        "path": "src/Main.kt",
-                                        "line": 18,
-                                        "diffSide": "RIGHT",
-                                        "comments": {
-                                          "nodes": [
-                                            {
-                                              "id": "PRRC_1",
-                                              "databaseId": 5001,
-                                              "body": "Use val here",
-                                              "createdAt": "2026-01-01T00:00:00Z",
-                                              "state": "PENDING",
-                                              "pullRequestReview": { "id": "PRR_new_1", "state": "PENDING" },
-                                              "author": { "login": "reviewer1", "avatarUrl": "" }
-                                            }
-                                          ]
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                            """.trimIndent(),
-                        )
-                    else -> error("Unexpected GraphQL query: ${req.query}")
-                }
+        val api = fakeApi { method, args ->
+            if (method == "getPullRequest") {
+                return@fakeApi GitHubPullRequestDto(nodeId = "PR_node_42", number = 42)
             }
+            assertEquals("executeGraphQl", method)
+            val req = args?.get(0) as GraphQlRequestDto
+            capturedVars += req.variables
+            when {
+                req.query.contains("states: [PENDING]") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "repository": {
+                          "pullRequest": {
+                            "reviews": { "nodes": [] }
+                          }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+                req.query.contains("addPullRequestReview(") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "addPullRequestReview": {
+                          "pullRequestReview": {
+                            "id": "PRR_new_1",
+                            "databaseId": 999,
+                            "body": "",
+                            "state": "PENDING",
+                            "author": { "login": "reviewer1" },
+                            "comments": { "totalCount": 0 }
+                          }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+                req.query.contains("addPullRequestReviewThread(") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "addPullRequestReviewThread": {
+                          "thread": {
+                            "id": "PRRT_pending_1",
+                            "isResolved": false,
+                            "isOutdated": false,
+                            "path": "src/Main.kt",
+                            "line": 18,
+                            "diffSide": "RIGHT",
+                            "comments": {
+                              "nodes": [
+                                {
+                                  "id": "PRRC_1",
+                                  "databaseId": 5001,
+                                  "body": "Use val here",
+                                  "createdAt": "2026-01-01T00:00:00Z",
+                                  "state": "PENDING",
+                                  "pullRequestReview": { "id": "PRR_new_1", "state": "PENDING" },
+                                  "author": { "login": "reviewer1", "avatarUrl": "" }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+                else -> error("Unexpected GraphQL query: ${req.query}")
+            }
+        }
         val repository = repo(api)
 
         val started = repository.startPendingPullRequestReview("octocat", "hello-world", 42).getOrThrow()
         assertEquals("PRR_new_1", started.reviewId)
 
-        val thread =
-            repository
-                .createPullRequestReviewThread(
-                    owner = "octocat",
-                    repo = "hello-world",
-                    number = 42,
-                    path = "src/Main.kt",
-                    startLine = null,
-                    line = 18,
-                    side = "RIGHT",
-                    body = "Use val here",
-                    pullRequestReviewId = started.reviewId,
-                ).getOrThrow()
+        val thread = repository.createPullRequestReviewThread(
+            owner = "octocat",
+            repo = "hello-world",
+            number = 42,
+            path = "src/Main.kt",
+            startLine = null,
+            line = 18,
+            side = "RIGHT",
+            body = "Use val here",
+            pullRequestReviewId = started.reviewId,
+        ).getOrThrow()
 
         assertTrue(thread.isPending)
         assertTrue(thread.comments.single().isPending)
@@ -370,50 +318,46 @@ class PendingReviewLifecycleTest {
     fun submitAndDeletePendingPullRequestReview_executeGraphQlMutationsAndClearPendingCache() = runBlocking {
         val queries = mutableListOf<String>()
         val variables = mutableListOf<JsonObject?>()
-        val api =
-            fakeApi { method, args ->
-                assertEquals("executeGraphQl", method)
-                val req = args?.get(0) as GraphQlRequestDto
-                queries += req.query
-                variables += req.variables
-                when {
-                    req.query.contains("submitPullRequestReview(") ->
-                        parseJson(
-                            """
-                                {
-                                  "data": {
-                                    "submitPullRequestReview": {
-                                      "pullRequestReview": { "id": "PRR_1", "state": "APPROVED", "body": "Looks solid" }
-                                    }
-                                  }
-                                }
-                            """.trimIndent(),
-                        )
-                    req.query.contains("deletePullRequestReview(") ->
-                        parseJson(
-                            """
-                                {
-                                  "data": {
-                                    "deletePullRequestReview": {
-                                      "pullRequestReview": { "id": "PRR_2" }
-                                    }
-                                  }
-                                }
-                            """.trimIndent(),
-                        )
-                    else -> error("Unexpected query: ${req.query}")
-                }
+        val api = fakeApi { method, args ->
+            assertEquals("executeGraphQl", method)
+            val req = args?.get(0) as GraphQlRequestDto
+            queries += req.query
+            variables += req.variables
+            when {
+                req.query.contains("submitPullRequestReview(") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "submitPullRequestReview": {
+                          "pullRequestReview": { "id": "PRR_1", "state": "APPROVED", "body": "Looks solid" }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+                req.query.contains("deletePullRequestReview(") -> parseJson(
+                    """
+                    {
+                      "data": {
+                        "deletePullRequestReview": {
+                          "pullRequestReview": { "id": "PRR_2" }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+                else -> error("Unexpected query: ${req.query}")
             }
+        }
         val repository = repo(api)
 
-        val submitResult =
-            repository.submitPendingPullRequestReview(
-                repoFullName = "octocat/hello-world",
-                prNumber = 42,
-                pullRequestReviewId = "PRR_1",
-                event = "APPROVE",
-                body = "Looks solid",
-            )
+        val submitResult = repository.submitPendingPullRequestReview(
+            repoFullName = "octocat/hello-world",
+            prNumber = 42,
+            pullRequestReviewId = "PRR_1",
+            event = "APPROVE",
+            body = "Looks solid",
+        )
         assertTrue(submitResult.isSuccess)
         assertTrue(queries[0].contains("submitPullRequestReview"))
         assertEquals("PRR_1", variables[0]?.get("pullRequestReviewId")?.jsonPrimitive?.content)
@@ -421,12 +365,11 @@ class PendingReviewLifecycleTest {
         assertEquals("Looks solid", variables[0]?.get("body")?.jsonPrimitive?.content)
         assertNull(repository.observePendingPullRequestReview("octocat/hello-world", 42).first())
 
-        val deleteResult =
-            repository.deletePendingPullRequestReview(
-                repoFullName = "octocat/hello-world",
-                prNumber = 42,
-                pullRequestReviewId = "PRR_2",
-            )
+        val deleteResult = repository.deletePendingPullRequestReview(
+            repoFullName = "octocat/hello-world",
+            prNumber = 42,
+            pullRequestReviewId = "PRR_2",
+        )
         assertTrue(deleteResult.isSuccess)
         assertTrue(queries[1].contains("deletePullRequestReview"))
         assertEquals("PRR_2", variables[1]?.get("pullRequestReviewId")?.jsonPrimitive?.content)
@@ -440,9 +383,7 @@ class PendingReviewLifecycleTest {
 
         assertTrue(repository.getPendingPullRequestReview("octocat", "hello-world", 42).getOrNull() == null)
         assertTrue(repository.startPendingPullRequestReview("octocat", "hello-world", 42).isFailure)
-        assertTrue(
-            repository.submitPendingPullRequestReview("octocat/hello-world", 42, "PRR_1", "APPROVE", "").isFailure,
-        )
+        assertTrue(repository.submitPendingPullRequestReview("octocat/hello-world", 42, "PRR_1", "APPROVE", "").isFailure)
         assertTrue(repository.deletePendingPullRequestReview("octocat/hello-world", 42, "PRR_1").isFailure)
         assertFalse(repository.startPendingPullRequestReview("octocat", "hello-world", 42).isSuccess)
     }

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.search
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -15,7 +16,6 @@ import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GistSummary
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
@@ -169,9 +169,7 @@ class SearchViewModelTest {
             vm.clearQuery()
             vm.selectScope(SearchScope.REPOSITORIES)
             vm.selectHistoryEntry(entry)
-            awaitIdle {
-                vm.uiState.value.query == "compose" && vm.uiState.value.activeScope == SearchScope.PULL_REQUESTS
-            }
+            awaitIdle { vm.uiState.value.query == "compose" && vm.uiState.value.activeScope == SearchScope.PULL_REQUESTS }
             assertEquals(SearchScope.PULL_REQUESTS, vm.uiState.value.activeScope)
 
             val refreshedId = vm.uiState.value.searchHistory.first().id
@@ -221,6 +219,108 @@ class SearchViewModelTest {
             vm.loadNextPage()
             awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.codeMatches.size == 2 }
             assertEquals(2, vm.uiState.value.currentPage)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun usersPagination_appendsAndDeduplicatesByLogin() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.USERS)
+            vm.submitQuery("android")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("org-1"), page1State.users.map { it.login })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("org-1", "org-2"), page2State.users.map { it.login })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun issuesPagination_mapsAppendsAndDeduplicatesById() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.ISSUES)
+            vm.submitQuery("navigation")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("issue-1"), page1State.issues.map { it.id })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("issue-1", "issue-2"), page2State.issues.map { it.id })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun pullRequestsPagination_mapsAppendsDeduplicatesAndPreservesExistingOnEmptyPage() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.PULL_REQUESTS)
+            vm.submitQuery("compose")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("pr-1"), page1State.pullRequests.map { it.id })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("pr-1", "pr-2"), page2State.pullRequests.map { it.id })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+
+            // Verify empty incoming page on append keeps existing items unchanged
+            repo.returnEmptyNextPrPage = true
+            vm.submitQuery("compose-empty")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.currentPage == 1 }
+            assertEquals(listOf("pr-1"), vm.uiState.value.pullRequests.map { it.id })
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+            assertEquals(listOf("pr-1"), vm.uiState.value.pullRequests.map { it.id })
+            assertFalse(vm.uiState.value.hasNextPage)
+            assertNull(vm.uiState.value.loadMoreError)
         } finally {
             testScope.cancel()
         }
@@ -329,10 +429,7 @@ class SearchViewModelTest {
             // Fail page 2 first and verify error state preserves page 1 results
             repo.failNextRepoPage = true
             vm.loadMoreTrendingRepos()
-            awaitIdle {
-                !vm.uiState.value.trendingPagination.isLoadingMore &&
-                    vm.uiState.value.trendingPagination.loadMoreError != null
-            }
+            awaitIdle { !vm.uiState.value.trendingPagination.isLoadingMore && vm.uiState.value.trendingPagination.loadMoreError != null }
             assertEquals(1, vm.uiState.value.trendingRepos.size)
             assertTrue(vm.uiState.value.trendingPagination.hasNextPage)
 
@@ -636,11 +733,7 @@ class SearchViewModelTest {
             assertTrue(failedState.hasMoreTopics)
 
             vm.retryTopics()
-            awaitIdle {
-                !vm.uiState.value.isLoadingMoreTopics &&
-                    vm.uiState.value.topicsError == null &&
-                    !vm.uiState.value.hasMoreTopics
-            }
+            awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError == null && !vm.uiState.value.hasMoreTopics }
 
             val recoveredState = vm.uiState.value
             assertNull(recoveredState.topicsError)
@@ -672,6 +765,7 @@ private class FakeSearchRepository : LitHubRepository {
     var failNextRepoPage: Boolean = false
     var failNextRepoCall: Boolean = false
     var failNextTopicsPage: Int? = null
+    var returnEmptyNextPrPage: Boolean = false
     var repoPagedCallCount: Int = 0
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
@@ -681,8 +775,7 @@ private class FakeSearchRepository : LitHubRepository {
         sort: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> =
-        Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+    ): Result<PagedResult<RepoSummary>> = Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
     override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> {
         lastTrendingQuery = query
         lastTrendingSort = sort
@@ -782,15 +875,33 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<UserSummary>> {
         lastUserQuery = query
+        val type = if (query.contains("type:org")) "Organization" else "User"
+        val items = if (page == 1) {
+            listOf(
+                UserSummary(
+                    login = "org-1",
+                    avatarUrl = "",
+                    type = type,
+                ),
+            )
+        } else {
+            listOf(
+                // Overlap page-1 login to verify deduplication
+                UserSummary(
+                    login = "org-1",
+                    avatarUrl = "",
+                    type = type,
+                ),
+                UserSummary(
+                    login = "org-$page",
+                    avatarUrl = "",
+                    type = type,
+                ),
+            )
+        }
         return Result.success(
             PagedResult(
-                items = listOf(
-                    UserSummary(
-                        login = "org-$page",
-                        avatarUrl = "",
-                        type = if (query.contains("type:org")) "Organization" else "User",
-                    ),
-                ),
+                items = items,
                 page = page,
                 hasNextPage = page < 2,
             ),
@@ -806,19 +917,44 @@ private class FakeSearchRepository : LitHubRepository {
     ): Result<PagedResult<IssueSummary>> {
         lastIssueQuery = query
         lastIssueSort = sort
+        val items = if (page == 1) {
+            listOf(
+                IssueSummary(
+                    id = "issue-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 1,
+                    title = "Issue 1",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+            )
+        } else {
+            listOf(
+                // Overlap page-1 issue to verify deduplication after mapping
+                IssueSummary(
+                    id = "issue-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 1,
+                    title = "Issue 1",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+                IssueSummary(
+                    id = "issue-$page",
+                    owner = "lithub",
+                    repo = "android",
+                    number = page,
+                    title = "Issue $page",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+            )
+        }
         return Result.success(
             PagedResult(
-                items = listOf(
-                    IssueSummary(
-                        id = "issue-$page",
-                        owner = "lithub",
-                        repo = "android",
-                        number = page,
-                        title = "Issue $page",
-                        state = "OPEN",
-                        author = "alice",
-                    ),
-                ),
+                items = items,
                 page = page,
                 hasNextPage = page < 2,
             ),
@@ -831,9 +967,36 @@ private class FakeSearchRepository : LitHubRepository {
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> = Result.success(
-        PagedResult(
-            items = listOf(
+    ): Result<PagedResult<IssueSummary>> {
+        val items = when {
+            page == 1 -> listOf(
+                IssueSummary(
+                    id = "pr-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 101,
+                    title = "PR 1",
+                    state = "OPEN",
+                    author = "bob",
+                    isPullRequest = true,
+                ),
+            )
+            returnEmptyNextPrPage -> {
+                returnEmptyNextPrPage = false
+                emptyList()
+            }
+            else -> listOf(
+                // Overlap page-1 PR to verify deduplication after mapping
+                IssueSummary(
+                    id = "pr-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 101,
+                    title = "PR 1",
+                    state = "OPEN",
+                    author = "bob",
+                    isPullRequest = true,
+                ),
                 IssueSummary(
                     id = "pr-$page",
                     owner = "lithub",
@@ -844,11 +1007,16 @@ private class FakeSearchRepository : LitHubRepository {
                     author = "bob",
                     isPullRequest = true,
                 ),
+            )
+        }
+        return Result.success(
+            PagedResult(
+                items = items,
+                page = page,
+                hasNextPage = page < 2,
             ),
-            page = page,
-            hasNextPage = page < 2,
-        ),
-    )
+        )
+    }
 
     override suspend fun searchCodePaged(
         query: String,
@@ -939,7 +1107,6 @@ private class FakeSearchRepository : LitHubRepository {
     }
 
     // --- Unused LitHubRepository members ---
-    override fun observePinnedRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeAllRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> = flowOf(null)
     override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = flowOf(emptyList())
@@ -954,22 +1121,12 @@ private class FakeSearchRepository : LitHubRepository {
     override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
     override suspend fun setCodeTheme(theme: CodeTheme) {}
     override suspend fun toggleStar(owner: String, name: String) {}
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun toggleNotificationSaved(notificationId: String) {}
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
-    override suspend fun postPullRequestComment(
-        repoFullName: String,
-        prNumber: Int,
-        body: String,
-    ): Result<TimelineComment> = TODO()
-    override suspend fun submitPullRequestReview(
-        repoFullName: String,
-        prNumber: Int,
-        event: String,
-        body: String,
-    ): Result<Unit> = TODO()
+    override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> = TODO()
+    override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> = TODO()
     override suspend fun mergePullRequest(
         repoFullName: String,
         prNumber: Int,
@@ -977,16 +1134,9 @@ private class FakeSearchRepository : LitHubRepository {
         commitTitle: String?,
         commitMessage: String?,
     ): Result<Unit> = TODO()
-    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> =
-        TODO()
-    override suspend fun getRepoDirectoryContents(
-        owner: String,
-        repo: String,
-        path: String,
-        ref: String?,
-    ): Result<List<RepoContentItem>> = TODO()
-    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> =
-        TODO()
+    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
+    override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
+    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
     override suspend fun clearLocalData() {}
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
@@ -995,8 +1145,7 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
     override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
     override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
-    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> =
-        TODO()
+    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> = TODO()
     override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> = TODO()
     override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = TODO()
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> = TODO()
@@ -1006,145 +1155,47 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = TODO()
     override suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
     override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
-    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> =
-        TODO()
+    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> = TODO()
     override suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail> = TODO()
     override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> = TODO()
     override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> = TODO()
-    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> =
-        TODO()
+    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> = TODO()
     override suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String> = TODO()
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = TODO()
     override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> = TODO()
-    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> =
-        TODO()
+    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
     override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
-    override suspend fun getRepoIssues(
-        owner: String,
-        repo: String,
-        state: String,
-        includePullRequests: Boolean,
-    ): Result<List<IssueSummary>> = TODO()
+    override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
-    override suspend fun updateIssue(
-        owner: String,
-        repo: String,
-        number: Int,
-        title: String?,
-        body: String?,
-        state: String?,
-        stateReason: String?,
-        assignees: List<String>?,
-        milestone: Int?,
-    ): Result<IssueDetail> = TODO()
-    override suspend fun postIssueComment(
-        owner: String,
-        repo: String,
-        number: Int,
-        body: String,
-    ): Result<TimelineComment> = TODO()
-    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
-        TODO()
-    override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> =
-        TODO()
-    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> =
-        TODO()
-    override suspend fun toggleIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        content: String,
-    ): Result<Boolean> = TODO()
-    override suspend fun updatePullRequest(
-        repoFullName: String,
-        prNumber: Int,
-        title: String?,
-        body: String?,
-        state: String?,
-    ): Result<PullRequestDetail> = TODO()
-    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-        TODO()
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
+    override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
+    override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
+    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> = TODO()
+    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
+    override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
+    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
     override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = TODO()
     override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = TODO()
-    override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> =
-        TODO()
-    override suspend fun setIssueLabels(
-        owner: String,
-        repo: String,
-        number: Int,
-        labels: List<String>,
-    ): Result<List<RepoLabel>> = TODO()
-    override suspend fun setIssueAssignees(
-        owner: String,
-        repo: String,
-        number: Int,
-        assignees: List<String>,
-    ): Result<IssueDetail> = TODO()
-    override suspend fun setIssueMilestone(
-        owner: String,
-        repo: String,
-        number: Int,
-        milestoneNumber: Int?,
-    ): Result<IssueDetail> = TODO()
-    override suspend fun requestPullRequestReviewers(
-        owner: String,
-        repo: String,
-        pullNumber: Int,
-        reviewers: List<String>,
-    ): Result<Unit> = TODO()
-    override suspend fun removePullRequestReviewers(
-        owner: String,
-        repo: String,
-        pullNumber: Int,
-        reviewers: List<String>,
-    ): Result<Unit> = TODO()
+    override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> = TODO()
+    override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> = TODO()
+    override suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail> = TODO()
+    override suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail> = TODO()
+    override suspend fun requestPullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
+    override suspend fun removePullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
-    override suspend fun getPullRequestReviewThreads(
-        owner: String,
-        repo: String,
-        number: Int,
-    ): Result<List<PullRequestReviewThread>> = TODO()
+    override suspend fun getPullRequestReviewThreads(owner: String, repo: String, number: Int): Result<List<PullRequestReviewThread>> = TODO()
     override suspend fun resolveReviewThread(threadId: String): Result<Unit> = TODO()
     override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = TODO()
-    override suspend fun updateIssueComment(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        body: String,
-    ): Result<TimelineComment> = TODO()
+    override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
-    override suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>> = TODO()
-    override suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
-    ): Result<Unit> = TODO()
-    override suspend fun toggleIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        content: String,
-    ): Result<Boolean> = TODO()
-    override suspend fun createPullRequest(
-        owner: String,
-        repo: String,
-        title: String,
-        body: String?,
-        head: String,
-        base: String,
-        draft: Boolean,
-    ): Result<PullRequestDetail> = TODO()
+    override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
+    override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
+    override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()
     override suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> = TODO()
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
-        TODO()
+    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> = TODO()
 }

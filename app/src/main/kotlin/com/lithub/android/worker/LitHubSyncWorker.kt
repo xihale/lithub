@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -29,15 +30,14 @@ import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
-class LitHubSyncWorker
-@AssistedInject
-constructor(
+class LitHubSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val repository: LitHubRepository,
     private val preferences: UserPreferencesDataStore,
     private val tokenRefresher: TokenRefresher,
 ) : CoroutineWorker(appContext, workerParams) {
+
     override suspend fun doWork(): Result {
         if (preferences.getAccessToken().isNullOrBlank()) {
             return Result.success()
@@ -50,13 +50,13 @@ constructor(
 
         // Best-effort replay of queued offline actions whenever background sync runs
         runCatching {
-            repository
-                .replayPendingActions()
+            repository.replayPendingActions()
                 .onSuccess { replayedCount ->
                     if (replayedCount > 0) {
                         Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
                     }
-                }.onFailure { error ->
+                }
+                .onFailure { error ->
                     Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
                 }
         }.onFailure { error ->
@@ -76,24 +76,21 @@ constructor(
         val nowMs = System.currentTimeMillis()
         val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
         val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
-        val cutoffMs =
-            if (lastNotifiedMs > 0L) {
-                lastNotifiedMs
-            } else {
-                nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())
-            }
+        val cutoffMs = if (lastNotifiedMs > 0L) {
+            lastNotifiedMs
+        } else {
+            nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())
+        }
 
         val unreadItems = syncResult.getOrDefault(emptyList())
-        val newHighPriorityItems =
-            unreadItems.filter { item ->
-                val itemTimestampMs =
-                    item.updatedAtEpochMs
-                        ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
-                item.isUnread &&
-                    !item.isDone &&
-                    isHighPriorityReason(item.reason) &&
-                    itemTimestampMs > cutoffMs
-            }
+        val newHighPriorityItems = unreadItems.filter { item ->
+            val itemTimestampMs = item.updatedAtEpochMs
+                ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
+            item.isUnread &&
+                !item.isDone &&
+                isHighPriorityReason(item.reason) &&
+                itemTimestampMs > cutoffMs
+        }
 
         if (newHighPriorityItems.isNotEmpty()) {
             postGroupedInboxNotifications(newHighPriorityItems)
@@ -113,35 +110,29 @@ constructor(
 
         val visibleItems = items.take(MAX_INDIVIDUAL_NOTIFICATIONS)
         visibleItems.forEach { item ->
-            val notificationId =
-                NOTIFICATION_ID_BASE +
-                    ((item.id.hashCode() and 0x7FFFFFFF) % NOTIFICATION_ID_RANGE)
-            val contentIntent =
-                buildPendingIntent(
-                    requestCode = notificationId,
-                    deepLinkUri = deepLinkUriFor(item),
-                )
-            val notification =
-                NotificationCompat
-                    .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
-                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                    .setContentTitle(item.title)
-                    .setContentText("${item.repoFullName} · ${reasonLabel(item.reason)}")
-                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setGroup(GROUP_KEY_INBOX_ALERTS)
-                    .setContentIntent(contentIntent)
-                    .build()
+            val notificationId = NOTIFICATION_ID_BASE +
+                ((item.id.hashCode() and 0x7FFFFFFF) % NOTIFICATION_ID_RANGE)
+            val contentIntent = buildPendingIntent(
+                requestCode = notificationId,
+                deepLinkUri = deepLinkUriFor(item),
+            )
+            val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(item.title)
+                .setContentText("${item.repoFullName} · ${reasonLabel(item.reason)}")
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setGroup(GROUP_KEY_INBOX_ALERTS)
+                .setContentIntent(contentIntent)
+                .build()
 
             notificationManager.notify(notificationId, notification)
         }
 
         if (items.size > 1) {
-            val inboxStyle =
-                NotificationCompat
-                    .InboxStyle()
-                    .setBigContentTitle("${items.size} new GitHub alerts")
+            val inboxStyle = NotificationCompat.InboxStyle()
+                .setBigContentTitle("${items.size} new GitHub alerts")
             visibleItems.forEach { item ->
                 inboxStyle.addLine("${item.repoFullName}: ${item.title}")
             }
@@ -149,24 +140,21 @@ constructor(
                 inboxStyle.setSummaryText("+${items.size - visibleItems.size} more in Inbox")
             }
 
-            val summaryIntent =
-                buildPendingIntent(
-                    requestCode = SUMMARY_NOTIFICATION_ID,
-                    deepLinkUri = INBOX_DEEP_LINK_URI,
-                )
-            val summaryNotification =
-                NotificationCompat
-                    .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
-                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                    .setContentTitle("${items.size} new GitHub alerts")
-                    .setContentText(visibleItems.first().title)
-                    .setStyle(inboxStyle)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setGroup(GROUP_KEY_INBOX_ALERTS)
-                    .setGroupSummary(true)
-                    .setContentIntent(summaryIntent)
-                    .build()
+            val summaryIntent = buildPendingIntent(
+                requestCode = SUMMARY_NOTIFICATION_ID,
+                deepLinkUri = INBOX_DEEP_LINK_URI,
+            )
+            val summaryNotification = NotificationCompat.Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle("${items.size} new GitHub alerts")
+                .setContentText(visibleItems.first().title)
+                .setStyle(inboxStyle)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setGroup(GROUP_KEY_INBOX_ALERTS)
+                .setGroupSummary(true)
+                .setContentIntent(summaryIntent)
+                .build()
 
             notificationManager.notify(SUMMARY_NOTIFICATION_ID, summaryNotification)
         }
@@ -174,11 +162,10 @@ constructor(
 
     private fun canPostNotifications(notificationManager: NotificationManager): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted =
-                ContextCompat.checkSelfPermission(
-                    applicationContext,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
+            val granted = ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return false
         }
         return notificationManager.areNotificationsEnabled()
@@ -186,25 +173,23 @@ constructor(
 
     private fun ensureInboxAlertChannel(notificationManager: NotificationManager) {
         if (notificationManager.getNotificationChannel(CHANNEL_ID_INBOX_ALERTS) != null) return
-        val channel =
-            NotificationChannel(
-                CHANNEL_ID_INBOX_ALERTS,
-                CHANNEL_NAME_INBOX_ALERTS,
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = CHANNEL_DESCRIPTION_INBOX_ALERTS
-            }
+        val channel = NotificationChannel(
+            CHANNEL_ID_INBOX_ALERTS,
+            CHANNEL_NAME_INBOX_ALERTS,
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = CHANNEL_DESCRIPTION_INBOX_ALERTS
+        }
         notificationManager.createNotificationChannel(channel)
     }
 
     private fun buildPendingIntent(requestCode: Int, deepLinkUri: String): PendingIntent {
-        val intent =
-            Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse(deepLinkUri),
-                applicationContext,
-                MainActivity::class.java,
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            deepLinkUri.toUri(),
+            applicationContext,
+            MainActivity::class.java,
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
         return PendingIntent.getActivity(
             applicationContext,
@@ -227,33 +212,31 @@ constructor(
         private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
         private const val MAX_RETRY_ATTEMPTS = 3
 
-        private val HIGH_PRIORITY_REASONS =
-            setOf(
-                NotificationReason.MENTION,
-                NotificationReason.TEAM_MENTION,
-                NotificationReason.REVIEW_REQUESTED,
-                NotificationReason.ASSIGN,
-                NotificationReason.SECURITY_ALERT,
-                NotificationReason.APPROVAL_REQUESTED,
-            )
+        private val HIGH_PRIORITY_REASONS = setOf(
+            NotificationReason.MENTION,
+            NotificationReason.TEAM_MENTION,
+            NotificationReason.REVIEW_REQUESTED,
+            NotificationReason.ASSIGN,
+            NotificationReason.SECURITY_ALERT,
+            NotificationReason.APPROVAL_REQUESTED,
+        )
 
-        internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
+        internal fun isHighPriorityReason(reason: NotificationReason): Boolean =
+            reason in HIGH_PRIORITY_REASONS
 
         internal fun deepLinkUriFor(item: NotificationItem): String {
             val number = item.subjectNumber
             return when (item.subjectType) {
-                "PullRequest" ->
-                    if (number != null && number > 0) {
-                        "https://github.com/${item.repoFullName}/pull/$number"
-                    } else {
-                        INBOX_DEEP_LINK_URI
-                    }
-                "Issue" ->
-                    if (number != null && number > 0) {
-                        "https://github.com/${item.repoFullName}/issues/$number"
-                    } else {
-                        INBOX_DEEP_LINK_URI
-                    }
+                "PullRequest" -> if (number != null && number > 0) {
+                    "https://github.com/${item.repoFullName}/pull/$number"
+                } else {
+                    INBOX_DEEP_LINK_URI
+                }
+                "Issue" -> if (number != null && number > 0) {
+                    "https://github.com/${item.repoFullName}/issues/$number"
+                } else {
+                    INBOX_DEEP_LINK_URI
+                }
                 "Release" -> "https://github.com/${item.repoFullName}/releases"
                 "CheckSuite", "WorkflowRun" -> "https://github.com/${item.repoFullName}/actions"
                 else -> INBOX_DEEP_LINK_URI
@@ -266,30 +249,17 @@ constructor(
             if (normalized == "just now") return nowMs
 
             val token = normalized.removeSuffix(" ago").trim()
-            val offsetMs =
-                when {
-                    token.endsWith("mo") ->
-                        token
-                            .removeSuffix("mo")
-                            .toLongOrNull()
-                            ?.let { TimeUnit.DAYS.toMillis(it * 30L) }
-                    token.endsWith("d") ->
-                        token
-                            .removeSuffix("d")
-                            .toLongOrNull()
-                            ?.let { TimeUnit.DAYS.toMillis(it) }
-                    token.endsWith("h") ->
-                        token
-                            .removeSuffix("h")
-                            .toLongOrNull()
-                            ?.let { TimeUnit.HOURS.toMillis(it) }
-                    token.endsWith("m") ->
-                        token
-                            .removeSuffix("m")
-                            .toLongOrNull()
-                            ?.let { TimeUnit.MINUTES.toMillis(it) }
-                    else -> null
-                } ?: return nowMs
+            val offsetMs = when {
+                token.endsWith("mo") -> token.removeSuffix("mo").toLongOrNull()
+                    ?.let { TimeUnit.DAYS.toMillis(it * 30L) }
+                token.endsWith("d") -> token.removeSuffix("d").toLongOrNull()
+                    ?.let { TimeUnit.DAYS.toMillis(it) }
+                token.endsWith("h") -> token.removeSuffix("h").toLongOrNull()
+                    ?.let { TimeUnit.HOURS.toMillis(it) }
+                token.endsWith("m") -> token.removeSuffix("m").toLongOrNull()
+                    ?.let { TimeUnit.MINUTES.toMillis(it) }
+                else -> null
+            } ?: return nowMs
 
             return (nowMs - offsetMs).coerceAtLeast(0L)
         }

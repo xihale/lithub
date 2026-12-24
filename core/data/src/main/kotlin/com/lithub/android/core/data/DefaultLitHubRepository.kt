@@ -1,7 +1,7 @@
 package com.lithub.android.core.data
 
-import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.ImageCacheCleaner
+import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.data.cache.SingleFlight
 import com.lithub.android.core.database.CacheKeyBuilders
@@ -13,6 +13,7 @@ import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.OfflinePendingActionEntity
+import com.lithub.android.core.database.OfflinePendingActionStatusUpdate
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SavedReplyEntity
@@ -21,17 +22,25 @@ import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.database.TrackedItemsCacheEntry
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.database.UserPreferencesStore
+import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
-import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.TopicSearchItem
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKey
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.buildTrackedRepoSearchQueries
+import com.lithub.android.core.model.buildTrackedSearchQuery
+import com.lithub.android.core.model.toTrackedItemSummary
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
@@ -54,8 +63,8 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
-import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -69,7 +78,6 @@ import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
-import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoStarListsState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
@@ -77,13 +85,10 @@ import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
-import com.lithub.android.core.model.TopicSearchItem
-import com.lithub.android.core.model.TrackedFilter
-import com.lithub.android.core.model.TrackedItemKey
-import com.lithub.android.core.model.TrackedItemKind
-import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
@@ -92,9 +97,6 @@ import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
-import com.lithub.android.core.model.buildTrackedRepoSearchQueries
-import com.lithub.android.core.model.buildTrackedSearchQuery
-import com.lithub.android.core.model.toTrackedItemSummary
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubCreateCommentRequestDto
 import com.lithub.android.core.network.GitHubCreateCommitCommentRequestDto
@@ -114,6 +116,7 @@ import com.lithub.android.core.network.GitHubLinkHeaderParser
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubNotificationDto
+import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubReplaceTopicsRequestDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
@@ -129,28 +132,11 @@ import com.lithub.android.core.network.GitHubUpdateReleaseRequestDto
 import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.GitHubUpsertFileRequestDto
 import com.lithub.android.core.network.GitHubWorkflowDispatchRequestDto
-import com.lithub.android.core.network.GraphQlRequestDto
-import com.lithub.android.core.network.HttpCacheController
-import com.lithub.android.core.network.LockIssueRequestDto
 import com.lithub.android.core.network.RepoPermissionsDto
-import dagger.Lazy
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
+import com.lithub.android.core.network.GraphQlRequestDto
+import com.lithub.android.core.network.LockIssueRequestDto
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -162,15 +148,39 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
+import dagger.Lazy
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Collections
+import java.util.Locale
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -270,6 +280,10 @@ class DefaultLitHubRepository private constructor(
     private val prDetailsCacheLock = Any()
     private val prDetailsCache = MutableStateFlow<Map<String, PullRequestDetail>>(emptyMap())
     private val prDetailsStoredAtMs = ConcurrentHashMap<String, Long>()
+    private val checkRunsScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val checkRunsJobs = ConcurrentHashMap<String, Job>()
+    private val prDetailLoadGeneration = AtomicLong(0L)
+    private val prDetailLatestGeneration = ConcurrentHashMap<String, Long>()
     private val diffFilesCacheLock = Any()
     private val diffFilesCache = MutableStateFlow<Map<String, List<DiffFile>>>(emptyMap())
     private val diffFilesStoredAtMs = ConcurrentHashMap<String, Long>()
@@ -277,45 +291,35 @@ class DefaultLitHubRepository private constructor(
     private val activityEventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
     private val followingEventsFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val refreshSingleFlight = SingleFlight<String>()
-
     @Volatile
     private var lastRefreshAllAtMs: Long = 0L
 
-    override fun observePinnedRepos(): Flow<List<RepoSummary>> = combine(
-        preferences.observePinnedRepoIds(),
-        repoDao.observeAllSummaries(),
-    ) { pinnedIds, allRepos ->
-        if (pinnedIds.isEmpty()) {
-            emptyList()
-        } else {
-            val byId = allRepos.associateBy { it.id }
-            pinnedIds.mapNotNull { id ->
-                byId[id]?.toModel()?.copy(isPinned = true)
-            }
-        }
-    }.distinctUntilChanged()
+    override fun observePinnedRepoIds(): Flow<List<String>> =
+        preferences.observePinnedRepoIds()
 
-    override fun observePinnedRepoIds(): Flow<List<String>> = preferences.observePinnedRepoIds()
-
-    override fun observeTrackedFilter(): Flow<TrackedFilter> = preferences.observeTrackedFilter()
+    override fun observeTrackedFilter(): Flow<TrackedFilter> =
+        preferences.observeTrackedFilter()
 
     override suspend fun setTrackedFilter(filter: TrackedFilter) {
         preferences.setTrackedFilter(filter)
     }
 
-    override fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = preferences.inboxNotificationPromptDismissed
+    override fun observeInboxNotificationPromptDismissed(): Flow<Boolean> =
+        preferences.inboxNotificationPromptDismissed
 
     override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
         preferences.setInboxNotificationPromptDismissed(dismissed)
     }
 
-    override fun observeTrackedKind(): Flow<TrackedItemKind> = preferences.observeTrackedKind()
+    override fun observeTrackedKind(): Flow<TrackedItemKind> =
+        preferences.observeTrackedKind()
 
     override suspend fun setTrackedKind(kind: TrackedItemKind) {
         preferences.setTrackedKind(kind)
     }
 
-    override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = preferences.observeManualTrackedItems()
+    override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> =
+        preferences.observeManualTrackedItems()
 
     override suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean {
         val current = preferences.observeManualTrackedItems().first()
@@ -330,19 +334,21 @@ class DefaultLitHubRepository private constructor(
         return !alreadyTracked
     }
 
-    override fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> = preferences.observeCachedTrackedItems()
+    override fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> =
+        preferences.observeCachedTrackedItems()
 
     override fun observeCachedTrackedItems(
         filter: TrackedFilter,
         kind: TrackedItemKind,
         watchedRepos: List<String>,
         perPage: Int,
-    ): Flow<List<TrackedItemSummary>> = preferences.observeCachedTrackedItems(
-        filter = filter,
-        kind = kind,
-        watchedRepos = watchedRepos,
-        perPage = perPage,
-    )
+    ): Flow<List<TrackedItemSummary>> =
+        preferences.observeCachedTrackedItems(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+        )
 
     override suspend fun getCachedTrackedItemsSnapshot(
         filter: TrackedFilter,
@@ -444,7 +450,8 @@ class DefaultLitHubRepository private constructor(
         }.distinctUntilChanged()
     }
 
-    override fun observeTrackedWatchedRepos(): Flow<List<String>> = preferences.trackedWatchedReposFlow
+    override fun observeTrackedWatchedRepos(): Flow<List<String>> =
+        preferences.trackedWatchedReposFlow
 
     override suspend fun saveTrackedWatchedRepos(repos: List<String>) {
         preferences.saveTrackedWatchedRepos(repos)
@@ -478,13 +485,12 @@ class DefaultLitHubRepository private constructor(
                 sort = "updated",
                 perPage = 100,
             ).filter { dto ->
-                !dto.archived &&
-                    (
-                        dto.permissions?.admin == true ||
-                            dto.permissions?.maintain == true ||
-                            dto.permissions?.push == true ||
-                            (!viewerLogin.isNullOrBlank() && dto.owner.login.equals(viewerLogin, ignoreCase = true))
-                        )
+                !dto.archived && (
+                    dto.permissions?.admin == true ||
+                        dto.permissions?.maintain == true ||
+                        dto.permissions?.push == true ||
+                        (!viewerLogin.isNullOrBlank() && dto.owner.login.equals(viewerLogin, ignoreCase = true))
+                    )
             }.sortedByDescending { it.updatedAt }
                 .map { dto -> dto.toSummary(isPinned = dto.id.toString() in pinnedIds) }
             preferences.saveMaintainedReposCache(accountKey, repos)
@@ -664,11 +670,7 @@ class DefaultLitHubRepository private constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Timber.w(
-                error,
-                "Failed to batch-fetch %d pinned items via GraphQL; falling back to REST",
-                filteredKeys.size,
-            )
+            Timber.w(error, "Failed to batch-fetch %d pinned items via GraphQL; falling back to REST", filteredKeys.size)
             return fetchManualTrackedItemsViaRest(filteredKeys)
         }
 
@@ -695,50 +697,51 @@ class DefaultLitHubRepository private constructor(
         return parsePinnedTrackedItemsGraphQlData(data, filteredKeys)
     }
 
-    private suspend fun fetchManualTrackedItemsViaRest(filteredKeys: List<TrackedItemKey>): List<TrackedItemSummary> =
-        coroutineScope {
-            filteredKeys.map { key ->
-                async {
-                    runCatchingLogged("Failed to fetch manually tracked item %s", key.stableKey) {
-                        if (key.isPullRequest) {
-                            val pr = apiService.getPullRequest(key.owner, key.repo, key.number)
-                            val state = when {
-                                pr.merged -> "MERGED"
-                                pr.state.equals("closed", ignoreCase = true) -> "CLOSED"
-                                else -> "OPEN"
-                            }
-                            TrackedItemSummary(
-                                owner = key.owner,
-                                repo = key.repo,
-                                number = pr.number,
-                                title = pr.title,
-                                state = state,
-                                isPullRequest = true,
-                                author = pr.user.login,
-                                updatedAt = formatRelativeIsoTime(pr.updatedAt.ifBlank { pr.createdAt }),
-                                labels = pr.labels.map { it.name },
-                                isPinnedManual = true,
-                            )
-                        } else {
-                            val issue = apiService.getIssue(key.owner, key.repo, key.number)
-                            TrackedItemSummary(
-                                owner = key.owner,
-                                repo = key.repo,
-                                number = issue.number,
-                                title = issue.title,
-                                state = issue.state.uppercase(),
-                                isPullRequest = issue.pullRequest != null,
-                                author = issue.user.login,
-                                updatedAt = formatRelativeIsoTime(issue.updatedAt.ifBlank { issue.createdAt }),
-                                labels = issue.labels.map { it.name },
-                                commentsCount = issue.comments,
-                                isPinnedManual = true,
-                            )
+    private suspend fun fetchManualTrackedItemsViaRest(
+        filteredKeys: List<TrackedItemKey>,
+    ): List<TrackedItemSummary> = coroutineScope {
+        filteredKeys.map { key ->
+            async {
+                runCatchingLogged("Failed to fetch manually tracked item %s", key.stableKey) {
+                    if (key.isPullRequest) {
+                        val pr = apiService.getPullRequest(key.owner, key.repo, key.number)
+                        val state = when {
+                            pr.merged -> "MERGED"
+                            pr.state.equals("closed", ignoreCase = true) -> "CLOSED"
+                            else -> "OPEN"
                         }
-                    }.getOrNull()
-                }
-            }.mapNotNull { it.await() }
-        }
+                        TrackedItemSummary(
+                            owner = key.owner,
+                            repo = key.repo,
+                            number = pr.number,
+                            title = pr.title,
+                            state = state,
+                            isPullRequest = true,
+                            author = pr.user.login,
+                            updatedAt = formatRelativeIsoTime(pr.updatedAt.ifBlank { pr.createdAt }),
+                            labels = pr.labels.map { it.name },
+                            isPinnedManual = true,
+                        )
+                    } else {
+                        val issue = apiService.getIssue(key.owner, key.repo, key.number)
+                        TrackedItemSummary(
+                            owner = key.owner,
+                            repo = key.repo,
+                            number = issue.number,
+                            title = issue.title,
+                            state = issue.state.uppercase(),
+                            isPullRequest = issue.pullRequest != null,
+                            author = issue.user.login,
+                            updatedAt = formatRelativeIsoTime(issue.updatedAt.ifBlank { issue.createdAt }),
+                            labels = issue.labels.map { it.name },
+                            commentsCount = issue.comments,
+                            isPinnedManual = true,
+                        )
+                    }
+                }.getOrNull()
+            }
+        }.mapNotNull { it.await() }
+    }
 
     override suspend fun setPinnedRepoIds(ids: List<String>) {
         val normalized = ids.asSequence()
@@ -775,25 +778,57 @@ class DefaultLitHubRepository private constructor(
         return !isCurrentlyPinned
     }
 
-    override fun observeAllRepos(): Flow<List<RepoSummary>> = combine(
-        repoDao.observeAllSummaries(),
-        preferences.observePinnedRepoIds(),
-    ) { list, pinnedIds ->
-        val pinnedSet = pinnedIds.toSet()
-        list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
-    }.distinctUntilChanged()
+    override fun observeAllRepos(): Flow<List<RepoSummary>> =
+        combine(
+            repoDao.observeAllSummaries(),
+            preferences.observePinnedRepoIds(),
+        ) { list, pinnedIds ->
+            val pinnedSet = pinnedIds.toSet()
+            list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
+        }.distinctUntilChanged()
 
-    override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> = combine(
-        repoDao.observeByFullName(owner, name),
-        preferences.observePinnedRepoIds(),
-    ) { entity, pinnedIds ->
-        entity?.toModel()?.copy(isPinned = entity.id in pinnedIds)
-    }.distinctUntilChanged()
+    override fun observeRepoCount(): Flow<Int> =
+        repoDao.observeCount().distinctUntilChanged()
 
-    override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = homeCacheDao?.observeActivePrSummaries()
-        ?.map { list -> list.map { it.toModel() } }
-        ?.distinctUntilChanged()
-        ?: pullRequestsFlow
+    override fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> {
+        val safeLimit = limit.coerceAtLeast(0)
+        if (safeLimit == 0) return flowOf(emptyList())
+        return combine(
+            repoDao.observeTopSummaries(safeLimit),
+            preferences.observePinnedRepoIds(),
+        ) { list, pinnedIds ->
+            val pinnedSet = pinnedIds.toSet()
+            list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
+        }.distinctUntilChanged()
+    }
+
+    override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> =
+        combine(
+            repoDao.observeByFullName(owner, name),
+            preferences.observePinnedRepoIds(),
+        ) { entity, pinnedIds ->
+            entity?.toModel()?.copy(isPinned = entity.id in pinnedIds)
+        }.distinctUntilChanged()
+
+    override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> =
+        homeCacheDao?.observeActivePrSummaries()
+            ?.map { list -> list.map { it.toModel() } }
+            ?.distinctUntilChanged()
+            ?: pullRequestsFlow
+
+    override fun observeActivePullRequestCount(): Flow<Int> =
+        (homeCacheDao?.observeActivePrCount()
+            ?: pullRequestsFlow.map { it.size })
+            .distinctUntilChanged()
+
+    override fun observeTopActivePullRequests(limit: Int): Flow<List<PullRequestDetail>> {
+        val safeLimit = limit.coerceAtLeast(0)
+        if (safeLimit == 0) return flowOf(emptyList())
+        return (homeCacheDao?.observeTopActivePrSummaries(safeLimit)
+            ?.map { list -> list.map { it.toModel() } }
+            ?: pullRequestsFlow.map { it.take(safeLimit) })
+            .distinctUntilChanged()
+    }
 
     override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> {
         val key = prCacheKey(repoFullName, number)
@@ -809,26 +844,31 @@ class DefaultLitHubRepository private constructor(
         }.distinctUntilChanged()
     }
 
-    override fun observeNotifications(): Flow<List<NotificationItem>> = notificationDao.observeAll().map { list ->
-        list.map { it.toModel() }
-    }.distinctUntilChanged()
+    override fun observeNotifications(): Flow<List<NotificationItem>> =
+        notificationDao.observeAll().map { list -> list.map { it.toModel() } }.distinctUntilChanged()
+
+    override fun observeUnreadNotificationCount(): Flow<Int> =
+        notificationDao.observeUnreadCount().distinctUntilChanged()
 
     override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> {
         val key = prCacheKey(repoFullName, prNumber)
         return diffFilesCache.map { it[key].orEmpty() }.distinctUntilChanged()
     }
 
-    override fun observeActivityEvents(): Flow<List<ActivityEvent>> = homeCacheDao?.observeActivityEvents()
-        ?.map { list -> list.map { it.toModel() } }
-        ?.distinctUntilChanged()
-        ?: activityEventsFlow
+    override fun observeActivityEvents(): Flow<List<ActivityEvent>> =
+        homeCacheDao?.observeActivityEvents()
+            ?.map { list -> list.map { it.toModel() } }
+            ?.distinctUntilChanged()
+            ?: activityEventsFlow
 
-    override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = homeCacheDao?.observeFollowingEvents()
-        ?.map { list -> list.map { it.toModel() } }
-        ?.distinctUntilChanged()
-        ?: followingEventsFlow
+    override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> =
+        homeCacheDao?.observeFollowingEvents()
+            ?.map { list -> list.map { it.toModel() } }
+            ?.distinctUntilChanged()
+            ?: followingEventsFlow
 
-    override suspend fun <T> withForceRefresh(block: suspend () -> T): T = httpCacheController.withForceRefresh(block)
+    override suspend fun <T> withForceRefresh(block: suspend () -> T): T =
+        httpCacheController.withForceRefresh(block)
 
     override fun searchCode(query: String): Flow<List<CodeSearchMatch>> {
         val trimmed = query.trim()
@@ -863,7 +903,8 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override fun searchRepos(query: String): Flow<List<RepoSummary>> = searchRepos(query = query, sort = null)
+    override fun searchRepos(query: String): Flow<List<RepoSummary>> =
+        searchRepos(query = query, sort = null)
 
     override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> {
         val trimmed = query.trim()
@@ -1038,7 +1079,10 @@ class DefaultLitHubRepository private constructor(
                 null
             } else {
                 async {
-                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner, repo) }
+                    getRepoMetadata(owner, repo, forceRefresh = forceRefresh)
+                        .onFailureCancellable { error ->
+                            Timber.w(error, "Failed to fetch repo permissions")
+                        }
                         .getOrNull()
                 }
             }
@@ -1061,19 +1105,7 @@ class DefaultLitHubRepository private constructor(
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
-            val checkSummaryDeferred = async {
-                if (prDto.head.sha.isNotBlank()) {
-                    runCatchingLogged("Failed to fetch check runs") {
-                        val runsDto = apiService.getCheckRuns(owner, repo, prDto.head.sha, perPage = 50)
-                        runsDto.checkRuns.toCheckSummary()
-                    }.getOrDefault(PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING))
-                } else {
-                    PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
-                }
-            }
-
             val comments = commentsDeferred.await()
-            val checkSummary = checkSummaryDeferred.await()
             val fetchedRepo = repoDeferred?.await()
             val repoPermissions = cachedPermissions ?: fetchedRepo?.permissions
             if (repoDeferred != null && repoPermissions != null) {
@@ -1081,34 +1113,125 @@ class DefaultLitHubRepository private constructor(
             }
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
+            val key = prCacheKey("$owner/$repo", number)
+            val initialChecks = prDetailsCache.value[key]?.checks
+                ?: PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
                 comments = comments,
-                checks = checkSummary,
+                checks = initialChecks,
                 repoPermissions = repoPermissions,
                 viewerLogin = viewerLogin,
             )
-            val key = prCacheKey("$owner/$repo", number)
-            putPrDetailCached(key, detail)
+            val loadGeneration = prDetailLoadGeneration.incrementAndGet()
+            synchronized(prDetailsCacheLock) {
+                prDetailLatestGeneration[key] = loadGeneration
+                prDetailsCache.update { it.putLru(key, detail) }
+                prDetailsStoredAtMs[key] = clock()
+                pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+            }
             pullRequestsFlow.update { list ->
-                val exists = list.any {
-                    it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number
-                }
+                val exists = list.any { it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number }
                 if (exists) {
-                    list.map {
-                        if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) &&
-                            it.number == number
-                        ) {
-                            detail
-                        } else {
-                            it
-                        }
-                    }
+                    list.map { if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number) detail else it }
                 } else {
                     list
                 }
             }
+            checkRunsJobs.remove(key)?.cancel()
+            if (prDto.head.sha.isNotBlank()) {
+                launchCheckRunsRefresh(
+                    key = key,
+                    owner = owner,
+                    repo = repo,
+                    number = number,
+                    headSha = prDto.head.sha,
+                    loadGeneration = loadGeneration,
+                )
+            }
             detail
+        }
+    }
+
+    private fun launchCheckRunsRefresh(
+        key: String,
+        owner: String,
+        repo: String,
+        number: Int,
+        headSha: String,
+        loadGeneration: Long,
+    ) {
+        val job = checkRunsScope.launch {
+            val checkSummary = runCatchingLogged("Failed to fetch check runs") {
+                val runsDto = apiService.getCheckRuns(owner, repo, headSha, perPage = 50)
+                runsDto.checkRuns.toCheckSummary()
+            }.getOrNull() ?: return@launch
+
+            val updated = synchronized(prDetailsCacheLock) {
+                if (prDetailLatestGeneration[key] != loadGeneration) {
+                    false
+                } else {
+                    var didUpdate = false
+                    prDetailsCache.update { cache ->
+                        val existing = cache[key] ?: return@update cache
+                        didUpdate = true
+                        cache.putLru(key, existing.copy(checks = checkSummary))
+                    }
+                    pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+                    didUpdate
+                }
+            }
+            if (updated) {
+                pullRequestsFlow.update { list ->
+                    val exists = list.any {
+                        it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number
+                    }
+                    if (exists) {
+                        list.map {
+                            if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number) {
+                                it.copy(checks = checkSummary)
+                            } else {
+                                it
+                            }
+                        }
+                    } else {
+                        list
+                    }
+                }
+            }
+        }
+        checkRunsJobs[key] = job
+        job.invokeOnCompletion {
+            checkRunsJobs.remove(key, job)
+        }
+    }
+
+    private fun cancelAllCheckRunsJobs() {
+        val jobs = checkRunsJobs.values.toList()
+        checkRunsJobs.clear()
+        prDetailLatestGeneration.clear()
+        jobs.forEach { it.cancel() }
+    }
+
+    private suspend fun getRepoMetadata(
+        owner: String,
+        repo: String,
+        forceRefresh: Boolean = httpCacheController.isForceRefreshActive,
+    ): Result<GitHubRepoDto> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val repoKey = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}"
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_metadata",
+            cache = memoryCache.repoMetadata,
+            key = repoKey,
+            forceRefresh = forceRefresh,
+        ) {
+            apiService.getRepo(cleanOwner, cleanRepo).also { dto ->
+                dto.permissions?.let { repoPermissionsCache[repoKey] = it }
+                    ?: repoPermissionsCache.remove(repoKey)
+            }
         }
     }
 
@@ -1201,33 +1324,32 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> =
-        runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
-            val target = repoDao.getByFullName(owner, name)
-            val currentlyStarred = target?.isStarred ?: false
-            val toggledLocal = target != null && currentlyStarred != starred
-            if (toggledLocal) {
-                repoDao.toggleStar(target.id)
-            }
-            if (!preferences.getAccessToken().isNullOrBlank()) {
-                try {
-                    if (starred) {
-                        apiService.starRepository(owner, name)
-                    } else {
-                        apiService.unstarRepository(owner, name)
-                        removeRepoFromCachedStarLists(owner, name)
-                    }
-                    invalidateRepoCaches(owner, name)
-                } catch (error: Throwable) {
-                    if (error is CancellationException) throw error
-                    if (toggledLocal) {
-                        repoDao.toggleStar(target.id)
-                    }
-                    throw error
-                }
-            }
-            starred
+    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> = runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
+        val target = repoDao.getByFullName(owner, name)
+        val currentlyStarred = target?.isStarred ?: false
+        val toggledLocal = target != null && currentlyStarred != starred
+        if (toggledLocal) {
+            repoDao.toggleStar(target.id)
         }
+        if (!preferences.getAccessToken().isNullOrBlank()) {
+            try {
+                if (starred) {
+                    apiService.starRepository(owner, name)
+                } else {
+                    apiService.unstarRepository(owner, name)
+                    removeRepoFromCachedStarLists(owner, name)
+                }
+                invalidateRepoCaches(owner, name)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (toggledLocal) {
+                    repoDao.toggleStar(target.id)
+                }
+                throw error
+            }
+        }
+        starred
+    }
 
     override suspend fun getRepoStarLists(
         owner: String,
@@ -1380,15 +1502,6 @@ class DefaultLitHubRepository private constructor(
         created
     }
 
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> =
-        runCatchingLogged("Failed to mark notification %s done", notificationId) {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
-                apiService.markNotificationThreadRead(notificationId)
-            }
-            notificationDao.markDone(notificationId)
-        }
-
     override suspend fun toggleNotificationSaved(notificationId: String) {
         notificationDao.toggleSaved(notificationId)
     }
@@ -1399,31 +1512,32 @@ class DefaultLitHubRepository private constructor(
         notificationDao.toggleSavedBatch(uniqueIds)
     }
 
-    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> =
-        runCatchingLogged("Failed to mark notification %s read", notificationId) {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
-                apiService.markNotificationThreadRead(notificationId)
-            }
-            notificationDao.markRead(notificationId)
+    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s read", notificationId) {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (hasToken) {
+            apiService.markNotificationThreadRead(notificationId)
         }
+        notificationDao.markRead(notificationId)
+    }
 
-    override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
-        executeRemoteNotificationBatch(
-            ids = notificationIds,
-            remoteAction = { id -> apiService.markNotificationThreadRead(id) },
-            localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
-            errorLogLabel = "mark read",
-        )
+    override suspend fun markNotificationsReadResult(
+        notificationIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = notificationIds,
+        remoteAction = { id -> apiService.markNotificationThreadRead(id) },
+        localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
+        errorLogLabel = "mark read",
+    )
 
-    override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> =
-        runCatchingLogged("Failed to mark notification %s unread", notificationId) {
-            // GitHub's REST API does not expose an endpoint to mark a single thread as unread,
-            // so update local state only.
-            notificationDao.markUnread(notificationId)
-        }
+    override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s unread", notificationId) {
+        // GitHub's REST API does not expose an endpoint to mark a single thread as unread,
+        // so update local state only.
+        notificationDao.markUnread(notificationId)
+    }
 
-    override suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult {
+    override suspend fun markNotificationsUnreadResult(
+        notificationIds: List<String>,
+    ): NotificationBatchResult {
         val uniqueIds = notificationIds.distinct()
         if (uniqueIds.isEmpty()) return NotificationBatchResult()
         return try {
@@ -1443,16 +1557,19 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun markAllNotificationsRead(): Result<Unit> =
-        runCatchingLogged("Failed to mark all notifications read") {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
-                apiService.markAllNotificationsRead(GitHubMarkNotificationsReadRequestDto(read = true))
-            }
-            notificationDao.markAllRead()
+    override suspend fun markAllNotificationsRead(): Result<Unit> = runCatchingLogged("Failed to mark all notifications read") {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (hasToken) {
+            apiService.markAllNotificationsRead(GitHubMarkNotificationsReadRequestDto(read = true))
         }
+        notificationDao.markAllRead()
+    }
 
-    override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {
+    override suspend fun toggleDiffFileViewed(
+        repoFullName: String,
+        prNumber: Int,
+        filePath: String,
+    ) {
         val key = prCacheKey(repoFullName, prNumber)
         updateDiffFilesCached(key) { current ->
             current.map { file ->
@@ -1578,29 +1695,33 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> =
-        runCatchingLogged("Failed to create issue") {
-            val trimmedTitle = title.trim()
-            require(trimmedTitle.isNotEmpty()) { "Issue title is required" }
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to create issues" }
+    override suspend fun createIssue(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String,
+    ): Result<CreatedIssue> = runCatchingLogged("Failed to create issue") {
+        val trimmedTitle = title.trim()
+        require(trimmedTitle.isNotEmpty()) { "Issue title is required" }
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to create issues" }
 
-            val dto = apiService.createIssue(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                request = GitHubCreateIssueRequestDto(
-                    title = trimmedTitle,
-                    body = body.trim(),
-                ),
-            )
-            CreatedIssue(
-                number = dto.number,
-                title = dto.title.ifBlank { trimmedTitle },
-                htmlUrl = dto.htmlUrl,
-            ).also {
-                invalidateRepoCaches(owner.trim(), repo.trim())
-            }
+        val dto = apiService.createIssue(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            request = GitHubCreateIssueRequestDto(
+                title = trimmedTitle,
+                body = body.trim(),
+            ),
+        )
+        CreatedIssue(
+            number = dto.number,
+            title = dto.title.ifBlank { trimmedTitle },
+            htmlUrl = dto.htmlUrl,
+        ).also {
+            invalidateRepoCaches(owner.trim(), repo.trim())
         }
+    }
 
     override suspend fun getRepoDirectoryContents(
         owner: String,
@@ -1645,8 +1766,7 @@ class DefaultLitHubRepository private constructor(
                 val resolvedPath = dto.path.ifBlank { cleanPath }
                 val resolvedBranch = ref ?: "main"
                 val ext = resolvedPath.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-                val isBinaryImage =
-                    ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "avif", "heic", "heif")
+                val isBinaryImage = ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "avif", "heic", "heif")
                 val rawUrl = dto.downloadUrl?.takeIf { it.isNotBlank() }
                     ?: "https://raw.githubusercontent.com/$owner/$repo/$resolvedBranch/$resolvedPath"
                 val lines = if (isBinaryImage) {
@@ -1705,140 +1825,140 @@ class DefaultLitHubRepository private constructor(
         return false
     }
 
-    private suspend fun performRefreshAll(): Result<Unit> =
-        runCatchingLogged("GitHub sync failed; serving cached data") {
-            coroutineScope {
-                val reposDeferred = async {
-                    runCatchingLogged("Failed to fetch GitHub user repositories") {
-                        apiService.getUserRepos(sort = "updated", perPage = 20)
-                    }
+    private suspend fun performRefreshAll(): Result<Unit> = runCatchingLogged("GitHub sync failed; serving cached data") {
+
+        coroutineScope {
+            val reposDeferred = async {
+                runCatchingLogged("Failed to fetch GitHub user repositories") {
+                    apiService.getUserRepos(sort = "updated", perPage = 20)
                 }
+            }
 
-                val notifsDeferred = async {
-                    runCatchingLogged("Failed to fetch GitHub notifications") {
-                        apiService.getNotifications(
-                            all = true,
-                            perPage = NOTIFICATIONS_PAGE_SIZE,
-                            page = 1,
-                        )
-                    }
+            val notifsDeferred = async {
+                runCatchingLogged("Failed to fetch GitHub notifications") {
+                    apiService.getNotifications(
+                        all = true,
+                        perPage = NOTIFICATIONS_PAGE_SIZE,
+                        page = 1,
+                    )
                 }
+            }
 
-                val prsDeferred = async {
-                    runCatchingLogged("Failed to fetch active GitHub pull requests") {
-                        apiService.searchIssues(
-                            query = "is:pr is:open involves:@me",
-                            perPage = 10,
-                        ).items.map { it.toPullRequestSummary() }
-                    }
+            val prsDeferred = async {
+                runCatchingLogged("Failed to fetch active GitHub pull requests") {
+                    apiService.searchIssues(
+                        query = "is:pr is:open involves:@me",
+                        perPage = 10,
+                    ).items.map { it.toPullRequestSummary() }
                 }
+            }
 
-                val eventsDeferred = async {
-                    val login = preferences.cachedUserFlow.first()?.login
-                        ?: runCatchingCancellable { apiService.getAuthenticatedUser().login }
-                            .getOrNull()
-                    if (!login.isNullOrBlank()) {
-                        runCatchingLogged("Failed to fetch recent GitHub activity for %s", login) {
-                            apiService.getUserEvents(username = login, perPage = 15)
-                                .map { it.toActivityEvent() }
-                        }.getOrNull()
-                    } else {
-                        null
-                    }
-                }
-
-                val reposResult = reposDeferred.await()
-                val notifsResult = notifsDeferred.await()
-                val prsResult = prsDeferred.await()
-
-                val remoteRepos = reposResult.getOrNull()
-                val remoteNotifs = notifsResult.getOrNull()
-
-                val reposSyncDeferred = if (remoteRepos != null) {
-                    async(Dispatchers.IO) {
-                        val pinnedIds = preferences.observePinnedRepoIds().first().toSet()
-                        val existingRepos = repoDao.getAllOnce()
-                        val existingById = existingRepos.associateBy { it.id }
-                        val remoteEntities = remoteRepos.map { dto ->
-                            val id = dto.id.toString()
-                            val prev = existingById[id]
-                            dto.toSummary(
-                                isPinned = id in pinnedIds,
-                                isStarred = prev?.isStarred ?: false,
-                                readmePreview = prev?.readmePreview.orEmpty(),
-                            ).toEntity()
-                        }
-                        val remoteIds = remoteEntities.mapTo(HashSet(remoteEntities.size)) { it.id }
-                        val preservedPinned = existingRepos.filter { it.id in pinnedIds && it.id !in remoteIds }
-                            .map { if (it.isPinned) it else it.copy(isPinned = true) }
-                        val entities = remoteEntities + preservedPinned
-                        if (entities != existingRepos) {
-                            repoDao.replaceAll(entities)
-                        }
-                    }
+            val eventsDeferred = async {
+                val login = preferences.cachedUserFlow.first()?.login
+                    ?: runCatchingCancellable { apiService.getAuthenticatedUser().login }
+                        .getOrNull()
+                if (!login.isNullOrBlank()) {
+                    runCatchingLogged("Failed to fetch recent GitHub activity for %s", login) {
+                        apiService.getUserEvents(username = login, perPage = 15)
+                            .map { it.toActivityEvent() }
+                    }.getOrNull()
                 } else {
                     null
                 }
+            }
 
-                val notifsSyncDeferred = if (remoteNotifs != null) {
-                    async(Dispatchers.IO) {
-                        val existingNotifs = notificationDao.getAllOnce()
-                        val existingById = existingNotifs.associateBy { it.id }
-                        val entities = mapNotificationsToEntities(remoteNotifs, existingById)
-                        if (entities.isNotEmpty()) {
-                            notificationDao.upsertAll(entities)
-                        }
+            val reposResult = reposDeferred.await()
+            val notifsResult = notifsDeferred.await()
+            val prsResult = prsDeferred.await()
+
+            val remoteRepos = reposResult.getOrNull()
+            val remoteNotifs = notifsResult.getOrNull()
+
+            val reposSyncDeferred = if (remoteRepos != null) {
+                async(Dispatchers.IO) {
+                    val pinnedIds = preferences.observePinnedRepoIds().first().toSet()
+                    val existingRepos = repoDao.getAllOnce()
+                    val existingById = existingRepos.associateBy { it.id }
+                    val remoteEntities = remoteRepos.map { dto ->
+                        val id = dto.id.toString()
+                        val prev = existingById[id]
+                        dto.toSummary(
+                            isPinned = id in pinnedIds,
+                            isStarred = prev?.isStarred ?: false,
+                            readmePreview = prev?.readmePreview.orEmpty(),
+                        ).toEntity()
                     }
-                } else {
-                    null
-                }
-
-                reposSyncDeferred?.await()
-                notifsSyncDeferred?.await()
-
-                val remotePrs = prsResult.getOrNull()
-                if (remotePrs != null) {
-                    pullRequestsFlow.value = remotePrs
-                    homeCacheDao?.let { dao ->
-                        withContext(Dispatchers.IO) {
-                            val entities = remotePrs.mapIndexed { index, pr -> pr.toActivePrEntity(index) }
-                            if (entities != dao.getActivePrsOnce()) {
-                                dao.replaceActivePrs(entities)
-                            }
-                        }
-                    }
-                }
-
-                val remoteEvents = eventsDeferred.await()
-                if (remoteEvents != null) {
-                    activityEventsFlow.value = remoteEvents
-                    homeCacheDao?.let { dao ->
-                        withContext(Dispatchers.IO) {
-                            val entities = remoteEvents.mapIndexed { index, event -> event.toEntity(index) }
-                            if (entities != dao.getActivityEventsOnce()) {
-                                dao.replaceActivityEvents(entities)
-                            }
-                        }
+                    val remoteIds = remoteEntities.mapTo(HashSet(remoteEntities.size)) { it.id }
+                    val preservedPinned = existingRepos.filter { it.id in pinnedIds && it.id !in remoteIds }
+                        .map { if (it.isPinned) it else it.copy(isPinned = true) }
+                    val entities = remoteEntities + preservedPinned
+                    if (entities != existingRepos) {
+                        repoDao.replaceAll(entities)
                     }
                 }
+            } else {
+                null
+            }
 
-                if (remoteRepos == null && remoteNotifs == null && remotePrs == null) {
-                    val firstFailure = reposResult.exceptionOrNull()
-                        ?: notifsResult.exceptionOrNull()
-                        ?: prsResult.exceptionOrNull()
-                    throw (firstFailure ?: IllegalStateException("Unable to sync with GitHub"))
+            val notifsSyncDeferred = if (remoteNotifs != null) {
+                async(Dispatchers.IO) {
+                    val existingNotifs = notificationDao.getAllOnce()
+                    val existingById = existingNotifs.associateBy { it.id }
+                    val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+                    if (entities.isNotEmpty()) {
+                        notificationDao.upsertAll(entities)
+                    }
                 }
+            } else {
+                null
+            }
 
-                val syncedAt = clock()
-                lastRefreshAllAtMs = syncedAt
+            reposSyncDeferred?.await()
+            notifsSyncDeferred?.await()
+
+            val remotePrs = prsResult.getOrNull()
+            if (remotePrs != null) {
+                pullRequestsFlow.value = remotePrs
                 homeCacheDao?.let { dao ->
                     withContext(Dispatchers.IO) {
-                        dao.upsertMetadata(CacheMetadataEntity(key = META_REFRESH_ALL, updatedAtMs = syncedAt))
+                        val entities = remotePrs.mapIndexed { index, pr -> pr.toActivePrEntity(index) }
+                        if (entities != dao.getActivePrsOnce()) {
+                            dao.replaceActivePrs(entities)
+                        }
                     }
                 }
-                Unit
             }
+
+            val remoteEvents = eventsDeferred.await()
+            if (remoteEvents != null) {
+                activityEventsFlow.value = remoteEvents
+                homeCacheDao?.let { dao ->
+                    withContext(Dispatchers.IO) {
+                        val entities = remoteEvents.mapIndexed { index, event -> event.toEntity(index) }
+                        if (entities != dao.getActivityEventsOnce()) {
+                            dao.replaceActivityEvents(entities)
+                        }
+                    }
+                }
+            }
+
+            if (remoteRepos == null && remoteNotifs == null && remotePrs == null) {
+                val firstFailure = reposResult.exceptionOrNull()
+                    ?: notifsResult.exceptionOrNull()
+                    ?: prsResult.exceptionOrNull()
+                throw (firstFailure ?: IllegalStateException("Unable to sync with GitHub"))
+            }
+
+            val syncedAt = clock()
+            lastRefreshAllAtMs = syncedAt
+            homeCacheDao?.let { dao ->
+                withContext(Dispatchers.IO) {
+                    dao.upsertMetadata(CacheMetadataEntity(key = META_REFRESH_ALL, updatedAtMs = syncedAt))
+                }
+            }
+            Unit
         }
+    }
 
     override suspend fun clearLocalData() {
         val clearTables = clearDatabaseTables
@@ -1858,6 +1978,7 @@ class DefaultLitHubRepository private constructor(
         }
         pullRequestsFlow.value = emptyList()
         pendingReviewsFlow.value = emptyMap()
+        cancelAllCheckRunsJobs()
         synchronized(prDetailsCacheLock) {
             prDetailsCache.value = emptyMap()
             prDetailsStoredAtMs.clear()
@@ -1881,6 +2002,7 @@ class DefaultLitHubRepository private constructor(
         memoryCache.trimMemory(level)
         when {
             level >= RepositoryMemoryCache.TRIM_MEMORY_COMPLETE -> {
+                cancelAllCheckRunsJobs()
                 repoPermissionsCache.clear()
                 pullRequestsFlow.value = emptyList()
                 synchronized(prDetailsCacheLock) {
@@ -1927,7 +2049,10 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    private fun updatePrDetailCached(key: String, transform: (PullRequestDetail) -> PullRequestDetail) {
+    private fun updatePrDetailCached(
+        key: String,
+        transform: (PullRequestDetail) -> PullRequestDetail,
+    ) {
         synchronized(prDetailsCacheLock) {
             prDetailsCache.update { cache ->
                 val existing = cache[key] ?: return@update cache
@@ -1945,7 +2070,10 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    private fun updateDiffFilesCached(key: String, transform: (List<DiffFile>) -> List<DiffFile>) {
+    private fun updateDiffFilesCached(
+        key: String,
+        transform: (List<DiffFile>) -> List<DiffFile>,
+    ) {
         synchronized(diffFilesCacheLock) {
             diffFilesCache.update { cache ->
                 val current = cache[key] ?: return@update cache
@@ -2026,7 +2154,10 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch user profile for %s", username)
     }
 
-    override suspend fun getUserRepos(username: String, sort: String): Result<List<RepoSummary>> {
+    override suspend fun getUserRepos(
+        username: String,
+        sort: String,
+    ): Result<List<RepoSummary>> {
         val clean = username.trim()
         return memoryCache.getOrFetchResult(
             namespace = "user_repos",
@@ -2257,51 +2388,48 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch gist %s", gistId)
     }
 
-    override suspend fun followUser(username: String): Result<Unit> =
-        runCatchingLogged("Failed to follow user %s", username) {
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to follow users" }
-            val response = apiService.followUser(username.trim())
-            if (!response.isSuccessful) {
-                error("Failed to follow user (HTTP ${response.code()})")
-            }
-            invalidateUserCaches(username.trim())
+    override suspend fun followUser(username: String): Result<Unit> = runCatchingLogged("Failed to follow user %s", username) {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to follow users" }
+        val response = apiService.followUser(username.trim())
+        if (!response.isSuccessful) {
+            error("Failed to follow user (HTTP ${response.code()})")
         }
+        invalidateUserCaches(username.trim())
+    }
 
-    override suspend fun unfollowUser(username: String): Result<Unit> =
-        runCatchingLogged("Failed to unfollow user %s", username) {
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to unfollow users" }
-            val response = apiService.unfollowUser(username.trim())
-            if (!response.isSuccessful) {
-                error("Failed to unfollow user (HTTP ${response.code()})")
-            }
-            invalidateUserCaches(username.trim())
+    override suspend fun unfollowUser(username: String): Result<Unit> = runCatchingLogged("Failed to unfollow user %s", username) {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to unfollow users" }
+        val response = apiService.unfollowUser(username.trim())
+        if (!response.isSuccessful) {
+            error("Failed to unfollow user (HTTP ${response.code()})")
         }
+        invalidateUserCaches(username.trim())
+    }
 
-    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> =
-        runCatchingLogged("Failed to create repository") {
-            val trimmedName = request.name.trim()
-            require(trimmedName.isNotEmpty()) { "Repository name is required" }
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to create repositories" }
-            val dto = apiService.createRepository(
-                GitHubCreateRepoRequestDto(
-                    name = trimmedName,
-                    description = request.description.trim(),
-                    private = request.isPrivate,
-                    autoInit = request.autoInit,
-                ),
-            )
-            CreatedRepo(
-                name = dto.name.ifBlank { trimmedName },
-                description = dto.description.orEmpty(),
-                isPrivate = dto.private,
-                fullName = dto.fullName.ifBlank { "${dto.owner.login}/$trimmedName" },
-                owner = dto.owner.login,
-                htmlUrl = dto.htmlUrl,
-            )
-        }
+    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = runCatchingLogged("Failed to create repository") {
+        val trimmedName = request.name.trim()
+        require(trimmedName.isNotEmpty()) { "Repository name is required" }
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to create repositories" }
+        val dto = apiService.createRepository(
+            GitHubCreateRepoRequestDto(
+                name = trimmedName,
+                description = request.description.trim(),
+                private = request.isPrivate,
+                autoInit = request.autoInit,
+            ),
+        )
+        CreatedRepo(
+            name = dto.name.ifBlank { trimmedName },
+            description = dto.description.orEmpty(),
+            isPrivate = dto.private,
+            fullName = dto.fullName.ifBlank { "${dto.owner.login}/$trimmedName" },
+            owner = dto.owner.login,
+            htmlUrl = dto.htmlUrl,
+        )
+    }
 
     // --- Repository Deep Dive ---
 
@@ -2327,7 +2455,11 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toRepoBranchItem() }
         }.onFailureLogged("Failed to fetch tags")
 
-    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> =
+    override suspend fun getRepoCommits(
+        owner: String,
+        repo: String,
+        branch: String?,
+    ): Result<List<CommitSummary>> =
         memoryCache.getOrFetchResult(
             namespace = "repo_commits",
             cache = memoryCache.repoCommits,
@@ -2338,7 +2470,11 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toCommitSummary() }
         }.onFailureLogged("Failed to fetch commits")
 
-    override suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail> =
+    override suspend fun getCommitDetail(
+        owner: String,
+        repo: String,
+        sha: String,
+    ): Result<CommitDetail> =
         memoryCache.getOrFetchResult(
             namespace = "commit_detail",
             cache = memoryCache.commitDetails,
@@ -2379,21 +2515,27 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toWorkflowRunItem() }
         }.onFailureLogged("Failed to fetch workflow runs")
 
-    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> =
-        runCatchingLogged("Failed to fetch workflow run jobs for run %d", runId) {
-            apiService.getWorkflowRunJobs(owner = owner, repo = name, runId = runId, perPage = 50)
-                .jobs
-                .map { it.toWorkflowJobItem() }
-        }
+    override suspend fun getWorkflowRunJobs(
+        owner: String,
+        name: String,
+        runId: Long,
+    ): Result<List<WorkflowJobItem>> = runCatchingLogged("Failed to fetch workflow run jobs for run %d", runId) {
+        apiService.getWorkflowRunJobs(owner = owner, repo = name, runId = runId, perPage = 50)
+            .jobs
+            .map { it.toWorkflowJobItem() }
+    }
 
-    override suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String> =
-        runCatchingLogged("Failed to fetch workflow job logs for job %d", jobId) {
-            withContext(Dispatchers.IO) {
-                apiService.getWorkflowJobLogs(owner = owner, repo = name, jobId = jobId).use { body ->
-                    readWorkflowJobLogs(body.byteStream())
-                }
+    override suspend fun getWorkflowJobLogs(
+        owner: String,
+        name: String,
+        jobId: Long,
+    ): Result<String> = runCatchingLogged("Failed to fetch workflow job logs for job %d", jobId) {
+        withContext(Dispatchers.IO) {
+            apiService.getWorkflowJobLogs(owner = owner, repo = name, jobId = jobId).use { body ->
+                readWorkflowJobLogs(body.byteStream())
             }
         }
+    }
 
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> =
         memoryCache.getOrFetchResult(
@@ -2451,14 +2593,13 @@ class DefaultLitHubRepository private constructor(
         result
     }
 
-    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> =
-        runCatchingLogged("Failed to fork repository") {
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to fork repositories" }
-            apiService.forkRepository(owner = owner, repo = repo)
-                .toSummary(isPinned = false)
-                .also { invalidateRepoCaches(owner, repo) }
-        }
+    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = runCatchingLogged("Failed to fork repository") {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to fork repositories" }
+        apiService.forkRepository(owner = owner, repo = repo)
+            .toSummary(isPinned = false)
+            .also { invalidateRepoCaches(owner, repo) }
+    }
 
     override suspend fun getRepoForksPaged(
         owner: String,
@@ -2492,20 +2633,25 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         state: String,
         includePullRequests: Boolean,
-    ): Result<List<IssueSummary>> = memoryCache.getOrFetchResult(
-        namespace = "repo_issues",
-        cache = memoryCache.repoIssues,
-        key = "${owner.lowercase()}/${repo.lowercase()}:${state.lowercase()}:$includePullRequests",
-        forceRefresh = httpCacheController.isForceRefreshActive,
-    ) {
-        apiService.getRepoIssues(owner = owner, repo = repo, state = state, perPage = 30)
-            .filter { includePullRequests || it.pullRequest == null }
-            .map { it.toIssueSummary(owner = owner, repo = repo) }
-    }.onFailureLogged("Failed to fetch issues")
+    ): Result<List<IssueSummary>> =
+        memoryCache.getOrFetchResult(
+            namespace = "repo_issues",
+            cache = memoryCache.repoIssues,
+            key = "${owner.lowercase()}/${repo.lowercase()}:${state.lowercase()}:$includePullRequests",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getRepoIssues(owner = owner, repo = repo, state = state, perPage = 30)
+                .filter { includePullRequests || it.pullRequest == null }
+                .map { it.toIssueSummary(owner = owner, repo = repo) }
+        }.onFailureLogged("Failed to fetch issues")
 
     // --- Issues & PR Write Actions ---
 
-    override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
+    override suspend fun getIssueDetail(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<IssueDetail> =
         memoryCache.getOrFetchResult(
             namespace = "issue_detail",
             cache = memoryCache.issueDetails,
@@ -2521,9 +2667,7 @@ class DefaultLitHubRepository private constructor(
                     }.getOrDefault(emptyList())
                 }
                 val repoDeferred = async {
-                    runCatchingLogged("Failed to fetch repo permissions") {
-                        apiService.getRepo(owner = owner, repo = repo)
-                    }
+                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner = owner, repo = repo) }
                         .getOrNull()
                 }
                 val viewerLoginDeferred = async {
@@ -2601,30 +2745,18 @@ class DefaultLitHubRepository private constructor(
         ).toTimelineComment()
     }
 
-    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
-        runCatchingLogged("Failed to fetch reactions for #%d", number) {
-            apiService.getIssueReactions(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                perPage = 100,
-            ).map { it.toCommentReaction() }
-        }
-
-    override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> =
-        runCatchingLogged("Failed to add reaction on #%d", number) {
-            val token = preferences.getAccessToken()
-            require(!token.isNullOrBlank()) { "Sign in to GitHub to add reactions" }
-            val response = apiService.createIssueReaction(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                request = GitHubCreateReactionRequestDto(content = content.trim()),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to add reaction (HTTP ${response.code()})")
-            }
-        }
+    override suspend fun getIssueReactions(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<List<CommentReaction>> = runCatchingLogged("Failed to fetch reactions for #%d", number) {
+        apiService.getIssueReactions(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            perPage = 100,
+        ).map { it.toCommentReaction() }
+    }
 
     override suspend fun deleteIssueReaction(
         owner: String,
@@ -2750,44 +2882,32 @@ class DefaultLitHubRepository private constructor(
         detail
     }
 
-    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-        runCatchingLogged("Failed to fetch commits for PR") {
-            val (owner, repo) = splitRepoFullName(repoFullName)
-                ?: error("Invalid repository name: $repoFullName")
-            apiService.getPullRequestCommits(owner = owner, repo = repo, pullNumber = prNumber, perPage = 50)
-                .map { it.toCommitSummary() }
-        }
+    override suspend fun getPullRequestCommits(
+        repoFullName: String,
+        prNumber: Int,
+    ): Result<List<CommitSummary>> = runCatchingLogged("Failed to fetch commits for PR") {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: error("Invalid repository name: $repoFullName")
+        apiService.getPullRequestCommits(owner = owner, repo = repo, pullNumber = prNumber, perPage = 50)
+            .map { it.toCommitSummary() }
+    }
 
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> =
-        runCatchingLogged("Failed to mute notification thread %s", threadId) {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
-                val response = apiService.setNotificationThreadSubscription(
-                    threadId = threadId,
-                    request = GitHubThreadSubscriptionRequestDto(ignored = true),
-                )
-                if (!response.isSuccessful) {
-                    error("Failed to mute notification thread (HTTP ${response.code()})")
-                }
+    override suspend fun muteNotificationThreads(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.setNotificationThreadSubscription(
+                threadId = id,
+                request = GitHubThreadSubscriptionRequestDto(ignored = true),
+            )
+            if (!response.isSuccessful) {
+                error("Failed to mute notification thread (HTTP ${response.code()})")
             }
-            notificationDao.markDone(threadId)
-        }
-
-    override suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        executeRemoteNotificationBatch(
-            ids = threadIds,
-            remoteAction = { id ->
-                val response = apiService.setNotificationThreadSubscription(
-                    threadId = id,
-                    request = GitHubThreadSubscriptionRequestDto(ignored = true),
-                )
-                if (!response.isSuccessful) {
-                    error("Failed to mute notification thread (HTTP ${response.code()})")
-                }
-            },
-            localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
-            errorLogLabel = "mute",
-        )
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "mute",
+    )
 
     // --- Triage Metadata & PR Draft / Review Threads ---
 
@@ -2819,7 +2939,11 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch assignees")
     }
 
-    override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> {
+    override suspend fun getRepoMilestones(
+        owner: String,
+        repo: String,
+        state: String,
+    ): Result<List<RepoMilestone>> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         val cleanState = state.trim().lowercase()
@@ -2917,27 +3041,25 @@ class DefaultLitHubRepository private constructor(
         Unit
     }
 
-    override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> =
-        runCatchingLogged("Failed to mark PR %s ready for review", pullRequestNodeId) {
-            requireSignedIn("mark pull request ready for review")
-            require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
-            executeGraphQlChecked(
-                query = GRAPHQL_MARK_PR_READY_FOR_REVIEW,
-                variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
-            )
-            Unit
-        }
+    override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = runCatchingLogged("Failed to mark PR %s ready for review", pullRequestNodeId) {
+        requireSignedIn("mark pull request ready for review")
+        require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
+        executeGraphQlChecked(
+            query = GRAPHQL_MARK_PR_READY_FOR_REVIEW,
+            variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
+        )
+        Unit
+    }
 
-    override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> =
-        runCatchingLogged("Failed to convert PR %s to draft", pullRequestNodeId) {
-            requireSignedIn("convert pull request to draft")
-            require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
-            executeGraphQlChecked(
-                query = GRAPHQL_CONVERT_PR_TO_DRAFT,
-                variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
-            )
-            Unit
-        }
+    override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = runCatchingLogged("Failed to convert PR %s to draft", pullRequestNodeId) {
+        requireSignedIn("convert pull request to draft")
+        require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
+        executeGraphQlChecked(
+            query = GRAPHQL_CONVERT_PR_TO_DRAFT,
+            variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
+        )
+        Unit
+    }
 
     override suspend fun getPullRequestReviewThreads(
         owner: String,
@@ -2955,7 +3077,9 @@ class DefaultLitHubRepository private constructor(
         response.parsePullRequestReviewThreads()
     }
 
-    override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> {
+    override suspend fun getUserContributionCalendar(
+        username: String,
+    ): Result<ContributionCalendar> {
         val clean = username.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
         return memoryCache.getOrFetchResult(
@@ -2989,27 +3113,25 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch pinned repositories for %s", username)
     }
 
-    override suspend fun resolveReviewThread(threadId: String): Result<Unit> =
-        runCatchingLogged("Failed to resolve review thread %s", threadId) {
-            requireSignedIn("resolve review thread")
-            require(threadId.isNotBlank()) { "Review thread ID is required" }
-            executeGraphQlChecked(
-                query = GRAPHQL_RESOLVE_REVIEW_THREAD,
-                variables = buildJsonObject { put("threadId", threadId) },
-            )
-            Unit
-        }
+    override suspend fun resolveReviewThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to resolve review thread %s", threadId) {
+        requireSignedIn("resolve review thread")
+        require(threadId.isNotBlank()) { "Review thread ID is required" }
+        executeGraphQlChecked(
+            query = GRAPHQL_RESOLVE_REVIEW_THREAD,
+            variables = buildJsonObject { put("threadId", threadId) },
+        )
+        Unit
+    }
 
-    override suspend fun unresolveReviewThread(threadId: String): Result<Unit> =
-        runCatchingLogged("Failed to unresolve review thread %s", threadId) {
-            requireSignedIn("unresolve review thread")
-            require(threadId.isNotBlank()) { "Review thread ID is required" }
-            executeGraphQlChecked(
-                query = GRAPHQL_UNRESOLVE_REVIEW_THREAD,
-                variables = buildJsonObject { put("threadId", threadId) },
-            )
-            Unit
-        }
+    override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to unresolve review thread %s", threadId) {
+        requireSignedIn("unresolve review thread")
+        require(threadId.isNotBlank()) { "Review thread ID is required" }
+        executeGraphQlChecked(
+            query = GRAPHQL_UNRESOLVE_REVIEW_THREAD,
+            variables = buildJsonObject { put("threadId", threadId) },
+        )
+        Unit
+    }
 
     // --- Comment Edit, Delete & Per-Comment Reactions ---
 
@@ -3030,18 +3152,21 @@ class DefaultLitHubRepository private constructor(
         ).toTimelineComment()
     }
 
-    override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> =
-        runCatchingLogged("Failed to delete comment %d", commentId) {
-            requireSignedIn("delete comments")
-            val response = apiService.deleteIssueComment(
-                owner = owner,
-                repo = repo,
-                commentId = commentId,
-            )
-            if (!response.isSuccessful) {
-                error("Failed to delete comment (HTTP ${response.code()})")
-            }
+    override suspend fun deleteIssueComment(
+        owner: String,
+        repo: String,
+        commentId: Long,
+    ): Result<Unit> = runCatchingLogged("Failed to delete comment %d", commentId) {
+        requireSignedIn("delete comments")
+        val response = apiService.deleteIssueComment(
+            owner = owner,
+            repo = repo,
+            commentId = commentId,
+        )
+        if (!response.isSuccessful) {
+            error("Failed to delete comment (HTTP ${response.code()})")
         }
+    }
 
     override suspend fun getIssueCommentReactions(
         owner: String,
@@ -3169,55 +3294,70 @@ class DefaultLitHubRepository private constructor(
 
     // --- GitHub Actions Write Controls ---
 
-    override suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> =
-        runCatchingLogged("Failed to re-run workflow %d", runId) {
-            requireSignedIn("re-run workflow")
-            val response = apiService.rerunWorkflowRun(owner = owner, repo = repo, runId = runId)
-            if (!response.isSuccessful) {
-                error("Failed to re-run workflow (HTTP ${response.code()})")
-            }
+    override suspend fun rerunWorkflowRun(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<Unit> = runCatchingLogged("Failed to re-run workflow %d", runId) {
+        requireSignedIn("re-run workflow")
+        val response = apiService.rerunWorkflowRun(owner = owner, repo = repo, runId = runId)
+        if (!response.isSuccessful) {
+            error("Failed to re-run workflow (HTTP ${response.code()})")
         }
+    }
 
-    override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> =
-        runCatchingLogged("Failed to re-run failed jobs for workflow %d", runId) {
-            requireSignedIn("re-run failed jobs")
-            val response = apiService.rerunWorkflowFailedJobs(owner = owner, repo = repo, runId = runId)
-            if (!response.isSuccessful) {
-                error("Failed to re-run failed jobs (HTTP ${response.code()})")
-            }
+    override suspend fun rerunWorkflowFailedJobs(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<Unit> = runCatchingLogged("Failed to re-run failed jobs for workflow %d", runId) {
+        requireSignedIn("re-run failed jobs")
+        val response = apiService.rerunWorkflowFailedJobs(owner = owner, repo = repo, runId = runId)
+        if (!response.isSuccessful) {
+            error("Failed to re-run failed jobs (HTTP ${response.code()})")
         }
+    }
 
-    override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> =
-        runCatchingLogged("Failed to cancel workflow %d", runId) {
-            requireSignedIn("cancel workflow run")
-            val response = apiService.cancelWorkflowRun(owner = owner, repo = repo, runId = runId)
-            if (!response.isSuccessful) {
-                error("Failed to cancel workflow run (HTTP ${response.code()})")
-            }
+    override suspend fun cancelWorkflowRun(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<Unit> = runCatchingLogged("Failed to cancel workflow %d", runId) {
+        requireSignedIn("cancel workflow run")
+        val response = apiService.cancelWorkflowRun(owner = owner, repo = repo, runId = runId)
+        if (!response.isSuccessful) {
+            error("Failed to cancel workflow run (HTTP ${response.code()})")
         }
+    }
 
-    override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> =
-        runCatchingLogged("Failed to fetch workflows") {
-            apiService.getRepoWorkflows(owner = owner, repo = repo, perPage = 50)
-                .workflows
-                .map { it.toWorkflowSummary() }
-        }
+    override suspend fun getRepoWorkflows(
+        owner: String,
+        repo: String,
+    ): Result<List<WorkflowSummary>> = runCatchingLogged("Failed to fetch workflows") {
+        apiService.getRepoWorkflows(owner = owner, repo = repo, perPage = 50)
+            .workflows
+            .map { it.toWorkflowSummary() }
+    }
 
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
-        runCatchingLogged("Failed to dispatch workflow %d", workflowId) {
-            val trimmedRef = ref.trim()
-            require(trimmedRef.isNotEmpty()) { "Branch or tag ref cannot be empty" }
-            requireSignedIn("dispatch workflow")
-            val response = apiService.dispatchWorkflow(
-                owner = owner,
-                repo = repo,
-                workflowId = workflowId,
-                request = GitHubWorkflowDispatchRequestDto(ref = trimmedRef),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to dispatch workflow (HTTP ${response.code()})")
-            }
+    override suspend fun dispatchWorkflow(
+        owner: String,
+        repo: String,
+        workflowId: Long,
+        ref: String,
+    ): Result<Unit> = runCatchingLogged("Failed to dispatch workflow %d", workflowId) {
+        val trimmedRef = ref.trim()
+        require(trimmedRef.isNotEmpty()) { "Branch or tag ref cannot be empty" }
+        requireSignedIn("dispatch workflow")
+        val response = apiService.dispatchWorkflow(
+            owner = owner,
+            repo = repo,
+            workflowId = workflowId,
+            request = GitHubWorkflowDispatchRequestDto(ref = trimmedRef),
+        )
+        if (!response.isSuccessful) {
+            error("Failed to dispatch workflow (HTTP ${response.code()})")
         }
+    }
 
     // --- Paged Search ---
 
@@ -3589,10 +3729,13 @@ class DefaultLitHubRepository private constructor(
         mapItems = { dtos -> dtos.map { it.toReleaseItem() } },
     )
 
-    override suspend fun getRepoReleaseById(owner: String, repo: String, releaseId: Long): Result<ReleaseItem> =
-        runCatchingLogged("Failed to fetch release %d for %s/%s", releaseId, owner, repo) {
-            apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
-        }
+    override suspend fun getRepoReleaseById(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<ReleaseItem> = runCatchingLogged("Failed to fetch release %d for %s/%s", releaseId, owner, repo) {
+        apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
+    }
 
     override suspend fun getRepoWorkflowRunsPaged(
         owner: String,
@@ -3857,40 +4000,23 @@ class DefaultLitHubRepository private constructor(
 
     // --- Inbox Remote Done / Unsubscribe / Background Sync ---
 
-    override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> = runCatchingLogged(
-        "Failed to mark notification %s done remotely",
-        threadId,
-    ) {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
-        if (hasToken) {
-            val response = apiService.markNotificationThreadDone(threadId)
+    override suspend fun markNotificationsDoneRemote(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.markNotificationThreadDone(id)
             when {
                 response.isSuccessful -> Unit
                 response.code() == 404 || response.code() == 405 -> {
-                    apiService.markNotificationThreadRead(threadId)
+                    apiService.markNotificationThreadRead(id)
                 }
                 else -> throw HttpException(response)
             }
-        }
-        notificationDao.markDone(threadId)
-    }
-
-    override suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
-        executeRemoteNotificationBatch(
-            ids = threadIds,
-            remoteAction = { id ->
-                val response = apiService.markNotificationThreadDone(id)
-                when {
-                    response.isSuccessful -> Unit
-                    response.code() == 404 || response.code() == 405 -> {
-                        apiService.markNotificationThreadRead(id)
-                    }
-                    else -> throw HttpException(response)
-                }
-            },
-            localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
-            errorLogLabel = "mark done remotely",
-        )
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "mark done remotely",
+    )
 
     override suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> = runCatching {
         // GitHub's REST API does not expose an endpoint to restore a done notification thread,
@@ -3901,10 +4027,7 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to unmark notification %s done", notificationId)
     }
 
-    override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatchingLogged(
-        "Failed to unsubscribe notification thread %s",
-        threadId,
-    ) {
+    override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to unsubscribe notification thread %s", threadId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             val response = apiService.unsubscribeNotificationThread(threadId)
@@ -3915,18 +4038,19 @@ class DefaultLitHubRepository private constructor(
         notificationDao.markDone(threadId)
     }
 
-    override suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        executeRemoteNotificationBatch(
-            ids = threadIds,
-            remoteAction = { id ->
-                val response = apiService.unsubscribeNotificationThread(id)
-                if (!response.isSuccessful && response.code() != 404) {
-                    throw HttpException(response)
-                }
-            },
-            localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
-            errorLogLabel = "unsubscribe",
-        )
+    override suspend fun unsubscribeNotificationThreads(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.unsubscribeNotificationThread(id)
+            if (!response.isSuccessful && response.code() != 404) {
+                throw HttpException(response)
+            }
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "unsubscribe",
+    )
 
     private suspend fun executeRemoteNotificationBatch(
         ids: List<String>,
@@ -3985,65 +4109,66 @@ class DefaultLitHubRepository private constructor(
         )
     }
 
-    override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
-        runCatchingLogged("Background notification sync failed") {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (!hasToken) {
-                return@runCatchingLogged emptyList()
-            }
-            val remoteUnread = apiService.getNotifications(all = false, perPage = 30)
-            val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
-            }
-            val entities = mapNotificationsToEntities(remoteUnread, existingById)
-            if (entities.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    notificationDao.upsertAll(entities)
-                }
-            }
-            remoteUnread.zip(entities) { dto, entity ->
-                entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
+    override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> = runCatchingLogged("Background notification sync failed") {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (!hasToken) {
+            return@runCatchingLogged emptyList()
+        }
+        val remoteUnread = apiService.getNotifications(all = false, perPage = 30)
+        val existingById = withContext(Dispatchers.IO) {
+            notificationDao.getAllOnce().associateBy { it.id }
+        }
+        val entities = mapNotificationsToEntities(remoteUnread, existingById)
+        if (entities.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                notificationDao.upsertAll(entities)
             }
         }
+        remoteUnread.zip(entities) { dto, entity ->
+            entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
+        }
+    }
 
-    override suspend fun loadMoreNotifications(page: Int, perPage: Int): Result<PagedResult<NotificationItem>> =
-        runCatching {
-            val safePage = page.coerceAtLeast(1)
-            val safePerPage = perPage.coerceIn(1, NOTIFICATIONS_PAGE_SIZE)
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (!hasToken) {
-                return@runCatching PagedResult(
-                    items = emptyList(),
-                    page = safePage,
-                    hasNextPage = false,
-                )
-            }
-            val remoteNotifs = apiService.getNotifications(
-                all = true,
-                perPage = safePerPage,
+    override suspend fun loadMoreNotifications(
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<NotificationItem>> = runCatching {
+        val safePage = page.coerceAtLeast(1)
+        val safePerPage = perPage.coerceIn(1, NOTIFICATIONS_PAGE_SIZE)
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (!hasToken) {
+            return@runCatching PagedResult(
+                items = emptyList(),
                 page = safePage,
+                hasNextPage = false,
             )
-            val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
-            }
-            val entities = mapNotificationsToEntities(remoteNotifs, existingById)
-            if (entities.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    notificationDao.upsertAll(entities)
-                }
-            }
-            val items = remoteNotifs.zip(entities) { dto, entity ->
-                entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
-            }
-            PagedResult(
-                items = items,
-                page = safePage,
-                hasNextPage = remoteNotifs.size >= safePerPage,
-            )
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to load notifications page %d", page)
         }
+        val remoteNotifs = apiService.getNotifications(
+            all = true,
+            perPage = safePerPage,
+            page = safePage,
+        )
+        val existingById = withContext(Dispatchers.IO) {
+            notificationDao.getAllOnce().associateBy { it.id }
+        }
+        val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+        if (entities.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                notificationDao.upsertAll(entities)
+            }
+        }
+        val items = remoteNotifs.zip(entities) { dto, entity ->
+            entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
+        }
+        PagedResult(
+            items = items,
+            page = safePage,
+            hasNextPage = remoteNotifs.size >= safePerPage,
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to load notifications page %d", page)
+    }
 
     private fun mapNotificationsToEntities(
         remoteNotifs: List<GitHubNotificationDto>,
@@ -4137,27 +4262,29 @@ class DefaultLitHubRepository private constructor(
         ).map { it.toPrReviewSummary() }
     }
 
-    override suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> =
-        runCatchingLogged("Failed to reply to review thread %s", threadId) {
-            requireSignedIn("reply to review thread")
-            val cleanThreadId = threadId.trim()
-            val cleanBody = body.trim()
-            require(cleanThreadId.isNotEmpty()) { "Review thread ID is required" }
-            require(cleanBody.isNotEmpty()) { "Reply body cannot be empty" }
-            val response = executeGraphQlChecked(
-                query = GRAPHQL_ADD_PR_REVIEW_THREAD_REPLY,
-                variables = buildJsonObject {
-                    put("threadId", cleanThreadId)
-                    put("body", cleanBody)
-                },
-            )
-            val commentObj = response["data"]?.jsonObject
-                ?.get("addPullRequestReviewThreadReply")?.jsonObject
-                ?.get("comment")?.jsonObject
-                ?: error("Missing comment in addPullRequestReviewThreadReply response")
-            commentObj.parseReviewThreadCommentNode()
-                ?: error("Invalid comment payload in addPullRequestReviewThreadReply response")
-        }
+    override suspend fun replyToReviewThread(
+        threadId: String,
+        body: String,
+    ): Result<PrReviewThreadComment> = runCatchingLogged("Failed to reply to review thread %s", threadId) {
+        requireSignedIn("reply to review thread")
+        val cleanThreadId = threadId.trim()
+        val cleanBody = body.trim()
+        require(cleanThreadId.isNotEmpty()) { "Review thread ID is required" }
+        require(cleanBody.isNotEmpty()) { "Reply body cannot be empty" }
+        val response = executeGraphQlChecked(
+            query = GRAPHQL_ADD_PR_REVIEW_THREAD_REPLY,
+            variables = buildJsonObject {
+                put("threadId", cleanThreadId)
+                put("body", cleanBody)
+            },
+        )
+        val commentObj = response["data"]?.jsonObject
+            ?.get("addPullRequestReviewThreadReply")?.jsonObject
+            ?.get("comment")?.jsonObject
+            ?: error("Missing comment in addPullRequestReviewThreadReply response")
+        commentObj.parseReviewThreadCommentNode()
+            ?: error("Invalid comment payload in addPullRequestReviewThreadReply response")
+    }
 
     override fun observePendingPullRequestReview(
         repoFullName: String,
@@ -4389,39 +4516,32 @@ class DefaultLitHubRepository private constructor(
         number: Int,
         path: String,
         viewed: Boolean,
-    ): Result<Unit> =
-        runCatchingLogged("Failed to set file viewed=%s for %s/%s#%d %s", viewed, owner, repo, number, path) {
-            requireSignedIn("update file viewed state")
-            val cleanPath = path.trim()
-            require(cleanPath.isNotEmpty()) { "File path is required" }
-            val pullRequestId = resolvePullRequestNodeId(owner, repo, number)
-            executeGraphQlChecked(
-                query = if (viewed) GRAPHQL_MARK_FILE_AS_VIEWED else GRAPHQL_UNMARK_FILE_AS_VIEWED,
-                variables = buildJsonObject {
-                    put("pullRequestId", pullRequestId)
-                    put("path", cleanPath)
-                },
-            )
-            val key = prCacheKey("$owner/$repo", number)
-            updateDiffFilesCached(key) { current ->
-                current.map { file ->
-                    if (file.path == cleanPath) file.copy(isViewed = viewed) else file
-                }
+    ): Result<Unit> = runCatchingLogged("Failed to set file viewed=%s for %s/%s#%d %s", viewed, owner, repo, number, path) {
+        requireSignedIn("update file viewed state")
+        val cleanPath = path.trim()
+        require(cleanPath.isNotEmpty()) { "File path is required" }
+        val pullRequestId = resolvePullRequestNodeId(owner, repo, number)
+        executeGraphQlChecked(
+            query = if (viewed) GRAPHQL_MARK_FILE_AS_VIEWED else GRAPHQL_UNMARK_FILE_AS_VIEWED,
+            variables = buildJsonObject {
+                put("pullRequestId", pullRequestId)
+                put("path", cleanPath)
+            },
+        )
+        val key = prCacheKey("$owner/$repo", number)
+        updateDiffFilesCached(key) { current ->
+            current.map { file ->
+                if (file.path == cleanPath) file.copy(isViewed = viewed) else file
             }
-            Unit
         }
+        Unit
+    }
 
     override suspend fun getCheckRunAnnotations(
         owner: String,
         repo: String,
         checkRunId: Long,
-    ): Result<List<CheckRunAnnotation>> = runCatchingLogged(
-        "Failed to fetch check run annotations for %s/%s " +
-            "check %d",
-        owner,
-        repo,
-        checkRunId,
-    ) {
+    ): Result<List<CheckRunAnnotation>> = runCatchingLogged("Failed to fetch check run annotations for %s/%s check %d", owner, repo, checkRunId) {
         apiService.getCheckRunAnnotations(
             owner = owner,
             repo = repo,
@@ -4430,37 +4550,44 @@ class DefaultLitHubRepository private constructor(
         ).map { it.toCheckRunAnnotation() }
     }
 
-    override suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String?): Result<Unit> =
-        runCatchingLogged("Failed to lock %s/%s#%d", owner, repo, number) {
-            requireSignedIn("lock conversation")
-            val request = lockReason?.trim()?.takeIf { it.isNotEmpty() }?.let { LockIssueRequestDto(lockReason = it) }
-            val response = apiService.lockIssue(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                request = request,
-            )
-            if (!response.isSuccessful) {
-                throw HttpException(response)
-            }
-            invalidateIssueAndPrCache(owner, repo, number)
-            Unit
+    override suspend fun lockIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        lockReason: String?,
+    ): Result<Unit> = runCatchingLogged("Failed to lock %s/%s#%d", owner, repo, number) {
+        requireSignedIn("lock conversation")
+        val request = lockReason?.trim()?.takeIf { it.isNotEmpty() }?.let { LockIssueRequestDto(lockReason = it) }
+        val response = apiService.lockIssue(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            request = request,
+        )
+        if (!response.isSuccessful) {
+            throw HttpException(response)
         }
+        invalidateIssueAndPrCache(owner, repo, number)
+        Unit
+    }
 
-    override suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> =
-        runCatchingLogged("Failed to unlock %s/%s#%d", owner, repo, number) {
-            requireSignedIn("unlock conversation")
-            val response = apiService.unlockIssue(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-            )
-            if (!response.isSuccessful) {
-                throw HttpException(response)
-            }
-            invalidateIssueAndPrCache(owner, repo, number)
-            Unit
+    override suspend fun unlockIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<Unit> = runCatchingLogged("Failed to unlock %s/%s#%d", owner, repo, number) {
+        requireSignedIn("unlock conversation")
+        val response = apiService.unlockIssue(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+        )
+        if (!response.isSuccessful) {
+            throw HttpException(response)
         }
+        invalidateIssueAndPrCache(owner, repo, number)
+        Unit
+    }
 
     override suspend fun searchRepoIssuesPaged(
         owner: String,
@@ -4502,7 +4629,10 @@ class DefaultLitHubRepository private constructor(
 
     // --- Phase 3: Discussions (B1) ---
 
-    override suspend fun getRepoDiscussionCategories(owner: String, repo: String): Result<List<DiscussionCategory>> {
+    override suspend fun getRepoDiscussionCategories(
+        owner: String,
+        repo: String,
+    ): Result<List<DiscussionCategory>> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         return memoryCache.getOrFetchResult(
@@ -4563,7 +4693,11 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch discussions for %s/%s", owner, repo)
     }
 
-    override suspend fun getDiscussionDetail(owner: String, repo: String, number: Int): Result<DiscussionDetail> {
+    override suspend fun getDiscussionDetail(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<DiscussionDetail> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         return memoryCache.getOrFetchResult(
@@ -4641,21 +4775,27 @@ class DefaultLitHubRepository private constructor(
         commentObj.parseDiscussionCommentNode() ?: error("Unable to parse discussion comment")
     }
 
-    override suspend fun markDiscussionCommentAsAnswer(commentId: String, isAnswer: Boolean): Result<Unit> =
-        runCatchingLogged("Failed to mark discussion comment %s answer=%s", commentId, isAnswer) {
-            requireSignedIn("update discussion answer")
-            executeGraphQlChecked(
-                query = if (isAnswer) GRAPHQL_MARK_DISCUSSION_ANSWER else GRAPHQL_UNMARK_DISCUSSION_ANSWER,
-                variables = buildJsonObject {
-                    put("id", commentId.trim())
-                },
-            )
-            Unit
-        }
+    override suspend fun markDiscussionCommentAsAnswer(
+        commentId: String,
+        isAnswer: Boolean,
+    ): Result<Unit> = runCatchingLogged("Failed to mark discussion comment %s answer=%s", commentId, isAnswer) {
+        requireSignedIn("update discussion answer")
+        executeGraphQlChecked(
+            query = if (isAnswer) GRAPHQL_MARK_DISCUSSION_ANSWER else GRAPHQL_UNMARK_DISCUSSION_ANSWER,
+            variables = buildJsonObject {
+                put("id", commentId.trim())
+            },
+        )
+        Unit
+    }
 
     // --- Phase 3: File Tree, File CRUD & Branch Management (B2 & B3) ---
 
-    override suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> {
+    override suspend fun getRepoFileTree(
+        owner: String,
+        repo: String,
+        ref: String,
+    ): Result<List<String>> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         val cleanRef = ref.trim()
@@ -4747,48 +4887,50 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         newBranchName: String,
         fromBranch: String,
-    ): Result<Unit> =
-        runCatchingLogged("Failed to create branch %s from %s in %s/%s", newBranchName, fromBranch, owner, repo) {
-            requireSignedIn("create a branch")
-            val cleanNewBranch = newBranchName.trim().removePrefix("refs/heads/")
-            val cleanFromBranch = fromBranch.trim().removePrefix("refs/heads/")
-            require(cleanNewBranch.isNotBlank()) { "Branch name cannot be empty" }
-            require(cleanFromBranch.isNotBlank()) { "Base branch cannot be empty" }
-            val baseRef = apiService.getGitBranchRef(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                branch = cleanFromBranch,
-            )
-            val baseSha = baseRef.obj.sha.takeIf { it.isNotBlank() }
-                ?: error("Unable to resolve base commit SHA for branch $cleanFromBranch")
-            apiService.createGitRef(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                request = GitHubCreateGitRefRequestDto(
-                    ref = "refs/heads/$cleanNewBranch",
-                    sha = baseSha,
-                ),
-            )
-            invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
-        }
+    ): Result<Unit> = runCatchingLogged("Failed to create branch %s from %s in %s/%s", newBranchName, fromBranch, owner, repo) {
+        requireSignedIn("create a branch")
+        val cleanNewBranch = newBranchName.trim().removePrefix("refs/heads/")
+        val cleanFromBranch = fromBranch.trim().removePrefix("refs/heads/")
+        require(cleanNewBranch.isNotBlank()) { "Branch name cannot be empty" }
+        require(cleanFromBranch.isNotBlank()) { "Base branch cannot be empty" }
+        val baseRef = apiService.getGitBranchRef(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            branch = cleanFromBranch,
+        )
+        val baseSha = baseRef.obj.sha.takeIf { it.isNotBlank() }
+            ?: error("Unable to resolve base commit SHA for branch $cleanFromBranch")
+        apiService.createGitRef(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            request = GitHubCreateGitRefRequestDto(
+                ref = "refs/heads/$cleanNewBranch",
+                sha = baseSha,
+            ),
+        )
+        invalidateRepoCaches(owner.trim(), repo.trim())
+        Unit
+    }
 
-    override suspend fun deleteBranch(owner: String, repo: String, branchName: String): Result<Unit> =
-        runCatchingLogged("Failed to delete branch %s in %s/%s", branchName, owner, repo) {
-            requireSignedIn("delete a branch")
-            val cleanBranch = branchName.trim().removePrefix("refs/heads/")
-            require(cleanBranch.isNotBlank()) { "Branch name cannot be empty" }
-            val response = apiService.deleteGitBranchRef(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                branch = cleanBranch,
-            )
-            if (!response.isSuccessful) {
-                throw HttpException(response)
-            }
-            invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
+    override suspend fun deleteBranch(
+        owner: String,
+        repo: String,
+        branchName: String,
+    ): Result<Unit> = runCatchingLogged("Failed to delete branch %s in %s/%s", branchName, owner, repo) {
+        requireSignedIn("delete a branch")
+        val cleanBranch = branchName.trim().removePrefix("refs/heads/")
+        require(cleanBranch.isNotBlank()) { "Branch name cannot be empty" }
+        val response = apiService.deleteGitBranchRef(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            branch = cleanBranch,
+        )
+        if (!response.isSuccessful) {
+            throw HttpException(response)
         }
+        invalidateRepoCaches(owner.trim(), repo.trim())
+        Unit
+    }
 
     // --- Phase 3: File Commit History & Commit Comments (B4) ---
 
@@ -4818,15 +4960,18 @@ class DefaultLitHubRepository private constructor(
         mapItems = { dtos -> dtos.map { it.toCommitSummary() } },
     )
 
-    override suspend fun getCommitComments(owner: String, repo: String, sha: String): Result<List<CommitCommentItem>> =
-        runCatchingLogged("Failed to fetch commit comments for %s/%s@%s", owner, repo, sha) {
-            apiService.getCommitComments(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                commitSha = sha.trim(),
-                perPage = 100,
-            ).map { it.toCommitCommentItem() }
-        }
+    override suspend fun getCommitComments(
+        owner: String,
+        repo: String,
+        sha: String,
+    ): Result<List<CommitCommentItem>> = runCatchingLogged("Failed to fetch commit comments for %s/%s@%s", owner, repo, sha) {
+        apiService.getCommitComments(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            commitSha = sha.trim(),
+            perPage = 100,
+        ).map { it.toCommitCommentItem() }
+    }
 
     override suspend fun addCommitComment(
         owner: String,
@@ -4884,62 +5029,64 @@ class DefaultLitHubRepository private constructor(
         ).toGistSummary()
     }
 
-    override suspend fun deleteGist(gistId: String): Result<Unit> =
-        runCatchingLogged("Failed to delete gist %s", gistId) {
-            requireSignedIn("delete a gist")
-            val response = apiService.deleteGist(gistId = gistId.trim())
-            if (!response.isSuccessful) {
-                throw HttpException(response)
-            }
-            Unit
+    override suspend fun deleteGist(gistId: String): Result<Unit> = runCatchingLogged("Failed to delete gist %s", gistId) {
+        requireSignedIn("delete a gist")
+        val response = apiService.deleteGist(gistId = gistId.trim())
+        if (!response.isSuccessful) {
+            throw HttpException(response)
         }
+        Unit
+    }
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
-        runCatchingLogged("Failed to fetch comments for gist %s", gistId) {
-            apiService.getGistComments(gistId = gistId.trim(), perPage = 100)
-                .map { it.toGistCommentItem() }
-        }
+    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = runCatchingLogged("Failed to fetch comments for gist %s", gistId) {
+        apiService.getGistComments(gistId = gistId.trim(), perPage = 100)
+            .map { it.toGistCommentItem() }
+    }
 
-    override suspend fun addGistComment(gistId: String, body: String): Result<GistCommentItem> =
-        runCatchingLogged("Failed to add comment to gist %s", gistId) {
-            requireSignedIn("comment on a gist")
-            val trimmedBody = body.trim()
-            require(trimmedBody.isNotBlank()) { "Comment body cannot be empty" }
-            apiService.createGistComment(
-                gistId = gistId.trim(),
-                request = GitHubCreateCommentRequestDto(body = trimmedBody),
-            ).toGistCommentItem()
-        }
+    override suspend fun addGistComment(
+        gistId: String,
+        body: String,
+    ): Result<GistCommentItem> = runCatchingLogged("Failed to add comment to gist %s", gistId) {
+        requireSignedIn("comment on a gist")
+        val trimmedBody = body.trim()
+        require(trimmedBody.isNotBlank()) { "Comment body cannot be empty" }
+        apiService.createGistComment(
+            gistId = gistId.trim(),
+            request = GitHubCreateCommentRequestDto(body = trimmedBody),
+        ).toGistCommentItem()
+    }
 
     // --- Phase 3: Star Lists Write, Org Members & Teams (B7, B8) ---
 
-    override suspend fun createStarList(name: String, description: String?): Result<UserStarList> = createUserStarList(
+    override suspend fun createStarList(
+        name: String,
+        description: String?,
+    ): Result<UserStarList> = createUserStarList(
         name = name,
         description = description.orEmpty(),
         isPrivate = false,
     )
 
-    override suspend fun deleteStarList(listId: String): Result<Unit> =
-        runCatchingLogged("Failed to delete star list %s", listId) {
-            requireSignedIn("delete a star list")
-            require(listId.isNotBlank()) { "Star list ID cannot be empty" }
-            executeGraphQlChecked(
-                query = GRAPHQL_DELETE_USER_LIST,
-                variables = buildJsonObject {
-                    put("listId", listId.trim())
-                },
-            )
-            val trimmedId = listId.trim()
-            val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
-                ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
-                ?: loadPersistedViewerStarLists()?.lists
-            if (cached != null) {
-                val updated = cached.filterNot { it.id == trimmedId }
-                memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
-                persistViewerStarLists(updated)
-            }
-            Unit
+    override suspend fun deleteStarList(listId: String): Result<Unit> = runCatchingLogged("Failed to delete star list %s", listId) {
+        requireSignedIn("delete a star list")
+        require(listId.isNotBlank()) { "Star list ID cannot be empty" }
+        executeGraphQlChecked(
+            query = GRAPHQL_DELETE_USER_LIST,
+            variables = buildJsonObject {
+                put("listId", listId.trim())
+            },
+        )
+        val trimmedId = listId.trim()
+        val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: loadPersistedViewerStarLists()?.lists
+        if (cached != null) {
+            val updated = cached.filterNot { it.id == trimmedId }
+            memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
+            persistViewerStarLists(updated)
         }
+        Unit
+    }
 
     override suspend fun updateRepoStarLists(
         owner: String,
@@ -4956,7 +5103,10 @@ class DefaultLitHubRepository private constructor(
         ).getOrThrow()
     }
 
-    override suspend fun getOrgMembersPaged(org: String, page: Int): Result<PagedResult<UserSummary>> = fetchPagedList(
+    override suspend fun getOrgMembersPaged(
+        org: String,
+        page: Int,
+    ): Result<PagedResult<UserSummary>> = fetchPagedList(
         page = page,
         perPage = 30,
         failureMessage = "Failed to fetch members for org %s",
@@ -4986,7 +5136,10 @@ class DefaultLitHubRepository private constructor(
 
     // --- Phase 3: Repo Governance, Actions Artifacts & Security Alerts (B9, B10, B12) ---
 
-    override suspend fun getRepoContributorStats(owner: String, repo: String): Result<List<RepoContributor>> {
+    override suspend fun getRepoContributorStats(
+        owner: String,
+        repo: String,
+    ): Result<List<RepoContributor>> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         return memoryCache.getOrFetchResult(
@@ -5003,26 +5156,37 @@ class DefaultLitHubRepository private constructor(
         }.onFailureLogged("Failed to fetch contributors for %s/%s", owner, repo)
     }
 
-    override suspend fun updateRepoTopics(owner: String, repo: String, topics: List<String>): Result<List<String>> =
-        runCatchingLogged("Failed to update topics for %s/%s", owner, repo) {
-            requireSignedIn("update repository topics")
-            val normalized = topics
-                .map { it.trim().lowercase() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-            val response = apiService.replaceRepoTopics(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                request = GitHubReplaceTopicsRequestDto(names = normalized),
-            )
-            invalidateRepoCaches(owner.trim(), repo.trim())
-            response.names
-        }
+    override suspend fun updateRepoTopics(
+        owner: String,
+        repo: String,
+        topics: List<String>,
+    ): Result<List<String>> = runCatchingLogged("Failed to update topics for %s/%s", owner, repo) {
+        requireSignedIn("update repository topics")
+        val normalized = topics
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val response = apiService.replaceRepoTopics(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            request = GitHubReplaceTopicsRequestDto(names = normalized),
+        )
+        invalidateRepoCaches(owner.trim(), repo.trim())
+        response.names
+    }
 
-    override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-        runCatchingLogged("Failed to fetch settings for %s/%s", owner, repo) {
-            apiService.getRepo(owner.trim(), repo.trim()).toRepoSettings()
-        }
+    override suspend fun getRepoSettings(
+        owner: String,
+        repo: String,
+    ): Result<RepoSettings> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return getRepoMetadata(cleanOwner, cleanRepo)
+            .map { it.toRepoSettings() }
+            .onFailureCancellable { error ->
+                Timber.w(error, "Failed to fetch settings for %s/%s", cleanOwner, cleanRepo)
+            }
+    }
 
     override suspend fun updateRepoSettings(
         owner: String,
@@ -5121,213 +5285,265 @@ class DefaultLitHubRepository private constructor(
         result
     }
 
-    override suspend fun deleteRelease(owner: String, repo: String, releaseId: Long): Result<Unit> =
-        runCatchingLogged("Failed to delete release %d for %s/%s", releaseId, owner, repo) {
-            requireSignedIn("delete a release")
-            val response = apiService.deleteRelease(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                releaseId = releaseId,
-            )
-            if (!response.isSuccessful) {
-                throw HttpException(response)
-            }
-            invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
+    override suspend fun deleteRelease(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<Unit> = runCatchingLogged("Failed to delete release %d for %s/%s", releaseId, owner, repo) {
+        requireSignedIn("delete a release")
+        val response = apiService.deleteRelease(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            releaseId = releaseId,
+        )
+        if (!response.isSuccessful) {
+            throw HttpException(response)
         }
+        invalidateRepoCaches(owner.trim(), repo.trim())
+        Unit
+    }
 
-    override suspend fun generateReleaseNotes(owner: String, repo: String, tagName: String): Result<String> =
-        runCatchingLogged("Failed to generate release notes for %s/%s@%s", owner, repo, tagName) {
-            requireSignedIn("generate release notes")
-            val cleanTag = tagName.trim()
-            require(cleanTag.isNotBlank()) { "Tag name cannot be empty" }
-            val response = apiService.generateReleaseNotes(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                request = GitHubGenerateReleaseNotesRequestDto(tagName = cleanTag),
-            )
-            response.body.ifBlank { response.name }
-        }
+    override suspend fun generateReleaseNotes(
+        owner: String,
+        repo: String,
+        tagName: String,
+    ): Result<String> = runCatchingLogged("Failed to generate release notes for %s/%s@%s", owner, repo, tagName) {
+        requireSignedIn("generate release notes")
+        val cleanTag = tagName.trim()
+        require(cleanTag.isNotBlank()) { "Tag name cannot be empty" }
+        val response = apiService.generateReleaseNotes(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            request = GitHubGenerateReleaseNotesRequestDto(tagName = cleanTag),
+        )
+        response.body.ifBlank { response.name }
+    }
 
     override suspend fun getWorkflowRunArtifacts(
         owner: String,
         repo: String,
         runId: Long,
-    ): Result<List<WorkflowArtifact>> =
-        runCatchingLogged("Failed to fetch artifacts for %s/%s run %d", owner, repo, runId) {
-            apiService.getWorkflowRunArtifacts(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                runId = runId,
-                perPage = 50,
-            ).artifacts.map { it.toWorkflowArtifact() }
-        }
+    ): Result<List<WorkflowArtifact>> = runCatchingLogged("Failed to fetch artifacts for %s/%s run %d", owner, repo, runId) {
+        apiService.getWorkflowRunArtifacts(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            runId = runId,
+            perPage = 50,
+        ).artifacts.map { it.toWorkflowArtifact() }
+    }
 
-    override suspend fun resolveArtifactDownloadUrl(owner: String, repo: String, artifactId: Long): Result<String> =
-        runCatchingLogged("Failed to resolve artifact %d download URL for %s/%s", artifactId, owner, repo) {
-            requireSignedIn("download workflow artifacts")
-            val baseClient = okHttpClient ?: OkHttpClient()
-            val noRedirectClient = baseClient.newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
-            val url = "https://api.github.com/repos/${owner.trim()}/${repo.trim()}/actions/artifacts/$artifactId/zip"
-            val request = Request.Builder()
-                .url(url)
-                .get()
-                .header("Accept", "application/vnd.github+json")
-                .build()
-            withContext(Dispatchers.IO) {
-                noRedirectClient.newCall(request).execute().use { response ->
-                    if (response.code in 300..399) {
-                        val location = response.header("Location")?.takeIf { it.isNotBlank() }
-                            ?: error("Artifact download redirect missing Location header")
-                        val resolvedUrl = response.request.url.resolve(location)
-                            ?: error("Artifact download redirect has invalid Location URL")
-                        if (!resolvedUrl.isHttps) {
-                            error("Artifact download redirect must use HTTPS")
-                        }
-                        resolvedUrl.toString()
-                    } else if (response.isSuccessful) {
-                        if (!response.request.url.isHttps) {
-                            error("Artifact download URL must use HTTPS")
-                        }
-                        response.request.url.toString()
-                    } else {
-                        error("Failed to resolve artifact download URL (HTTP ${response.code})")
+    override suspend fun resolveArtifactDownloadUrl(
+        owner: String,
+        repo: String,
+        artifactId: Long,
+    ): Result<String> = runCatchingLogged("Failed to resolve artifact %d download URL for %s/%s", artifactId, owner, repo) {
+        requireSignedIn("download workflow artifacts")
+        val baseClient = okHttpClient ?: OkHttpClient()
+        val noRedirectClient = baseClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val url = "https://api.github.com/repos/${owner.trim()}/${repo.trim()}/actions/artifacts/$artifactId/zip"
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        withContext(Dispatchers.IO) {
+            noRedirectClient.newCall(request).execute().use { response ->
+                if (response.code in 300..399) {
+                    val location = response.header("Location")?.takeIf { it.isNotBlank() }
+                        ?: error("Artifact download redirect missing Location header")
+                    val resolvedUrl = response.request.url.resolve(location)
+                        ?: error("Artifact download redirect has invalid Location URL")
+                    if (!resolvedUrl.isHttps) {
+                        error("Artifact download redirect must use HTTPS")
                     }
+                    resolvedUrl.toString()
+                } else if (response.isSuccessful) {
+                    if (!response.request.url.isHttps) {
+                        error("Artifact download URL must use HTTPS")
+                    }
+                    response.request.url.toString()
+                } else {
+                    error("Failed to resolve artifact download URL (HTTP ${response.code})")
                 }
             }
         }
+    }
 
-    override suspend fun getDependabotAlerts(owner: String, repo: String): Result<List<SecurityAlertItem>> =
-        runCatchingLogged("Failed to fetch Dependabot alerts for %s/%s", owner, repo) {
-            apiService.getDependabotAlerts(
-                owner = owner.trim(),
-                repo = repo.trim(),
-                state = null,
-                perPage = 50,
-            ).map { it.toSecurityAlertItem() }
-        }
+    override suspend fun getDependabotAlerts(
+        owner: String,
+        repo: String,
+    ): Result<List<SecurityAlertItem>> = runCatchingLogged("Failed to fetch Dependabot alerts for %s/%s", owner, repo) {
+        apiService.getDependabotAlerts(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            state = null,
+            perPage = 50,
+        ).map { it.toSecurityAlertItem() }
+    }
 
     // --- Phase 4: Local Saved Replies (B11) & Offline Pending Actions ---
 
-    override fun observeSavedReplies(): Flow<List<SavedReply>> = savedReplyDao?.observeAll()
-        ?.map { entities ->
-            entities.map { entity ->
-                SavedReply(
-                    id = entity.id,
-                    title = entity.title,
-                    body = entity.body,
-                    updatedAtMs = entity.updatedAtMs,
-                )
+    override fun observeSavedReplies(): Flow<List<SavedReply>> =
+        savedReplyDao?.observeAll()
+            ?.map { entities ->
+                entities.map { entity ->
+                    SavedReply(
+                        id = entity.id,
+                        title = entity.title,
+                        body = entity.body,
+                        updatedAtMs = entity.updatedAtMs,
+                    )
+                }
             }
-        }
-        ?.distinctUntilChanged()
-        ?: flowOf(emptyList())
+            ?.distinctUntilChanged()
+            ?: flowOf(emptyList())
 
-    override suspend fun saveSavedReply(title: String, body: String, id: Long): Result<Long> =
-        runCatchingLogged("Failed to save saved reply") {
-            val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
-            val cleanTitle = title.trim()
-            val cleanBody = body.trim()
-            require(cleanTitle.isNotEmpty()) { "Saved reply title cannot be empty" }
-            require(cleanBody.isNotEmpty()) { "Saved reply body cannot be empty" }
-            dao.upsert(
-                SavedReplyEntity(
-                    id = id.coerceAtLeast(0L),
-                    title = cleanTitle,
-                    body = cleanBody,
-                    updatedAtMs = clock(),
-                ),
-            )
-        }
+    override fun observeSavedReplyCount(): Flow<Int> =
+        savedReplyDao?.observeCount()?.distinctUntilChanged()
+            ?: flowOf(0)
 
-    override suspend fun deleteSavedReply(id: Long): Result<Unit> =
-        runCatchingLogged("Failed to delete saved reply id=%d", id) {
-            val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
-            dao.deleteById(id)
-        }
-
-    override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlinePendingActionDao?.observeAll()
-        ?.map { entities ->
-            entities.map { entity ->
-                OfflinePendingAction(
-                    id = entity.id,
-                    accountLogin = entity.accountLogin,
-                    actionType = entity.actionType,
-                    targetKey = entity.targetKey,
-                    payloadJson = entity.payloadJson,
-                    status = entity.status,
-                    retryCount = entity.retryCount,
-                    createdAtMs = entity.createdAtMs,
-                )
-            }
-        }
-        ?.distinctUntilChanged()
-        ?: flowOf(emptyList())
-
-    override suspend fun enqueuePendingAction(
-        actionType: String,
-        targetKey: String,
-        payloadJson: String,
-        accountLogin: String?,
-    ): Result<Long> = runCatchingLogged("Failed to enqueue offline pending action %s (%s)", actionType, targetKey) {
-        val dao = offlinePendingActionDao ?: error("Offline pending actions storage is unavailable")
-        val cleanType = actionType.trim()
-        val cleanTarget = targetKey.trim()
-        require(cleanType.isNotEmpty()) { "Action type cannot be empty" }
-        require(cleanTarget.isNotEmpty()) { "Target key cannot be empty" }
-        val resolvedAccount = accountLogin?.trim()?.takeIf { it.isNotEmpty() }
-            ?: preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-            ?: preferences.cachedUserFlow.first()?.login.orEmpty()
-        dao.insert(
-            OfflinePendingActionEntity(
-                accountLogin = resolvedAccount,
-                actionType = cleanType,
-                targetKey = cleanTarget,
-                payloadJson = payloadJson,
-                status = OfflinePendingAction.STATUS_PENDING,
-                retryCount = 0,
-                createdAtMs = clock(),
+    override suspend fun saveSavedReply(
+        title: String,
+        body: String,
+        id: Long,
+    ): Result<Long> = runCatchingLogged("Failed to save saved reply") {
+        val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        require(cleanTitle.isNotEmpty()) { "Saved reply title cannot be empty" }
+        require(cleanBody.isNotEmpty()) { "Saved reply body cannot be empty" }
+        dao.upsert(
+            SavedReplyEntity(
+                id = id.coerceAtLeast(0L),
+                title = cleanTitle,
+                body = cleanBody,
+                updatedAtMs = clock(),
             ),
         )
     }
 
-    override suspend fun replayPendingActions(): Result<Int> = runCatching {
-        val dao = offlinePendingActionDao ?: return@runCatching 0
-        val activeLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-            ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
-        val pending = dao.getByStatus(OfflinePendingAction.STATUS_PENDING)
-        var replayedCount = 0
+    override suspend fun deleteSavedReply(id: Long): Result<Unit> = runCatchingLogged("Failed to delete saved reply id=%d", id) {
+        val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
+        dao.deleteById(id)
+    }
 
-        for (action in pending) {
-            if (activeLogin != null &&
-                action.accountLogin.isNotBlank() &&
-                !action.accountLogin.equals(activeLogin, ignoreCase = true)
-            ) {
-                continue
-            }
-            val result = runCatching {
-                replaySinglePendingAction(action)
-            }
-            if (result.isSuccess) {
-                dao.deleteById(action.id)
-                replayedCount++
-            } else {
-                val error = result.exceptionOrNull()
-                if (error is CancellationException) throw error
-                Timber.w(error, "Failed to replay offline action id=%d type=%s", action.id, action.actionType)
-                val nextRetry = action.retryCount + 1
-                val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
-                    OfflinePendingAction.STATUS_FAILED
-                } else {
-                    OfflinePendingAction.STATUS_PENDING
+    override fun observePendingActions(): Flow<List<OfflinePendingAction>> =
+        offlinePendingActionDao?.observeAll()
+            ?.map { entities ->
+                entities.map { entity ->
+                    OfflinePendingAction(
+                        id = entity.id,
+                        accountLogin = entity.accountLogin,
+                        actionType = entity.actionType,
+                        targetKey = entity.targetKey,
+                        payloadJson = entity.payloadJson,
+                        status = entity.status,
+                        retryCount = entity.retryCount,
+                        createdAtMs = entity.createdAtMs,
+                    )
                 }
-                dao.updateStatus(id = action.id, status = nextStatus, retryCount = nextRetry)
             }
+            ?.distinctUntilChanged()
+            ?: flowOf(emptyList())
+
+    override fun observePendingActionCount(): Flow<Int> =
+        offlinePendingActionDao?.observeCount()?.distinctUntilChanged()
+            ?: flowOf(0)
+
+    override suspend fun replayPendingActions(): Result<Int> {
+        val dao = offlinePendingActionDao ?: return Result.success(0)
+        return try {
+            val activeLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
+                ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
+            val pending = if (activeLogin != null) {
+                val trimmedLogin = activeLogin.trim()
+                val candidateLogins = listOf(
+                    trimmedLogin,
+                    trimmedLogin.lowercase(Locale.ROOT),
+                    trimmedLogin.uppercase(Locale.ROOT),
+                    "",
+                ).distinct()
+                dao.getByAccountLoginsAndStatus(
+                    accountLogins = candidateLogins,
+                    status = OfflinePendingAction.STATUS_PENDING,
+                )
+            } else {
+                dao.getByStatus(OfflinePendingAction.STATUS_PENDING)
+            }.filter { action ->
+                activeLogin == null ||
+                    action.accountLogin.isBlank() ||
+                    action.accountLogin.equals(activeLogin, ignoreCase = true)
+            }
+
+            if (pending.isEmpty()) return Result.success(0)
+
+            val groupedActions = pending
+                .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
+                .groupBy { normalizeOfflineActionTargetKey(it.targetKey) }
+
+            val succeededIds = Collections.synchronizedList(mutableListOf<Long>())
+            val statusUpdates = Collections.synchronizedList(mutableListOf<OfflinePendingActionStatusUpdate>())
+            val semaphore = Semaphore(MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS)
+
+            try {
+                coroutineScope {
+                    groupedActions.values.map { group ->
+                        async {
+                            for (action in group) {
+                                semaphore.withPermit {
+                                    try {
+                                        replaySinglePendingAction(action)
+                                        succeededIds.add(action.id)
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Throwable) {
+                                        Timber.w(
+                                            error,
+                                            "Failed to replay offline action id=%d type=%s",
+                                            action.id,
+                                            action.actionType,
+                                        )
+                                        val nextRetry = action.retryCount + 1
+                                        val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
+                                            OfflinePendingAction.STATUS_FAILED
+                                        } else {
+                                            OfflinePendingAction.STATUS_PENDING
+                                        }
+                                        statusUpdates.add(
+                                            OfflinePendingActionStatusUpdate(
+                                                id = action.id,
+                                                status = nextStatus,
+                                                retryCount = nextRetry,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                val idsToDelete = synchronized(succeededIds) { succeededIds.toList() }
+                val updatesToPersist = synchronized(statusUpdates) { statusUpdates.toList() }
+                if (idsToDelete.isNotEmpty() || updatesToPersist.isNotEmpty()) {
+                    withContext(NonCancellable) {
+                        dao.reconcileReplayResults(
+                            deleteIds = idsToDelete,
+                            statusUpdates = updatesToPersist,
+                        )
+                    }
+                }
+            }
+
+            Result.success(synchronized(succeededIds) { succeededIds.size })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
-        replayedCount
     }
 
     private suspend fun replaySinglePendingAction(action: OfflinePendingActionEntity) {
@@ -5336,9 +5552,10 @@ class DefaultLitHubRepository private constructor(
             ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
             ?: JsonObject(emptyMap())
 
+        val normalizedTargetKey = action.targetKey.trim()
         when (action.actionType) {
             OfflinePendingAction.ACTION_ISSUE_COMMENT -> {
-                val targetParts = action.targetKey.split("#")
+                val targetParts = normalizedTargetKey.split("#")
                 val repoPair = splitRepoFullName(targetParts.firstOrNull().orEmpty())
                 val owner = payload["owner"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: repoPair?.first
@@ -5355,7 +5572,7 @@ class DefaultLitHubRepository private constructor(
             }
 
             OfflinePendingAction.ACTION_STAR_REPO -> {
-                val repoPair = splitRepoFullName(action.targetKey)
+                val repoPair = splitRepoFullName(normalizedTargetKey)
                 val owner = payload["owner"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: repoPair?.first
                     ?: error("Missing owner for STAR_REPO")
@@ -5370,7 +5587,7 @@ class DefaultLitHubRepository private constructor(
                 val notificationId = payload["notificationId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: payload["threadId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: payload["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: action.targetKey.takeIf { it.isNotBlank() }
+                    ?: normalizedTargetKey.takeIf { it.isNotBlank() }
                     ?: error("Missing notificationId for MARK_NOTIFICATION_READ")
                 markNotificationReadResult(notificationId).getOrThrow()
             }
@@ -5506,7 +5723,9 @@ class DefaultLitHubRepository private constructor(
         return body() ?: throw IllegalStateException("Empty response body (HTTP ${code()})")
     }
 
-    private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
+    private inline fun <T> runCatchingCancellable(
+        block: () -> T,
+    ): Result<T> = try {
         Result.success(block())
     } catch (error: CancellationException) {
         throw error
@@ -5514,18 +5733,25 @@ class DefaultLitHubRepository private constructor(
         Result.failure(error)
     }
 
-    private inline fun <T> Result<T>.onFailureCancellable(action: (Throwable) -> Unit): Result<T> = onFailure { error ->
+    private inline fun <T> Result<T>.onFailureCancellable(
+        action: (Throwable) -> Unit,
+    ): Result<T> = onFailure { error ->
         if (error is CancellationException) throw error
         action(error)
     }
 
-    private fun <T> Result<T>.onFailureLogged(failureMessage: String, vararg args: Any?): Result<T> =
-        onFailureCancellable { error ->
-            Timber.w(error, failureMessage, *args)
-        }
+    private fun <T> Result<T>.onFailureLogged(
+        failureMessage: String,
+        vararg args: Any?,
+    ): Result<T> = onFailureCancellable { error ->
+        Timber.w(error, failureMessage, *args)
+    }
 
-    private inline fun <T> runCatchingLogged(failureMessage: String, vararg args: Any?, block: () -> T): Result<T> =
-        runCatchingCancellable(block).onFailureLogged(failureMessage, *args)
+    private inline fun <T> runCatchingLogged(
+        failureMessage: String,
+        vararg args: Any?,
+        block: () -> T,
+    ): Result<T> = runCatchingCancellable(block).onFailureLogged(failureMessage, *args)
 
     private inline fun <Body, Dto, T> Response<Body>.toPagedResult(
         page: Int,
@@ -5583,7 +5809,10 @@ class DefaultLitHubRepository private constructor(
         require(!token.isNullOrBlank()) { "Sign in to GitHub to $action" }
     }
 
-    private suspend fun executeGraphQlChecked(query: String, variables: JsonObject): JsonObject {
+    private suspend fun executeGraphQlChecked(
+        query: String,
+        variables: JsonObject,
+    ): JsonObject {
         val response = apiService.executeGraphQl(
             GraphQlRequestDto(query = query, variables = variables),
         )
@@ -5609,7 +5838,9 @@ class DefaultLitHubRepository private constructor(
     }
 }
 
-internal fun buildPinnedTrackedItemsGraphQlRequest(filteredKeys: List<TrackedItemKey>): GraphQlRequestDto {
+internal fun buildPinnedTrackedItemsGraphQlRequest(
+    filteredKeys: List<TrackedItemKey>,
+): GraphQlRequestDto {
     val variableDecls = filteredKeys.indices.joinToString(", ") { index ->
         "\$owner$index: String!, \$repo$index: String!, \$number$index: Int!"
     }
@@ -5774,13 +6005,7 @@ mutation(${'$'}pullRequestId: ID!, ${'$'}commitOID: GitObjectID) {
 
 private const val GRAPHQL_SUBMIT_PR_REVIEW = """
 mutation(${'$'}pullRequestReviewId: ID!, ${'$'}event: PullRequestReviewEvent!, ${'$'}body: String) {
-  submitPullRequestReview(
-    input: {
-      pullRequestReviewId: ${'$'}pullRequestReviewId,
-      event: ${'$'}event,
-      body: ${'$'}body
-    }
-  ) {
+  submitPullRequestReview(input: { pullRequestReviewId: ${'$'}pullRequestReviewId, event: ${'$'}event, body: ${'$'}body }) {
     pullRequestReview {
       id
       state
@@ -5862,28 +6087,8 @@ mutation(${'$'}threadId: ID!, ${'$'}body: String!) {
 """
 
 private const val GRAPHQL_ADD_PR_REVIEW_THREAD = """
-mutation(
-  ${'$'}pullRequestId: ID,
-  ${'$'}pullRequestReviewId: ID,
-  ${'$'}path: String!,
-  ${'$'}line: Int!,
-  ${'$'}side: DiffSide!,
-  ${'$'}startLine: Int,
-  ${'$'}startSide: DiffSide,
-  ${'$'}body: String!
-) {
-  addPullRequestReviewThread(
-    input: {
-      pullRequestId: ${'$'}pullRequestId,
-      pullRequestReviewId: ${'$'}pullRequestReviewId,
-      path: ${'$'}path,
-      line: ${'$'}line,
-      side: ${'$'}side,
-      startLine: ${'$'}startLine,
-      startSide: ${'$'}startSide,
-      body: ${'$'}body
-    }
-  ) {
+mutation(${'$'}pullRequestId: ID, ${'$'}pullRequestReviewId: ID, ${'$'}path: String!, ${'$'}line: Int!, ${'$'}side: DiffSide!, ${'$'}startLine: Int, ${'$'}startSide: DiffSide, ${'$'}body: String!) {
+  addPullRequestReviewThread(input: { pullRequestId: ${'$'}pullRequestId, pullRequestReviewId: ${'$'}pullRequestReviewId, path: ${'$'}path, line: ${'$'}line, side: ${'$'}side, startLine: ${'$'}startLine, startSide: ${'$'}startSide, body: ${'$'}body }) {
     thread {
       id
       isResolved
@@ -6008,8 +6213,7 @@ private fun JsonObject.parsePinnedRepos(): List<RepoSummary> {
         val node = nodeEl as? JsonObject ?: return@mapNotNull null
         val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val repoOwner = node["owner"] as? JsonObject
-        val ownerLogin =
-            repoOwner?.get("login")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val ownerLogin = repoOwner?.get("login")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val ownerAvatar = repoOwner["avatarUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val databaseId = node["databaseId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: "$ownerLogin/$name"
@@ -6267,14 +6471,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
 
 private const val GRAPHQL_CREATE_DISCUSSION = """
 mutation(${'$'}repositoryId: ID!, ${'$'}categoryId: ID!, ${'$'}title: String!, ${'$'}body: String!) {
-  createDiscussion(
-    input: {
-      repositoryId: ${'$'}repositoryId,
-      categoryId: ${'$'}categoryId,
-      title: ${'$'}title,
-      body: ${'$'}body
-    }
-  ) {
+  createDiscussion(input: { repositoryId: ${'$'}repositoryId, categoryId: ${'$'}categoryId, title: ${'$'}title, body: ${'$'}body }) {
     discussion {
       id
       number
@@ -6412,28 +6609,34 @@ private data class PersistedViewerStarLists(
     fun isExpired(nowMs: Long, ttlMs: Long): Boolean = nowMs - updatedAtMs >= ttlMs
 }
 
-private data class PersistedRepoNodeIds(val accountKey: String, val entries: Map<String, String>)
+private data class PersistedRepoNodeIds(
+    val accountKey: String,
+    val entries: Map<String, String>,
+)
 
-private fun encodeViewerStarLists(accountKey: String, updatedAtMs: Long, lists: List<CachedUserStarList>): String =
-    buildJsonObject {
-        put("accountKey", accountKey)
-        put("updatedAtMs", updatedAtMs)
-        put(
-            "lists",
-            JsonArray(
-                lists.map { list ->
-                    buildJsonObject {
-                        put("id", list.id)
-                        put("name", list.name)
-                        put("description", list.description)
-                        put("isPrivate", list.isPrivate)
-                        put("itemsCount", list.itemsCount)
-                        put("repoNodeIds", JsonArray(list.repoNodeIds.map(::JsonPrimitive)))
-                    }
-                },
-            ),
-        )
-    }.toString()
+private fun encodeViewerStarLists(
+    accountKey: String,
+    updatedAtMs: Long,
+    lists: List<CachedUserStarList>,
+): String = buildJsonObject {
+    put("accountKey", accountKey)
+    put("updatedAtMs", updatedAtMs)
+    put(
+        "lists",
+        JsonArray(
+            lists.map { list ->
+                buildJsonObject {
+                    put("id", list.id)
+                    put("name", list.name)
+                    put("description", list.description)
+                    put("isPrivate", list.isPrivate)
+                    put("itemsCount", list.itemsCount)
+                    put("repoNodeIds", JsonArray(list.repoNodeIds.map(::JsonPrimitive)))
+                }
+            },
+        ),
+    )
+}.toString()
 
 private fun decodeViewerStarLists(raw: String): PersistedViewerStarLists? = runCatching {
     val root = Json.parseToJsonElement(raw).jsonObject
@@ -6508,7 +6711,11 @@ private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
 private const val META_REFRESH_ALL = "refresh_all"
 private const val MAX_OFFLINE_ACTION_RETRIES = 5
+internal const val MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS = 4
 internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
+
+private fun normalizeOfflineActionTargetKey(targetKey: String): String =
+    targetKey.trim().lowercase(Locale.ROOT)
 
 private fun <K, V> Map<K, V>.trimToTailRatio(ratio: Double): Map<K, V> {
     val safeRatio = ratio.coerceIn(0.0, 1.0)
@@ -6528,7 +6735,11 @@ private fun <T> List<T>.trimToTailRatio(ratio: Double): List<T> {
     return takeLast(keep)
 }
 
-private fun <K, V> Map<K, V>.putLru(key: K, value: V, maxSize: Int = MAX_PR_CACHE_ENTRIES): Map<K, V> {
+private fun <K, V> Map<K, V>.putLru(
+    key: K,
+    value: V,
+    maxSize: Int = MAX_PR_CACHE_ENTRIES,
+): Map<K, V> {
     val next = LinkedHashMap<K, V>(size + 1)
     for ((k, v) in this) {
         if (k != key) {
@@ -6542,7 +6753,8 @@ private fun <K, V> Map<K, V>.putLru(key: K, value: V, maxSize: Int = MAX_PR_CACH
     return next
 }
 
-private fun prCacheKey(repoFullName: String, number: Int): String = "${repoFullName.lowercase()}#$number"
+private fun prCacheKey(repoFullName: String, number: Int): String =
+    "${repoFullName.lowercase()}#$number"
 
 private fun splitRepoFullName(repoFullName: String): Pair<String, String>? {
     val parts = repoFullName.split("/")
