@@ -157,9 +157,9 @@ private fun WrappedCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
-    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
@@ -262,9 +262,9 @@ private fun FreePan2DCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
-    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
