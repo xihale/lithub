@@ -343,6 +343,8 @@ data class FastSessionSnapshot(val hasStoredCredentials: Boolean, val cachedUser
 data class RootThemeSnapshot(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val codeFontSizeSp: Int = DEFAULT_CODE_FONT_SIZE_SP,
+    val codeWordWrapDefault: Boolean = false,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,
     val hideStatusBar: Boolean = false,
@@ -354,7 +356,15 @@ data class RootThemeSnapshot(
     val defaultStartTab: String = "TODAY",
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val onboardingCompleted: Boolean = false,
-)
+) {
+    companion object {
+        const val MIN_CODE_FONT_SIZE_SP = 11
+        const val MAX_CODE_FONT_SIZE_SP = 18
+        const val DEFAULT_CODE_FONT_SIZE_SP = 13
+
+        fun clampCodeFontSizeSp(sizeSp: Int): Int = sizeSp.coerceIn(MIN_CODE_FONT_SIZE_SP, MAX_CODE_FONT_SIZE_SP)
+    }
+}
 
 data class ProfilePrefsSnapshot(
     val rootTheme: RootThemeSnapshot = RootThemeSnapshot(),

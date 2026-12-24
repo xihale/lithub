@@ -852,7 +852,9 @@ class UserPreferencesDataStore internal constructor(
     }.distinctUntilChanged()
 
     override val codeFontSizeSp: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[Keys.CODE_FONT_SIZE_SP] ?: 13).coerceIn(10, 24)
+        RootThemeSnapshot.clampCodeFontSizeSp(
+            prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
+        )
     }.distinctUntilChanged()
 
     override val codeWordWrapDefault: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -943,7 +945,7 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun setCodeFontSizeSp(sizeSp: Int) {
         dataStore.edit { prefs ->
-            prefs[Keys.CODE_FONT_SIZE_SP] = sizeSp.coerceIn(10, 24)
+            prefs[Keys.CODE_FONT_SIZE_SP] = RootThemeSnapshot.clampCodeFontSizeSp(sizeSp)
         }
     }
 
@@ -1435,16 +1437,17 @@ class UserPreferencesDataStore internal constructor(
             cachedDohEnabled = doh
             cachedSniDisguiseEnabled = sni
             cachedDnsOnlyMode = dnsOnly
+            val rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
             ProfilePrefsSnapshot(
-                rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it },
+                rootTheme = rootTheme,
                 biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
                 biometricLockTimeoutSeconds = (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0),
                 privacyScreenEnabled = prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false,
                 backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
                 backgroundSyncIntervalMinutes = (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15),
                 appLanguageTag = prefs[Keys.APP_LANGUAGE_TAG].orEmpty(),
-                codeFontSizeSp = (prefs[Keys.CODE_FONT_SIZE_SP] ?: 13).coerceIn(10, 24),
-                codeWordWrapDefault = prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false,
+                codeFontSizeSp = rootTheme.codeFontSizeSp,
+                codeWordWrapDefault = rootTheme.codeWordWrapDefault,
                 dohEnabled = doh,
                 sniDisguiseEnabled = sni,
                 dnsOnlyMode = dnsOnly,
@@ -1464,6 +1467,10 @@ class UserPreferencesDataStore internal constructor(
         return RootThemeSnapshot(
             themeMode = runCatching { ThemeMode.valueOf(rawThemeMode) }.getOrDefault(ThemeMode.SYSTEM),
             codeTheme = runCatching { CodeTheme.valueOf(rawCodeTheme) }.getOrDefault(CodeTheme.VITESSE),
+            codeFontSizeSp = RootThemeSnapshot.clampCodeFontSizeSp(
+                prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
+            ),
+            codeWordWrapDefault = prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             pureBlackDarkMode = prefs[Keys.PURE_BLACK_DARK_MODE] ?: false,
             hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,

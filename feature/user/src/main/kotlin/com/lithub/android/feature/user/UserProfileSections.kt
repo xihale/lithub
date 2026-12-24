@@ -118,6 +118,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -1878,7 +1879,9 @@ internal fun GistDetailScreen(
     val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    var singleFileWrap by remember(gist.id) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var singleFileWrapOverride by remember(gist.id) { mutableStateOf<Boolean?>(null) }
+    val singleFileWrap = singleFileWrapOverride ?: defaultWordWrap
     var singleFileCopied by remember(gist.id) { mutableStateOf(false) }
     var draft by remember(gist.id) { mutableStateOf("") }
     var pendingQuote by remember(gist.id) { mutableStateOf<GistLineQuote?>(null) }
@@ -1964,7 +1967,7 @@ internal fun GistDetailScreen(
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
-                            IconButton(onClick = { singleFileWrap = !singleFileWrap }) {
+                            IconButton(onClick = { singleFileWrapOverride = !singleFileWrap }) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
                                     contentDescription = stringResource(if (singleFileWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
@@ -2304,7 +2307,9 @@ private fun GistInlineCodeBlock(
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
 
-    var localWrap by remember(file.filename) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var localWrapOverride by remember(file.filename) { mutableStateOf<Boolean?>(null) }
+    val localWrap = localWrapOverride ?: defaultWordWrap
     val wrapLines = wrapLinesOverride ?: localWrap
     var copied by remember(file.filename) { mutableStateOf(false) }
     var showAllLines by remember(file.filename) { mutableStateOf(false) }
@@ -2394,7 +2399,7 @@ private fun GistInlineCodeBlock(
                             )
                         }
                         LitHubIconButton(
-                            onClick = { localWrap = !localWrap },
+                            onClick = { localWrapOverride = !localWrap },
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.WrapText,

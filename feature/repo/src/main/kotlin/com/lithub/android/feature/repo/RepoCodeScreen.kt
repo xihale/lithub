@@ -122,6 +122,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -177,7 +178,9 @@ internal fun CodeBrowserScreen(
     var showSource by rememberSaveable(selectedFile?.path, browserState.targetStartLine != null) {
         mutableStateOf(browserState.targetStartLine != null)
     }
-    var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var wrapLinesOverride by rememberSaveable(selectedFile?.path) { mutableStateOf<Boolean?>(null) }
+    val wrapLines = wrapLinesOverride ?: defaultWordWrap
     var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
     var isExplicitImmersive by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     val scrollChromeState = rememberZenScrollChromeState(
@@ -384,7 +387,7 @@ internal fun CodeBrowserScreen(
                         }
                         if (!isBinaryImage && (!canTogglePreviewSource || showSource)) {
                             IconButton(
-                                onClick = { wrapLines = !wrapLines },
+                                onClick = { wrapLinesOverride = !wrapLines },
                                 colors = if (wrapLines) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
