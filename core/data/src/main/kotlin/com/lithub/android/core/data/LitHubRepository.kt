@@ -29,6 +29,7 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
@@ -40,6 +41,7 @@ import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -212,7 +214,20 @@ interface LitHubRepository {
         repo: String,
         title: String,
         body: String = "",
+        labels: List<String> = emptyList(),
+        assignees: List<String> = emptyList(),
+        milestone: Int? = null,
     ): Result<CreatedIssue>
+    suspend fun getIssueTemplates(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+    ): Result<IssueTemplateDiscoveryResult> = Result.success(IssueTemplateDiscoveryResult())
+    suspend fun getPullRequestTemplates(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+    ): Result<List<PullRequestTemplate>> = Result.success(emptyList())
     suspend fun getRepoDirectoryContents(
         owner: String,
         repo: String,

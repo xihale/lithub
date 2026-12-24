@@ -59,6 +59,10 @@ import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.IssueTemplate
+import com.lithub.android.core.model.IssueTemplateConfig
+import com.lithub.android.core.model.IssueTemplateDiscoveryResult
+import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
@@ -72,6 +76,7 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -1700,11 +1705,26 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         title: String,
         body: String,
+        labels: List<String>,
+        assignees: List<String>,
+        milestone: Int?,
     ): Result<CreatedIssue> = runCatchingLogged("Failed to create issue") {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Issue title is required" }
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to create issues" }
+
+        val normalizedLabels = labels
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+        val normalizedAssignees = assignees
+            .map { it.removePrefix("@").trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+        val normalizedMilestone = milestone?.takeIf { it > 0 }
 
         val dto = apiService.createIssue(
             owner = owner.trim(),
@@ -1712,6 +1732,9 @@ class DefaultLitHubRepository private constructor(
             request = GitHubCreateIssueRequestDto(
                 title = trimmedTitle,
                 body = body.trim(),
+                labels = normalizedLabels,
+                assignees = normalizedAssignees,
+                milestone = normalizedMilestone,
             ),
         )
         CreatedIssue(
@@ -1721,6 +1744,195 @@ class DefaultLitHubRepository private constructor(
         ).also {
             invalidateRepoCaches(owner.trim(), repo.trim())
         }
+    }
+
+    override suspend fun getIssueTemplates(
+        owner: String,
+        repo: String,
+        ref: String?,
+    ): Result<IssueTemplateDiscoveryResult> = runCatchingLogged("Failed to load issue templates") {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val cleanRef = ref?.trim()?.ifBlank { null }
+
+        val dirItems = getRepoDirectoryContents(
+            owner = cleanOwner,
+            repo = cleanRepo,
+            path = ".github/ISSUE_TEMPLATE",
+            ref = cleanRef,
+        ).getOrNull().orEmpty().filter { !it.isDirectory }
+
+        val (config, dirTemplates) = loadIssueTemplateDirectory(
+            owner = cleanOwner,
+            repo = cleanRepo,
+            ref = cleanRef,
+            dirItems = dirItems,
+        )
+        val templates = dirTemplates.ifEmpty {
+            loadFallbackIssueTemplate(cleanOwner, cleanRepo, cleanRef)
+        }
+
+        IssueTemplateDiscoveryResult(
+            templates = templates,
+            config = config,
+        )
+    }
+
+    private suspend fun loadIssueTemplateDirectory(
+        owner: String,
+        repo: String,
+        ref: String?,
+        dirItems: List<RepoContentItem>,
+    ): Pair<IssueTemplateConfig, List<IssueTemplate>> {
+        if (dirItems.isEmpty()) return IssueTemplateConfig() to emptyList()
+
+        val configItem = dirItems.firstOrNull { isIssueTemplateConfigFile(it.name) }
+        val templateItems = dirItems.filter { isSupportedIssueTemplateFile(it.name) }
+
+        return coroutineScope {
+            val configDeferred = configItem?.let { item ->
+                async {
+                    getRepoFileContent(owner, repo, item.path, ref)
+                        .getOrNull()
+                        ?.lines
+                        ?.joinToString("\n")
+                        ?.let(IssueTemplateParser::parseConfigYml)
+                }
+            }
+            val templateDeferreds = templateItems.map { item ->
+                async {
+                    val content = getRepoFileContent(owner, repo, item.path, ref)
+                        .getOrNull()
+                        ?.lines
+                        ?.joinToString("\n")
+                        ?: return@async null
+                    parseIssueTemplateByExtension(item.name, item.path, content)
+                }
+            }
+            val config = configDeferred?.await() ?: IssueTemplateConfig()
+            val templates = templateDeferreds.mapNotNull { it.await() }
+            config to templates
+        }
+    }
+
+    private suspend fun loadFallbackIssueTemplate(
+        owner: String,
+        repo: String,
+        ref: String?,
+    ): List<IssueTemplate> {
+        val fallbackPaths = listOf(
+            ".github/ISSUE_TEMPLATE.md",
+            "ISSUE_TEMPLATE.md",
+            "docs/ISSUE_TEMPLATE.md",
+        )
+        for (path in fallbackPaths) {
+            val file = getRepoFileContent(owner, repo, path, ref).getOrNull() ?: continue
+            return listOf(
+                IssueTemplateParser.parseMarkdownTemplate(
+                    fileName = path.substringAfterLast('/'),
+                    path = path,
+                    raw = file.lines.joinToString("\n"),
+                ),
+            )
+        }
+        return emptyList()
+    }
+
+    private fun isIssueTemplateConfigFile(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower == "config.yml" || lower == "config.yaml"
+    }
+
+    private fun isSupportedIssueTemplateFile(name: String): Boolean {
+        val lower = name.lowercase()
+        return !isIssueTemplateConfigFile(name) &&
+            (
+                lower.endsWith(".md") ||
+                    lower.endsWith(".markdown") ||
+                    lower.endsWith(".yml") ||
+                    lower.endsWith(".yaml")
+                )
+    }
+
+    private fun parseIssueTemplateByExtension(
+        fileName: String,
+        path: String,
+        content: String,
+    ): IssueTemplate {
+        val lower = fileName.lowercase()
+        return if (lower.endsWith(".yml") || lower.endsWith(".yaml")) {
+            IssueTemplateParser.parseYamlFormTemplate(fileName = fileName, path = path, raw = content)
+        } else {
+            IssueTemplateParser.parseMarkdownTemplate(fileName = fileName, path = path, raw = content)
+        }
+    }
+
+    override suspend fun getPullRequestTemplates(
+        owner: String,
+        repo: String,
+        ref: String?,
+    ): Result<List<PullRequestTemplate>> = runCatchingLogged("Failed to load pull request templates") {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val cleanRef = ref?.trim()?.ifBlank { null }
+        val templates = mutableListOf<PullRequestTemplate>()
+
+        val dirItems = getRepoDirectoryContents(
+            owner = cleanOwner,
+            repo = cleanRepo,
+            path = ".github/PULL_REQUEST_TEMPLATE",
+            ref = cleanRef,
+        ).getOrNull().orEmpty().filter { item ->
+            !item.isDirectory && (
+                item.name.lowercase().endsWith(".md") ||
+                    item.name.lowercase().endsWith(".markdown")
+                )
+        }
+
+        if (dirItems.isNotEmpty()) {
+            coroutineScope {
+                val deferreds = dirItems.map { item ->
+                    async {
+                        val content = getRepoFileContent(cleanOwner, cleanRepo, item.path, cleanRef)
+                            .getOrNull()
+                            ?.lines
+                            ?.joinToString("\n")
+                            ?: return@async null
+                        PullRequestTemplate(
+                            name = IssueTemplateParser.beautifyTemplateFileName(item.name),
+                            path = item.path,
+                            body = content.trimStart('\n'),
+                        )
+                    }
+                }
+                templates += deferreds.mapNotNull { it.await() }
+            }
+        }
+
+        if (templates.isEmpty()) {
+            val singlePaths = listOf(
+                ".github/pull_request_template.md",
+                ".github/PULL_REQUEST_TEMPLATE.md",
+                "pull_request_template.md",
+                "PULL_REQUEST_TEMPLATE.md",
+                "docs/pull_request_template.md",
+                "docs/PULL_REQUEST_TEMPLATE.md",
+            )
+            for (path in singlePaths) {
+                val file = getRepoFileContent(cleanOwner, cleanRepo, path, cleanRef).getOrNull()
+                if (file != null) {
+                    val fileName = path.substringAfterLast('/')
+                    templates += PullRequestTemplate(
+                        name = IssueTemplateParser.beautifyTemplateFileName(fileName),
+                        path = path,
+                        body = file.lines.joinToString("\n").trimStart('\n'),
+                    )
+                    break
+                }
+            }
+        }
+
+        templates
     }
 
     override suspend fun getRepoDirectoryContents(

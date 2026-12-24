@@ -111,6 +111,7 @@ data class RepoSummary(
     val readmeError: GitHubError? = null,
     val viewerCanPush: Boolean? = null,
     val viewerIsAdmin: Boolean? = null,
+    val viewerCanTriage: Boolean? = null,
     val isArchived: Boolean = false,
 ) {
     val fullName: String get() = "$owner/$name"

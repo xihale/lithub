@@ -17,16 +17,21 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.IssueTemplate
+import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
+import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
@@ -166,6 +171,12 @@ enum class RepoIssueSort(val label: String, val apiValue: String) {
     COMMENTS(label = "Comments", apiValue = "comments"),
 }
 
+enum class IssueComposerTriageKind(val title: String) {
+    LABELS("Labels"),
+    ASSIGNEES("Assignees"),
+    MILESTONE("Milestone"),
+}
+
 @Immutable
 data class RepoIssuesSheetState(
     val filterState: String = "open", // "open" | "closed"
@@ -175,6 +186,17 @@ data class RepoIssuesSheetState(
     val sortOption: RepoIssueSort = RepoIssueSort.UPDATED,
     val availableLabels: ImmutableList<RepoLabel> = persistentListOf(),
     val isLoadingLabels: Boolean = false,
+    val labelsError: GitHubError? = null,
+    val availableAssignees: ImmutableList<SimpleUser> = persistentListOf(),
+    val isLoadingAssignees: Boolean = false,
+    val assigneesError: GitHubError? = null,
+    val availableMilestones: ImmutableList<RepoMilestone> = persistentListOf(),
+    val isLoadingMilestones: Boolean = false,
+    val milestonesError: GitHubError? = null,
+    val issueTemplates: ImmutableList<IssueTemplate> = persistentListOf(),
+    val issueTemplateConfig: IssueTemplateConfig = IssueTemplateConfig(),
+    val isLoadingTemplates: Boolean = false,
+    val hasLoadedTemplates: Boolean = false,
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -211,6 +233,9 @@ data class RepoPullRequestsSheetState(
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoadingBranches: Boolean = false,
     val branchesError: GitHubError? = null,
+    val prTemplates: ImmutableList<PullRequestTemplate> = persistentListOf(),
+    val prTemplatesBranch: String? = null,
+    val isLoadingPrTemplates: Boolean = false,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -323,6 +348,7 @@ data class RepoUiState(
     val workflowRuns: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val canManageActions: Boolean = false,
     val canManageSettings: Boolean = false,
+    val canTriageIssues: Boolean = false,
     val activeSubpage: RepoActiveSubpage = RepoActiveSubpage.NONE,
     val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
     val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
@@ -396,6 +422,7 @@ class RepoViewModel internal constructor(
         val readmeError: GitHubError? = null,
         val viewerCanPush: Boolean? = null,
         val viewerIsAdmin: Boolean? = null,
+        val viewerCanTriage: Boolean? = null,
         val isArchived: Boolean = false,
     )
 
@@ -527,6 +554,7 @@ class RepoViewModel internal constructor(
                     readmeError = meta.readmeError,
                     viewerCanPush = meta.viewerCanPush ?: r.viewerCanPush,
                     viewerIsAdmin = meta.viewerIsAdmin ?: r.viewerIsAdmin,
+                    viewerCanTriage = meta.viewerCanTriage ?: r.viewerCanTriage,
                     isArchived = meta.isArchived,
                     isStarred = resolvedIsStarred,
                     starsCount = resolvedStarsCount,
@@ -588,9 +616,17 @@ class RepoViewModel internal constructor(
             (
                 repo.viewerIsAdmin ?: repo.owner.equals(signedInLogin, ignoreCase = true)
                 )
+        val canTriageIssues = signedInLogin != null &&
+            repo != null &&
+            (
+                repo.viewerCanTriage
+                    ?: repo.viewerCanPush
+                    ?: repo.owner.equals(signedInLogin, ignoreCase = true)
+                )
         state.copy(
             canManageActions = canManageActions,
             canManageSettings = canManageSettings,
+            canTriageIssues = canTriageIssues,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -636,6 +672,7 @@ class RepoViewModel internal constructor(
                         readmeError = loaded.readmeError,
                         viewerCanPush = loaded.viewerCanPush,
                         viewerIsAdmin = loaded.viewerIsAdmin,
+                        viewerCanTriage = loaded.viewerCanTriage,
                         isArchived = loaded.isArchived,
                     )
                     localOverrides.update { current ->
@@ -746,6 +783,7 @@ class RepoViewModel internal constructor(
                             readmeError = loaded.readmeError,
                             viewerCanPush = loaded.viewerCanPush,
                             viewerIsAdmin = loaded.viewerIsAdmin,
+                            viewerCanTriage = loaded.viewerCanTriage,
                             isArchived = loaded.isArchived,
                         )
                     } else {
@@ -2336,16 +2374,191 @@ class RepoViewModel internal constructor(
 
     fun openIssueComposer() {
         sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isComposerOpen = true)) }
+        loadIssueTemplates()
+        if (uiState.value.canTriageIssues) {
+            ensureRepoLabelsLoaded()
+        }
     }
 
     fun dismissIssueComposer() {
         sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isComposerOpen = false)) }
     }
 
-    fun createIssue(title: String, body: String, onResult: (Result<Int>) -> Unit = {}) {
+    fun loadIssueTemplates(force: Boolean = false) {
+        val key = repoKey.value ?: return
+        val current = sheetStates.value.issuesSheet
+        if (current.isLoadingTemplates || (current.hasLoadedTemplates && !force)) return
+        val ref = uiState.value.activeBranch.ifBlank { null }
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(issuesSheet = it.issuesSheet.copy(isLoadingTemplates = true))
+            }
+            val result = repository.getIssueTemplates(owner = key.owner, repo = key.name, ref = ref)
+            if (repoKey.value != key) return@launch
+            result.onSuccess { discovery ->
+                sheetStates.update {
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            issueTemplates = discovery.templates.toImmutableList(),
+                            issueTemplateConfig = discovery.config,
+                            isLoadingTemplates = false,
+                            hasLoadedTemplates = true,
+                        ),
+                    )
+                }
+            }.onFailure {
+                sheetStates.update {
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            isLoadingTemplates = false,
+                            hasLoadedTemplates = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadIssueComposerTriageOptions(kind: IssueComposerTriageKind, force: Boolean = false) {
+        val key = repoKey.value ?: return
+        when (kind) {
+            IssueComposerTriageKind.LABELS -> {
+                val current = sheetStates.value.issuesSheet
+                if (current.isLoadingLabels || (current.availableLabels.isNotEmpty() && !force)) return
+                viewModelScope.launch {
+                    sheetStates.update {
+                        it.copy(
+                            issuesSheet = it.issuesSheet.copy(
+                                isLoadingLabels = true,
+                                labelsError = null,
+                            ),
+                        )
+                    }
+                    repository.getRepoLabels(key.owner, key.name)
+                        .onSuccess { labels ->
+                            if (repoKey.value != key) return@onSuccess
+                            val immutable = labels.toImmutableList()
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        availableLabels = immutable,
+                                        isLoadingLabels = false,
+                                        labelsError = null,
+                                    ),
+                                    pullRequestsSheet = it.pullRequestsSheet.copy(
+                                        availableLabels = immutable,
+                                        isLoadingLabels = false,
+                                    ),
+                                )
+                            }
+                        }
+                        .onFailure { error ->
+                            if (repoKey.value != key) return@onFailure
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        isLoadingLabels = false,
+                                        labelsError = GitHubErrorFormatter.classify(error),
+                                    ),
+                                )
+                            }
+                        }
+                }
+            }
+            IssueComposerTriageKind.ASSIGNEES -> {
+                val current = sheetStates.value.issuesSheet
+                if (current.isLoadingAssignees || (current.availableAssignees.isNotEmpty() && !force)) return
+                viewModelScope.launch {
+                    sheetStates.update {
+                        it.copy(
+                            issuesSheet = it.issuesSheet.copy(
+                                isLoadingAssignees = true,
+                                assigneesError = null,
+                            ),
+                        )
+                    }
+                    repository.getRepoAssignees(key.owner, key.name)
+                        .onSuccess { users ->
+                            if (repoKey.value != key) return@onSuccess
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        availableAssignees = users.toImmutableList(),
+                                        isLoadingAssignees = false,
+                                        assigneesError = null,
+                                    ),
+                                )
+                            }
+                        }
+                        .onFailure { error ->
+                            if (repoKey.value != key) return@onFailure
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        isLoadingAssignees = false,
+                                        assigneesError = GitHubErrorFormatter.classify(error),
+                                    ),
+                                )
+                            }
+                        }
+                }
+            }
+            IssueComposerTriageKind.MILESTONE -> {
+                val current = sheetStates.value.issuesSheet
+                if (current.isLoadingMilestones || (current.availableMilestones.isNotEmpty() && !force)) return
+                viewModelScope.launch {
+                    sheetStates.update {
+                        it.copy(
+                            issuesSheet = it.issuesSheet.copy(
+                                isLoadingMilestones = true,
+                                milestonesError = null,
+                            ),
+                        )
+                    }
+                    repository.getRepoMilestones(key.owner, key.name, state = "open")
+                        .onSuccess { milestones ->
+                            if (repoKey.value != key) return@onSuccess
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        availableMilestones = milestones.toImmutableList(),
+                                        isLoadingMilestones = false,
+                                        milestonesError = null,
+                                    ),
+                                )
+                            }
+                        }
+                        .onFailure { error ->
+                            if (repoKey.value != key) return@onFailure
+                            sheetStates.update {
+                                it.copy(
+                                    issuesSheet = it.issuesSheet.copy(
+                                        isLoadingMilestones = false,
+                                        milestonesError = GitHubErrorFormatter.classify(error),
+                                    ),
+                                )
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    fun createIssue(
+        title: String,
+        body: String,
+        labels: List<String> = emptyList(),
+        assignees: List<String> = emptyList(),
+        milestone: Int? = null,
+        onResult: (Result<Int>) -> Unit = {},
+    ) {
         val key = repoKey.value ?: return
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank() || sheetStates.value.issuesSheet.isCreatingIssue) return
+        val allowTriage = uiState.value.canTriageIssues
+        val submittedLabels = if (allowTriage) labels else emptyList()
+        val submittedAssignees = if (allowTriage) assignees else emptyList()
+        val submittedMilestone = if (allowTriage) milestone else null
         viewModelScope.launch {
             sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isCreatingIssue = true)) }
             val result = repository.createIssue(
@@ -2353,6 +2566,9 @@ class RepoViewModel internal constructor(
                 repo = key.name,
                 title = cleanTitle,
                 body = body.trim(),
+                labels = submittedLabels,
+                assignees = submittedAssignees,
+                milestone = submittedMilestone,
             )
             if (repoKey.value != key) return@launch
             result.onSuccess { created ->
@@ -2407,6 +2623,8 @@ class RepoViewModel internal constructor(
         val currentPr = sheetStates.value.pullRequestsSheet
         val cachedBranches = sheetStates.value.branchSheet.branches
         val initialBranches = if (currentPr.branches.isNotEmpty()) currentPr.branches else cachedBranches
+        val defaultBase = uiState.value.repo?.defaultBranch?.ifBlank { null }
+            ?: uiState.value.activeBranch.ifBlank { "main" }
         sheetStates.update {
             it.copy(
                 pullRequestsSheet = currentPr.copy(
@@ -2418,6 +2636,52 @@ class RepoViewModel internal constructor(
         }
         if (initialBranches.isEmpty() && !currentPr.isLoadingBranches) {
             loadPrComposerBranches()
+        }
+        loadPrTemplates(defaultBase)
+    }
+
+    fun loadPrTemplates(baseBranch: String) {
+        val key = repoKey.value ?: return
+        val cleanBase = baseBranch.trim().ifBlank { return }
+        val current = sheetStates.value.pullRequestsSheet
+        if (current.isLoadingPrTemplates && current.prTemplatesBranch == cleanBase) return
+        if (!current.isLoadingPrTemplates && current.prTemplatesBranch == cleanBase) return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    pullRequestsSheet = it.pullRequestsSheet.copy(
+                        isLoadingPrTemplates = true,
+                        prTemplatesBranch = cleanBase,
+                    ),
+                )
+            }
+            val result = repository.getPullRequestTemplates(
+                owner = key.owner,
+                repo = key.name,
+                ref = cleanBase,
+            )
+            if (repoKey.value != key || sheetStates.value.pullRequestsSheet.prTemplatesBranch != cleanBase) {
+                return@launch
+            }
+            result.onSuccess { templates ->
+                sheetStates.update {
+                    it.copy(
+                        pullRequestsSheet = it.pullRequestsSheet.copy(
+                            prTemplates = templates.toImmutableList(),
+                            isLoadingPrTemplates = false,
+                        ),
+                    )
+                }
+            }.onFailure {
+                sheetStates.update {
+                    it.copy(
+                        pullRequestsSheet = it.pullRequestsSheet.copy(
+                            prTemplates = persistentListOf(),
+                            isLoadingPrTemplates = false,
+                        ),
+                    )
+                }
+            }
         }
     }
 
