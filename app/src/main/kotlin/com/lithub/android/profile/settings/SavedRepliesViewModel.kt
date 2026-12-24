@@ -1,11 +1,13 @@
 package com.lithub.android.profile.settings
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.SavedReply
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +24,21 @@ data class SavedRepliesUiState(
 )
 
 @HiltViewModel
-class SavedRepliesViewModel @Inject constructor(
+class SavedRepliesViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope?,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+    ) : this(
+        repository = repository,
+        customScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val statusMessage = MutableStateFlow<String?>(null)
     private val pendingUndoSavedReply = MutableStateFlow<SavedReply?>(null)
@@ -42,7 +56,7 @@ class SavedRepliesViewModel @Inject constructor(
             pendingUndoSavedReply = undoReply,
         )
     }.stateIn(
-        scope = viewModelScope,
+        scope = scope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SavedRepliesUiState(),
     )
@@ -51,7 +65,7 @@ class SavedRepliesViewModel @Inject constructor(
         val trimmedTitle = title.trim()
         val trimmedBody = body.trim()
         if (trimmedTitle.isEmpty() || trimmedBody.isEmpty()) return
-        viewModelScope.launch {
+        scope.launch {
             repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id)
                 .onSuccess {
                     statusMessage.value = "Saved reply stored on this device"
@@ -65,7 +79,7 @@ class SavedRepliesViewModel @Inject constructor(
     fun deleteSavedReply(id: Long) {
         val deletedReply = latestSavedReplies.value.firstOrNull { it.id == id }
             ?: uiState.value.savedReplies.firstOrNull { it.id == id }
-        viewModelScope.launch {
+        scope.launch {
             repository.deleteSavedReply(id)
                 .onSuccess {
                     if (deletedReply != null) {

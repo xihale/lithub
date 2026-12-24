@@ -15,6 +15,7 @@ import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
 import com.lithub.android.profile.settings.SettingsGroup
+import com.lithub.android.profile.settings.SettingsRouteUiState
 import com.lithub.android.profile.settings.SettingsSvgPreviewSamples
 import com.lithub.android.profile.settings.codeThemeSwatches
 import com.lithub.android.profile.settings.magneticDetentPosition
@@ -88,8 +89,8 @@ class SettingsFormattersAndStateTest {
     }
 
     @Test
-    fun profileUiStateHasExpectedNewPreferenceDefaults() {
-        val state = ProfileUiState()
+    fun settingsRouteUiStateHasExpectedNewPreferenceDefaults() {
+        val state = SettingsRouteUiState().displayState
         assertFalse(state.pureBlackDarkMode)
         assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, state.svgDarkModeAdaptation)
         assertTrue(state.hapticFeedbackEnabled)
