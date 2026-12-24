@@ -115,6 +115,7 @@ import com.lithub.android.core.network.GitHubLinkHeaderParser
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubNotificationDto
+import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubReplaceTopicsRequestDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
@@ -147,10 +148,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -171,6 +176,7 @@ import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -270,6 +276,10 @@ class DefaultLitHubRepository private constructor(
     private val prDetailsCacheLock = Any()
     private val prDetailsCache = MutableStateFlow<Map<String, PullRequestDetail>>(emptyMap())
     private val prDetailsStoredAtMs = ConcurrentHashMap<String, Long>()
+    private val checkRunsScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val checkRunsJobs = ConcurrentHashMap<String, Job>()
+    private val prDetailLoadGeneration = AtomicLong(0L)
+    private val prDetailLatestGeneration = ConcurrentHashMap<String, Long>()
     private val diffFilesCacheLock = Any()
     private val diffFilesCache = MutableStateFlow<Map<String, List<DiffFile>>>(emptyMap())
     private val diffFilesStoredAtMs = ConcurrentHashMap<String, Long>()
@@ -1048,7 +1058,10 @@ class DefaultLitHubRepository private constructor(
                 null
             } else {
                 async {
-                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner, repo) }
+                    getRepoMetadata(owner, repo, forceRefresh = forceRefresh)
+                        .onFailureCancellable { error ->
+                            Timber.w(error, "Failed to fetch repo permissions")
+                        }
                         .getOrNull()
                 }
             }
@@ -1071,19 +1084,7 @@ class DefaultLitHubRepository private constructor(
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
-            val checkSummaryDeferred = async {
-                if (prDto.head.sha.isNotBlank()) {
-                    runCatchingLogged("Failed to fetch check runs") {
-                        val runsDto = apiService.getCheckRuns(owner, repo, prDto.head.sha, perPage = 50)
-                        runsDto.checkRuns.toCheckSummary()
-                    }.getOrDefault(PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING))
-                } else {
-                    PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
-                }
-            }
-
             val comments = commentsDeferred.await()
-            val checkSummary = checkSummaryDeferred.await()
             val fetchedRepo = repoDeferred?.await()
             val repoPermissions = cachedPermissions ?: fetchedRepo?.permissions
             if (repoDeferred != null && repoPermissions != null) {
@@ -1091,15 +1092,24 @@ class DefaultLitHubRepository private constructor(
             }
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
+            val key = prCacheKey("$owner/$repo", number)
+            val initialChecks = prDetailsCache.value[key]?.checks
+                ?: PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
                 comments = comments,
-                checks = checkSummary,
+                checks = initialChecks,
                 repoPermissions = repoPermissions,
                 viewerLogin = viewerLogin,
             )
-            val key = prCacheKey("$owner/$repo", number)
-            putPrDetailCached(key, detail)
+            val loadGeneration = prDetailLoadGeneration.incrementAndGet()
+            synchronized(prDetailsCacheLock) {
+                prDetailLatestGeneration[key] = loadGeneration
+                prDetailsCache.update { it.putLru(key, detail) }
+                prDetailsStoredAtMs[key] = clock()
+                pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+            }
             pullRequestsFlow.update { list ->
                 val exists = list.any { it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number }
                 if (exists) {
@@ -1108,7 +1118,99 @@ class DefaultLitHubRepository private constructor(
                     list
                 }
             }
+            checkRunsJobs.remove(key)?.cancel()
+            if (prDto.head.sha.isNotBlank()) {
+                launchCheckRunsRefresh(
+                    key = key,
+                    owner = owner,
+                    repo = repo,
+                    number = number,
+                    headSha = prDto.head.sha,
+                    loadGeneration = loadGeneration,
+                )
+            }
             detail
+        }
+    }
+
+    private fun launchCheckRunsRefresh(
+        key: String,
+        owner: String,
+        repo: String,
+        number: Int,
+        headSha: String,
+        loadGeneration: Long,
+    ) {
+        val job = checkRunsScope.launch {
+            val checkSummary = runCatchingLogged("Failed to fetch check runs") {
+                val runsDto = apiService.getCheckRuns(owner, repo, headSha, perPage = 50)
+                runsDto.checkRuns.toCheckSummary()
+            }.getOrNull() ?: return@launch
+
+            val updated = synchronized(prDetailsCacheLock) {
+                if (prDetailLatestGeneration[key] != loadGeneration) {
+                    false
+                } else {
+                    var didUpdate = false
+                    prDetailsCache.update { cache ->
+                        val existing = cache[key] ?: return@update cache
+                        didUpdate = true
+                        cache.putLru(key, existing.copy(checks = checkSummary))
+                    }
+                    pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+                    didUpdate
+                }
+            }
+            if (updated) {
+                pullRequestsFlow.update { list ->
+                    val exists = list.any {
+                        it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number
+                    }
+                    if (exists) {
+                        list.map {
+                            if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number) {
+                                it.copy(checks = checkSummary)
+                            } else {
+                                it
+                            }
+                        }
+                    } else {
+                        list
+                    }
+                }
+            }
+        }
+        checkRunsJobs[key] = job
+        job.invokeOnCompletion {
+            checkRunsJobs.remove(key, job)
+        }
+    }
+
+    private fun cancelAllCheckRunsJobs() {
+        val jobs = checkRunsJobs.values.toList()
+        checkRunsJobs.clear()
+        prDetailLatestGeneration.clear()
+        jobs.forEach { it.cancel() }
+    }
+
+    private suspend fun getRepoMetadata(
+        owner: String,
+        repo: String,
+        forceRefresh: Boolean = httpCacheController.isForceRefreshActive,
+    ): Result<GitHubRepoDto> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val repoKey = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}"
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_metadata",
+            cache = memoryCache.repoMetadata,
+            key = repoKey,
+            forceRefresh = forceRefresh,
+        ) {
+            apiService.getRepo(cleanOwner, cleanRepo).also { dto ->
+                dto.permissions?.let { repoPermissionsCache[repoKey] = it }
+                    ?: repoPermissionsCache.remove(repoKey)
+            }
         }
     }
 
@@ -1863,6 +1965,7 @@ class DefaultLitHubRepository private constructor(
         }
         pullRequestsFlow.value = emptyList()
         pendingReviewsFlow.value = emptyMap()
+        cancelAllCheckRunsJobs()
         synchronized(prDetailsCacheLock) {
             prDetailsCache.value = emptyMap()
             prDetailsStoredAtMs.clear()
@@ -1886,6 +1989,7 @@ class DefaultLitHubRepository private constructor(
         memoryCache.trimMemory(level)
         when {
             level >= RepositoryMemoryCache.TRIM_MEMORY_COMPLETE -> {
+                cancelAllCheckRunsJobs()
                 repoPermissionsCache.clear()
                 pullRequestsFlow.value = emptyList()
                 synchronized(prDetailsCacheLock) {
@@ -5109,8 +5213,14 @@ class DefaultLitHubRepository private constructor(
     override suspend fun getRepoSettings(
         owner: String,
         repo: String,
-    ): Result<RepoSettings> = runCatchingLogged("Failed to fetch settings for %s/%s", owner, repo) {
-        apiService.getRepo(owner.trim(), repo.trim()).toRepoSettings()
+    ): Result<RepoSettings> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return getRepoMetadata(cleanOwner, cleanRepo)
+            .map { it.toRepoSettings() }
+            .onFailureCancellable { error ->
+                Timber.w(error, "Failed to fetch settings for %s/%s", cleanOwner, cleanRepo)
+            }
     }
 
     override suspend fun updateRepoSettings(

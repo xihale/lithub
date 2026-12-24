@@ -13,11 +13,14 @@ import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.UserPreferencesStore
+import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.network.GitHubApiService
+import com.lithub.android.core.network.GitHubCheckRunDto
 import com.lithub.android.core.network.GitHubCheckRunsResponseDto
 import com.lithub.android.core.network.GitHubCreatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubCreateReactionRequestDto
@@ -55,7 +58,9 @@ import com.lithub.android.core.network.GraphQlRequestDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -85,6 +90,8 @@ import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestResponseDto
+import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
+import com.lithub.android.core.network.RepoPermissionsDto
 
 class DefaultLitHubRepositoryTest {
 
@@ -2294,6 +2301,335 @@ class DefaultLitHubRepositoryTest {
             ),
             capturedRequests[2],
         )
+    }
+
+    @Test
+    fun `concurrent getPullRequestDetail and getRepoSettings share a single getRepo call`() = runBlocking {
+        val getRepoCalls = AtomicInteger(0)
+        val getRepoStarted = CompletableDeferred<Unit>()
+        val releaseGetRepo = CompletableDeferred<Unit>()
+        var repoVersion = 1
+
+        val baseApi = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 500L,
+                    number = 42,
+                    title = "Share repo fetch",
+                    body = "Body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/cache", sha = "sha-42"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                val count = getRepoCalls.incrementAndGet()
+                if (count == 1) {
+                    getRepoStarted.complete(Unit)
+                    releaseGetRepo.await()
+                }
+                return sampleRepoDto(id = 10L, owner = owner, name = repo).copy(
+                    allowMergeCommit = repoVersion == 1,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = repoVersion > 1,
+                    permissions = RepoPermissionsDto(admin = true, push = true, pull = true),
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val prDeferred = async { repository.getPullRequestDetail("xihale/lithub", 42) }
+        val settingsDeferred = async { repository.getRepoSettings("xihale", "lithub") }
+        getRepoStarted.await()
+        // Give the second coroutine a moment to join the in-flight SingleFlight request
+        delay(30)
+        releaseGetRepo.complete(Unit)
+
+        val detail = prDeferred.await()
+        val settings = settingsDeferred.await().getOrThrow()
+
+        assertNotNull(detail)
+        assertTrue(detail!!.viewerCanMerge)
+        assertTrue(settings.allowMergeCommit)
+        assertFalse(settings.allowRebaseMerge)
+        assertEquals("Concurrent PR load + repo settings should share 1 GET /repos call", 1, getRepoCalls.get())
+
+        // Subsequent merge-sheet settings read within TTL reuses cached repo metadata (still 1 GET /repos call total, down from 3)
+        val cachedSettings = repository.getRepoSettings("xihale", "lithub").getOrThrow()
+        assertEquals(settings, cachedSettings)
+        assertEquals(1, getRepoCalls.get())
+
+        // Force-refresh fetches fresh repository metadata once and shares it across concurrent callers
+        repoVersion = 2
+        val forceRefreshStarted = CompletableDeferred<Unit>()
+        val releaseForceRefresh = CompletableDeferred<Unit>()
+        val forceRefreshApi = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                forceRefreshStarted.complete(Unit)
+                releaseForceRefresh.await()
+                return sampleRepoDto(id = 10L, owner = owner, name = repo).copy(
+                    allowMergeCommit = false,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = true,
+                    permissions = RepoPermissionsDto(admin = true, push = true, pull = true),
+                )
+            }
+        }
+        val refreshRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = forceRefreshApi,
+        )
+        // Seed cache before force refresh
+        val refreshStartCalls = getRepoCalls.get()
+        val refreshedPair = refreshRepo.withForceRefresh {
+            val d1 = async { refreshRepo.getPullRequestDetail("xihale/lithub", 42) }
+            val d2 = async { refreshRepo.getRepoSettings("xihale", "lithub") }
+            forceRefreshStarted.await()
+            delay(30)
+            releaseForceRefresh.complete(Unit)
+            d1.await() to d2.await().getOrThrow()
+        }
+        assertEquals(1, getRepoCalls.get() - refreshStartCalls)
+        assertFalse(refreshedPair.second.allowMergeCommit)
+        assertTrue(refreshedPair.second.allowRebaseMerge)
+    }
+
+    @Test
+    fun `getPullRequestDetail returns before delayed check runs complete and observePullRequest emits updated summary`() =
+        runBlocking {
+            val checkRunsStarted = CompletableDeferred<Unit>()
+            val releaseCheckRuns = CompletableDeferred<Unit>()
+            val checkRunsCompleted = CompletableDeferred<Unit>()
+
+            val baseApi = fakeApi { methodName, _ ->
+                when (methodName) {
+                    "getPullRequest" -> GitHubPullRequestDto(
+                        id = 600L,
+                        number = 7,
+                        title = "Decoupled checks",
+                        body = "Body",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "alice"),
+                        head = GitHubPullRequestBranchDto(ref = "feat/checks", sha = "sha-checks-1"),
+                        base = GitHubPullRequestBranchDto(ref = "main"),
+                    )
+                    "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                    "getRepo" -> sampleRepoDto(id = 20L, owner = "xihale", name = "lithub")
+                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                }
+            }
+            val api = object : GitHubApiService by baseApi {
+                override suspend fun getCheckRuns(
+                    owner: String,
+                    repo: String,
+                    ref: String,
+                    perPage: Int,
+                ): GitHubCheckRunsResponseDto {
+                    checkRunsStarted.complete(Unit)
+                    releaseCheckRuns.await()
+                    checkRunsCompleted.complete(Unit)
+                    return GitHubCheckRunsResponseDto(
+                        totalCount = 2,
+                        checkRuns = listOf(
+                            GitHubCheckRunDto(id = 1L, name = "build", status = "completed", conclusion = "success"),
+                            GitHubCheckRunDto(id = 2L, name = "test", status = "completed", conclusion = "success"),
+                        ),
+                    )
+                }
+            }
+
+            val repository = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+            )
+
+            // Initial PR detail returns after 1 blocking round trip while getCheckRuns is still suspended
+            val initialDetail = repository.getPullRequestDetail("xihale/lithub", 7)
+            assertNotNull(initialDetail)
+            assertFalse("getPullRequestDetail must return before delayed getCheckRuns finishes", checkRunsCompleted.isCompleted)
+            assertEquals(CheckStatus.PENDING, initialDetail!!.checks.status)
+            assertEquals(0, initialDetail.checks.total)
+
+            checkRunsStarted.await()
+            releaseCheckRuns.complete(Unit)
+
+            // observePullRequest emits the updated PrCheckSummary once background check runs complete
+            val updated = repository.observePullRequest("xihale/lithub", 7)
+                .first { it?.checks?.total == 2 }
+            assertNotNull(updated)
+            assertEquals(2, updated!!.checks.passed)
+            assertEquals(2, updated.checks.total)
+            assertEquals(CheckStatus.PASSING, updated.checks.status)
+        }
+
+    @Test
+    fun `force refresh preserves cached check summary until new check runs arrive and ignores stale check runs`() =
+        runBlocking {
+            val firstRefreshChecksStarted = CompletableDeferred<Unit>()
+            val releaseFirstRefreshChecks = CompletableDeferred<Unit>()
+            val currentSha = MutableStateFlow("sha-initial")
+
+            val baseApi = fakeApi { methodName, _ ->
+                when (methodName) {
+                    "getPullRequest" -> GitHubPullRequestDto(
+                        id = 601L,
+                        number = 8,
+                        title = "Refresh checks",
+                        body = "Body",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "alice"),
+                        head = GitHubPullRequestBranchDto(ref = "feat/refresh", sha = currentSha.value),
+                        base = GitHubPullRequestBranchDto(ref = "main"),
+                    )
+                    "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                    "getRepo" -> sampleRepoDto(id = 21L, owner = "xihale", name = "lithub")
+                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                }
+            }
+            val api = object : GitHubApiService by baseApi {
+                override suspend fun getCheckRuns(
+                    owner: String,
+                    repo: String,
+                    ref: String,
+                    perPage: Int,
+                ): GitHubCheckRunsResponseDto = when (ref) {
+                    "sha-initial" -> GitHubCheckRunsResponseDto(
+                        totalCount = 1,
+                        checkRuns = listOf(
+                            GitHubCheckRunDto(id = 1L, name = "ci", status = "completed", conclusion = "success"),
+                        ),
+                    )
+                    "sha-stale" -> {
+                        firstRefreshChecksStarted.complete(Unit)
+                        releaseFirstRefreshChecks.await()
+                        GitHubCheckRunsResponseDto(
+                            totalCount = 1,
+                            checkRuns = listOf(
+                                GitHubCheckRunDto(id = 2L, name = "ci", status = "completed", conclusion = "failure"),
+                            ),
+                        )
+                    }
+                    else -> GitHubCheckRunsResponseDto(
+                        totalCount = 3,
+                        checkRuns = listOf(
+                            GitHubCheckRunDto(id = 3L, name = "ci-1", status = "completed", conclusion = "success"),
+                            GitHubCheckRunDto(id = 4L, name = "ci-2", status = "completed", conclusion = "success"),
+                            GitHubCheckRunDto(id = 5L, name = "ci-3", status = "completed", conclusion = "success"),
+                        ),
+                    )
+                }
+            }
+
+            val repository = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+            )
+
+            repository.getPullRequestDetail("xihale/lithub", 8)
+            repository.observePullRequest("xihale/lithub", 8).first { it?.checks?.total == 1 }
+
+            // Refresh 1 (slow check runs): immediate return preserves previous cached check summary (no flicker)
+            currentSha.value = "sha-stale"
+            val refresh1 = repository.withForceRefresh {
+                repository.getPullRequestDetail("xihale/lithub", 8)
+            }
+            assertEquals(1, refresh1!!.checks.passed)
+            assertEquals(CheckStatus.PASSING, refresh1.checks.status)
+            firstRefreshChecksStarted.await()
+
+            // Refresh 2 (newer refresh completes before refresh 1's check runs)
+            currentSha.value = "sha-latest"
+            repository.withForceRefresh {
+                repository.getPullRequestDetail("xihale/lithub", 8)
+            }
+            val latest = repository.observePullRequest("xihale/lithub", 8).first { it?.checks?.total == 3 }
+            assertEquals(CheckStatus.PASSING, latest!!.checks.status)
+
+            // Release the stale check-runs response; it must be cancelled/ignored and never overwrite latest checks
+            releaseFirstRefreshChecks.complete(Unit)
+            delay(50)
+            val afterStale = repository.observePullRequest("xihale/lithub", 8).first()
+            assertEquals(3, afterStale!!.checks.total)
+            assertEquals(CheckStatus.PASSING, afterStale.checks.status)
+        }
+
+    @Test
+    fun `updateRepoSettings invalidates cached repoMetadata so subsequent reads fetch updated settings`() = runBlocking {
+        val getRepoCalls = AtomicInteger(0)
+        var allowMergeCommit = true
+
+        val baseApi = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                return sampleRepoDto(id = 30L, owner = owner, name = repo).copy(
+                    allowMergeCommit = allowMergeCommit,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = true,
+                )
+            }
+
+            override suspend fun updateRepo(
+                owner: String,
+                repo: String,
+                request: GitHubUpdateRepoRequestDto,
+            ): GitHubRepoDto {
+                allowMergeCommit = request.allowMergeCommit ?: allowMergeCommit
+                return sampleRepoDto(id = 30L, owner = owner, name = repo).copy(
+                    allowMergeCommit = allowMergeCommit,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = true,
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val initial = repository.getRepoSettings("xihale", "lithub").getOrThrow()
+        assertTrue(initial.allowMergeCommit)
+        assertEquals(1, getRepoCalls.get())
+
+        // Cached read within TTL does not hit network
+        assertTrue(repository.getRepoSettings("xihale", "lithub").getOrThrow().allowMergeCommit)
+        assertEquals(1, getRepoCalls.get())
+
+        // Mutation invalidates cached repoMetadata
+        repository.updateRepoSettings(
+            owner = "xihale",
+            repo = "lithub",
+            request = UpdateRepoSettingsRequest(allowMergeCommit = false),
+        ).getOrThrow()
+
+        // Subsequent read fetches updated settings from API
+        val updated = repository.getRepoSettings("xihale", "lithub").getOrThrow()
+        assertFalse(updated.allowMergeCommit)
+        assertEquals(2, getRepoCalls.get())
     }
 }
 
