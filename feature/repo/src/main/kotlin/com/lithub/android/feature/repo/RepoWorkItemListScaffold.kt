@@ -137,7 +137,7 @@ internal fun <T> RepoWorkItemListScaffold(
     itemContent: @Composable (T) -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var isFilterExpanded by remember { mutableStateOf(true) }
+    var isFilterExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         RepoSubpageScaffold(

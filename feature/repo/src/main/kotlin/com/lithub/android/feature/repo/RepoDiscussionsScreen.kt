@@ -33,11 +33,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -605,14 +607,31 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<Gi
 }
 
 @Composable
-fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
+fun RepoDiscussionsSheet(
+    owner: String,
+    repo: String,
+    onDismiss: () -> Unit,
+    onNestedLayerOpenChanged: (Boolean) -> Unit = {},
+) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var showCreateDialog by remember { mutableStateOf(false) }
+    val latestOnNestedLayerOpenChanged by rememberUpdatedState(onNestedLayerOpenChanged)
+    val hasNestedLayer = uiState.activeDiscussionNumber != null || showCreateDialog
 
     LaunchedEffect(owner, repo) {
         viewModel.bind(owner, repo)
+    }
+
+    LaunchedEffect(hasNestedLayer) {
+        latestOnNestedLayerOpenChanged(hasNestedLayer)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnNestedLayerOpenChanged(false)
+        }
     }
 
     val onBack: () -> Unit = {
