@@ -66,7 +66,11 @@ sealed interface LitHubRoute : NavKey {
     data class RepoCommits(val owner: String, val repo: String) : LitHubRoute
 
     @Serializable
-    data class RepoDiscussions(val owner: String, val repo: String) : LitHubRoute
+    data class RepoDiscussions(
+        val owner: String,
+        val repo: String,
+        val discussionNumber: Int? = null,
+    ) : LitHubRoute
 
     @Serializable
     data class RepoReleases(

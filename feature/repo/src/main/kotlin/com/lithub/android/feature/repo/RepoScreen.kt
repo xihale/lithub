@@ -158,7 +158,7 @@ sealed interface RepoInitialDestination {
     data object Issues : RepoInitialDestination
     data object PullRequests : RepoInitialDestination
     data object Commits : RepoInitialDestination
-    data object Discussions : RepoInitialDestination
+    data class Discussions(val discussionNumber: Int? = null) : RepoInitialDestination
 }
 
 @Composable
@@ -321,6 +321,7 @@ fun RepoOverviewScreen(
     }
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
+    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
 
@@ -376,6 +377,7 @@ fun RepoOverviewScreen(
         isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
         isDirectActions -> RepoActiveSubpage.ACTIONS
         isDirectReleases -> RepoActiveSubpage.RELEASES
+        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
         uiState.activeSubpage == RepoActiveSubpage.CODE ||
             uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
             uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
@@ -440,7 +442,13 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
             RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
             RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
-            RepoActiveSubpage.DISCUSSIONS -> viewModel.dismissDiscussionsPage()
+            RepoActiveSubpage.DISCUSSIONS -> {
+                if (isDirectDiscussions) {
+                    onBack()
+                } else {
+                    viewModel.dismissDiscussionsPage()
+                }
+            }
             RepoActiveSubpage.SECURITY -> viewModel.dismissSecurityPage()
         }
     }
@@ -747,7 +755,8 @@ fun RepoOverviewScreen(
                 !(isAtPullRequestsExit && activeSubpage == RepoActiveSubpage.PULL_REQUESTS) &&
                 !(isAtCodeExit && activeSubpage == RepoActiveSubpage.CODE) &&
                 !(isAtActionsExit && activeSubpage == RepoActiveSubpage.ACTIONS) &&
-                !(isAtReleasesExit && activeSubpage == RepoActiveSubpage.RELEASES)
+                !(isAtReleasesExit && activeSubpage == RepoActiveSubpage.RELEASES) &&
+                !(isDirectDiscussions && activeSubpage == RepoActiveSubpage.DISCUSSIONS)
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -1343,7 +1352,9 @@ fun RepoOverviewScreen(
                         RepoDiscussionsSheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissDiscussionsPage,
+                            onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            initialDiscussionNumber = directDiscussionNumber,
+                            exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
                     }
                 }

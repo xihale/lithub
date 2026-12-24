@@ -967,7 +967,11 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.RepoIssues -> "https://github.com/${key.owner}/${key.repo}/issues"
     is LitHubRoute.RepoPullRequests -> "https://github.com/${key.owner}/${key.repo}/pulls"
     is LitHubRoute.RepoCommits -> "https://github.com/${key.owner}/${key.repo}/commits"
-    is LitHubRoute.RepoDiscussions -> "https://github.com/${key.owner}/${key.repo}/discussions"
+    is LitHubRoute.RepoDiscussions -> if (key.discussionNumber != null && key.discussionNumber > 0) {
+        "https://github.com/${key.owner}/${key.repo}/discussions/${key.discussionNumber}"
+    } else {
+        "https://github.com/${key.owner}/${key.repo}/discussions"
+    }
     is LitHubRoute.RepoReleases -> if (key.tag.isNullOrBlank()) {
         "https://github.com/${key.owner}/${key.repo}/releases"
     } else {
@@ -1448,6 +1452,15 @@ private fun LitHubAppShell(
                             onOpenActions = { owner, repo ->
                                 pushDetail(LitHubRoute.RepoActions(owner, repo))
                             },
+                            onOpenDiscussion = { owner, repo, number ->
+                                pushDetail(
+                                    LitHubRoute.RepoDiscussions(
+                                        owner = owner,
+                                        repo = repo,
+                                        discussionNumber = number,
+                                    ),
+                                )
+                            },
                             onOpenUrl = onOpenUrl,
                             onIssueClick = onOpenIssue,
                             onIssueCommentClick = { owner, repo, number, targetCommentId ->
@@ -1678,7 +1691,9 @@ private fun LitHubAppShell(
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
-                                initialDestination = RepoInitialDestination.Discussions,
+                                initialDestination = RepoInitialDestination.Discussions(
+                                    discussionNumber = route.discussionNumber,
+                                ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,

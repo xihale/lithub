@@ -715,7 +715,7 @@ class RepoViewModel internal constructor(
             RepoInitialDestination.Issues -> openIssuesSheet()
             RepoInitialDestination.PullRequests -> openPullRequestsSheet()
             RepoInitialDestination.Commits -> openCommitsSheet()
-            RepoInitialDestination.Discussions -> Unit
+            is RepoInitialDestination.Discussions -> openDiscussionsPage()
         }
     }
 
