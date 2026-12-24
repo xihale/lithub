@@ -49,7 +49,10 @@ import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -234,22 +237,35 @@ internal fun LazyListScope.orgMembersTabItems(
     onLoadMore: () -> Unit,
     onUserClick: (String) -> Unit,
 ) {
-    when {
-        isLoading && members.isEmpty() -> {
+    val membersSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = members.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+    if (membersSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "org_members_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
+    when (membersSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "org_members_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 6, showDividers = false)
             }
         }
-        errorMessage != null && members.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "org_members_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        members.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "org_members_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_members_title),
@@ -259,7 +275,9 @@ internal fun LazyListScope.orgMembersTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = members,
                 key = { _, user -> "org_member_${user.login}" },
@@ -297,8 +315,21 @@ internal fun LazyListScope.orgTeamsTabItems(
     isScopeMissing: Boolean,
     onRetry: () -> Unit,
 ) {
+    val teamsSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = teams.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+    if (teamsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "org_teams_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
     when {
-        isLoading && teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.LOADING -> {
             item(key = "org_teams_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
@@ -314,16 +345,16 @@ internal fun LazyListScope.orgTeamsTabItems(
                 )
             }
         }
-        errorMessage != null && teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "org_teams_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.EMPTY -> {
             item(key = "org_teams_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_teams_title),

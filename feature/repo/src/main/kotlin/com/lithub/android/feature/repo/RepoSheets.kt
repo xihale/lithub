@@ -98,9 +98,12 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -891,22 +894,36 @@ internal fun BranchTagSwitcherSheet(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingBranches else state.isLoadingTags
             val items = if (state.selectedTab == 0) state.branches else state.tags
+            val branchErrorText = state.errorMessage?.asString()
+            val branchSectionState = resolveLoadableSectionState(
+                isLoading = isLoading,
+                isEmpty = items.isEmpty(),
+                errorMessage = branchErrorText,
+            )
 
-            when {
-                isLoading && items.isEmpty() -> {
+            if (branchSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = branchErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (branchSectionState) {
+                LitHubLoadableSectionState.LOADING -> {
                     LitHubListSkeleton(itemCount = 4)
                 }
 
-                state.errorMessage != null && items.isEmpty() -> {
+                LitHubLoadableSectionState.ERROR_EMPTY -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubErrorState(
-                            error = state.errorMessage,
+                            error = state.errorMessage ?: GitHubError.Unknown,
                             onRetry = onRetry,
                         )
                     }
                 }
 
-                items.isEmpty() -> {
+                LitHubLoadableSectionState.EMPTY -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
                             title = if (state.selectedTab == 0) "No branches found" else "No tags found",
@@ -920,7 +937,9 @@ internal fun BranchTagSwitcherSheet(
                     }
                 }
 
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
                             modifier = Modifier
@@ -2382,19 +2401,34 @@ internal fun RepoReleasesScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            when {
-                state.isLoading && state.releases.isEmpty() -> LitHubListSkeleton(itemCount = 6)
-                state.errorMessage != null && state.releases.isEmpty() -> Box(
+            val releasesErrorText = state.errorMessage?.asString()
+            val releasesSectionState = resolveLoadableSectionState(
+                isLoading = state.isLoading,
+                isEmpty = state.releases.isEmpty(),
+                errorMessage = releasesErrorText,
+            )
+
+            if (releasesSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = releasesErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (releasesSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 6)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                state.releases.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -2405,7 +2439,9 @@ internal fun RepoReleasesScreen(
                         icon = LitHubIcons.LocalOffer,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -3415,20 +3451,34 @@ internal fun RepoPeopleScreen(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingContributors else state.isLoadingStargazers
             val users = if (state.selectedTab == 0) state.contributors else state.stargazers
+            val peopleErrorText = state.errorMessage?.asString()
+            val peopleSectionState = resolveLoadableSectionState(
+                isLoading = isLoading,
+                isEmpty = users.isEmpty(),
+                errorMessage = peopleErrorText,
+            )
 
-            when {
-                isLoading && users.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && users.isEmpty() -> Box(
+            if (peopleSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = peopleErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (peopleSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                users.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -3443,7 +3493,9 @@ internal fun RepoPeopleScreen(
                         icon = LitHubIcons.Group,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3624,19 +3676,34 @@ internal fun RepoForksScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
-            when {
-                state.isLoading && state.forks.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && state.forks.isEmpty() -> Box(
+            val forksErrorText = state.errorMessage?.asString()
+            val forksSectionState = resolveLoadableSectionState(
+                isLoading = state.isLoading,
+                isEmpty = state.forks.isEmpty(),
+                errorMessage = forksErrorText,
+            )
+
+            if (forksSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = forksErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (forksSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                state.forks.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -3647,7 +3714,9 @@ internal fun RepoForksScreen(
                         icon = LitHubIcons.CallSplit,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     val forksListState = rememberLazyListState()
                     LaunchedEffect(
                         forksListState,

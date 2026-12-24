@@ -1228,6 +1228,24 @@ private fun LitHubAppShell(
             }
         }
     }
+    val onOpenCodeFile = remember(pushDetail) {
+        { owner: String, repo: String, path: String, lineNumber: Int? ->
+            val cleanPath = path.trim().trim('/')
+            if (owner.isNotBlank() && repo.isNotBlank() && cleanPath.isNotEmpty()) {
+                val targetLine = lineNumber?.takeIf { it > 0 }
+                pushDetail(
+                    LitHubRoute.CodeViewer(
+                        owner = owner,
+                        repo = repo,
+                        ref = "",
+                        path = cleanPath,
+                        startLine = targetLine,
+                        endLine = targetLine,
+                    ),
+                )
+            }
+        }
+    }
     val onOpenCode = remember(detailBackStack, selectTab) {
         { _: String, _: String ->
             while (detailBackStack.size > 1) {
@@ -1460,6 +1478,7 @@ private fun LitHubAppShell(
                             onUserClick = onOpenUser,
                             onIssueClick = onOpenIssue,
                             onOpenCommit = onOpenCommit,
+                            onOpenCodeFile = onOpenCodeFile,
                         )
                         TopLevelTab.PROFILE -> ProfileScreen(
                             onOpenUserProfile = onOpenUserProfile,
@@ -1782,6 +1801,7 @@ private fun LitHubAppShell(
                                 onUserClick = onOpenUser,
                                 onIssueClick = onOpenIssue,
                                 onOpenCommit = onOpenCommit,
+                                onOpenCodeFile = onOpenCodeFile,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .windowInsetsPadding(topSafeInsets)

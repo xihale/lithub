@@ -80,13 +80,16 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -587,19 +590,34 @@ internal fun RepoActionsScreen(
                             )
                             LitHubHairlineDivider()
 
-                            when {
-                                state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                                state.errorMessage != null && state.runs.isEmpty() -> Box(
+                            val runsErrorText = state.errorMessage?.asString()
+                            val runsSectionState = resolveLoadableSectionState(
+                                isLoading = state.isLoading,
+                                isEmpty = state.runs.isEmpty(),
+                                errorMessage = runsErrorText,
+                            )
+
+                            if (runsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                                LitHubInlineStatusPill(
+                                    message = runsErrorText.orEmpty(),
+                                    onRetry = onRetry,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+
+                            when (runsSectionState) {
+                                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
                                 ) {
                                     LitHubErrorState(
-                                        error = state.errorMessage,
+                                        error = state.errorMessage ?: GitHubError.Unknown,
                                         onRetry = onRetry,
                                     )
                                 }
-                                state.runs.isEmpty() -> Box(
+                                LitHubLoadableSectionState.EMPTY -> Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
@@ -635,7 +653,9 @@ internal fun RepoActionsScreen(
                                         }
                                     }
                                 }
-                                else -> {
+                                LitHubLoadableSectionState.CONTENT,
+                                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                                -> {
                                     val runsListState = rememberLazyListState()
                                     LaunchedEffect(
                                         runsListState,
@@ -888,9 +908,24 @@ private fun WorkflowRunDetailContent(
             }
         }
 
-        when {
-            isLoading && jobs.isEmpty() -> LitHubListSkeleton(itemCount = 6)
-            errorMessage != null && jobs.isEmpty() -> Column(
+        val jobsErrorText = errorMessage?.asString()
+        val jobsSectionState = resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = jobs.isEmpty(),
+            errorMessage = jobsErrorText,
+        )
+
+        if (jobsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+            LitHubInlineStatusPill(
+                message = jobsErrorText.orEmpty(),
+                onRetry = onRetry,
+                retryLabel = stringResource(R.string.repo_action_retry),
+            )
+        }
+
+        when (jobsSectionState) {
+            LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 6)
+            LitHubLoadableSectionState.ERROR_EMPTY -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
@@ -898,7 +933,7 @@ private fun WorkflowRunDetailContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LitHubErrorState(
-                    error = errorMessage,
+                    error = errorMessage ?: GitHubError.Unknown,
                     onRetry = onRetry,
                 )
                 if (run.htmlUrl.isNotBlank()) {
@@ -916,7 +951,7 @@ private fun WorkflowRunDetailContent(
                     }
                 }
             }
-            jobs.isEmpty() -> Box(
+            LitHubLoadableSectionState.EMPTY -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
@@ -927,7 +962,9 @@ private fun WorkflowRunDetailContent(
                     icon = LitHubIcons.PlayCircle,
                 )
             }
-            else -> {
+            LitHubLoadableSectionState.CONTENT,
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            -> {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()

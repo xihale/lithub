@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,7 +61,10 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -465,7 +469,7 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
             it.copy(
                 isLoadingList = !isRefresh,
                 isRefreshing = isRefresh,
-                listError = if (isRefresh) it.listError else null,
+                listError = null,
             )
         }
         listJob = viewModelScope.launch {
@@ -511,11 +515,7 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
                                 isLoadingList = false,
                                 isRefreshing = false,
                                 hasLoaded = true,
-                                listError = if (isRefresh && it.discussions.isNotEmpty()) {
-                                    it.listError
-                                } else {
-                                    formatDiscussionError(error, "load discussions").first
-                                },
+                                listError = formatDiscussionError(error, "load discussions").first,
                             )
                         }
                     },
@@ -653,11 +653,20 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val actionBannerError = uiState.actionBannerError
                 if (actionBannerError != null && !showCreateDialog) {
-                    DiscussionErrorBanner(
-                        message = actionBannerError.asString(),
-                        isScopeError = uiState.actionBannerIsScopeError,
-                        onDismiss = viewModel::dismissActionBanner,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    LitHubInlineStatusPill(
+                        message = formatDiscussionBannerMessage(
+                            error = actionBannerError,
+                            isScopeError = uiState.actionBannerIsScopeError,
+                        ),
+                        onRetry = {
+                            viewModel.dismissActionBanner()
+                            if (uiState.activeDiscussionNumber == null) {
+                                viewModel.refreshList()
+                            } else {
+                                viewModel.refreshDetail()
+                            }
+                        },
+                        retryLabel = stringResource(R.string.repo_action_retry),
                     )
                 }
 
@@ -852,8 +861,23 @@ private fun DiscussionsListBody(
             }
         }
 
-        when {
-            uiState.isLoadingList && uiState.discussions.isEmpty() -> {
+        val listErrorText = uiState.listError?.asString()
+        val listSectionState = resolveLoadableSectionState(
+            isLoading = uiState.isLoadingList,
+            isEmpty = uiState.discussions.isEmpty(),
+            errorMessage = listErrorText,
+        )
+
+        if (listSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+            LitHubInlineStatusPill(
+                message = listErrorText.orEmpty(),
+                onRetry = onRetry,
+                retryLabel = stringResource(R.string.repo_action_retry),
+            )
+        }
+
+        when (listSectionState) {
+            LitHubLoadableSectionState.LOADING -> {
                 LitHubListSkeleton(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -861,15 +885,15 @@ private fun DiscussionsListBody(
                 )
             }
 
-            uiState.listError != null && uiState.discussions.isEmpty() -> {
+            LitHubLoadableSectionState.ERROR_EMPTY -> {
                 LitHubErrorState(
                     title = "Couldn't load discussions",
-                    error = uiState.listError,
+                    error = uiState.listError ?: GitHubError.Unknown,
                     onRetry = onRetry,
                 )
             }
 
-            uiState.discussions.isEmpty() -> {
+            LitHubLoadableSectionState.EMPTY -> {
                 LitHubEmptyState(
                     title = "No discussions yet",
                     subtitle = if (uiState.selectedCategoryId != null) {
@@ -883,7 +907,9 @@ private fun DiscussionsListBody(
                 )
             }
 
-            else -> {
+            LitHubLoadableSectionState.CONTENT,
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
@@ -1103,6 +1129,14 @@ private fun DiscussionDetailBody(
             )
             val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, uiState.activeDiscussionNumber)
             Column(modifier = modifier) {
+                val detailError = uiState.detailError
+                if (detailError != null) {
+                    LitHubInlineStatusPill(
+                        message = detailError.asString(),
+                        onRetry = onRetry,
+                        retryLabel = stringResource(R.string.repo_action_retry),
+                    )
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1678,10 +1712,12 @@ private fun CreateDiscussionComposerContent(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (errorMessage != null) {
-                DiscussionErrorBanner(
-                    message = errorMessage.asString(),
-                    isScopeError = isScopeError,
-                    onDismiss = null,
+                LitHubInlineStatusPill(
+                    message = formatDiscussionBannerMessage(
+                        error = errorMessage,
+                        isScopeError = isScopeError,
+                    ),
+                    onRetry = null,
                 )
             }
 
@@ -1749,54 +1785,11 @@ private fun CreateDiscussionComposerContent(
 }
 
 @Composable
-private fun DiscussionErrorBanner(
-    message: String,
-    isScopeError: Boolean,
-    onDismiss: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val accent = if (isScopeError) extended.amber else extended.coral
-    val container = if (isScopeError) extended.amberContainer else extended.coralContainer
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(container.copy(alpha = 0.55f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.ErrorOutline,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier
-                    .padding(top = 1.dp)
-                    .size(16.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (onDismiss != null) {
-                LitHubIconButton(
-                    onClick = onDismiss,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Dismiss",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
+internal fun formatDiscussionBannerMessage(error: GitHubError, isScopeError: Boolean): String {
+    val resolved = error.asString()
+    return if (isScopeError && !resolved.contains("permission", ignoreCase = true) && !resolved.contains("scope", ignoreCase = true)) {
+        "Missing permission: $resolved"
+    } else {
+        resolved
     }
 }

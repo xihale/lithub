@@ -1980,11 +1980,7 @@ class RepoViewModel internal constructor(
                             codeBrowser = it.codeBrowser.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                errorMessage = if (it.codeBrowser.selectedFile != null) {
-                                    it.codeBrowser.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2038,11 +2034,7 @@ class RepoViewModel internal constructor(
                         codeBrowser = it.codeBrowser.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = if (it.codeBrowser.entries.isNotEmpty()) {
-                                it.codeBrowser.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -2196,7 +2188,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = if (isRefresh) it.issuesSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -2245,11 +2237,7 @@ class RepoViewModel internal constructor(
                             isRefreshing = false,
                             hasMore = if (isRefresh) it.issuesSheet.hasMore else false,
                             isLoadingMore = false,
-                            errorMessage = if (isRefresh && it.issuesSheet.issues.isNotEmpty()) {
-                                it.issuesSheet.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -2596,7 +2584,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = if (isRefresh) it.pullRequestsSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -2638,11 +2626,7 @@ class RepoViewModel internal constructor(
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
-                                    it.pullRequestsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2678,11 +2662,7 @@ class RepoViewModel internal constructor(
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
-                                    it.pullRequestsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2886,7 +2866,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = if (isRefresh) it.commitsSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -2920,11 +2900,7 @@ class RepoViewModel internal constructor(
                             isRefreshing = false,
                             hasMore = if (isRefresh) it.commitsSheet.hasMore else false,
                             isLoadingMore = false,
-                            errorMessage = if (isRefresh && it.commitsSheet.commits.isNotEmpty()) {
-                                it.commitsSheet.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -3561,7 +3537,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = if (isRefresh) it.actionsSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -3624,11 +3600,7 @@ class RepoViewModel internal constructor(
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.actionsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = if (isRefresh && it.actionsSheet.runs.isNotEmpty()) {
-                                    it.actionsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -4206,7 +4178,7 @@ class RepoViewModel internal constructor(
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
                         loadMoreError = null,
-                        errorMessage = if (isRefresh) it.releasesSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -4239,11 +4211,7 @@ class RepoViewModel internal constructor(
                                 hasMore = if (isRefresh) it.releasesSheet.hasMore else false,
                                 isLoadingMore = false,
                                 loadMoreError = null,
-                                errorMessage = if (isRefresh && it.releasesSheet.releases.isNotEmpty()) {
-                                    it.releasesSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -4370,7 +4338,7 @@ class RepoViewModel internal constructor(
                     peopleSheet = it.peopleSheet.copy(
                         isLoadingContributors = !isRefresh,
                         isRefreshing = isRefresh,
-                        errorMessage = if (isRefresh) it.peopleSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -4422,11 +4390,7 @@ class RepoViewModel internal constructor(
                                 peopleSheet = it.peopleSheet.copy(
                                     isLoadingContributors = false,
                                     isRefreshing = false,
-                                    errorMessage = if (isRefresh && it.peopleSheet.contributors.isNotEmpty()) {
-                                        it.peopleSheet.errorMessage
-                                    } else {
-                                        GitHubErrorFormatter.classify(fallbackError)
-                                    },
+                                    errorMessage = GitHubErrorFormatter.classify(fallbackError),
                                 ),
                             )
                         }
@@ -4443,7 +4407,7 @@ class RepoViewModel internal constructor(
                     peopleSheet = it.peopleSheet.copy(
                         isLoadingStargazers = !isRefresh,
                         isRefreshing = isRefresh,
-                        errorMessage = if (isRefresh) it.peopleSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -4468,11 +4432,7 @@ class RepoViewModel internal constructor(
                             peopleSheet = it.peopleSheet.copy(
                                 isLoadingStargazers = false,
                                 isRefreshing = false,
-                                errorMessage = if (isRefresh && it.peopleSheet.stargazers.isNotEmpty()) {
-                                    it.peopleSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -4576,7 +4536,7 @@ class RepoViewModel internal constructor(
                         isLoading = !keepExistingItems && !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = if (isRefresh) it.forksSheet.errorMessage else null,
+                        errorMessage = null,
                     ),
                 )
             }
@@ -4620,11 +4580,7 @@ class RepoViewModel internal constructor(
                             isLoading = false,
                             isRefreshing = false,
                             isLoadingMore = false,
-                            errorMessage = if ((keepExistingItems || isRefresh) && it.forksSheet.forks.isNotEmpty()) {
-                                it.forksSheet.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }

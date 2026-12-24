@@ -52,12 +52,15 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -131,7 +134,7 @@ class RepoSecurityViewModel @Inject constructor(private val repository: LitHubRe
             it.copy(
                 isLoading = !isRefresh,
                 isRefreshing = isRefresh,
-                errorMessage = if (isRefresh) it.errorMessage else null,
+                errorMessage = null,
                 isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
             )
         }
@@ -166,10 +169,8 @@ class RepoSecurityViewModel @Inject constructor(private val repository: LitHubRe
                             isRefreshing = false,
                             hasLoaded = true,
                             isPermissionOrDisabledError =
-                            if (preserveExisting) it.isPermissionOrDisabledError else isPermissionOrDisabled,
-                            errorMessage = if (preserveExisting) {
-                                it.errorMessage
-                            } else if (isPermissionOrDisabled) {
+                            if (preserveExisting) false else isPermissionOrDisabled,
+                            errorMessage = if (isPermissionOrDisabled) {
                                 GitHubError.Forbidden
                             } else {
                                 GitHubErrorFormatter.classify(error)
@@ -317,8 +318,23 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                 }
             }
 
+            val securityErrorText = uiState.errorMessage?.asString()
+            val securitySectionState = resolveLoadableSectionState(
+                isLoading = uiState.isLoading,
+                isEmpty = uiState.alerts.isEmpty(),
+                errorMessage = securityErrorText,
+            )
+
+            if (securitySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = securityErrorText.orEmpty(),
+                    onRetry = viewModel::refresh,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
             when {
-                uiState.isLoading && uiState.alerts.isEmpty() -> {
+                securitySectionState == LitHubLoadableSectionState.LOADING -> {
                     LitHubListSkeleton(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -326,7 +342,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                     )
                 }
 
-                uiState.isPermissionOrDisabledError -> {
+                uiState.isPermissionOrDisabledError && uiState.alerts.isEmpty() -> {
                     DependabotPermissionState(
                         message = (uiState.errorMessage ?: GitHubError.Forbidden).asString(),
                         onOpenGitHub = { runCatching { uriHandler.openUri(dependabotWebUrl) } },
@@ -334,7 +350,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                     )
                 }
 
-                uiState.errorMessage != null && uiState.alerts.isEmpty() -> {
+                securitySectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
                     LitHubErrorState(
                         title = "Couldn't load security alerts",
                         error = uiState.errorMessage ?: GitHubError.Unknown,
@@ -342,7 +358,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                     )
                 }
 
-                uiState.alerts.isEmpty() -> {
+                securitySectionState == LitHubLoadableSectionState.EMPTY -> {
                     LitHubEmptyState(
                         title = "No Dependabot alerts",
                         subtitle = "No known vulnerable dependencies were reported for this repository.",
