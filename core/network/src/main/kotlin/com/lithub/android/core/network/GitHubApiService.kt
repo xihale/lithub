@@ -255,6 +255,8 @@ data class GitHubCheckRunDto(
     val conclusion: String? = null,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("details_url") val detailsUrl: String? = null,
+    @SerialName("html_url") val htmlUrl: String? = null,
     val app: GitHubCheckRunAppDto? = null,
     val output: GitHubCheckRunOutputDto? = null,
 )

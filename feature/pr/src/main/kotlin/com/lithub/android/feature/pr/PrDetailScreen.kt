@@ -388,14 +388,16 @@ fun PrDetailScreen(
             }
         },
         snackbarHost = {
-            LitHubSnackbarHost(
-                hostState = snackbarHostState,
-                windowInsets = if (pr == null || hideBottomChrome) {
-                    WindowInsets.navigationBars
-                } else {
-                    WindowInsets(0, 0, 0, 0)
-                },
-            )
+            if (uiState.selectedCheckRun == null) {
+                LitHubSnackbarHost(
+                    hostState = snackbarHostState,
+                    windowInsets = if (pr == null || hideBottomChrome) {
+                        WindowInsets.navigationBars
+                    } else {
+                        WindowInsets(0, 0, 0, 0)
+                    },
+                )
+            }
         },
         bottomBar = {
             AnimatedVisibility(
@@ -614,8 +616,12 @@ fun PrDetailScreen(
                                         summary = loadedPr.checks,
                                         checkRuns = uiState.checkRuns,
                                         expanded = uiState.checksExpanded,
+                                        rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
                                         onToggleExpand = viewModel::toggleChecksExpanded,
                                         onCheckClick = viewModel::openCheckRunDetail,
+                                        onRerunFailedJobs = { runId ->
+                                            viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true)
+                                        },
                                     )
                                 }
                             }
@@ -739,9 +745,13 @@ fun PrDetailScreen(
             jobLogsTruncated = uiState.checkJobLogsTruncated,
             isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
             jobLogsError = uiState.checkJobLogsError,
+            rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
+            snackbarHostState = snackbarHostState,
             onRetry = viewModel::retryCheckRunDetail,
             onOpenUrl = onOpenUrl,
             onLogsCopied = viewModel::onCheckLogsCopied,
+            onRerunFailedJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true) },
+            onRerunAllJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = false) },
             onDismiss = viewModel::dismissCheckRunDetail,
         )
     }
@@ -1287,8 +1297,10 @@ private fun PrChecksCard(
     summary: PrCheckSummary,
     checkRuns: List<PrCheckRunItem>,
     expanded: Boolean,
+    rerunningWorkflowRunId: Long?,
     onToggleExpand: () -> Unit,
     onCheckClick: (PrCheckRunItem) -> Unit,
+    onRerunFailedJobs: (Long) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     if (summary.total == 0) return
@@ -1297,6 +1309,9 @@ private fun PrChecksCard(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "checks_chevron",
     )
+    val rerunFailedWorkflowRunId = remember(checkRuns) {
+        checkRuns.firstOrNull { it.status == CheckStatus.FAILING && it.canRerunWorkflow() }?.workflowRunId
+    }
 
     val remaining = (summary.total - summary.passed).coerceAtLeast(1)
     val (statusIcon, statusTint, trailingStatusText) = when (summary.status) {
@@ -1364,6 +1379,40 @@ private fun PrChecksCard(
                     .size(16.dp)
                     .rotate(chevronRotation),
             )
+        }
+
+        if (rerunFailedWorkflowRunId != null) {
+            val isRerunningThis = rerunningWorkflowRunId == rerunFailedWorkflowRunId
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { onRerunFailedJobs(rerunFailedWorkflowRunId) },
+                    enabled = rerunningWorkflowRunId == null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    if (isRerunningThis) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = LitHubIcons.Sync,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.pr_rerun_failed_jobs),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
 
         AnimatedVisibility(

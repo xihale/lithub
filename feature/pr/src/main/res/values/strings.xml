@@ -85,6 +85,9 @@
     <string name="pr_section_reviews">Reviews</string>
     <string name="pr_copy_logs">Copy logs</string>
     <string name="pr_open_check_github_cd">Open check on GitHub</string>
+    <string name="pr_rerun_workflow_cd">Re-run workflow</string>
+    <string name="pr_rerun_failed_jobs">Re-run failed jobs</string>
+    <string name="pr_rerun_all_jobs">Re-run all jobs</string>
     <string name="pr_annotations_count">Annotations (%1$d)</string>
     <string name="pr_annotations_title">Annotations</string>
     <string name="pr_loading_annotations">Loading annotations…</string>
