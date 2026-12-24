@@ -83,6 +83,10 @@ class Phase3WaveAContractTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.map { it.toSummaryProjection() }) } }
+        override fun observeCount(): Flow<Int> =
+            kotlinx.coroutines.flow.flow { state.collect { emit(it.size) } }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+            kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.take(limit).map { it.toSummaryProjection() }) } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -95,6 +99,8 @@ class Phase3WaveAContractTest {
     private class InMemoryNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+        override fun observeUnreadCount(): Flow<Int> =
+            kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.count { it.isUnread && !it.isDone }) } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit

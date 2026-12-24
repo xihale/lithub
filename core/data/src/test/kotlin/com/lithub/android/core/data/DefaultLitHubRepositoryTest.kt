@@ -8,10 +8,14 @@ import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.HomeCacheDao
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.OfflinePendingActionDao
+import com.lithub.android.core.database.OfflinePendingActionEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
+import com.lithub.android.core.database.SavedReplyDao
+import com.lithub.android.core.database.SavedReplyEntity
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeTheme
@@ -101,6 +105,13 @@ class DefaultLitHubRepositoryTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observeCount(): Flow<Int> = state.map { it.size }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+            state.map { list ->
+                list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
+                    .take(limit)
+                    .map { it.toSummaryProjection() }
+            }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner == owner && it.name == name } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -141,6 +152,8 @@ class DefaultLitHubRepositoryTest {
         val batchChunkSizes = mutableListOf<Int>()
 
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+        override fun observeUnreadCount(): Flow<Int> =
+            state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
 
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {
@@ -1595,6 +1608,9 @@ class DefaultLitHubRepositoryTest {
                 observeAllSummariesCalls += 1
                 return repoState.map { list -> list.map { it.toSummaryProjection() } }
             }
+            override fun observeCount(): Flow<Int> = repoState.map { it.size }
+            override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+                repoState.map { list -> list.take(limit).map { it.toSummaryProjection() } }
             override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
                 repoState.map { list ->
                     list.firstOrNull {
@@ -1645,6 +1661,9 @@ class DefaultLitHubRepositoryTest {
                 observeActivePrSummariesCalls += 1
                 return prState.map { list -> list.map { it.toSummaryProjection() } }
             }
+            override fun observeActivePrCount(): Flow<Int> = prState.map { it.size }
+            override fun observeTopActivePrSummaries(limit: Int): Flow<List<ActivePrSummaryProjection>> =
+                prState.map { list -> list.take(limit).map { it.toSummaryProjection() } }
             override fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?> {
                 observeActivePrByKeyCalls += 1
                 return prState.map { list ->
@@ -2282,6 +2301,297 @@ class DefaultLitHubRepositoryTest {
             ),
             capturedRequests[2],
         )
+    }
+
+    @Test
+    fun `count and bounded repository flows delegate to dedicated DAO queries, deduplicate emissions, and preserve fallbacks`() = runBlocking {
+        val repoState = MutableStateFlow(
+            List(8) { idx ->
+                RepoEntity(
+                    id = "r-$idx",
+                    owner = "xihale",
+                    name = "repo-$idx",
+                    description = "Repo $idx",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 100 - idx,
+                    forksCount = 1,
+                    openIssuesCount = 0,
+                    openPrsCount = 0,
+                    defaultBranch = "main",
+                    isStarred = true,
+                    isPinned = idx == 0,
+                    isPrivate = false,
+                    updatedAtRelative = "1h ago",
+                    readmePreview = "LARGE_README",
+                )
+            },
+        )
+        val prState = MutableStateFlow(
+            List(6) { idx ->
+                ActivePrEntity(
+                    id = "pr-$idx",
+                    repoFullName = "xihale/repo-$idx",
+                    number = idx + 1,
+                    title = "PR #$idx",
+                    body = "LARGE_BODY",
+                    authorLogin = "octocat",
+                    authorAvatarUrl = "https://example.com/a.png",
+                    state = "OPEN",
+                    sourceBranch = "feat/$idx",
+                    targetBranch = "main",
+                    createdAtRelative = "1h ago",
+                    additions = 10,
+                    deletions = 2,
+                    changedFilesCount = 1,
+                    checksPassed = 1,
+                    checksTotal = 1,
+                    checksStatus = "SUCCESS",
+                    labelsJoined = "",
+                    isDraft = false,
+                    orderIndex = idx,
+                )
+            },
+        )
+        val notificationState = MutableStateFlow(
+            listOf(
+                NotificationEntity(
+                    id = "n1",
+                    repoFullName = "xihale/lithub",
+                    title = "Unread open",
+                    subjectType = "PullRequest",
+                    subjectNumber = 1,
+                    reason = "mention",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "1m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                    groupSection = "TODAY",
+                ),
+                NotificationEntity(
+                    id = "n2",
+                    repoFullName = "xihale/lithub",
+                    title = "Read open",
+                    subjectType = "Issue",
+                    subjectNumber = 2,
+                    reason = "comment",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "2m ago",
+                    isUnread = false,
+                    isSaved = false,
+                    isDone = false,
+                    groupSection = "TODAY",
+                ),
+            ),
+        )
+        val savedReplyState = MutableStateFlow(
+            listOf(SavedReplyEntity(id = 1L, title = "LGTM", body = "Looks good", updatedAtMs = 1L)),
+        )
+        val pendingActionState = MutableStateFlow(
+            listOf(
+                OfflinePendingActionEntity(
+                    id = 1L,
+                    accountLogin = "octocat",
+                    actionType = "STAR",
+                    targetKey = "xihale/lithub",
+                    payloadJson = "{}",
+                    status = "PENDING",
+                    retryCount = 0,
+                    createdAtMs = 1L,
+                ),
+            ),
+        )
+
+        var repoCountCalls = 0
+        var repoTopCalls = 0
+        var prCountCalls = 0
+        var prTopCalls = 0
+        var notifUnreadCountCalls = 0
+        var savedReplyCountCalls = 0
+        var pendingActionCountCalls = 0
+
+        val strictRepoDao = object : RepoDao {
+            override fun observeAll(): Flow<List<RepoEntity>> = throw AssertionError("Must not call RepoDao.observeAll()")
+            override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+                throw AssertionError("Must not call RepoDao.observeAllSummaries()")
+            override fun observeCount(): Flow<Int> {
+                repoCountCalls += 1
+                return repoState.map { it.size }
+            }
+            override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> {
+                repoTopCalls += 1
+                return repoState.map { list ->
+                    list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
+                        .take(limit)
+                        .map { it.toSummaryProjection() }
+                }
+            }
+            override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
+            override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
+            override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
+            override suspend fun upsertAll(repos: List<RepoEntity>) { repoState.value = repos }
+            override suspend fun toggleStar(repoId: String) = Unit
+            override suspend fun count(): Int = repoState.value.size
+            override suspend fun deleteAll() { repoState.value = emptyList() }
+        }
+
+        val strictHomeCacheDao = object : HomeCacheDao {
+            override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> =
+                throw AssertionError("Must not call HomeCacheDao.observeActivePrSummaries()")
+            override fun observeActivePrCount(): Flow<Int> {
+                prCountCalls += 1
+                return prState.map { it.size }
+            }
+            override fun observeTopActivePrSummaries(limit: Int): Flow<List<ActivePrSummaryProjection>> {
+                prTopCalls += 1
+                return prState.map { list ->
+                    list.sortedBy { it.orderIndex }.take(limit).map { it.toSummaryProjection() }
+                }
+            }
+            override fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?> = MutableStateFlow(null)
+            override suspend fun getActivePrsOnce(): List<ActivePrEntity> = prState.value
+            override suspend fun upsertActivePrs(items: List<ActivePrEntity>) { prState.value = items }
+            override suspend fun deleteAllActivePrs() { prState.value = emptyList() }
+            override fun observeActivityEvents(): Flow<List<ActivityEventEntity>> = MutableStateFlow(emptyList())
+            override suspend fun getActivityEventsOnce(): List<ActivityEventEntity> = emptyList()
+            override suspend fun upsertActivityEvents(items: List<ActivityEventEntity>) = Unit
+            override suspend fun deleteAllActivityEvents() = Unit
+            override fun observeFollowingEvents(): Flow<List<FollowingEventEntity>> = MutableStateFlow(emptyList())
+            override suspend fun getFollowingEventsOnce(): List<FollowingEventEntity> = emptyList()
+            override suspend fun upsertFollowingEvents(items: List<FollowingEventEntity>) = Unit
+            override suspend fun deleteAllFollowingEvents() = Unit
+            override suspend fun getMetadata(key: String): CacheMetadataEntity? = null
+            override suspend fun upsertMetadata(entity: CacheMetadataEntity) = Unit
+            override suspend fun deleteAllMetadata() = Unit
+        }
+
+        val strictNotificationDao = object : NotificationDao {
+            override fun observeAll(): Flow<List<NotificationEntity>> =
+                throw AssertionError("Must not call NotificationDao.observeAll()")
+            override fun observeUnreadCount(): Flow<Int> {
+                notifUnreadCountCalls += 1
+                return notificationState.map { list -> list.count { it.isUnread && !it.isDone } }
+            }
+            override suspend fun getAllOnce(): List<NotificationEntity> = notificationState.value
+            override suspend fun upsertAll(notifications: List<NotificationEntity>) { notificationState.value = notifications }
+            override suspend fun markDone(id: String) = Unit
+            override suspend fun unmarkDone(id: String) = Unit
+            override suspend fun toggleSaved(id: String) = Unit
+            override suspend fun markRead(id: String) = Unit
+            override suspend fun markUnread(id: String) = Unit
+            override suspend fun markDoneIds(ids: List<String>) = Unit
+            override suspend fun markReadIds(ids: List<String>) = Unit
+            override suspend fun markUnreadIds(ids: List<String>) = Unit
+            override suspend fun toggleSavedIds(ids: List<String>) = Unit
+            override suspend fun markAllRead() = Unit
+            override suspend fun count(): Int = notificationState.value.size
+            override suspend fun deleteAll() { notificationState.value = emptyList() }
+        }
+
+        val strictSavedReplyDao = object : SavedReplyDao {
+            override fun observeAll(): Flow<List<SavedReplyEntity>> =
+                throw AssertionError("Must not call SavedReplyDao.observeAll()")
+            override fun observeCount(): Flow<Int> {
+                savedReplyCountCalls += 1
+                return savedReplyState.map { it.size }
+            }
+            override suspend fun upsert(entity: SavedReplyEntity): Long = 1L
+            override suspend fun deleteById(id: Long) = Unit
+            override suspend fun deleteAll() { savedReplyState.value = emptyList() }
+        }
+
+        val strictPendingActionDao = object : OfflinePendingActionDao {
+            override fun observeAll(): Flow<List<OfflinePendingActionEntity>> =
+                throw AssertionError("Must not call OfflinePendingActionDao.observeAll()")
+            override fun observeCount(): Flow<Int> {
+                pendingActionCountCalls += 1
+                return pendingActionState.map { it.size }
+            }
+            override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = emptyList()
+            override suspend fun getByAccountLoginsAndStatus(
+                accountLogins: List<String>,
+                status: String,
+            ): List<OfflinePendingActionEntity> = emptyList()
+            override suspend fun insert(entity: OfflinePendingActionEntity): Long = 1L
+            override suspend fun updateStatus(id: Long, status: String, retryCount: Int) = Unit
+            override suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int) = Unit
+            override suspend fun deleteById(id: Long) = Unit
+            override suspend fun deleteByIds(ids: List<Long>) = Unit
+            override suspend fun deleteAll() { pendingActionState.value = emptyList() }
+        }
+
+        val prefs = FakeUserPreferencesStore()
+        prefs.setPinnedRepoIds(listOf("r-0", "r-2"))
+        val api = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = strictRepoDao,
+            notificationDao = strictNotificationDao,
+            preferences = prefs,
+            apiService = api,
+            homeCacheDao = strictHomeCacheDao,
+            savedReplyDao = strictSavedReplyDao,
+            offlinePendingActionDao = strictPendingActionDao,
+        )
+
+        assertEquals(8, repository.observeRepoCount().first())
+        assertEquals(6, repository.observeActivePullRequestCount().first())
+        assertEquals(1, repository.observeUnreadNotificationCount().first())
+        assertEquals(1, repository.observeSavedReplyCount().first())
+        assertEquals(1, repository.observePendingActionCount().first())
+
+        val topRepos = repository.observeTopRepos(5).first()
+        assertEquals(5, topRepos.size)
+        assertTrue(topRepos.first { it.id == "r-0" }.isPinned)
+        assertTrue(topRepos.first { it.id == "r-2" }.isPinned)
+        assertFalse(topRepos.first { it.id == "r-1" }.isPinned)
+        assertEquals(emptyList<Any>(), repository.observeTopRepos(0).first())
+
+        val topPrs = repository.observeTopActivePullRequests(3).first()
+        assertEquals(listOf("pr-0", "pr-1", "pr-2"), topPrs.map { it.id })
+        assertEquals(emptyList<Any>(), repository.observeTopActivePullRequests(-1).first())
+
+        assertEquals(1, repoCountCalls)
+        assertEquals(1, repoTopCalls)
+        assertEquals(1, prCountCalls)
+        assertEquals(1, prTopCalls)
+        assertEquals(1, notifUnreadCountCalls)
+        assertEquals(1, savedReplyCountCalls)
+        assertEquals(1, pendingActionCountCalls)
+
+        // Verify distinctUntilChanged() suppresses redundant emissions when count does not change
+        val emittedUnreadCounts = mutableListOf<Int>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            repository.observeUnreadNotificationCount().collect { emittedUnreadCounts += it }
+        }
+        // Mutating an already-read notification leaves unread count at 1 -> no new emission
+        notificationState.value = notificationState.value.map {
+            if (it.id == "n2") it.copy(isSaved = true) else it
+        }
+        // Marking unread notification as done drops unread count to 0 -> emits 0
+        notificationState.value = notificationState.value.map {
+            if (it.id == "n1") it.copy(isDone = true) else it
+        }
+        collectJob.cancel()
+        assertEquals(listOf(1, 0), emittedUnreadCounts)
+
+        // Verify nullable-DAO fallbacks when optional DAOs are absent
+        val fallbackRepository = DefaultLitHubRepository(
+            repoDao = strictRepoDao,
+            notificationDao = strictNotificationDao,
+            preferences = prefs,
+            apiService = api,
+            homeCacheDao = null,
+            savedReplyDao = null,
+            offlinePendingActionDao = null,
+        )
+        assertEquals(0, fallbackRepository.observeActivePullRequestCount().first())
+        assertEquals(emptyList<Any>(), fallbackRepository.observeTopActivePullRequests(3).first())
+        assertEquals(0, fallbackRepository.observeSavedReplyCount().first())
+        assertEquals(0, fallbackRepository.observePendingActionCount().first())
     }
 
     @Test

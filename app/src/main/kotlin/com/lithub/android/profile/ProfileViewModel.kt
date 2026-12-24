@@ -449,14 +449,14 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     }
 
     private val metaBundleFlow = combine(
-        repository.observeAllRepos(),
-        repository.observeActivePullRequests(),
-        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
-    ) { allRepos, prs, unread ->
+        repository.observeTopActivePullRequests(limit = 3),
+        repository.observeUnreadNotificationCount(),
+        repository.observeTopRepos(limit = 5),
+    ) { topPrs, unread, topRepos ->
         ProfileMetaBundle(
-            activePullRequests = prs.take(3),
+            activePullRequests = topPrs,
             unreadNotificationCount = unread,
-            recentRepos = allRepos.take(5),
+            recentRepos = topRepos,
         )
     }
 

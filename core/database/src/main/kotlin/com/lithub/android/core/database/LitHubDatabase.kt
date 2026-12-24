@@ -114,6 +114,34 @@ interface RepoDao {
     )
     fun observeAllSummaries(): Flow<List<RepoSummaryProjection>>
 
+    @Query("SELECT COUNT(*) FROM repos")
+    fun observeCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT
+            id,
+            owner,
+            name,
+            description,
+            primaryLanguage,
+            languageColorHex,
+            starsCount,
+            forksCount,
+            openIssuesCount,
+            openPrsCount,
+            defaultBranch,
+            isStarred,
+            isPinned,
+            isPrivate,
+            updatedAtRelative
+        FROM repos
+        ORDER BY isPinned DESC, starsCount DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>>
+
     @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
 
@@ -148,6 +176,9 @@ interface RepoDao {
 interface NotificationDao {
     @Query("SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC")
     fun observeAll(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE isDone = 0 AND isUnread = 1")
+    fun observeUnreadCount(): Flow<Int>
 
     @Query("SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC")
     suspend fun getAllOnce(): List<NotificationEntity>
@@ -353,6 +384,38 @@ interface HomeCacheDao {
     )
     fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>>
 
+    @Query("SELECT COUNT(*) FROM active_pull_requests")
+    fun observeActivePrCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT
+            id,
+            repoFullName,
+            number,
+            title,
+            authorLogin,
+            authorAvatarUrl,
+            state,
+            sourceBranch,
+            targetBranch,
+            createdAtRelative,
+            additions,
+            deletions,
+            changedFilesCount,
+            checksPassed,
+            checksTotal,
+            checksStatus,
+            labelsJoined,
+            isDraft,
+            orderIndex
+        FROM active_pull_requests
+        ORDER BY orderIndex ASC
+        LIMIT :limit
+        """,
+    )
+    fun observeTopActivePrSummaries(limit: Int): Flow<List<ActivePrSummaryProjection>>
+
     @Query(
         """
         SELECT * FROM active_pull_requests
@@ -471,6 +534,9 @@ interface SavedReplyDao {
     @Query("SELECT * FROM saved_replies ORDER BY updatedAtMs DESC, id DESC")
     fun observeAll(): Flow<List<SavedReplyEntity>>
 
+    @Query("SELECT COUNT(*) FROM saved_replies")
+    fun observeCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: SavedReplyEntity): Long
 
@@ -508,6 +574,9 @@ data class OfflinePendingActionStatusUpdate(
 interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions ORDER BY createdAtMs ASC, id ASC")
     fun observeAll(): Flow<List<OfflinePendingActionEntity>>
+
+    @Query("SELECT COUNT(*) FROM offline_pending_actions")
+    fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM offline_pending_actions WHERE status = :status ORDER BY createdAtMs ASC, id ASC")
     suspend fun getByStatus(status: String = "PENDING"): List<OfflinePendingActionEntity>

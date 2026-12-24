@@ -55,6 +55,8 @@ class OfflinePendingActionReplayTest {
 
         override fun observeAll(): Flow<List<OfflinePendingActionEntity>> = items
 
+        override fun observeCount(): Flow<Int> = items.map { it.size }
+
         override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> {
             getByStatusCalls++
             return items.value
@@ -124,6 +126,13 @@ class OfflinePendingActionReplayTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observeCount(): Flow<Int> = state.map { it.size }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+            state.map { list ->
+                list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
+                    .take(limit)
+                    .map { it.toSummaryProjection() }
+            }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -136,6 +145,7 @@ class OfflinePendingActionReplayTest {
     private class StubNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+        override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { !it.isDone && it.isUnread } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit

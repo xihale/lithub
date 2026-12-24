@@ -66,7 +66,9 @@ import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 data class TrackedItemsCacheSnapshot(
     val items: List<TrackedItemSummary>,
@@ -125,10 +127,20 @@ interface LitHubRepository {
         forceRefresh: Boolean = false,
     ): Result<List<TrackedItemSummary>> = Result.success(emptyList())
     fun observeAllRepos(): Flow<List<RepoSummary>>
+    fun observeRepoCount(): Flow<Int> =
+        observeAllRepos().map { it.size }.distinctUntilChanged()
+    fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> =
+        observeAllRepos().map { it.take(limit.coerceAtLeast(0)) }.distinctUntilChanged()
     fun observeRepo(owner: String, name: String): Flow<RepoSummary?>
     fun observeActivePullRequests(): Flow<List<PullRequestDetail>>
+    fun observeActivePullRequestCount(): Flow<Int> =
+        observeActivePullRequests().map { it.size }.distinctUntilChanged()
+    fun observeTopActivePullRequests(limit: Int): Flow<List<PullRequestDetail>> =
+        observeActivePullRequests().map { it.take(limit.coerceAtLeast(0)) }.distinctUntilChanged()
     fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?>
     fun observeNotifications(): Flow<List<NotificationItem>>
+    fun observeUnreadNotificationCount(): Flow<Int> =
+        observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged()
     fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>>
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
     fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = flowOf(emptyList())
@@ -974,6 +986,9 @@ interface LitHubRepository {
 
     fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
 
+    fun observeSavedReplyCount(): Flow<Int> =
+        observeSavedReplies().map { it.size }.distinctUntilChanged()
+
     suspend fun saveSavedReply(
         title: String,
         body: String,
@@ -985,6 +1000,9 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Delete saved reply not supported"))
 
     fun observePendingActions(): Flow<List<OfflinePendingAction>> = flowOf(emptyList())
+
+    fun observePendingActionCount(): Flow<Int> =
+        observePendingActions().map { it.size }.distinctUntilChanged()
 
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
 }

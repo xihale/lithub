@@ -5,12 +5,15 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
+import com.lithub.android.core.model.PrCheckSummary
+import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
@@ -99,10 +102,30 @@ class ProfileViewModelTest {
         },
     ) : LitHubRepository by unimplementedRepo {
         val fetchCount = AtomicInteger(0)
+        val repoCountFlow = MutableStateFlow(0)
+        val activePrCountFlow = MutableStateFlow(0)
+        val topActivePrsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
+        val unreadNotificationCountFlow = MutableStateFlow(0)
+        val topReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
+        val pendingActionCountFlow = MutableStateFlow(0)
+        val requestedTopRepoLimits = mutableListOf<Int>()
+        val requestedTopPrLimits = mutableListOf<Int>()
 
         override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
         override fun observeNotifications(): Flow<List<NotificationItem>> = MutableStateFlow(emptyList())
+        override fun observeRepoCount(): Flow<Int> = repoCountFlow
+        override fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> {
+            requestedTopRepoLimits += limit
+            return topReposFlow
+        }
+        override fun observeActivePullRequestCount(): Flow<Int> = activePrCountFlow
+        override fun observeTopActivePullRequests(limit: Int): Flow<List<PullRequestDetail>> {
+            requestedTopPrLimits += limit
+            return topActivePrsFlow
+        }
+        override fun observeUnreadNotificationCount(): Flow<Int> = unreadNotificationCountFlow
+        override fun observePendingActionCount(): Flow<Int> = pendingActionCountFlow
 
         override suspend fun refreshAll(): Result<Unit> = refreshAllProvider()
         override suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAllProvider()
@@ -263,6 +286,74 @@ class ProfileViewModelTest {
             assertTrue(vm.uiState.value.profileDetailLoadState is LoadState.Error)
             assertTrue(vm.uiState.value.contributionCalendarLoadState is LoadState.Content)
             assertEquals(5, vm.uiState.value.contributionCalendar.totalContributions)
+
+            collector.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `profile metadata consumes dedicated count and bounded flows without full-table observers`() {
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
+        val prefs = FakePreferencesAdapter(initialUser = user)
+        val fakeRepo = FakeProfileRepository().apply {
+            repoCountFlow.value = 42
+            activePrCountFlow.value = 11
+            unreadNotificationCountFlow.value = 7
+            pendingActionCountFlow.value = 4
+            topReposFlow.value = List(5) { idx ->
+                RepoSummary(
+                    id = "repo-$idx",
+                    owner = "octocat",
+                    name = "repo-$idx",
+                    description = "desc",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 100 - idx,
+                    forksCount = 10,
+                    openIssuesCount = 1,
+                    openPrsCount = 0,
+                    defaultBranch = "main",
+                    isStarred = true,
+                    isPinned = idx == 0,
+                    isPrivate = false,
+                    updatedAtRelative = "1h ago",
+                    readmePreview = "",
+                )
+            }
+            topActivePrsFlow.value = List(3) { idx ->
+                PullRequestDetail(
+                    id = "pr-$idx",
+                    repoFullName = "octocat/repo-$idx",
+                    number = 10 + idx,
+                    title = "PR #$idx",
+                    body = "",
+                    authorLogin = "octocat",
+                    state = PrState.OPEN,
+                    sourceBranch = "feat/$idx",
+                    targetBranch = "main",
+                    createdAtRelative = "2h ago",
+                    additions = 10,
+                    deletions = 2,
+                    changedFilesCount = 1,
+                    checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+                    labels = emptyList(),
+                    authorAvatarUrl = "https://example/a.png",
+                )
+            }
+        }
+        try {
+            val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
+            val collector = scope.launch { vm.uiState.collect {} }
+
+            assertEquals(listOf(5), fakeRepo.requestedTopRepoLimits)
+            assertEquals(listOf(3), fakeRepo.requestedTopPrLimits)
+            assertEquals(7, vm.uiState.value.unreadNotificationCount)
+            assertEquals(5, vm.uiState.value.recentRepos.size)
+            assertEquals(3, vm.uiState.value.activePullRequests.size)
 
             collector.cancel()
         } finally {

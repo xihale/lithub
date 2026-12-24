@@ -49,6 +49,7 @@ class Phase4WaveAContractTest {
         private val items = MutableStateFlow<List<SavedReplyEntity>>(emptyList())
 
         override fun observeAll(): Flow<List<SavedReplyEntity>> = items
+        override fun observeCount(): Flow<Int> = items.map { it.size }
 
         override suspend fun upsert(entity: SavedReplyEntity): Long {
             val id = if (entity.id == 0L) nextId++ else entity.id
@@ -72,6 +73,7 @@ class Phase4WaveAContractTest {
         private val items = MutableStateFlow<List<OfflinePendingActionEntity>>(emptyList())
 
         override fun observeAll(): Flow<List<OfflinePendingActionEntity>> = items
+        override fun observeCount(): Flow<Int> = items.map { it.size }
 
         override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> =
             items.value.filter { it.status == status }
@@ -125,6 +127,9 @@ class Phase4WaveAContractTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observeCount(): Flow<Int> = state.map { it.size }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.take(limit).map { it.toSummaryProjection() } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -137,6 +142,7 @@ class Phase4WaveAContractTest {
     private class InMemoryNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+        override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit

@@ -999,9 +999,7 @@ private fun LitHubAppShell(
     val zenMode = LitHubTheme.zenMode
     val unreadCountFlow = remember(repository) {
         repository.get()
-            .observeNotifications()
-            .map { list -> list.count { it.isUnread && !it.isDone } }
-            .distinctUntilChanged()
+            .observeUnreadNotificationCount()
     }
     val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     val shellSnackbarHostState = remember { SnackbarHostState() }
