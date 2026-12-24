@@ -30,7 +30,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37 and licenses
+      - name: Ensure Android SDK platform 36 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -39,7 +39,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -60,7 +60,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37 and licenses
+      - name: Ensure Android SDK platform 36 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -69,7 +69,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -101,7 +101,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37 and licenses
+      - name: Ensure Android SDK platform 36 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -110,7 +110,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

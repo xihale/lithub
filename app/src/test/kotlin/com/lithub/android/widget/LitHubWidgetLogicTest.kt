@@ -7,7 +7,14 @@ import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -597,6 +604,179 @@ class LitHubWidgetLogicTest {
         assertEquals(listOf("xihale/gamma", "xihale/alpha"), resolved.map { it.id })
         assertTrue(resolved.all { it.isPinned })
         assertTrue(LitHubWidgetLogic.resolvePinnedRepos(listOf(alpha), emptyList()).isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshAllWidgets_overlapsRefreshAllAndCalendarFetch_andUpdatesWidgetsAfterCacheWrite() = runTest {
+        val events = mutableListOf<String>()
+        val calendar = sampleCalendar(total = 99, date = "2026-12-22", count = 4)
+        val startTime = currentTime
+
+        refreshAllWidgets(
+            readCachedUserLogin = { "octocat" },
+            refreshAll = {
+                delay(300L)
+                events += "refreshAll"
+                Result.success(Unit)
+            },
+            resolveAccountKey = { login -> "github.com:$login" },
+            fetchForceRefreshedCalendar = {
+                delay(250L)
+                events += "calendarFetched"
+                Result.success(calendar)
+            },
+            saveCachedCalendar = { accountKey, saved ->
+                assertEquals("github.com:octocat", accountKey)
+                assertEquals(calendar, saved)
+                events += "calendarSaved"
+            },
+            updateWidgets = {
+                events += "widgetsUpdated"
+            },
+        )
+
+        val elapsed = currentTime - startTime
+        assertEquals(listOf("calendarFetched", "calendarSaved", "refreshAll", "widgetsUpdated"), events)
+        assertTrue(
+            "Expected parallel widget refresh elapsed ($elapsed ms) to be strictly less than sequential sum (550 ms)",
+            elapsed < 550L,
+        )
+        assertEquals(300L, elapsed)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshAllWidgets_fetchesCalendarAfterRefreshAll_whenNoCachedUserExistedInitially() = runTest {
+        var cachedLogin: String? = null
+        val events = mutableListOf<String>()
+        val calendar = sampleCalendar(total = 15, date = "2026-12-22", count = 2)
+
+        refreshAllWidgets(
+            readCachedUserLogin = { cachedLogin },
+            refreshAll = {
+                delay(150L)
+                cachedLogin = "octocat"
+                events += "refreshAll"
+                Result.success(Unit)
+            },
+            resolveAccountKey = { login -> "github.com:$login" },
+            fetchForceRefreshedCalendar = { login ->
+                assertEquals("octocat", login)
+                delay(100L)
+                events += "calendarFetched"
+                Result.success(calendar)
+            },
+            saveCachedCalendar = { _, _ ->
+                events += "calendarSaved"
+            },
+            updateWidgets = {
+                events += "widgetsUpdated"
+            },
+        )
+
+        assertEquals(listOf("refreshAll", "calendarFetched", "calendarSaved", "widgetsUpdated"), events)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateAllWidgetsConcurrently_runsAllFiveWidgetsInParallel_andIsolatesFailures() = runTest {
+        val completed = mutableListOf<Int>()
+        val startTime = currentTime
+
+        LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+            listOf(
+                {
+                    delay(200L)
+                    completed += 1
+                },
+                {
+                    delay(100L)
+                    throw IllegalStateException("widget 2 failed")
+                },
+                {
+                    delay(200L)
+                    completed += 3
+                },
+                {
+                    delay(200L)
+                    completed += 4
+                },
+                {
+                    delay(200L)
+                    completed += 5
+                },
+            ),
+        )
+
+        val elapsed = currentTime - startTime
+        assertEquals(listOf(1, 3, 4, 5), completed.sorted())
+        assertTrue(
+            "Expected concurrent widget update elapsed ($elapsed ms) to be strictly less than sequential sum (900 ms)",
+            elapsed < 900L,
+        )
+        assertEquals(200L, elapsed)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateAllWidgetsConcurrently_propagatesCancellationException() = runTest {
+        var reachedAfterUpdate = false
+        var caughtCancellation: CancellationException? = null
+        val job = launch {
+            try {
+                LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                    listOf(
+                        { delay(500L) },
+                        { delay(500L) },
+                    ),
+                )
+                reachedAfterUpdate = true
+            } catch (ce: CancellationException) {
+                caughtCancellation = ce
+                throw ce
+            }
+        }
+        runCurrent()
+        job.cancel(CancellationException("widget update cancelled"))
+        advanceUntilIdle()
+
+        assertFalse("Cancelled updateAllWidgetsConcurrently must not complete normally", reachedAfterUpdate)
+        assertNotNull("Expected CancellationException to propagate", caughtCancellation)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshAllWidgets_propagatesCancellationWithoutUpdatingWidgets() = runTest {
+        var widgetsUpdated = false
+        var caughtCancellation: CancellationException? = null
+        val job = launch {
+            try {
+                refreshAllWidgets(
+                    readCachedUserLogin = { "octocat" },
+                    refreshAll = {
+                        delay(500L)
+                        Result.success(Unit)
+                    },
+                    resolveAccountKey = { "github.com:octocat" },
+                    fetchForceRefreshedCalendar = {
+                        delay(500L)
+                        Result.success(ContributionCalendar())
+                    },
+                    saveCachedCalendar = { _, _ -> },
+                    updateWidgets = { widgetsUpdated = true },
+                )
+            } catch (ce: CancellationException) {
+                caughtCancellation = ce
+                throw ce
+            }
+        }
+        runCurrent()
+        job.cancel(CancellationException("refresh cancelled"))
+        advanceUntilIdle()
+
+        assertFalse("updateWidgets must not run after cancellation", widgetsUpdated)
+        assertNotNull("Expected CancellationException to propagate", caughtCancellation)
     }
 
     private fun fakeRepo(

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pre-push guardrail: run unit tests across all modules and Android Lint before pushing.
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+printf 'Running pre-push verification: ./gradlew testDebugUnitTest :core:model:test :app:lintDebug\n'
+./gradlew testDebugUnitTest :core:model:test :app:lintDebug
