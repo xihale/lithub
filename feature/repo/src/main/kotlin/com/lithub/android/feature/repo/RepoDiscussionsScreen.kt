@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +75,7 @@ import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
@@ -605,7 +607,12 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<Gi
 }
 
 @Composable
-fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
+fun RepoDiscussionsSheet(
+    owner: String,
+    repo: String,
+    onUserClick: (String) -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -666,6 +673,7 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         uiState = uiState,
                         onSelectCategory = viewModel::selectCategory,
                         onOpenDiscussion = viewModel::openDiscussion,
+                        onUserClick = onUserClick,
                         onRetry = { viewModel.refreshList() },
                         onNewDiscussion = {
                             viewModel.dismissActionBanner()
@@ -684,6 +692,7 @@ fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         onReplyTo = viewModel::setReplyingTo,
                         onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
                         onSubmitComment = viewModel::submitComment,
+                        onUserClick = onUserClick,
                         onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -816,6 +825,7 @@ private fun DiscussionsListBody(
     uiState: RepoDiscussionsUiState,
     onSelectCategory: (String?) -> Unit,
     onOpenDiscussion: (Int) -> Unit,
+    onUserClick: (String) -> Unit,
     onRetry: () -> Unit,
     onNewDiscussion: () -> Unit,
     modifier: Modifier = Modifier,
@@ -896,6 +906,7 @@ private fun DiscussionsListBody(
                         DiscussionListRow(
                             discussion = discussion,
                             onClick = { onOpenDiscussion(discussion.number) },
+                            onUserClick = onUserClick,
                         )
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
@@ -921,9 +932,17 @@ private fun DiscussionCategoryChip(label: String, selected: Boolean, onClick: ()
     )
 }
 
+private fun clickableDiscussionAuthorLogin(authorLogin: String): String? = authorLogin.trim()
+    .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+
 @Composable
-private fun DiscussionListRow(discussion: DiscussionSummary, onClick: () -> Unit) {
+internal fun DiscussionListRow(
+    discussion: DiscussionSummary,
+    onClick: () -> Unit,
+    onUserClick: (String) -> Unit = {},
+) {
     val extended = LitHubTheme.extendedColors
+    val clickableAuthor = clickableDiscussionAuthorLogin(discussion.authorLogin)
     val relativeTime = remember(discussion.updatedAt, discussion.createdAt) {
         val raw = discussion.updatedAt.ifBlank { discussion.createdAt }
         if (raw.isNotBlank()) formatRelativeTime(raw) else ""
@@ -992,27 +1011,46 @@ private fun DiscussionListRow(discussion: DiscussionSummary, onClick: () -> Unit
                         avatarUrl = discussion.authorAvatarUrl,
                         fallbackName = discussion.authorLogin,
                         size = 18.dp,
+                        onClick = clickableAuthor?.let { login -> { onUserClick(login) } },
                     )
                 }
-                val metaText = buildString {
-                    append('#')
-                    append(discussion.number)
-                    if (discussion.authorLogin.isNotBlank()) {
-                        append(" · ")
-                        append(discussion.authorLogin)
-                    }
-                    if (relativeTime.isNotBlank()) {
-                        append(" · ")
-                        append(relativeTime)
-                    }
-                }
                 Text(
-                    text = metaText,
+                    text = "#${discussion.number}",
                     style = LitHubMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+                if (discussion.authorLogin.isNotBlank()) {
+                    Text(
+                        text = "·",
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = discussion.authorLogin,
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (clickableAuthor != null) {
+                            Modifier
+                                .clip(LitHubControlShape)
+                                .clickable { onUserClick(clickableAuthor) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+                if (relativeTime.isNotBlank()) {
+                    Text(
+                        text = "· $relativeTime",
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Row(
@@ -1056,6 +1094,7 @@ private fun DiscussionDetailBody(
     onReplyTo: (DiscussionComment?) -> Unit,
     onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
     onSubmitComment: (String, () -> Unit) -> Unit,
+    onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1112,6 +1151,7 @@ private fun DiscussionDetailBody(
                     item(key = "discussion-header") {
                         DiscussionDetailHeader(
                             detail = detail,
+                            onUserClick = onUserClick,
                         )
                     }
 
@@ -1169,6 +1209,7 @@ private fun DiscussionDetailBody(
                                     commentFocusRequester.requestFocus()
                                 },
                                 onToggleAnswer = { onToggleMarkAsAnswer(comment) },
+                                onUserClick = onUserClick,
                                 onLinkClick = onLinkClick,
                             )
                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -1233,9 +1274,13 @@ private fun CollapsibleDiscussionMarkdown(
 }
 
 @Composable
-private fun DiscussionDetailHeader(detail: DiscussionDetail) {
+internal fun DiscussionDetailHeader(
+    detail: DiscussionDetail,
+    onUserClick: (String) -> Unit = {},
+) {
     val extended = LitHubTheme.extendedColors
     val summary = detail.summary
+    val clickableAuthor = clickableDiscussionAuthorLogin(summary.authorLogin)
     val createdLabel = remember(summary.createdAt) {
         if (summary.createdAt.isNotBlank()) formatRelativeTime(summary.createdAt) else ""
     }
@@ -1289,28 +1334,41 @@ private fun DiscussionDetailHeader(detail: DiscussionDetail) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = summary.authorAvatarUrl,
-                fallbackName = summary.authorLogin.ifBlank { "?" },
-                size = 22.dp,
-            )
-            Text(
-                text = buildString {
-                    append(summary.authorLogin.ifBlank { "ghost" })
-                    if (createdLabel.isNotBlank()) {
-                        append(" · ")
-                        append(createdLabel)
-                    }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = if (clickableAuthor != null) {
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(clickableAuthor) }
+                } else {
+                    Modifier
                 },
-                style = LitHubMetaTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ) {
+                LitHubAvatar(
+                    avatarUrl = summary.authorAvatarUrl,
+                    fallbackName = summary.authorLogin.ifBlank { "?" },
+                    size = 22.dp,
+                )
+                Text(
+                    text = summary.authorLogin.ifBlank { "ghost" },
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (createdLabel.isNotBlank()) {
+                Text(
+                    text = "· $createdLabel",
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DiscussionCommentItem(
+internal fun DiscussionCommentItem(
     owner: String,
     repo: String,
     comment: DiscussionComment,
@@ -1318,9 +1376,11 @@ private fun DiscussionCommentItem(
     isMarkingAnswer: Boolean,
     onReply: () -> Unit,
     onToggleAnswer: () -> Unit,
+    onUserClick: (String) -> Unit = {},
     onLinkClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val clickableAuthor = clickableDiscussionAuthorLogin(comment.authorLogin)
     val createdLabel = remember(comment.createdAt) {
         if (comment.createdAt.isNotBlank()) formatRelativeTime(comment.createdAt) else ""
     }
@@ -1349,25 +1409,37 @@ private fun DiscussionCommentItem(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                LitHubAvatar(
-                    avatarUrl = comment.authorAvatarUrl,
-                    fallbackName = comment.authorLogin.ifBlank { "?" },
-                    size = 24.dp,
-                )
-                Column {
-                    Text(
-                        text = comment.authorLogin.ifBlank { "ghost" },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = if (clickableAuthor != null) {
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable { onUserClick(clickableAuthor) }
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    LitHubAvatar(
+                        avatarUrl = comment.authorAvatarUrl,
+                        fallbackName = comment.authorLogin.ifBlank { "?" },
+                        size = 24.dp,
                     )
-                    if (createdLabel.isNotBlank()) {
+                    Column {
                         Text(
-                            text = createdLabel,
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = comment.authorLogin.ifBlank { "ghost" },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (createdLabel.isNotBlank()) {
+                            Text(
+                                text = createdLabel,
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -1462,6 +1534,7 @@ private fun DiscussionCommentItem(
                         owner = owner,
                         repo = repo,
                         reply = reply,
+                        onUserClick = onUserClick,
                         onLinkClick = onLinkClick,
                     )
                 }
@@ -1471,7 +1544,14 @@ private fun DiscussionCommentItem(
 }
 
 @Composable
-private fun DiscussionReplyItem(owner: String, repo: String, reply: DiscussionComment, onLinkClick: (String) -> Unit) {
+internal fun DiscussionReplyItem(
+    owner: String,
+    repo: String,
+    reply: DiscussionComment,
+    onUserClick: (String) -> Unit = {},
+    onLinkClick: (String) -> Unit,
+) {
+    val clickableAuthor = clickableDiscussionAuthorLogin(reply.authorLogin)
     val createdLabel = remember(reply.createdAt) {
         if (reply.createdAt.isNotBlank()) formatRelativeTime(reply.createdAt) else ""
     }
@@ -1481,18 +1561,30 @@ private fun DiscussionReplyItem(owner: String, repo: String, reply: DiscussionCo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = reply.authorAvatarUrl,
-                fallbackName = reply.authorLogin.ifBlank { "?" },
-                size = 18.dp,
-            )
-            Text(
-                text = reply.authorLogin.ifBlank { "ghost" },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = if (clickableAuthor != null) {
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(clickableAuthor) }
+                } else {
+                    Modifier
+                },
+            ) {
+                LitHubAvatar(
+                    avatarUrl = reply.authorAvatarUrl,
+                    fallbackName = reply.authorLogin.ifBlank { "?" },
+                    size = 18.dp,
+                )
+                Text(
+                    text = reply.authorLogin.ifBlank { "ghost" },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (createdLabel.isNotBlank()) {
                 Text(
                     text = "· $createdLabel",

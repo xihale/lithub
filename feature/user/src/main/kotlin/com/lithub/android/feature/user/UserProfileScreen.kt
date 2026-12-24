@@ -484,6 +484,7 @@ fun UserProfileScreen(
                             )
 
                             UserProfileTab.TEAMS -> orgTeamsTabItems(
+                                orgLogin = activeLogin,
                                 teams = uiState.orgTeams,
                                 isLoading = uiState.isLoadingOrgTeams,
                                 errorMessage = uiState.orgTeamsError,

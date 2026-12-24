@@ -168,6 +168,8 @@ fun RepoScreen(
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
+    onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -182,6 +184,8 @@ fun RepoScreen(
         onBack = onBack,
         onOpenPr = onOpenPr,
         onOpenCode = onOpenCode,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+        onOpenTopic = onOpenTopic,
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenRepo = onOpenRepo,
@@ -200,6 +204,8 @@ fun RepoOverviewScreen(
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
+    onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -626,6 +632,7 @@ fun RepoOverviewScreen(
                                 effectiveForksCount = uiState.effectiveForksCount,
                                 onUserClick = { onUserClick(repo.owner) },
                                 onOpenHomepage = { url -> openUrl(url) },
+                                onTopicClick = onOpenTopic,
                                 onOpenBranchSwitcher = viewModel::openBranchSheet,
                                 onToggleStar = {
                                     viewModel.onStarActionClick { result ->
@@ -1192,6 +1199,12 @@ fun RepoOverviewScreen(
                                     onRetryDownload = viewModel::retryDownload,
                                     onCancelDownload = viewModel::cancelDownload,
                                     onOpenUrl = openUrl,
+                                    onTagClick = { tag ->
+                                        val trimmedTag = tag.trim()
+                                        if (trimmedTag.isNotEmpty()) {
+                                            onOpenCodeBrowser(resolvedOwner, resolvedName, trimmedTag)
+                                        }
+                                    },
                                     onUserClick = { login ->
                                         if (!isDirectReleases) {
                                             viewModel.dismissReleasesSheet()
@@ -1343,6 +1356,7 @@ fun RepoOverviewScreen(
                         RepoDiscussionsSheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
+                            onUserClick = onUserClick,
                             onDismiss = viewModel::dismissDiscussionsPage,
                         )
                     }
@@ -1637,7 +1651,7 @@ fun RepoOverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RepoHeroCard(
+internal fun RepoHeroCard(
     repo: RepoSummary,
     activeBranch: String,
     licenseName: String?,
@@ -1650,6 +1664,7 @@ private fun RepoHeroCard(
     effectiveForksCount: Int,
     onUserClick: () -> Unit,
     onOpenHomepage: (String) -> Unit,
+    onTopicClick: (String) -> Unit = {},
     onOpenBranchSwitcher: () -> Unit,
     onToggleStar: () -> Unit,
     onWatchClick: () -> Unit,
@@ -1789,10 +1804,18 @@ private fun RepoHeroCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     topics.forEach { topic ->
+                        val trimmedTopic = topic.trim()
                         Box(
                             modifier = Modifier
                                 .clip(LitHubControlShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                .then(
+                                    if (trimmedTopic.isNotEmpty()) {
+                                        Modifier.clickable { onTopicClick(trimmedTopic) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(

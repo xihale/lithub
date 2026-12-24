@@ -58,6 +58,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GistSummary
@@ -291,6 +292,7 @@ internal fun LazyListScope.orgMembersTabItems(
 }
 
 internal fun LazyListScope.orgTeamsTabItems(
+    orgLogin: String,
     teams: ImmutableList<OrgTeamSummary>,
     isLoading: Boolean,
     errorMessage: GitHubError?,
@@ -344,7 +346,7 @@ internal fun LazyListScope.orgTeamsTabItems(
                         .fillMaxWidth()
                         .animateItem(),
                 ) {
-                    OrgTeamRow(team = team)
+                    OrgTeamRow(orgLogin = orgLogin, team = team)
                     if (index < teams.lastIndex) {
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
@@ -354,12 +356,22 @@ internal fun LazyListScope.orgTeamsTabItems(
     }
 }
 
+internal fun buildOrgTeamUrl(orgLogin: String, teamSlug: String): String? {
+    val org = orgLogin.trim()
+    val slug = teamSlug.trim()
+    if (org.isEmpty() || slug.isEmpty()) return null
+    return "https://github.com/orgs/$org/teams/$slug"
+}
+
 @Composable
-private fun OrgTeamRow(
+internal fun OrgTeamRow(
+    orgLogin: String,
     team: OrgTeamSummary,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val teamUrl = buildOrgTeamUrl(orgLogin = orgLogin, teamSlug = team.slug)
     val rawPrivacy = team.privacy?.trim().orEmpty()
     val privacyLabel = when (rawPrivacy.lowercase()) {
         "secret" -> stringResource(R.string.user_badge_secret)
@@ -371,6 +383,13 @@ private fun OrgTeamRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (teamUrl != null && externalUrlOpener != null) {
+                    Modifier.clickable { externalUrlOpener(teamUrl) }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
