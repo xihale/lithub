@@ -1199,7 +1199,7 @@ private fun LitHubMarkdownCore(
     } else {
         val current by markdownState!!.state.collectAsState()
         if (current is MarkdownParseState.Success) {
-            remember(content, current) {
+            LaunchedEffect(content, current) {
                 putCachedMarkdownAstState(content, current as MarkdownParseState.Success)
             }
         }

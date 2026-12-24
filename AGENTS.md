@@ -1,6 +1,6 @@
 # LitHub Contributor & Agent Guide
 
-This guide documents the required toolchain, local environment setup, Git hook guardrails, and exact Gradle verification commands for `xihale/lithub`.
+This guide documents the required toolchain, local environment setup, Git hook guardrails, CI workflow, and exact Gradle verification commands for `xihale/lithub`.
 
 ## 1. Environment Setup
 
@@ -26,6 +26,7 @@ Properties in `local.properties`:
 - `lithub.github.clientId`: GitHub OAuth App Client ID (or set environment variable `LITHUB_GITHUB_CLIENT_ID`).
 
 Never commit `local.properties` or any keystore files (`*.jks`, `*.keystore`).
+Secrets are not required for local debug builds, unit tests, or Android Lint. When `local.properties` and `LITHUB_GITHUB_CLIENT_ID` are absent, `app/build.gradle.kts` defaults `GITHUB_CLIENT_ID` to `""`.
 
 ## 2. Git Hooks Setup
 
@@ -69,10 +70,12 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 
 ## 4. Local Verification Commands
 
+Run these exact commands before opening or updating a pull request. They match the parallel jobs in `.github/workflows/ci.yml`:
+
 ### Debug Builds
 - Assemble the debug APK (verifies all 12 modules and AAR metadata):
   ```bash
-  ./gradlew assembleDebug
+  ./gradlew :app:assembleDebug
   ```
 - Fast Kotlin compilation check for `:app` and its dependencies:
   ```bash
@@ -130,7 +133,22 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
   ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
   ```
 
-## 5. Mandatory Rules for Contributors & Coding Agents
+## 5. CI Workflow
+
+`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via `gradle/actions/setup-gradle@v4`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`:
+
+- **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
+- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test testDebugUnitTest`.
+- **`lint`**: installs the same SDK platform, then runs `./gradlew :app:lintDebug`.
+
+Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
+
+- **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
+- **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
+
+`.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
+
+## 6. Mandatory Rules for Contributors & Coding Agents
 
 1. **Never bypass Git hooks**: Do not pass `--no-verify` (or `-n`) to `git commit` or `git push`.
 2. **Never disable or weaken checks**: Do not disable Android Lint rules, suppress lint errors without justification, or skip/weaken unit tests to make builds or hooks pass.
