@@ -392,31 +392,31 @@ class IssueDetailViewModel internal constructor(
 
     private fun refreshTimelineTail(owner: String, repo: String, issueNumber: Int) {
         val current = _uiState.value
-        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+        val targetPage = resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
         timelineJob?.cancel()
         timelineJob = scope.launch {
-            repository.withForceRefresh {
-                repository.getIssueTimelinePaged(owner, repo, issueNumber, page = targetPage)
-            }.onSuccess { pageResult ->
-                _uiState.update { state ->
-                    if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                        return@update state
+            fetchTimelineTailPage(repository, owner, repo, issueNumber, targetPage)
+                .onSuccess { pageResult ->
+                    _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
+                        val merged = mergeTimelineTailPage(
+                            existingEvents = state.timelineEvents,
+                            currentPage = state.timelineCurrentPage,
+                            lastPage = state.timelineLastPage,
+                            hasMore = state.timelineHasMore,
+                            targetPage = targetPage,
+                            pageResult = pageResult,
+                        )
+                        state.copy(
+                            timelineEvents = merged.timelineEvents.toImmutableList(),
+                            timelineCurrentPage = merged.timelineCurrentPage,
+                            timelineLastPage = merged.timelineLastPage,
+                            timelineHasMore = merged.timelineHasMore,
+                        )
                     }
-                    val updatedLastPage = pageResult.lastPage
-                        ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
-                    val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
-                    state.copy(
-                        timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items).toImmutableList(),
-                        timelineCurrentPage = if (fetchedCurrentTail) {
-                            maxOf(state.timelineCurrentPage, pageResult.page)
-                        } else {
-                            state.timelineCurrentPage
-                        },
-                        timelineLastPage = updatedLastPage,
-                        timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
-                    )
                 }
-            }
         }
     }
 
@@ -761,11 +761,7 @@ class IssueDetailViewModel internal constructor(
     private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
-        val alreadyLoaded = when (kind) {
-            TriagePickerKind.LABELS -> state.repoLabels.isNotEmpty()
-            TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> state.repoAssignees.isNotEmpty()
-            TriagePickerKind.MILESTONE -> state.repoMilestones.isNotEmpty()
-        }
+        val alreadyLoaded = hasLoadedTriageOptions(kind, state.repoLabels, state.repoAssignees, state.repoMilestones)
         if (alreadyLoaded && !force) return
 
         val owner = state.owner
@@ -773,71 +769,29 @@ class IssueDetailViewModel internal constructor(
         triageLoadJob?.cancel()
         triageLoadJob = scope.launch {
             _uiState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-            when (kind) {
-                TriagePickerKind.LABELS -> {
-                    repository.getRepoLabels(owner, repo)
-                        .onSuccess { labels ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    repoLabels = labels.toImmutableList(),
-                                    isLoadingTriageOptions = false,
-                                )
-                            }
-                        }
-                        .onFailure { error ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+            val result = fetchTriageOptions(repository, owner, repo, kind)
+            _uiState.update {
+                if (it.owner != owner || it.repo != repo) return@update it
+                when (result) {
+                    is TriageOptionsFetchResult.Labels -> it.copy(
+                        repoLabels = result.items.toImmutableList(),
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
-                    repository.getRepoAssignees(owner, repo)
-                        .onSuccess { users ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    repoAssignees = users.toImmutableList(),
-                                    isLoadingTriageOptions = false,
-                                )
-                            }
-                        }
-                        .onFailure { error ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+                    is TriageOptionsFetchResult.Assignees -> it.copy(
+                        repoAssignees = result.items.toImmutableList(),
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.MILESTONE -> {
-                    repository.getRepoMilestones(owner, repo)
-                        .onSuccess { milestones ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    repoMilestones = milestones.toImmutableList(),
-                                    isLoadingTriageOptions = false,
-                                )
-                            }
-                        }
-                        .onFailure { error ->
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
+                    is TriageOptionsFetchResult.Milestones -> it.copy(
+                        repoMilestones = result.items.toImmutableList(),
+                        isLoadingTriageOptions = false,
+                    )
+
+                    is TriageOptionsFetchResult.Failure -> it.copy(
+                        isLoadingTriageOptions = false,
+                        triageLoadError = result.error,
+                    )
                 }
             }
         }

@@ -2,24 +2,20 @@ package com.lithub.android.profile
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
-import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
-import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserProfileDetail
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -61,7 +57,6 @@ class ProfileViewModelTest {
         override val activeAccountKey = MutableStateFlow(initialActiveKey)
         override val host: String = StoredAccount.DEFAULT_HOST
         override val apiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL
-        override val profilePrefsSnapshot: Flow<ProfilePrefsSnapshot> = MutableStateFlow(ProfilePrefsSnapshot())
 
         override suspend fun getAccessToken(): String? = "ghp_test"
         override suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) = Unit
@@ -92,7 +87,6 @@ class ProfileViewModelTest {
     }
 
     private class FakeProfileRepository(
-        initialSavedReplies: List<SavedReply> = emptyList(),
         var refreshAllProvider: suspend () -> Result<Unit> = { Result.success(Unit) },
         var userProfileProvider: suspend () -> Result<UserProfileDetail> = {
             Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
@@ -107,7 +101,7 @@ class ProfileViewModelTest {
             Result.success(emptyList())
         },
     ) : LitHubRepository by unimplementedRepo {
-        val savedRepliesFlow = MutableStateFlow(initialSavedReplies)
+        val fetchCount = AtomicInteger(0)
         val repoCountFlow = MutableStateFlow(0)
         val activePrCountFlow = MutableStateFlow(0)
         val topActivePrsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
@@ -116,10 +110,10 @@ class ProfileViewModelTest {
         val pendingActionCountFlow = MutableStateFlow(0)
         val requestedTopRepoLimits = mutableListOf<Int>()
         val requestedTopPrLimits = mutableListOf<Int>()
-        val savedCalls = mutableListOf<Pair<String, String>>()
-        val deletedIds = mutableListOf<Long>()
-        val fetchCount = AtomicInteger(0)
 
+        override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
+        override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
+        override fun observeNotifications(): Flow<List<NotificationItem>> = MutableStateFlow(emptyList())
         override fun observeRepoCount(): Flow<Int> = repoCountFlow
         override fun observeTopRepos(limit: Int): Flow<List<RepoSummary>> {
             requestedTopRepoLimits += limit
@@ -131,7 +125,6 @@ class ProfileViewModelTest {
             return topActivePrsFlow
         }
         override fun observeUnreadNotificationCount(): Flow<Int> = unreadNotificationCountFlow
-        override fun observeSavedReplies(): Flow<List<SavedReply>> = savedRepliesFlow
         override fun observePendingActionCount(): Flow<Int> = pendingActionCountFlow
 
         override suspend fun refreshAll(): Result<Unit> = refreshAllProvider()
@@ -152,28 +145,6 @@ class ProfileViewModelTest {
             username: String,
             isOrganization: Boolean,
         ): Result<List<GitHubEventItem>> = eventsProvider()
-
-        override suspend fun deleteSavedReply(id: Long): Result<Unit> {
-            deletedIds += id
-            savedRepliesFlow.value = savedRepliesFlow.value.filterNot { it.id == id }
-            return Result.success(Unit)
-        }
-
-        override suspend fun saveSavedReply(
-            title: String,
-            body: String,
-            id: Long,
-        ): Result<Long> {
-            savedCalls += title to body
-            val nextId = (savedRepliesFlow.value.maxOfOrNull { it.id } ?: 0L) + 1L
-            savedRepliesFlow.value = savedRepliesFlow.value + SavedReply(
-                id = nextId,
-                title = title,
-                body = body,
-                updatedAtMs = 1L,
-            )
-            return Result.success(nextId)
-        }
 
         private companion object {
             val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
@@ -196,15 +167,8 @@ class ProfileViewModelTest {
         appContext = null,
         repository = fakeRepo,
         authRepository = authRepository,
-        userPreferences = null,
         prefsAdapter = prefsAdapter,
         liveUpdateManager = null,
-        syncScheduler = null,
-        dnsOptimizationScheduler = null,
-        dohGitHubDns = null,
-        gitHubIpOptimizer = null,
-        networkAccelerationController = null,
-        dnsSnapshotFlow = MutableStateFlow(DnsOptimizationSnapshot()),
         customScope = scope,
         computeDispatcher = computeDispatcher,
         widgetUpdater = widgetUpdater,
@@ -235,39 +199,6 @@ class ProfileViewModelTest {
             vm.clearStatusMessage()
             vm.removeAccount(login = "octocat", host = StoredAccount.DEFAULT_HOST)
             assertEquals("Could not remove @octocat. Please try again.", vm.uiState.value.statusMessage)
-
-            collector.cancel()
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `deleteSavedReply exposes pendingUndoSavedReply and undoDeleteSavedReply restores via saveSavedReply`() {
-        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
-        val original = SavedReply(id = 42L, title = "LGTM", body = "Looks good to me!", updatedAtMs = 100L)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
-        val prefs = FakePreferencesAdapter(initialUser = user)
-        val fakeRepo = FakeProfileRepository(initialSavedReplies = listOf(original))
-        try {
-            val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
-            val collector = scope.launch { vm.uiState.collect {} }
-
-            vm.deleteSavedReply(original.id)
-
-            assertEquals(listOf(42L), fakeRepo.deletedIds)
-            assertEquals(original, vm.uiState.value.pendingUndoSavedReply)
-            assertNull("Should not emit duplicate statusMessage when undo snackbar is shown", vm.uiState.value.statusMessage)
-            assertTrue(vm.uiState.value.savedReplies.isEmpty())
-
-            vm.undoDeleteSavedReply()
-
-            assertNull(vm.uiState.value.pendingUndoSavedReply)
-            assertEquals(listOf("LGTM" to "Looks good to me!"), fakeRepo.savedCalls)
-            assertEquals(1, vm.uiState.value.savedReplies.size)
-            assertEquals("LGTM", vm.uiState.value.savedReplies.first().title)
-            assertEquals("Looks good to me!", vm.uiState.value.savedReplies.first().body)
 
             collector.cancel()
         } finally {
@@ -363,7 +294,7 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `profile metadata and pending counts consume dedicated count and bounded flows without full-table observers`() {
+    fun `profile metadata consumes dedicated count and bounded flows without full-table observers`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
@@ -420,10 +351,7 @@ class ProfileViewModelTest {
 
             assertEquals(listOf(5), fakeRepo.requestedTopRepoLimits)
             assertEquals(listOf(3), fakeRepo.requestedTopPrLimits)
-            assertEquals(42, vm.uiState.value.cachedRepoCount)
-            assertEquals(11, vm.uiState.value.cachedPrCount)
             assertEquals(7, vm.uiState.value.unreadNotificationCount)
-            assertEquals(4, vm.uiState.value.pendingActionsCount)
             assertEquals(5, vm.uiState.value.recentRepos.size)
             assertEquals(3, vm.uiState.value.activePullRequests.size)
 

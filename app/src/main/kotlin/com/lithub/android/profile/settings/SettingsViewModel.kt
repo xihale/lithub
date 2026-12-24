@@ -3,11 +3,13 @@ package com.lithub.android.profile.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
@@ -21,12 +23,18 @@ import com.lithub.android.core.network.DohGitHubDns
 import com.lithub.android.core.network.GitHubIpOptimizer
 import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.notification.LitHubLiveUpdateManager
+import com.lithub.android.profile.AccountPreferencesSource
+import com.lithub.android.profile.DataStoreAccountPreferencesSource
+import com.lithub.android.profile.ProfileAccountCoordinator
 import com.lithub.android.widget.LitHubWidgetUpdater
 import com.lithub.android.worker.DnsOptimizationScheduler
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -96,15 +104,6 @@ private fun defaultSettingsDisplayState(
     savedRepliesCount = 0,
 )
 
-private data class SettingsAccountBundle(
-    val signedInUser: GitHubUser?,
-    val accounts: List<StoredAccount>,
-    val activeAccountLogin: String?,
-    val activeAccountKey: String?,
-    val activeHost: String,
-    val activeApiBaseUrl: String,
-)
-
 private data class SettingsCountsBundle(
     val cachedRepoCount: Int,
     val cachedPrCount: Int,
@@ -121,52 +120,76 @@ private data class SettingsSyncStatusBundle(
 )
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(
-    @param:ApplicationContext private val appContext: Context,
+class SettingsViewModel @VisibleForTesting internal constructor(
+    private val appContext: Context?,
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
-    private val userPreferences: UserPreferencesDataStore,
-    private val liveUpdateManager: LitHubLiveUpdateManager,
-    private val syncScheduler: LitHubSyncScheduler,
-    private val dnsOptimizationScheduler: DnsOptimizationScheduler,
-    private val dohGitHubDns: DohGitHubDns,
-    private val gitHubIpOptimizer: GitHubIpOptimizer,
-    private val networkAccelerationController: NetworkAccelerationController,
+    private val userPreferences: UserPreferencesDataStore?,
+    private val accountPrefs: AccountPreferencesSource,
+    private val profilePrefsSnapshotFlow: Flow<ProfilePrefsSnapshot>,
+    private val liveUpdateManager: LitHubLiveUpdateManager?,
+    private val syncScheduler: LitHubSyncScheduler?,
+    private val dnsOptimizationScheduler: DnsOptimizationScheduler?,
+    private val dohGitHubDns: DohGitHubDns?,
+    private val gitHubIpOptimizer: GitHubIpOptimizer?,
+    private val networkAccelerationController: NetworkAccelerationController?,
+    private val dnsSnapshotFlow: StateFlow<DnsOptimizationSnapshot>,
+    private val customScope: CoroutineScope?,
+    private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
-    private val isSyncing = MutableStateFlow(false)
+    @Inject
+    constructor(
+        @ApplicationContext appContext: Context,
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+        userPreferences: UserPreferencesDataStore,
+        liveUpdateManager: LitHubLiveUpdateManager,
+        syncScheduler: LitHubSyncScheduler,
+        dnsOptimizationScheduler: DnsOptimizationScheduler,
+        dohGitHubDns: DohGitHubDns,
+        gitHubIpOptimizer: GitHubIpOptimizer,
+        networkAccelerationController: NetworkAccelerationController,
+    ) : this(
+        appContext = appContext,
+        repository = repository,
+        authRepository = authRepository,
+        userPreferences = userPreferences,
+        accountPrefs = DataStoreAccountPreferencesSource(userPreferences),
+        profilePrefsSnapshotFlow = userPreferences.profilePrefsSnapshot,
+        liveUpdateManager = liveUpdateManager,
+        syncScheduler = syncScheduler,
+        dnsOptimizationScheduler = dnsOptimizationScheduler,
+        dohGitHubDns = dohGitHubDns,
+        gitHubIpOptimizer = gitHubIpOptimizer,
+        networkAccelerationController = networkAccelerationController,
+        dnsSnapshotFlow = dohGitHubDns.snapshotFlow,
+        customScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
+
     private val isReplayingPending = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val cacheStorageStats = MutableStateFlow(CacheStorageStats())
 
-    private val accountBundleFlow = combine(
-        authRepository.authState,
-        userPreferences.cachedUserFlow,
-        userPreferences.accounts,
-        userPreferences.activeAccountLogin,
-        userPreferences.activeAccountKey,
-    ) { authState, cachedUser, accounts, activeLogin, activeKey ->
-        val effectiveUser = if (authState is AuthState.SignedIn) {
-            cachedUser?.takeIf { it.login.equals(authState.user.login, ignoreCase = true) }
-                ?: authState.user
-        } else {
-            null
-        }
-        val activeAccount = accounts.firstOrNull { account ->
-            if (!activeKey.isNullOrBlank()) {
-                account.accountKey == activeKey
-            } else {
-                account.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
-            }
-        }
-        SettingsAccountBundle(
-            signedInUser = effectiveUser,
-            accounts = accounts,
-            activeAccountLogin = activeAccount?.login ?: activeLogin ?: effectiveUser?.login,
-            activeAccountKey = activeKey ?: activeAccount?.accountKey,
-            activeHost = activeAccount?.host?.takeIf { it.isNotBlank() } ?: userPreferences.host,
-            activeApiBaseUrl = activeAccount?.apiBaseUrl?.takeIf { it.isNotBlank() } ?: userPreferences.apiBaseUrl,
-        )
+    private val accountCoordinator = ProfileAccountCoordinator(
+        repository = repository,
+        authRepository = authRepository,
+        accountPrefs = accountPrefs,
+        liveUpdateManager = liveUpdateManager,
+        scope = scope,
+        updateWidgets = ::updateWidgets,
+        onStatusMessage = { message -> statusMessage.value = message },
+    )
+
+    private val accountBundleFlow = accountCoordinator.accountBundleFlow
+
+    private suspend fun updateWidgets() {
+        val ctx = appContext ?: return
+        LitHubWidgetUpdater.updateAll(ctx)
     }
 
     private val countsBundleFlow = combine(
@@ -186,7 +209,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private val syncStatusFlow = combine(
-        isSyncing,
+        accountCoordinator.isSyncing,
         isReplayingPending,
         statusMessage,
         cacheStorageStats,
@@ -200,8 +223,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsRouteUiState> = combine(
-        userPreferences.profilePrefsSnapshot,
-        dohGitHubDns.snapshotFlow,
+        profilePrefsSnapshotFlow,
+        dnsSnapshotFlow,
         accountBundleFlow,
         countsBundleFlow,
         syncStatusFlow,
@@ -272,15 +295,15 @@ class SettingsViewModel @Inject constructor(
             statusMessage = syncStatus.statusMessage,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = run {
                 val initialUser = (authRepository.authState.value as? AuthState.SignedIn)?.user
-                val initialAccounts = userPreferences.accounts.value
-                val initialLogin = userPreferences.activeAccountLogin.value ?: initialUser?.login
+                val initialAccounts = accountPrefs.accounts.value
+                val initialLogin = accountPrefs.activeAccountLogin.value ?: initialUser?.login
                 SettingsRouteUiState(
                     displayState = defaultSettingsDisplayState(
                         activeAccountLogin = initialLogin,
@@ -291,133 +314,83 @@ class SettingsViewModel @Inject constructor(
                     signedInUser = initialUser,
                     accounts = initialAccounts,
                     activeAccountLogin = initialLogin,
-                    activeAccountKey = userPreferences.activeAccountKey.value,
+                    activeAccountKey = accountPrefs.activeAccountKey.value,
                 )
             },
         )
 
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch {
+        scope.launch {
             repository.setThemeMode(mode)
-            LitHubWidgetUpdater.updateAll(appContext)
+            updateWidgets()
         }
     }
 
     fun selectCodeTheme(theme: CodeTheme) {
-        viewModelScope.launch {
+        scope.launch {
             repository.setCodeTheme(theme)
         }
     }
 
     fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch {
+        scope.launch {
             repository.setDynamicColor(enabled)
         }
     }
 
     fun refreshCacheStats() {
-        viewModelScope.launch {
+        scope.launch {
             cacheStorageStats.value = repository.getCacheStorageStats()
         }
     }
 
     fun syncNow() {
-        if (isSyncing.value) return
-        viewModelScope.launch {
-            isSyncing.value = true
-            try {
-                liveUpdateManager.showSyncProgress(
-                    stepLabel = "Fetching notifications, PRs, and repos…",
-                    progress = 25,
-                )
-                val result = repository.refreshAll()
-                LitHubWidgetUpdater.updateAll(appContext)
-                liveUpdateManager.showSyncProgress(
-                    stepLabel = if (result.isSuccess) "Everything is up to date" else "Sync encountered an error",
-                    progress = 100,
-                    isCompleted = true,
-                    isSuccess = result.isSuccess,
-                )
-                statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
-            } finally {
-                isSyncing.value = false
-            }
-        }
+        accountCoordinator.syncNow()
     }
 
     fun switchAccount(login: String, host: String? = null, onSwitched: () -> Unit = {}) {
-        val targetKey = host?.takeIf { it.isNotBlank() }
-            ?.let { "${StoredAccount.normalizeHostKey(it)}/${login.trim().lowercase()}" }
-        val currentKey = userPreferences.activeAccountKey.value
-        if (targetKey != null && targetKey == currentKey) return
-        if (targetKey == null && login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)) return
-
-        viewModelScope.launch {
-            isSyncing.value = true
-            try {
-                val switched = authRepository.switchAccount(login = login, host = host)
-                if (switched) {
-                    LitHubWidgetUpdater.updateAll(appContext)
-                    statusMessage.value = "Switched to @$login"
-                    onSwitched()
-                }
-            } finally {
-                isSyncing.value = false
-            }
-        }
+        accountCoordinator.switchAccount(
+            login = login,
+            host = host,
+            onSwitched = onSwitched,
+        )
     }
 
     fun removeAccount(login: String, host: String? = null, onRemoved: () -> Unit = {}) {
-        viewModelScope.launch {
-            val previousActiveKey = userPreferences.activeAccountKey.value
-            val removed = authRepository.removeAccount(login = login, host = host)
-            if (!removed) return@launch
-
-            val nextActiveKey = userPreferences.activeAccountKey.value
-            val nextActiveLogin = userPreferences.activeAccountLogin.value
-            when {
-                nextActiveKey == null -> {
-                    LitHubWidgetUpdater.updateAll(appContext)
-                }
-                nextActiveKey != previousActiveKey && !nextActiveLogin.isNullOrBlank() -> {
-                    LitHubWidgetUpdater.updateAll(appContext)
-                    statusMessage.value = "Switched to @$nextActiveLogin"
-                }
-                else -> {
-                    statusMessage.value = "Removed @$login"
-                }
-            }
-            onRemoved()
-        }
+        accountCoordinator.removeAccount(
+            login = login,
+            host = host,
+            onRemoved = onRemoved,
+        )
     }
 
     fun clearLocalCache() {
-        viewModelScope.launch {
+        scope.launch {
             repository.clearLocalData()
             cacheStorageStats.value = repository.getCacheStorageStats()
-            LitHubWidgetUpdater.updateAll(appContext)
+            updateWidgets()
             statusMessage.value = "Local cache cleared"
         }
     }
 
     fun signOut(onSignedOut: () -> Unit = {}) {
-        val activeKey = userPreferences.activeAccountKey.value
-        val activeAccount = userPreferences.accounts.value.firstOrNull { account ->
+        val activeKey = accountPrefs.activeAccountKey.value
+        val activeAccount = accountPrefs.accounts.value.firstOrNull { account ->
             if (!activeKey.isNullOrBlank()) {
                 account.accountKey == activeKey
             } else {
-                account.login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)
+                account.login.equals(accountPrefs.activeAccountLogin.value, ignoreCase = true)
             }
         }
         val activeLogin = activeAccount?.login
-            ?: userPreferences.activeAccountLogin.value
+            ?: accountPrefs.activeAccountLogin.value
             ?: uiState.value.signedInUser?.login
-        if (!activeLogin.isNullOrBlank() && userPreferences.accounts.value.size > 1) {
+        if (!activeLogin.isNullOrBlank() && accountPrefs.accounts.value.size > 1) {
             removeAccount(login = activeLogin, host = activeAccount?.host, onRemoved = onSignedOut)
         } else {
-            viewModelScope.launch {
+            scope.launch {
                 authRepository.signOut()
-                LitHubWidgetUpdater.updateAll(appContext)
+                updateWidgets()
                 onSignedOut()
             }
         }
@@ -428,48 +401,50 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setBiometricLockEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setBiometricLockEnabled(enabled)
+        scope.launch {
+            userPreferences?.setBiometricLockEnabled(enabled)
         }
     }
 
     fun setBiometricLockTimeoutSeconds(seconds: Int) {
-        viewModelScope.launch {
-            userPreferences.setBiometricLockTimeoutSeconds(seconds)
+        scope.launch {
+            userPreferences?.setBiometricLockTimeoutSeconds(seconds)
         }
     }
 
     fun setPrivacyScreenEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setPrivacyScreenEnabled(enabled)
+        scope.launch {
+            userPreferences?.setPrivacyScreenEnabled(enabled)
         }
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setBackgroundSyncEnabled(enabled)
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            prefs.setBackgroundSyncEnabled(enabled)
             if (enabled) {
-                val interval = userPreferences.getBackgroundSyncIntervalMinutes()
-                syncScheduler.schedulePeriodicSync(intervalMinutes = interval, replaceExisting = true)
+                val interval = prefs.getBackgroundSyncIntervalMinutes()
+                syncScheduler?.schedulePeriodicSync(intervalMinutes = interval, replaceExisting = true)
             } else {
-                syncScheduler.cancelPeriodicSync()
+                syncScheduler?.cancelPeriodicSync()
             }
         }
     }
 
     fun setBackgroundSyncIntervalMinutes(minutes: Int) {
-        viewModelScope.launch {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
             val clamped = minutes.coerceAtLeast(15)
-            userPreferences.setBackgroundSyncIntervalMinutes(clamped)
-            if (userPreferences.getBackgroundSyncEnabled()) {
-                syncScheduler.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
+            prefs.setBackgroundSyncIntervalMinutes(clamped)
+            if (prefs.getBackgroundSyncEnabled()) {
+                syncScheduler?.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
             }
         }
     }
 
     fun replayPendingActions() {
         if (isReplayingPending.value) return
-        viewModelScope.launch {
+        scope.launch {
             isReplayingPending.value = true
             val result = try {
                 repository.replayPendingActions()
@@ -490,52 +465,56 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setAppLanguageTag(tag: String) {
-        viewModelScope.launch {
-            userPreferences.setAppLanguageTag(tag)
+        scope.launch {
+            userPreferences?.setAppLanguageTag(tag)
         }
     }
 
     fun setCodeFontSizeSp(sizeSp: Int) {
-        viewModelScope.launch {
-            userPreferences.setCodeFontSizeSp(sizeSp.coerceIn(11, 18))
+        scope.launch {
+            userPreferences?.setCodeFontSizeSp(sizeSp.coerceIn(11, 18))
         }
     }
 
     fun setCodeWordWrapDefault(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setCodeWordWrapDefault(enabled)
+        scope.launch {
+            userPreferences?.setCodeWordWrapDefault(enabled)
         }
     }
 
     fun setDohEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setDohEnabled(enabled)
-            networkAccelerationController.onSettingsChanged()
-            if (enabled && userPreferences.getDnsAutoRefreshEnabled()) {
-                dnsOptimizationScheduler.schedulePeriodicRefresh(
-                    intervalMinutes = userPreferences.getDnsAutoRefreshIntervalMinutes(),
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            prefs.setDohEnabled(enabled)
+            networkAccelerationController?.onSettingsChanged()
+            if (enabled && prefs.getDnsAutoRefreshEnabled()) {
+                dnsOptimizationScheduler?.schedulePeriodicRefresh(
+                    intervalMinutes = prefs.getDnsAutoRefreshIntervalMinutes(),
                     replaceExisting = false,
                 )
             } else {
-                dnsOptimizationScheduler.cancelPeriodicRefresh()
+                dnsOptimizationScheduler?.cancelPeriodicRefresh()
             }
         }
     }
 
     fun setSniDisguiseEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setSniDisguiseEnabled(enabled)
-            networkAccelerationController.onSettingsChanged()
+        scope.launch {
+            userPreferences?.setSniDisguiseEnabled(enabled)
+            networkAccelerationController?.onSettingsChanged()
         }
     }
 
     fun refreshDnsNodes() {
-        if (dohGitHubDns.snapshotFlow.value.isRefreshing) return
-        viewModelScope.launch {
-            val dnsOnly = userPreferences.getDnsOnlyMode()
+        val dns = dohGitHubDns ?: return
+        val optimizer = gitHubIpOptimizer ?: return
+        val prefs = userPreferences ?: return
+        if (dns.snapshotFlow.value.isRefreshing) return
+        scope.launch {
+            val dnsOnly = prefs.getDnsOnlyMode()
             val result = runCatching {
-                val snapshot = gitHubIpOptimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
-                userPreferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
+                val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
+                prefs.setDnsOptimizationSnapshotJson(dns.exportSnapshotJson(snapshot))
                 snapshot
             }
             statusMessage.value = result.fold(
@@ -557,129 +536,134 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setDnsOnlyMode(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setDnsOnlyMode(enabled)
-            dohGitHubDns.updateMetadata(dnsOnlyMode = enabled)
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val dns = dohGitHubDns ?: return@launch
+            val optimizer = gitHubIpOptimizer ?: return@launch
+            prefs.setDnsOnlyMode(enabled)
+            dns.updateMetadata(dnsOnlyMode = enabled)
             if (enabled) {
-                dohGitHubDns.clearPreferredNodes()
+                dns.clearPreferredNodes()
             }
-            networkAccelerationController.onSettingsChanged()
-            val snapshot = gitHubIpOptimizer.refreshAndOptimize(dnsOnlyMode = enabled)
-            userPreferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
+            networkAccelerationController?.onSettingsChanged()
+            val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = enabled)
+            prefs.setDnsOptimizationSnapshotJson(dns.exportSnapshotJson(snapshot))
         }
     }
 
     fun setDnsAutoRefreshEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setDnsAutoRefreshEnabled(enabled)
-            dohGitHubDns.updateMetadata(autoRefreshEnabled = enabled)
-            if (enabled && userPreferences.isDohEnabled) {
-                val interval = userPreferences.getDnsAutoRefreshIntervalMinutes()
-                dnsOptimizationScheduler.schedulePeriodicRefresh(intervalMinutes = interval, replaceExisting = true)
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            prefs.setDnsAutoRefreshEnabled(enabled)
+            dohGitHubDns?.updateMetadata(autoRefreshEnabled = enabled)
+            if (enabled && prefs.isDohEnabled) {
+                val interval = prefs.getDnsAutoRefreshIntervalMinutes()
+                dnsOptimizationScheduler?.schedulePeriodicRefresh(intervalMinutes = interval, replaceExisting = true)
             } else {
-                dnsOptimizationScheduler.cancelPeriodicRefresh()
+                dnsOptimizationScheduler?.cancelPeriodicRefresh()
             }
         }
     }
 
     fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {
-        viewModelScope.launch {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
             val clamped = minutes.coerceAtLeast(DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
-            userPreferences.setDnsAutoRefreshIntervalMinutes(clamped)
-            dohGitHubDns.updateMetadata(autoRefreshIntervalMinutes = clamped)
-            if (userPreferences.isDohEnabled && userPreferences.getDnsAutoRefreshEnabled()) {
-                dnsOptimizationScheduler.schedulePeriodicRefresh(intervalMinutes = clamped, replaceExisting = true)
+            prefs.setDnsAutoRefreshIntervalMinutes(clamped)
+            dohGitHubDns?.updateMetadata(autoRefreshIntervalMinutes = clamped)
+            if (prefs.isDohEnabled && prefs.getDnsAutoRefreshEnabled()) {
+                dnsOptimizationScheduler?.schedulePeriodicRefresh(intervalMinutes = clamped, replaceExisting = true)
             }
         }
     }
 
     fun copyDnsNodeIps(host: String, ipsText: String) {
-        val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clipboard = appContext?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(host, ipsText))
         statusMessage.value = "Copied $host IPs"
     }
 
     fun setPureBlackDarkMode(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setPureBlackDarkMode(enabled)
+        scope.launch {
+            userPreferences?.setPureBlackDarkMode(enabled)
         }
     }
 
     fun setHideStatusBar(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setHideStatusBar(enabled)
+        scope.launch {
+            userPreferences?.setHideStatusBar(enabled)
         }
     }
 
     fun setSvgDarkModeAdaptation(mode: String) {
-        viewModelScope.launch {
-            userPreferences.setSvgDarkModeAdaptation(mode)
+        scope.launch {
+            userPreferences?.setSvgDarkModeAdaptation(mode)
         }
     }
 
     fun setHapticFeedbackEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setHapticFeedbackEnabled(enabled)
+        scope.launch {
+            userPreferences?.setHapticFeedbackEnabled(enabled)
         }
     }
 
     fun setOpenLinksInCustomTabs(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setOpenLinksInCustomTabs(enabled)
+        scope.launch {
+            userPreferences?.setOpenLinksInCustomTabs(enabled)
         }
     }
 
     fun setReducedMotionEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setReducedMotionEnabled(enabled)
+        scope.launch {
+            userPreferences?.setReducedMotionEnabled(enabled)
         }
     }
 
     fun setThemeContrast(contrast: String) {
-        viewModelScope.launch {
-            userPreferences.setThemeContrast(contrast)
+        scope.launch {
+            userPreferences?.setThemeContrast(contrast)
         }
     }
 
     fun setDefaultStartTab(tab: String) {
-        viewModelScope.launch {
-            userPreferences.setDefaultStartTab(tab)
+        scope.launch {
+            userPreferences?.setDefaultStartTab(tab)
         }
     }
 
     fun setZenModeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setZenModeEnabled(enabled)
+        scope.launch {
+            userPreferences?.setZenModeEnabled(enabled)
         }
     }
 
     fun setZenHideSocialMetrics(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setZenHideSocialMetrics(enabled)
+        scope.launch {
+            userPreferences?.setZenHideSocialMetrics(enabled)
         }
     }
 
     fun setZenMinimalistUi(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setZenMinimalistUi(enabled)
+        scope.launch {
+            userPreferences?.setZenMinimalistUi(enabled)
         }
     }
 
     fun setZenImmersiveReading(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setZenImmersiveReading(enabled)
+        scope.launch {
+            userPreferences?.setZenImmersiveReading(enabled)
         }
     }
 
     fun setZenFocusFiltering(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setZenFocusFiltering(enabled)
+        scope.launch {
+            userPreferences?.setZenFocusFiltering(enabled)
         }
     }
 
     fun applyZenPreset(config: ZenModeConfig) {
-        viewModelScope.launch {
-            userPreferences.setZenModeConfig(config)
+        scope.launch {
+            userPreferences?.setZenModeConfig(config)
         }
     }
 }

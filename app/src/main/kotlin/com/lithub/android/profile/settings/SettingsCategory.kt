@@ -2,6 +2,7 @@ package com.lithub.android.profile.settings
 
 import androidx.annotation.StringRes
 import com.lithub.android.R
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -139,8 +140,8 @@ fun magneticDetentPosition(
 enum class SettingsCategory(
     val title: String,
     val description: String,
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int,
 ) {
     ZEN(
         title = "Focus & Zen",
@@ -197,7 +198,7 @@ enum class SettingsCategory(
  */
 enum class SettingsGroup(
     val title: String,
-    @StringRes val titleRes: Int,
+    @param:StringRes val titleRes: Int,
     val categories: List<SettingsCategory>,
 ) {
     PERSONALIZE(
@@ -263,8 +264,8 @@ object SettingsFormatters {
 
     fun formatCacheBytes(bytes: Long): String = when {
         bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
-        bytes < 1024L * 1024L -> String.format("%.1f KB", bytes / 1024.0)
-        else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
     }
 
     fun languageLabel(tag: String): String = when {

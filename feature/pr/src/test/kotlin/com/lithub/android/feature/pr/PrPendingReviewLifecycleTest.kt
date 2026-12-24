@@ -294,7 +294,10 @@ class PrPendingReviewLifecycleTest {
             assertEquals("PRR_started_1", repo.createdThreads[1].first)
             assertTrue(vm.uiState.value.hasPendingReview)
             assertEquals(2, vm.uiState.value.pendingCommentCount)
-            assertTrue(vm.uiState.value.currentFileThreads.all { it.isPending })
+            val currentThreads = vm.uiState.value.let { state ->
+                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
+            }
+            assertTrue(currentThreads.all { it.isPending })
         } finally {
             collector.cancel()
             scope.cancel()
@@ -319,7 +322,10 @@ class PrPendingReviewLifecycleTest {
             assertNull(repo.createdThreads[0].first)
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals(0, vm.uiState.value.pendingCommentCount)
-            assertFalse(vm.uiState.value.currentFileThreads.single().isPending)
+            val currentThreads = vm.uiState.value.let { state ->
+                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
+            }
+            assertFalse(currentThreads.single().isPending)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -433,15 +439,21 @@ class PrPendingReviewLifecycleTest {
         try {
             vm.bind("octocat/hello-world", 42)
             assertEquals(1, vm.uiState.value.pendingCommentCount)
-            assertEquals(2, vm.uiState.value.currentFileThreads.size)
+            val initialThreads = vm.uiState.value.let { state ->
+                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
+            }
+            assertEquals(2, initialThreads.size)
 
             vm.discardPendingReview()
 
             assertEquals(listOf("PRR_discard"), repo.deletedPendingReviews)
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals(0, vm.uiState.value.pendingCommentCount)
-            assertEquals(1, vm.uiState.value.currentFileThreads.size)
-            assertEquals("PRRT_submitted", vm.uiState.value.currentFileThreads.single().threadId)
+            val remainingThreads = vm.uiState.value.let { state ->
+                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
+            }
+            assertEquals(1, remainingThreads.size)
+            assertEquals("PRRT_submitted", remainingThreads.single().threadId)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -468,7 +480,7 @@ class PrPendingReviewLifecycleTest {
             assertEquals(listOf("alice"), vm.uiState.value.reviewerSummaries.map { it.reviewerLogin })
 
             // Tapping Approve or Request Changes opens the unified sheet without firing API calls
-            vm.performReviewAction(PrReviewAction.APPROVE)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.APPROVE, vm.uiState.value.selectedReviewOption)
             assertTrue(repo.submittedStandaloneReviews.isEmpty())

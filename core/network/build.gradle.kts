@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.lithub.kotlin.strict)
+    alias(libs.plugins.lithub.android.lint)
 }
 
 android {

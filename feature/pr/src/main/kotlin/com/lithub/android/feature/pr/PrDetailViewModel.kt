@@ -119,7 +119,6 @@ data class PrDetailUiState(
     val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
-    val isCommentSheetOpen: Boolean = false,
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -272,7 +271,6 @@ private data class PrLocalOverrides(
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
-    val isCommentSheetOpen: Boolean = false,
     val isPostingComment: Boolean = false,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -284,6 +282,7 @@ private data class PrLocalOverrides(
     val isMerging: Boolean = false,
     val deleteBranchOnMerge: Boolean = false,
     val isLoadingRepoSettings: Boolean = false,
+    val repoSettingsLoadedForRepo: String? = null,
     val isDeleteBranchDialogOpen: Boolean = false,
     val isDeletingHeadBranch: Boolean = false,
     val isHeadBranchDeleted: Boolean = false,
@@ -482,7 +481,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             descriptionReactions = local.descriptionReactions.toImmutableMap(),
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
-            isCommentSheetOpen = local.isCommentSheetOpen,
             isPostingComment = local.isPostingComment,
             commentFocusRequestId = local.commentFocusRequestId,
             commentCursorToStartId = local.commentCursorToStartId,
@@ -608,7 +606,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (localState.value.isRefreshing) return
         detailJob?.cancel()
         detailJob = scope.launch {
-            localState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            localState.update {
+                it.copy(
+                    isRefreshing = true,
+                    errorMessage = null,
+                    repoSettingsLoadedForRepo = null,
+                )
+            }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
             }
@@ -775,31 +779,31 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val repo = parts[1]
         val expectedKey = PrKey(repoFullName, prNumber)
         val current = localState.value
-        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+        val targetPage = resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
 
         timelineJob?.cancel()
         timelineJob = scope.launch {
-            repository.withForceRefresh {
-                repository.getIssueTimelinePaged(owner, repo, prNumber, page = targetPage)
-            }.onSuccess { pageResult ->
-                if (prKey.value == expectedKey) {
-                    localState.update { state ->
-                        val updatedLastPage = pageResult.lastPage
-                            ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
-                        val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
-                        state.copy(
-                            timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items),
-                            timelineCurrentPage = if (fetchedCurrentTail) {
-                                maxOf(state.timelineCurrentPage, pageResult.page)
-                            } else {
-                                state.timelineCurrentPage
-                            },
-                            timelineLastPage = updatedLastPage,
-                            timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
-                        )
+            fetchTimelineTailPage(repository, owner, repo, prNumber, targetPage)
+                .onSuccess { pageResult ->
+                    if (prKey.value == expectedKey) {
+                        localState.update { state ->
+                            val merged = mergeTimelineTailPage(
+                                existingEvents = state.timelineEvents,
+                                currentPage = state.timelineCurrentPage,
+                                lastPage = state.timelineLastPage,
+                                hasMore = state.timelineHasMore,
+                                targetPage = targetPage,
+                                pageResult = pageResult,
+                            )
+                            state.copy(
+                                timelineEvents = merged.timelineEvents,
+                                timelineCurrentPage = merged.timelineCurrentPage,
+                                timelineLastPage = merged.timelineLastPage,
+                                timelineHasMore = merged.timelineHasMore,
+                            )
+                        }
                     }
                 }
-            }
         }
         if (refreshReviews) {
             reviewsJob?.cancel()
@@ -1355,67 +1359,36 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
         val (owner, repo) = repoOwnerAndName() ?: return
         val local = localState.value
-        val alreadyLoaded = when (kind) {
-            TriagePickerKind.LABELS -> local.repoLabels.isNotEmpty()
-            TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> local.repoAssignees.isNotEmpty()
-            TriagePickerKind.MILESTONE -> local.repoMilestones.isNotEmpty()
-        }
+        val alreadyLoaded = hasLoadedTriageOptions(kind, local.repoLabels, local.repoAssignees, local.repoMilestones)
         if (alreadyLoaded && !force) return
         val expectedKey = prKey.value ?: return
 
         triageLoadJob?.cancel()
         triageLoadJob = scope.launch {
             localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-            when (kind) {
-                TriagePickerKind.LABELS -> {
-                    repository.getRepoLabels(owner, repo)
-                        .onSuccess { labels ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoLabels = labels, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+            val result = fetchTriageOptions(repository, owner, repo, kind)
+            if (prKey.value != expectedKey) return@launch
+            localState.update {
+                when (result) {
+                    is TriageOptionsFetchResult.Labels -> it.copy(
+                        repoLabels = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
-                    repository.getRepoAssignees(owner, repo)
-                        .onSuccess { users ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoAssignees = users, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                }
+                    is TriageOptionsFetchResult.Assignees -> it.copy(
+                        repoAssignees = result.items,
+                        isLoadingTriageOptions = false,
+                    )
 
-                TriagePickerKind.MILESTONE -> {
-                    repository.getRepoMilestones(owner, repo)
-                        .onSuccess { milestones ->
-                            if (prKey.value != expectedKey) return@onSuccess
-                            localState.update { it.copy(repoMilestones = milestones, isLoadingTriageOptions = false) }
-                        }
-                        .onFailure { error ->
-                            if (prKey.value != expectedKey) return@onFailure
-                            localState.update {
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
+                    is TriageOptionsFetchResult.Milestones -> it.copy(
+                        repoMilestones = result.items,
+                        isLoadingTriageOptions = false,
+                    )
+
+                    is TriageOptionsFetchResult.Failure -> it.copy(
+                        isLoadingTriageOptions = false,
+                        triageLoadError = result.error,
+                    )
                 }
             }
         }
@@ -1618,10 +1591,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun dismissCommentSheet() {
-        localState.update { it.copy(isCommentSheetOpen = false, replyToAuthor = null) }
-    }
-
     fun updateCommentDraft(text: String) {
         _commentDraft.value = text
     }
@@ -1641,7 +1610,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     _commentDraft.value = ""
                     localState.update {
                         it.copy(
-                            isCommentSheetOpen = false,
                             isPostingComment = false,
                             replyToAuthor = null,
                             snackbarMessage = "Comment posted to #$number",
@@ -1676,13 +1644,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val repo = parts[1]
         val expectedKey = prKey.value
         repoSettingsJob?.cancel()
+        localState.update {
+            it.copy(
+                isLoadingRepoSettings = true,
+                isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
+            )
+        }
         repoSettingsJob = scope.launch {
-            localState.update {
-                it.copy(
-                    isLoadingRepoSettings = true,
-                    isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
-                )
-            }
             repository.getRepoSettings(owner, repo)
                 .onSuccess { settings ->
                     if (prKey.value != expectedKey) return@onSuccess
@@ -1699,6 +1667,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             deleteBranchOnMerge = settings.deleteBranchOnMerge,
                             isLoadingRepoSettings = false,
                             isLoadingMergeSettings = false,
+                            repoSettingsLoadedForRepo = repoFullName.trim().lowercase(),
                         )
                     }
                 }
@@ -1719,9 +1688,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val state = uiState.value
         val pr = state.pr ?: return
         if (!pr.viewerCanMerge || state.effectivePrState != PrState.OPEN) return
+        val normalizedRepo = pr.repoFullName.trim().lowercase()
+        var shouldLoadSettings = false
         _mergeCommitTitle.value = defaultMergeCommitTitle(pr)
         _mergeCommitMessage.value = ""
         localState.update { current ->
+            val hasFreshSettings = current.repoSettingsLoadedForRepo == normalizedRepo
+            val hasInFlightSettings = !hasFreshSettings &&
+                (repoSettingsJob?.isActive == true || current.isLoadingRepoSettings)
+            shouldLoadSettings = !hasFreshSettings && !hasInFlightSettings
             val allowed = current.allowedMergeMethods.ifEmpty { PrMergeMethod.entries }
             val nextSelected = if (current.selectedMergeMethod in allowed) {
                 current.selectedMergeMethod
@@ -1731,9 +1706,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             current.copy(
                 isMergeSheetOpen = true,
                 selectedMergeMethod = nextSelected,
+                isLoadingMergeSettings = hasInFlightSettings || shouldLoadSettings,
             )
         }
-        loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        if (shouldLoadSettings) {
+            loadRepoSettings(pr.repoFullName, forMergeSheet = true)
+        }
     }
 
     fun dismissMergeSheet() {
@@ -1974,14 +1952,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun updateReviewSummaryDraft(text: String) {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         _reviewSummaryDraft.value = text
-    }
-
-    fun performReviewAction(action: PrReviewAction) {
-        when (action) {
-            PrReviewAction.SQUASH_AND_MERGE -> openMergeSheet()
-            PrReviewAction.APPROVE -> openReviewSheet(DiffReviewSubmitOption.APPROVE)
-            PrReviewAction.REQUEST_CHANGES -> openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
-        }
     }
 
     fun submitReview() {

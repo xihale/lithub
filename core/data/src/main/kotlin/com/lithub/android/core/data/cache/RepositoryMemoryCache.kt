@@ -26,6 +26,7 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowRunItem
+import com.lithub.android.core.network.GitHubRepoDto
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -73,6 +74,7 @@ class RepositoryMemoryCache internal constructor(
     private val generation = AtomicLong(0L)
 
     val repoOverviews = TtlLruCache<String, RepoSummary>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val repoMetadata = TtlLruCache<String, GitHubRepoDto>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoDirectories = TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoFiles = TtlLruCache<String, CodeFile>(
         maxSize = 80,
@@ -130,6 +132,7 @@ class RepositoryMemoryCache internal constructor(
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
+        repoMetadata,
         repoDirectories,
         repoFiles,
         repoBranches,
@@ -259,6 +262,7 @@ class RepositoryMemoryCache internal constructor(
         val prefix = "${owner.lowercase()}/${name.lowercase()}"
         val matcher: (String) -> Boolean = { it == prefix || it.startsWith("$prefix:") || it.startsWith("$prefix#") }
         repoOverviews.invalidateIf(matcher)
+        repoMetadata.invalidateIf(matcher)
         repoIssues.invalidateIf(matcher)
         repoWorkflowRuns.invalidateIf(matcher)
         repoStargazers.invalidateIf(matcher)

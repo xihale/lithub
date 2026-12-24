@@ -15,12 +15,15 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.PriorityQueue
 import javax.inject.Inject
 
 internal enum class CodeFinderMode {
@@ -71,12 +74,20 @@ internal data class FileEditSheetState(
 }
 
 @Immutable
+internal data class IndexedFilePath(
+    val path: String,
+    val pathLower: String,
+    val fileNameLower: String,
+)
+
+@Immutable
 internal data class RepoCodePowerUiState(
     // B2: File Jump & Repo Code Search
     val isFinderOpen: Boolean = false,
     val finderMode: CodeFinderMode = CodeFinderMode.FILES,
     val treeLoadedKey: String? = null,
     val allFilePaths: ImmutableList<String> = persistentListOf(),
+    val indexedFilePaths: ImmutableList<IndexedFilePath> = persistentListOf(),
     val isLoadingTree: Boolean = false,
     val treeError: GitHubError? = null,
     val fileQuery: String = "",
@@ -190,7 +201,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
             return
         }
         treeLoadJob?.cancel()
-        treeLoadJob = viewModelScope.launch {
+        treeLoadJob = scope.launch {
             _uiState.update {
                 it.copy(
                     isLoadingTree = true,
@@ -202,10 +213,14 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 repo = repo,
                 ref = cleanRef,
             ).onSuccess { paths ->
+                val (immutablePaths, indexedPaths) = withContext(Dispatchers.Default) {
+                    paths.toImmutableList() to indexFilePaths(paths)
+                }
                 _uiState.update {
                     it.copy(
                         treeLoadedKey = key,
-                        allFilePaths = paths.toImmutableList(),
+                        allFilePaths = immutablePaths,
+                        indexedFilePaths = indexedPaths,
                         isLoadingTree = false,
                         treeError = null,
                     )
@@ -846,6 +861,36 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     }
 }
 
+internal fun indexFilePaths(paths: List<String>): ImmutableList<IndexedFilePath> {
+    if (paths.isEmpty()) return persistentListOf()
+    return paths.map { path ->
+        val pathLower = path.lowercase()
+        IndexedFilePath(
+            path = path,
+            pathLower = pathLower,
+            fileNameLower = pathLower.substringAfterLast('/'),
+        )
+    }.toImmutableList()
+}
+
+private class ScoredFilePath(
+    val score: Int,
+    val path: String,
+)
+
+private fun compareRankAsc(
+    scoreA: Int,
+    pathA: String,
+    scoreB: Int,
+    pathB: String,
+): Int {
+    val scoreCmp = scoreA.compareTo(scoreB)
+    if (scoreCmp != 0) return scoreCmp
+    val lengthCmp = pathA.length.compareTo(pathB.length)
+    if (lengthCmp != 0) return lengthCmp
+    return pathA.compareTo(pathB)
+}
+
 /**
  * Ranks repository file paths against a user query using instant fuzzy matching:
  * 1. Exact file name match
@@ -855,50 +900,75 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
  * 5. Ordered character subsequence match (fuzzy)
  */
 internal fun filterAndRankFilePaths(
-    paths: List<String>,
+    paths: List<IndexedFilePath>,
     rawQuery: String,
     limit: Int = 100,
 ): List<String> {
+    if (limit <= 0 || paths.isEmpty()) return emptyList()
     val query = rawQuery.trim().lowercase()
-    if (query.isEmpty()) return paths.take(limit)
+    if (query.isEmpty()) {
+        val count = minOf(limit, paths.size)
+        return List(count) { index -> paths[index].path }
+    }
 
-    val scored = ArrayList<Pair<Int, String>>(minOf(paths.size, limit * 2))
-    for (path in paths) {
-        val score = fuzzyPathScore(path = path, queryLower = query)
-        if (score >= 0) {
-            scored.add(score to path)
+    // Bounded max-heap of size `limit`: worst of the current top-K stays at the head.
+    val topK = PriorityQueue<ScoredFilePath>(limit) { a, b ->
+        compareRankAsc(b.score, b.path, a.score, a.path)
+    }
+
+    for (i in paths.indices) {
+        val entry = paths[i]
+        val score = fuzzyPathScore(entry = entry, queryLower = query)
+        if (score < 0) continue
+
+        if (topK.size < limit) {
+            topK.offer(ScoredFilePath(score = score, path = entry.path))
+        } else {
+            val worst = topK.peek()!!
+            if (compareRankAsc(score, entry.path, worst.score, worst.path) < 0) {
+                topK.poll()
+                topK.offer(ScoredFilePath(score = score, path = entry.path))
+            }
         }
     }
-    scored.sortWith(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second.length }.thenBy { it.second })
-    return scored.take(limit).map { it.second }
+
+    if (topK.isEmpty()) return emptyList()
+    val size = topK.size
+    val result = MutableList(size) { "" }
+    for (i in size - 1 downTo 0) {
+        result[i] = topK.poll()!!.path
+    }
+    return result
 }
 
-private fun fuzzyPathScore(path: String, queryLower: String): Int {
-    val pathLower = path.lowercase()
-    val fileNameLower = pathLower.substringAfterLast('/')
-    return when {
-        fileNameLower == queryLower -> 0
-        fileNameLower.startsWith(queryLower) -> 10 + (fileNameLower.length - queryLower.length)
-        fileNameLower.contains(queryLower) -> 100 + fileNameLower.indexOf(queryLower)
-        pathLower.contains(queryLower) -> 300 + pathLower.indexOf(queryLower)
-        else -> {
-            // Ordered subsequence match
-            var qi = 0
-            var gaps = 0
-            var lastMatch = -1
-            for (i in pathLower.indices) {
-                if (pathLower[i] == queryLower[qi]) {
-                    if (lastMatch >= 0 && i > lastMatch + 1) {
-                        gaps += (i - lastMatch - 1)
-                    }
-                    lastMatch = i
-                    qi++
-                    if (qi == queryLower.length) {
-                        return 600 + gaps
-                    }
-                }
+private fun fuzzyPathScore(entry: IndexedFilePath, queryLower: String): Int {
+    val fileNameLower = entry.fileNameLower
+    if (fileNameLower == queryLower) return 0
+    if (fileNameLower.startsWith(queryLower)) {
+        return 10 + (fileNameLower.length - queryLower.length)
+    }
+    val fileNameIndex = fileNameLower.indexOf(queryLower)
+    if (fileNameIndex >= 0) return 100 + fileNameIndex
+
+    val pathLower = entry.pathLower
+    val pathIndex = pathLower.indexOf(queryLower)
+    if (pathIndex >= 0) return 300 + pathIndex
+
+    // Ordered subsequence match
+    var qi = 0
+    var gaps = 0
+    var lastMatch = -1
+    for (i in pathLower.indices) {
+        if (pathLower[i] == queryLower[qi]) {
+            if (lastMatch >= 0 && i > lastMatch + 1) {
+                gaps += (i - lastMatch - 1)
             }
-            -1
+            lastMatch = i
+            qi++
+            if (qi == queryLower.length) {
+                return 600 + gaps
+            }
         }
     }
+    return -1
 }

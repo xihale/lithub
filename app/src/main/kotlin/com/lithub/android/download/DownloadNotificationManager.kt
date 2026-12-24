@@ -13,6 +13,7 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.lithub.android.MainActivity
 import com.lithub.android.R
 import com.lithub.android.core.model.DownloadStatus
@@ -271,7 +272,7 @@ class DownloadNotificationManager @Inject constructor(
 
     private fun buildOpenFilePendingIntent(task: DownloadTask): PendingIntent? {
         val rawUri = task.savedUri?.takeIf { it.isNotBlank() } ?: return null
-        val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return null
+        val uri = runCatching { rawUri.toUri() }.getOrNull() ?: return null
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "*/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -75,7 +75,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +99,6 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
@@ -112,6 +110,7 @@ import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -123,13 +122,13 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1139,42 +1138,12 @@ private fun CodeFileViewer(
             codeFile.lines.take(CODE_VIEWER_INITIAL_MAX_LINES)
         }
     }
-    val joinedCode = remember(visibleLines) { visibleLines.joinToString("\n") }
-    val plainLines = remember(visibleLines) {
-        visibleLines.map(::AnnotatedString)
-    }
-    val codeTheme = LocalCodeTheme.current
     val fileName = codeFile.path.ifBlank { codeFile.language }
-    val inferredLanguage = remember(fileName) { LitHubSyntaxHighlighter.inferLanguage(fileName) }
-    val cachedHighlightedLines = remember(joinedCode, inferredLanguage, isDark, codeTheme) {
-        LitHubSyntaxHighlighter.getCachedHighlightedLines(
-            code = joinedCode,
-            language = inferredLanguage,
-            isDark = isDark,
-            codeTheme = codeTheme,
-        )
-    }
-    val highlightedLines by produceState(
-        initialValue = cachedHighlightedLines ?: plainLines,
-        joinedCode,
-        inferredLanguage,
-        isDark,
-        codeTheme,
-    ) {
-        if (cachedHighlightedLines != null) {
-            value = cachedHighlightedLines
-            return@produceState
-        }
-        value = plainLines
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
+    val highlightedLines = rememberHighlightedCodeLines(
+        lines = visibleLines,
+        languageOrFileName = fileName,
+        isDark = isDark,
+    )
 
     Column(
         modifier = modifier
@@ -1328,6 +1297,8 @@ private fun CodeFileViewer(
 }
 
 
+private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CodeFinderSheet(
@@ -1344,17 +1315,17 @@ private fun CodeFinderSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shouldFilterSync = state.allFilePaths.size <= 200 || state.fileQuery.isBlank()
-    val syncFilteredPaths = remember(state.allFilePaths, state.fileQuery, shouldFilterSync) {
+    val shouldFilterSync = state.indexedFilePaths.size <= 200 || state.fileQuery.isBlank()
+    val syncFilteredPaths = remember(state.indexedFilePaths, state.fileQuery, shouldFilterSync) {
         if (shouldFilterSync) {
-            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+            filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
         } else {
             emptyList()
         }
     }
     val filteredPaths by produceState(
         initialValue = syncFilteredPaths,
-        state.allFilePaths,
+        state.indexedFilePaths,
         state.fileQuery,
         shouldFilterSync,
     ) {
@@ -1362,8 +1333,9 @@ private fun CodeFinderSheet(
             value = syncFilteredPaths
             return@produceState
         }
+        delay(CODE_FINDER_FILTER_DEBOUNCE_MS)
         value = withContext(Dispatchers.Default) {
-            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+            filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
         }
     }
 

@@ -195,7 +195,7 @@ private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState
 
 enum class GitHubAlertType(
     val label: String,
-    @androidx.annotation.StringRes val labelRes: Int,
+    @param:androidx.annotation.StringRes val labelRes: Int,
 ) {
     NOTE("Note", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_note),
     TIP("Tip", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_tip),
@@ -1199,7 +1199,7 @@ private fun LitHubMarkdownCore(
     } else {
         val current by markdownState!!.state.collectAsState()
         if (current is MarkdownParseState.Success) {
-            remember(content, current) {
+            LaunchedEffect(content, current) {
                 putCachedMarkdownAstState(content, current as MarkdownParseState.Success)
             }
         }

@@ -157,9 +157,9 @@ private fun WrappedCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
-    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
@@ -262,9 +262,9 @@ private fun FreePan2DCodeSurface(
     scrollToLineRequestId: Int,
     resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
-    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
@@ -312,9 +312,12 @@ private fun FreePan2DCodeSurface(
         measured + horizontalPaddingPx
     }
 
+    val (initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset) = remember {
+        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+    }
     val gutterListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = listState.firstVisibleItemIndex,
-        initialFirstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+        initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
     )
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }

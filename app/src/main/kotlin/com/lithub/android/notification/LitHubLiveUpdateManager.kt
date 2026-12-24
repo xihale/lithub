@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.lithub.android.MainActivity
 import com.lithub.android.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -122,7 +123,7 @@ class LitHubLiveUpdateManager @Inject constructor(
         val clampedMax = maxProgress.coerceAtLeast(1)
         val clampedProgress = progress.coerceIn(0, clampedMax)
 
-        val tapIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri), context, MainActivity::class.java)
+        val tapIntent = Intent(Intent.ACTION_VIEW, deepLinkUri.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val contentIntent = PendingIntent.getActivity(
             context,
