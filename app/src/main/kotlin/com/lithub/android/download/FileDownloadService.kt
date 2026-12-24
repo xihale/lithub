@@ -21,7 +21,6 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class FileDownloadService : Service() {
-
     @Inject
     lateinit var controller: AndroidFileDownloadController
 
@@ -45,19 +44,21 @@ class FileDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val taskId = intent?.getStringExtra(EXTRA_TASK_ID)
         val fileName = intent?.getStringExtra(EXTRA_FILE_NAME).orEmpty().ifBlank { "Download" }
-        val notificationId = intent?.getIntExtra(
-            EXTRA_NOTIFICATION_ID,
-            DownloadNotificationManager.NOTIFICATION_ID_BASE,
-        ) ?: DownloadNotificationManager.NOTIFICATION_ID_BASE
+        val notificationId =
+            intent?.getIntExtra(
+                EXTRA_NOTIFICATION_ID,
+                DownloadNotificationManager.NOTIFICATION_ID_BASE,
+            ) ?: DownloadNotificationManager.NOTIFICATION_ID_BASE
 
         if (foregroundNotificationId == null) {
-            val placeholder = DownloadTask(
-                id = taskId.orEmpty(),
-                url = "",
-                fileName = fileName,
-                status = DownloadStatus.QUEUED,
-                notificationId = notificationId,
-            )
+            val placeholder =
+                DownloadTask(
+                    id = taskId.orEmpty(),
+                    url = "",
+                    fileName = fileName,
+                    status = DownloadStatus.QUEUED,
+                    notificationId = notificationId,
+                )
             promoteToForeground(placeholder)
         }
 
@@ -123,11 +124,12 @@ class FileDownloadService : Service() {
     private fun handleAllActiveFinished(removeForegroundNotification: Boolean) {
         serviceScope.launch {
             if (foregroundNotificationId != null) {
-                val flags = if (removeForegroundNotification) {
-                    ServiceCompat.STOP_FOREGROUND_REMOVE
-                } else {
-                    ServiceCompat.STOP_FOREGROUND_DETACH
-                }
+                val flags =
+                    if (removeForegroundNotification) {
+                        ServiceCompat.STOP_FOREGROUND_REMOVE
+                    } else {
+                        ServiceCompat.STOP_FOREGROUND_DETACH
+                    }
                 ServiceCompat.stopForeground(this@FileDownloadService, flags)
                 foregroundNotificationId = null
             }
@@ -137,11 +139,12 @@ class FileDownloadService : Service() {
 
     private fun promoteToForeground(task: DownloadTask) {
         val notification = notificationManager.buildNotification(task)
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        } else {
-            0
-        }
+        val serviceType =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            } else {
+                0
+            }
         runCatching {
             ServiceCompat.startForeground(this, task.notificationId, notification, serviceType)
             foregroundNotificationId = task.notificationId
@@ -156,17 +159,13 @@ class FileDownloadService : Service() {
         private const val EXTRA_FILE_NAME = "extra_file_name"
         private const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 
-        fun startForTask(
-            context: Context,
-            taskId: String,
-            fileName: String,
-            notificationId: Int,
-        ) {
-            val intent = Intent(context, FileDownloadService::class.java).apply {
-                putExtra(EXTRA_TASK_ID, taskId)
-                putExtra(EXTRA_FILE_NAME, fileName)
-                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
-            }
+        fun startForTask(context: Context, taskId: String, fileName: String, notificationId: Int) {
+            val intent =
+                Intent(context, FileDownloadService::class.java).apply {
+                    putExtra(EXTRA_TASK_ID, taskId)
+                    putExtra(EXTRA_FILE_NAME, fileName)
+                    putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                }
             ContextCompat.startForegroundService(context, intent)
         }
     }

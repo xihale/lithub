@@ -5,13 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GitHubDeepLinkParserTest {
-
     @Test
     fun `parses repo overview with https, http, www, trailing slash, query, and fragment`() {
         val expected = LitHubRoute.Repo(owner = "square", name = "okhttp")
         assertEquals(expected, GitHubDeepLinkParser.parse("https://github.com/square/okhttp"))
         assertEquals(expected, GitHubDeepLinkParser.parse("http://github.com/square/okhttp/"))
-        assertEquals(expected, GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp?tab=readme-ov-file#readme"))
+        assertEquals(
+            expected,
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp?tab=readme-ov-file#readme"),
+        )
         assertEquals(expected, GitHubDeepLinkParser.parse("  HTTPS://GITHUB.COM/square/okhttp/  "))
     }
 
@@ -83,7 +85,8 @@ class GitHubDeepLinkParserTest {
                 headSha = "5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b",
             ),
             GitHubDeepLinkParser.parse(
-                "https://github.com/xihale/puremail/pull/37/changes/dee8fa0f696bcb0c74e7088842c95cc627ac2e8c..5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b",
+                "https://github.com/xihale/puremail/pull/37/changes/" +
+                    "dee8fa0f696bcb0c74e7088842c95cc627ac2e8c..5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b",
             ),
         )
         assertEquals(
@@ -104,19 +107,20 @@ class GitHubDeepLinkParserTest {
 
     @Test
     fun `ignores malformed or non-numeric comment fragments and still opens parent issue or pr`() {
-        val malformedFragments = listOf(
-            "issuecomment-abc",
-            "issuecomment-",
-            "issuecomment-0",
-            "issuecomment--5",
-            "issuecomment-999999999999999999999999",
-            "discussion_rabc",
-            "discussion_r",
-            "discussion_r0",
-            "discussion_r-42",
-            "top",
-            "partial-timeline",
-        )
+        val malformedFragments =
+            listOf(
+                "issuecomment-abc",
+                "issuecomment-",
+                "issuecomment-0",
+                "issuecomment--5",
+                "issuecomment-999999999999999999999999",
+                "discussion_rabc",
+                "discussion_r",
+                "discussion_r0",
+                "discussion_r-42",
+                "top",
+                "partial-timeline",
+            )
         for (fragment in malformedFragments) {
             assertEquals(
                 "Issue should ignore malformed fragment #$fragment",
@@ -322,18 +326,19 @@ class GitHubDeepLinkParserTest {
         assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams"))
 
-        val reservedPaths = listOf(
-            "settings",
-            "explore",
-            "login",
-            "signup",
-            "marketplace",
-            "sponsors",
-            "topics",
-            "trending",
-            "features",
-            "pricing",
-        )
+        val reservedPaths =
+            listOf(
+                "settings",
+                "explore",
+                "login",
+                "signup",
+                "marketplace",
+                "sponsors",
+                "topics",
+                "trending",
+                "features",
+                "pricing",
+            )
         for (reserved in reservedPaths) {
             assertNull("Expected null for /$reserved", GitHubDeepLinkParser.parse("https://github.com/$reserved"))
             assertNull(

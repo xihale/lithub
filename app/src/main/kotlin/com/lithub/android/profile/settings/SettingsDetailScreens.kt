@@ -4,13 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,9 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,15 +44,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lithub.android.BuildConfig
-import com.lithub.android.onboarding.OnboardingPermissionHelper
 import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
-import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.profile.signOutConfirmationContent
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -72,13 +62,11 @@ import com.lithub.android.core.model.DnsHostSnapshot
 import com.lithub.android.core.model.DnsNodeGroup
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
+import com.lithub.android.onboarding.OnboardingPermissionHelper
+import com.lithub.android.profile.signOutConfirmationContent
 
 @Composable
-fun ZenModeSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val config = state.zenMode
     val selectedPreset = when (config) {
@@ -127,7 +115,6 @@ fun ZenModeSettingsScreen(
                     },
                 )
 
-
                 SettingsToggleRow(
                     icon = LitHubIcons.Description,
                     title = stringResource(R.string.settings_zen_minimalist_title),
@@ -140,7 +127,6 @@ fun ZenModeSettingsScreen(
                     },
                 )
 
-
                 SettingsToggleRow(
                     icon = LitHubIcons.Code,
                     title = stringResource(R.string.settings_zen_immersive_title),
@@ -152,7 +138,6 @@ fun ZenModeSettingsScreen(
                         callbacks.onToggleZenImmersiveReading(checked)
                     },
                 )
-
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Inbox,
@@ -218,11 +203,7 @@ fun ZenModeSettingsScreen(
 }
 
 @Composable
-fun AppearanceAndReadingSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
 
@@ -589,11 +570,7 @@ fun AppearanceAndReadingSettingsScreen(
 }
 
 @Composable
-fun SyncAndStorageSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
     var showClearDialog by remember { mutableStateOf(false) }
@@ -803,11 +780,13 @@ fun SyncAndStorageSettingsScreen(
             SettingsGroupLabel(title = stringResource(R.string.settings_section_manual_sync))
             SettingsGroupCard {
                 val syncSubtitle =
-                    "${state.cachedRepoCount} repos · ${state.cachedPrCount} PRs · ${state.unreadNotificationCount} unread"
+                    "${state.cachedRepoCount} repos · ${state.cachedPrCount} PRs · " +
+                        "${state.unreadNotificationCount} unread"
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = stringResource(if (state.isSyncing) R.string.settings_syncing else R.string.settings_sync_now),
+                    title =
+                    stringResource(if (state.isSyncing) R.string.settings_syncing else R.string.settings_sync_now),
                     subtitle = syncSubtitle,
                     enabled = !state.isSyncing,
                     onClick = callbacks.onSyncNow,
@@ -947,11 +926,7 @@ fun SyncAndStorageSettingsScreen(
 }
 
 @Composable
-fun NetworkSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
     val snapshot = state.dnsSnapshot
@@ -1041,7 +1016,13 @@ fun NetworkSettingsScreen(
                     SettingsActionRow(
                         icon = LitHubIcons.Sync,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = stringResource(if (snapshot.isRefreshing) R.string.settings_optimizing_nodes else R.string.settings_reresolve_optimize),
+                        title = stringResource(
+                            if (snapshot.isRefreshing) {
+                                R.string.settings_optimizing_nodes
+                            } else {
+                                R.string.settings_reresolve_optimize
+                            },
+                        ),
                         subtitle = refreshSubtitle,
                         enabled = state.dohEnabled && !snapshot.isRefreshing,
                         onClick = {
@@ -1171,7 +1152,8 @@ fun NetworkSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and test GitHub & Fastly nodes.",
+                                text = "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and " +
+                                    "test GitHub & Fastly nodes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1182,7 +1164,8 @@ fun NetworkSettingsScreen(
 
             item(key = "network-footer-note") {
                 Text(
-                    text = "When using a proxy or VPN, set GitHub domains or this app to direct access for accurate IP optimization. Tap any domain card to copy its IP list.",
+                    text = "When using a proxy or VPN, set GitHub domains or this app to direct access for " +
+                        "accurate IP optimization. Tap any domain card to copy its IP list.",
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
@@ -1198,10 +1181,7 @@ private fun buildNodeSummary(ip: String?, rttMs: Long?): String? {
 }
 
 @Composable
-private fun DnsSectionHeader(
-    title: String,
-    summary: String?,
-) {
+private fun DnsSectionHeader(title: String, summary: String?) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
@@ -1233,10 +1213,7 @@ private fun DnsSectionHeader(
 }
 
 @Composable
-private fun DnsNodeCard(
-    hostSnapshot: DnsHostSnapshot,
-    onClick: () -> Unit,
-) {
+private fun DnsNodeCard(hostSnapshot: DnsHostSnapshot, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val failedSet = remember(hostSnapshot.failedIps) { hostSnapshot.failedIps.toSet() }
     val allFailed = hostSnapshot.ips.isNotEmpty() && hostSnapshot.ips.all { it in failedSet }
@@ -1320,11 +1297,7 @@ private fun DnsNodeCard(
 }
 
 @Composable
-fun PrivacySettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1407,11 +1380,7 @@ fun PrivacySettingsScreen(
 }
 
 @Composable
-fun AccountsSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     var showSignOutDialog by remember { mutableStateOf(false) }
 
@@ -1510,11 +1479,7 @@ fun AccountsSettingsScreen(
 }
 
 @Composable
-fun AboutSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
+fun AboutSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }

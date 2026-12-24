@@ -74,7 +74,11 @@ data class LitHubTransitionOrigin(
         val fallbackHeight = with(density) { 76.dp.toPx() }.coerceAtMost(containerSize.height * 0.4f)
         val left = ((containerSize.width - fallbackWidth) * 0.5f).coerceAtLeast(0f)
         val right = (left + fallbackWidth).coerceAtMost(containerSize.width)
-        val top = (center.y - fallbackHeight * 0.5f).coerceIn(0f, (containerSize.height - fallbackHeight).coerceAtLeast(0f))
+        val top =
+            (center.y - fallbackHeight * 0.5f).coerceIn(
+                0f,
+                (containerSize.height - fallbackHeight).coerceAtLeast(0f),
+            )
         val bottom = (top + fallbackHeight).coerceAtMost(containerSize.height)
         return Rect(left, top, right, bottom)
     }
@@ -101,11 +105,12 @@ class LitHubTransitionOriginTracker {
      * Associates the latest touch position with [key] right before navigation pushes [key].
      */
     fun captureFor(key: Any, bounds: Rect? = null, cornerRadius: Dp = LitHubMotion.ContainerTransformCornerRadius) {
-        val origin = LitHubTransitionOrigin(
-            touchPoint = lastTouchPoint,
-            bounds = bounds,
-            cornerRadius = cornerRadius,
-        )
+        val origin =
+            LitHubTransitionOrigin(
+                touchPoint = lastTouchPoint,
+                bounds = bounds,
+                cornerRadius = cornerRadius,
+            )
         originsByKey[key] = origin
         lastOrigin = origin
     }
@@ -126,22 +131,22 @@ fun rememberLitHubTransitionOriginTracker(): LitHubTransitionOriginTracker = rem
     LitHubTransitionOriginTracker()
 }
 
-val LocalLitHubTransitionOriginTracker = staticCompositionLocalOf<LitHubTransitionOriginTracker?> {
-    null
-}
+val LocalLitHubTransitionOriginTracker =
+    staticCompositionLocalOf<LitHubTransitionOriginTracker?> {
+        null
+    }
 
 /**
  * Non-intrusively records the latest touch position inside the root container during the
  * [PointerEventPass.Initial] pass without consuming any events.
  */
-fun Modifier.trackLitHubTransitionOrigin(
-    tracker: LitHubTransitionOriginTracker,
-): Modifier = pointerInput(tracker) {
+fun Modifier.trackLitHubTransitionOrigin(tracker: LitHubTransitionOriginTracker): Modifier = pointerInput(tracker) {
     awaitEachGesture {
-        val down = awaitFirstDown(
-            requireUnconsumed = false,
-            pass = PointerEventPass.Initial,
-        )
+        val down =
+            awaitFirstDown(
+                requireUnconsumed = false,
+                pass = PointerEventPass.Initial,
+            )
         tracker.recordTouch(down.position)
         do {
             val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -157,20 +162,14 @@ fun Modifier.trackLitHubTransitionOrigin(
 /**
  * Clips content to a rounded rectangle interpolated between [rect] and full size.
  */
-private class ContainerRevealShape(
-    private val rect: Rect,
-    private val cornerRadiusPx: Float,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline = Outline.Rounded(
-        RoundRect(
-            rect = rect,
-            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-        ),
-    )
+private class ContainerRevealShape(private val rect: Rect, private val cornerRadiusPx: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(
+            RoundRect(
+                rect = rect,
+                cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+            ),
+        )
 }
 
 /**
@@ -219,12 +218,13 @@ fun Modifier.litHubContainerTransformLayer(
     val fullSize = size
     val fullRect = Rect(0f, 0f, fullSize.width, fullSize.height)
     val startRect = origin().resolveStartRect(fullSize, density)
-    val currentRect = Rect(
-        left = lerp(startRect.left, fullRect.left, p),
-        top = lerp(startRect.top, fullRect.top, p),
-        right = lerp(startRect.right, fullRect.right, p),
-        bottom = lerp(startRect.bottom, fullRect.bottom, p),
-    )
+    val currentRect =
+        Rect(
+            left = lerp(startRect.left, fullRect.left, p),
+            top = lerp(startRect.top, fullRect.top, p),
+            right = lerp(startRect.right, fullRect.right, p),
+            bottom = lerp(startRect.bottom, fullRect.bottom, p),
+        )
 
     val scale = lerp(minScale, 1f, p)
     val pivot = origin().toTransformOrigin(fullSize)
@@ -236,10 +236,11 @@ fun Modifier.litHubContainerTransformLayer(
     val centerDeltaY = startRect.center.y - fullRect.center.y
     translationY = if (abs(centerDeltaY) > 1f) centerDeltaY * (1f - p) * 0.14f else 0f
 
-    shape = ContainerRevealShape(
-        rect = currentRect,
-        cornerRadiusPx = (1f - p) * cornerRadiusPx,
-    )
+    shape =
+        ContainerRevealShape(
+            rect = currentRect,
+            cornerRadiusPx = (1f - p) * cornerRadiusPx,
+        )
     clip = true
 
     // Elevation peaks around the middle of the morph and settles cleanly to 0 when landed.

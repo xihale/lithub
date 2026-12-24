@@ -596,8 +596,13 @@ fun RepoSpotlightPreviewCard(
         )
         Spacer(modifier = Modifier.height(2.dp))
         val caption = when {
-            forks != null -> "$owner · ${stringResource(R.string.widget_forks_short, LitHubWidgetLogic.formatCompactCount(forks))}"
-            openIssues != null -> "$owner · ${stringResource(R.string.widget_issues_short, LitHubWidgetLogic.formatCompactCount(openIssues))}"
+            forks != null ->
+                "$owner · " +
+                    "${stringResource(R.string.widget_forks_short, LitHubWidgetLogic.formatCompactCount(forks))}"
+            openIssues != null -> "$owner · ${stringResource(
+                R.string.widget_issues_short,
+                LitHubWidgetLogic.formatCompactCount(openIssues),
+            )}"
             else -> "$owner · ${stringResource(R.string.widget_repo_unavailable)}"
         }
         Text(

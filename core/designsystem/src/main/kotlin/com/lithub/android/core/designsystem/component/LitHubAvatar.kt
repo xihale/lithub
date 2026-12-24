@@ -34,23 +34,25 @@ import coil3.request.crossfade
 import com.lithub.android.core.designsystem.theme.LitHubSansFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
-private val LightMonogramPalette = listOf(
-    Color(0xFFE6F0FD) to Color(0xFF1A56B8),
-    Color(0xFFE6F6EE) to Color(0xFF157347),
-    Color(0xFFF2ECFC) to Color(0xFF6342A8),
-    Color(0xFFFEF5E4) to Color(0xFFA86400),
-    Color(0xFFFDECEE) to Color(0xFFB8323B),
-    Color(0xFFE4F4F7) to Color(0xFF0E6D82),
-)
+private val LightMonogramPalette =
+    listOf(
+        Color(0xFFE6F0FD) to Color(0xFF1A56B8),
+        Color(0xFFE6F6EE) to Color(0xFF157347),
+        Color(0xFFF2ECFC) to Color(0xFF6342A8),
+        Color(0xFFFEF5E4) to Color(0xFFA86400),
+        Color(0xFFFDECEE) to Color(0xFFB8323B),
+        Color(0xFFE4F4F7) to Color(0xFF0E6D82),
+    )
 
-private val DarkMonogramPalette = listOf(
-    Color(0xFF1A2F4B) to Color(0xFF79B8FF),
-    Color(0xFF132E21) to Color(0xFF56D364),
-    Color(0xFF281E3E) to Color(0xFFB892FF),
-    Color(0xFF332610) to Color(0xFFE3B341),
-    Color(0xFF3A1A1E) to Color(0xFFFF7B72),
-    Color(0xFF132D35) to Color(0xFF56D4DD),
-)
+private val DarkMonogramPalette =
+    listOf(
+        Color(0xFF1A2F4B) to Color(0xFF79B8FF),
+        Color(0xFF132E21) to Color(0xFF56D364),
+        Color(0xFF281E3E) to Color(0xFFB892FF),
+        Color(0xFF332610) to Color(0xFFE3B341),
+        Color(0xFF3A1A1E) to Color(0xFFFF7B72),
+        Color(0xFF132D35) to Color(0xFF56D4DD),
+    )
 
 private val GitHubLoginRegex = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 
@@ -80,27 +82,36 @@ fun LitHubAvatar(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
-    val resolvedUrl = remember(avatarUrl, fallbackName) {
-        resolveAvatarUrl(avatarUrl, fallbackName)
-    }
+    val resolvedUrl =
+        remember(avatarUrl, fallbackName) {
+            resolveAvatarUrl(avatarUrl, fallbackName)
+        }
 
     val palette = if (extended.isDark) DarkMonogramPalette else LightMonogramPalette
-    val (bgColor, fgColor) = remember(fallbackName, extended.isDark) {
-        val index = Math.floorMod(fallbackName.trim().lowercase().hashCode(), palette.size)
-        palette[index]
-    }
-    val initial = remember(fallbackName) {
-        fallbackName.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
-    }
-    val fontSize = remember(size) {
-        (size.value * 0.42f).coerceIn(10f, 32f).sp
-    }
+    val (bgColor, fgColor) =
+        remember(fallbackName, extended.isDark) {
+            val index = Math.floorMod(fallbackName.trim().lowercase().hashCode(), palette.size)
+            palette[index]
+        }
+    val initial =
+        remember(fallbackName) {
+            fallbackName
+                .trim()
+                .firstOrNull { it.isLetterOrDigit() }
+                ?.uppercaseChar()
+                ?.toString() ?: "?"
+        }
+    val fontSize =
+        remember(size) {
+            (size.value * 0.42f).coerceIn(10f, 32f).sp
+        }
 
     var imageLoaded by remember(resolvedUrl) { mutableStateOf(false) }
 
     val avatarContent: @Composable (Modifier) -> Unit = { visualModifier ->
         Box(
-            modifier = visualModifier
+            modifier =
+            visualModifier
                 .size(size)
                 .clip(CircleShape)
                 .background(bgColor),
@@ -109,14 +120,16 @@ fun LitHubAvatar(
             if (!imageLoaded) {
                 Text(
                     text = initial,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = fgColor,
                         fontFamily = LitHubSansFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = fontSize,
                         lineHeight = fontSize,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
+                        lineHeightStyle =
+                        LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,
                             trim = LineHeightStyle.Trim.Both,
                         ),
@@ -126,13 +139,15 @@ fun LitHubAvatar(
             }
 
             if (resolvedUrl != null) {
-                val request = remember(resolvedUrl, sizePx, context) {
-                    ImageRequest.Builder(context)
-                        .data(resolvedUrl)
-                        .size(sizePx, sizePx)
-                        .crossfade(150)
-                        .build()
-                }
+                val request =
+                    remember(resolvedUrl, sizePx, context) {
+                        ImageRequest
+                            .Builder(context)
+                            .data(resolvedUrl)
+                            .size(sizePx, sizePx)
+                            .crossfade(150)
+                            .build()
+                    }
                 AsyncImage(
                     model = request,
                     contentDescription = fallbackName,
@@ -147,12 +162,12 @@ fun LitHubAvatar(
 
     if (onClick != null) {
         Box(
-            modifier = modifier
+            modifier =
+            modifier
                 .sizeIn(
                     minWidth = LitHubMinTouchTargetSize,
                     minHeight = LitHubMinTouchTargetSize,
-                )
-                .clip(CircleShape)
+                ).clip(CircleShape)
                 .clickable(
                     role = Role.Button,
                     onClick = onClick,

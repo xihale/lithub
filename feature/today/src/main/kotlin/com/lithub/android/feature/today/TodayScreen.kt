@@ -76,10 +76,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
@@ -87,28 +88,26 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
-import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTodaySkeleton
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.RelativeTimeStyle
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.RelativeTimeStyle
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
-import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -120,14 +119,13 @@ import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
-import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -156,7 +154,8 @@ fun TodayScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.quickFeedbackMessage, uiState.quickFeedbackError) {
-        val message = uiState.quickFeedbackError?.resolve(context) ?: uiState.quickFeedbackMessage ?: return@LaunchedEffect
+        val message =
+            uiState.quickFeedbackError?.resolve(context) ?: uiState.quickFeedbackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearQuickFeedback()
     }
@@ -241,36 +240,24 @@ fun TodayScreen(
                         bottom = 24.dp,
                     ),
                 ) {
-
-                val todaySectionState = when (uiState.feedLoadState) {
-                    is LoadState.Loading -> LitHubLoadableSectionState.LOADING
-                    is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
-                    LoadState.Empty -> LitHubLoadableSectionState.EMPTY
-                    is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
-                    is LoadState.Content -> LitHubLoadableSectionState.CONTENT
-                }
-                val feedErrorMessage = uiState.feedLoadState.errorMessageOrNull
-
-                if (feedErrorMessage != null && todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
-                    item(key = "today-error-banner", contentType = "banner") {
-                        val localizedFeedErrorMessage = uiState.feedLoadState.githubErrorOrNull?.asString()
-                            ?: feedErrorMessage
-                        LitHubInlineStatusPill(
-                            message = "Could not refresh · $localizedFeedErrorMessage",
-                            onRetry = viewModel::refresh,
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                        )
+                    val todaySectionState = when (uiState.feedLoadState) {
+                        is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                        is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                        LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                        is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                        is LoadState.Content -> LitHubLoadableSectionState.CONTENT
                     }
-                }
+                    val feedErrorMessage = uiState.feedLoadState.errorMessageOrNull
 
-                when (todaySectionState) {
-                    LitHubLoadableSectionState.LOADING -> {
-                        item(key = "today-loading-state", contentType = "loading") {
-                            LitHubTodaySkeleton(
+                    if (feedErrorMessage != null &&
+                        todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                    ) {
+                        item(key = "today-error-banner", contentType = "banner") {
+                            val localizedFeedErrorMessage = uiState.feedLoadState.githubErrorOrNull?.asString()
+                                ?: feedErrorMessage
+                            LitHubInlineStatusPill(
+                                message = "Could not refresh · $localizedFeedErrorMessage",
+                                onRetry = viewModel::refresh,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
@@ -280,421 +267,208 @@ fun TodayScreen(
                         }
                     }
 
-                    LitHubLoadableSectionState.ERROR_EMPTY -> {
-                        item(key = "today-error-state", contentType = "error") {
-                            LitHubErrorState(
-                                title = "Could not load Today",
-                                message = (uiState.feedLoadState as? LoadState.Error)?.let {
-                                    it.githubErrorOrNull?.asString() ?: it.message
-                                }.orEmpty(),
-                                retryLabel = stringResource(R.string.today_retry),
-                                onRetry = viewModel::refresh,
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 12.dp)
-                                    .animateItem(
+                    when (todaySectionState) {
+                        LitHubLoadableSectionState.LOADING -> {
+                            item(key = "today-loading-state", contentType = "loading") {
+                                LitHubTodaySkeleton(
+                                    modifier = Modifier.animateItem(
                                         fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
-                            )
-                        }
-                    }
-
-                    LitHubLoadableSectionState.EMPTY -> {
-                        item(key = "today-empty-state", contentType = "empty") {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.today_empty_title),
-                                subtitle = stringResource(R.string.today_empty_subtitle),
-                                icon = LitHubIcons.WbSunny,
-                                actionLabel = stringResource(R.string.today_empty_refresh),
-                                onAction = viewModel::refresh,
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 12.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                    }
-
-                    LitHubLoadableSectionState.CONTENT,
-                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-                    -> {
-                    if (uiState.activePullRequests.isNotEmpty()) {
-                    item(key = "active-prs-header", contentType = "section-header") {
-                        LitHubSectionHeader(
-                            title = stringResource(R.string.today_section_active_prs),
-                            modifier = Modifier
-                                .padding(top = 12.dp, bottom = 2.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                            trailing = {
-                                Text(
-                                    text = if (zenMode.isHideSocialMetricsActive) {
-                                        "Open"
-                                    } else {
-                                        stringResource(R.string.today_open_count, uiState.openPrCount)
-                                    },
-                                    style = LitHubMetaTextStyle,
-                                    color = extended.textTertiary,
                                 )
-                            },
-                        )
-                    }
-                    itemsIndexed(
-                        items = primaryPrs,
-                        key = { _, pr -> "pr-${pr.id}" },
-                        contentType = { _, _ -> "pr-row" },
-                    ) { index, pr ->
-                        val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
-                            { onOpenPr(pr.repoFullName, pr.number) }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            ActivePrRow(
-                                pr = pr,
-                                isMinimalistUi = zenMode.isMinimalistUiActive,
-                                onClick = onPrClick,
-                            )
-                            if (index < primaryPrs.lastIndex ||
-                                (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) ||
-                                tuckedPrs.isNotEmpty()
-                            ) {
-                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                             }
                         }
-                    }
-                    if (tuckedPrs.isNotEmpty()) {
-                        item(key = "other-open-prs-disclosure", contentType = "zen-disclosure") {
-                            LitHubZenDisclosureRow(
-                                label = stringResource(R.string.today_other_open_prs),
-                                expanded = otherPrsExpanded,
-                                onToggle = { otherPrsExpanded = !otherPrsExpanded },
-                                countText = "${tuckedPrs.size}",
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                            )
-                        }
-                        if (otherPrsExpanded) {
-                            itemsIndexed(
-                                items = tuckedPrs,
-                                key = { _, pr -> "other-pr-${pr.id}" },
-                                contentType = { _, _ -> "pr-row" },
-                            ) { index, pr ->
-                                val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
-                                    { onOpenPr(pr.repoFullName, pr.number) }
-                                }
-                                Column(
+
+                        LitHubLoadableSectionState.ERROR_EMPTY -> {
+                            item(key = "today-error-state", contentType = "error") {
+                                LitHubErrorState(
+                                    title = "Could not load Today",
+                                    message = (uiState.feedLoadState as? LoadState.Error)?.let {
+                                        it.githubErrorOrNull?.asString() ?: it.message
+                                    }.orEmpty(),
+                                    retryLabel = stringResource(R.string.today_retry),
+                                    onRetry = viewModel::refresh,
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 12.dp)
                                         .animateItem(
                                             fadeInSpec = null,
                                             placementSpec = LitHubMotion.ListItemPlacementSpec,
                                             fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                         ),
-                                ) {
-                                    ActivePrRow(
-                                        pr = pr,
-                                        isMinimalistUi = zenMode.isMinimalistUiActive,
-                                        onClick = onPrClick,
-                                    )
-                                    if (index < tuckedPrs.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
-                                    }
-                                }
-                            }
-                        }
-                    } else if (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) {
-                        item(key = "active-prs-toggle", contentType = "pr-toggle") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    )
-                                    .clickable(onClick = viewModel::toggleShowAllPrs)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Start,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (uiState.showAllPrs) {
-                                        stringResource(R.string.today_show_fewer)
-                                    } else {
-                                        stringResource(R.string.today_view_all_open, uiState.openPrCount)
-                                    },
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
-                    }
-                } else {
-                    item(key = "active-prs-empty", contentType = "empty-section") {
-                        Column(
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            LitHubSectionHeader(
-                                title = stringResource(R.string.today_section_active_prs),
-                            )
-                            LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.today_no_open_prs),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-                }
-                }
 
-                // Tracked PRs & Issues (Assigned / Review / Created / Mentioned / Pinned)
-                // Hide while initial full-screen skeleton is shown so removing the tall skeleton
-                // doesn't trigger LazyColumn animateItem placement jumps from below.
-                if (!uiState.isLoading) {
-                item(key = "tracked-header", contentType = "section-header") {
-                    LitHubSectionHeader(
-                        title = stringResource(R.string.today_section_tracked),
-                        modifier = Modifier
-                            .padding(top = 18.dp, bottom = 2.dp)
-                            .animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                        trailing = {
-                            TrackedKindHeaderAction(
-                                trackedFilter = uiState.trackedFilter,
-                                trackedKind = uiState.trackedKind,
-                                onCycleTrackedKind = viewModel::cycleTrackedKind,
-                            )
-                        },
-                    )
-                }
-                item(key = "tracked-filters", contentType = "tracked-filters") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                    ) {
-                        items(
-                            items = TrackedFilter.entries,
-                            key = { it.storageKey },
-                        ) { filter ->
-                            val selected = filter == uiState.trackedFilter
-                            LitHubFilterChip(
-                                selected = selected,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    viewModel.selectTrackedFilter(filter)
-                                },
-                                label = {
-                                    Text(
-                                        text = filter.localizedLabel(),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        LitHubLoadableSectionState.EMPTY -> {
+                            item(key = "today-empty-state", contentType = "empty") {
+                                LitHubEmptyState(
+                                    title = stringResource(R.string.today_empty_title),
+                                    subtitle = stringResource(R.string.today_empty_subtitle),
+                                    icon = LitHubIcons.WbSunny,
+                                    actionLabel = stringResource(R.string.today_empty_refresh),
+                                    onAction = viewModel::refresh,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 12.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                         ),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-                if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
-                    item(key = "tracked-maintained-controls", contentType = "tracked-controls") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            items(
-                                items = TrackedItemKind.entries,
-                                key = { "kind-${it.storageKey}" },
-                            ) { kind ->
-                                val selected = kind == uiState.trackedKind
-                                LitHubFilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                    haptics.segmentTick()
-                                    viewModel.selectTrackedKind(kind)
-                                },
-                                    label = {
-                                        Text(
-                                            text = kind.localizedLabel(),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            ),
-                                        )
-                                    },
                                 )
                             }
-                            item(key = "manage-maintained-repos") {
-                                val watchCount = uiState.trackedWatchedRepos.size
-                                val manageLabel = if (watchCount == 0) {
-                                    stringResource(R.string.today_auto_manage_repos)
-                                } else {
-                                    stringResource(R.string.today_manage_repos_count, watchCount)
-                                }
-                                Surface(
-                                    onClick = viewModel::openTrackedMaintainedReposSheet,
-                                    shape = RoundedCornerShape(0.dp),
-                                    color = extended.surfaceInset,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Settings,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            text = manageLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
+                        }
+
+                        LitHubLoadableSectionState.CONTENT,
+                        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                        -> {
+                            if (uiState.activePullRequests.isNotEmpty()) {
+                                item(key = "active-prs-header", contentType = "section-header") {
+                                    LitHubSectionHeader(
+                                        title = stringResource(R.string.today_section_active_prs),
+                                        modifier = Modifier
+                                            .padding(top = 12.dp, bottom = 2.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                             ),
-                                            color = MaterialTheme.colorScheme.primary,
+                                        trailing = {
+                                            Text(
+                                                text = if (zenMode.isHideSocialMetricsActive) {
+                                                    "Open"
+                                                } else {
+                                                    stringResource(R.string.today_open_count, uiState.openPrCount)
+                                                },
+                                                style = LitHubMetaTextStyle,
+                                                color = extended.textTertiary,
+                                            )
+                                        },
+                                    )
+                                }
+                                itemsIndexed(
+                                    items = primaryPrs,
+                                    key = { _, pr -> "pr-${pr.id}" },
+                                    contentType = { _, _ -> "pr-row" },
+                                ) { index, pr ->
+                                    val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
+                                        { onOpenPr(pr.repoFullName, pr.number) }
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                    ) {
+                                        ActivePrRow(
+                                            pr = pr,
+                                            isMinimalistUi = zenMode.isMinimalistUiActive,
+                                            onClick = onPrClick,
                                         )
+                                        if (index < primaryPrs.lastIndex ||
+                                            (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) ||
+                                            tuckedPrs.isNotEmpty()
+                                        ) {
+                                            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-                item(key = "tracked-refresh-indicator", contentType = "refresh-slot") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                    ) {
-                        if (uiState.isRefreshingTracked && !uiState.isLoadingTracked) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                }
-                when (val trackedState = uiState.trackedLoadState) {
-                    LoadState.Loading -> {
-                        item(key = "tracked-loading", contentType = "loading-row") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.today_loading_tracked, uiState.trackedFilter.localizedLabel().lowercase()),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    is LoadState.Error -> {
-                        item(key = "tracked-error", contentType = "error-section") {
-                            LitHubSectionErrorRow(
-                                title = "Could not load ${uiState.trackedFilter.localizedLabel().lowercase()} items",
-                                message = trackedState.githubErrorOrNull?.asString() ?: trackedState.message,
-                                onRetry = viewModel::retryTrackedItems,
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                    }
-
-                    LoadState.Empty -> {
-                        item(key = "tracked-empty", contentType = "empty-section") {
-                            LitHubGroupedCard(
-                                modifier = Modifier.padding(top = 4.dp),
-                                contentPadding = PaddingValues(16.dp),
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = when (uiState.trackedFilter) {
-                                            TrackedFilter.PINNED -> stringResource(R.string.today_tracked_empty_pinned)
-                                            TrackedFilter.MAINTAINED -> if (uiState.trackedWatchedRepos.isEmpty()) {
-                                                stringResource(R.string.today_tracked_empty_maintained_auto)
-                                            } else {
-                                                stringResource(R.string.today_tracked_empty_maintained_watched)
+                                if (tuckedPrs.isNotEmpty()) {
+                                    item(key = "other-open-prs-disclosure", contentType = "zen-disclosure") {
+                                        LitHubZenDisclosureRow(
+                                            label = stringResource(R.string.today_other_open_prs),
+                                            expanded = otherPrsExpanded,
+                                            onToggle = { otherPrsExpanded = !otherPrsExpanded },
+                                            countText = "${tuckedPrs.size}",
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                        )
+                                    }
+                                    if (otherPrsExpanded) {
+                                        itemsIndexed(
+                                            items = tuckedPrs,
+                                            key = { _, pr -> "other-pr-${pr.id}" },
+                                            contentType = { _, _ -> "pr-row" },
+                                        ) { index, pr ->
+                                            val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
+                                                { onOpenPr(pr.repoFullName, pr.number) }
                                             }
-                                            else -> stringResource(R.string.today_tracked_empty_filter, uiState.trackedFilter.localizedLabel().lowercase())
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
-                                        TextButton(
-                                            onClick = viewModel::openTrackedMaintainedReposSheet,
-                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
+                                            ) {
+                                                ActivePrRow(
+                                                    pr = pr,
+                                                    isMinimalistUi = zenMode.isMinimalistUiActive,
+                                                    onClick = onPrClick,
+                                                )
+                                                if (index < tuckedPrs.lastIndex) {
+                                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) {
+                                    item(key = "active-prs-toggle", contentType = "pr-toggle") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                )
+                                                .clickable(onClick = viewModel::toggleShowAllPrs)
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.Start,
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.today_manage_repos),
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                                text = if (uiState.showAllPrs) {
+                                                    stringResource(R.string.today_show_fewer)
+                                                } else {
+                                                    stringResource(R.string.today_view_all_open, uiState.openPrCount)
+                                                },
+                                                style = MaterialTheme.typography.labelLarge
+                                                    .copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                item(key = "active-prs-empty", contentType = "empty-section") {
+                                    Column(
+                                        modifier = Modifier
+                                            .padding(top = 12.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        LitHubSectionHeader(
+                                            title = stringResource(R.string.today_section_active_prs),
+                                        )
+                                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                                            Text(
+                                                text = stringResource(R.string.today_no_open_prs),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
                                     }
@@ -703,46 +477,33 @@ fun TodayScreen(
                         }
                     }
 
-                    is LoadState.Content,
-                    is LoadState.StaleContent,
-                    -> {
-                        if (trackedState is LoadState.StaleContent) {
-                            item(key = "tracked-stale-status", contentType = "status-pill") {
-                                LitHubInlineStatusPill(
-                                    message = "Showing cached items · ${trackedState.githubErrorOrNull?.asString() ?: trackedState.errorMessage}",
-                                    onRetry = viewModel::retryTrackedItems,
-                                    modifier = Modifier
-                                        .padding(top = 4.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
-                                )
-                            }
+                    // Tracked PRs & Issues (Assigned / Review / Created / Mentioned / Pinned)
+                    // Hide while initial full-screen skeleton is shown so removing the tall skeleton
+                    // doesn't trigger LazyColumn animateItem placement jumps from below.
+                    if (!uiState.isLoading) {
+                        item(key = "tracked-header", contentType = "section-header") {
+                            LitHubSectionHeader(
+                                title = stringResource(R.string.today_section_tracked),
+                                modifier = Modifier
+                                    .padding(top = 18.dp, bottom = 2.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                trailing = {
+                                    TrackedKindHeaderAction(
+                                        trackedFilter = uiState.trackedFilter,
+                                        trackedKind = uiState.trackedKind,
+                                        onCycleTrackedKind = viewModel::cycleTrackedKind,
+                                    )
+                                },
+                            )
                         }
-                        val trackedRows = trackedState.dataOrNull.orEmpty()
-                        itemsIndexed(
-                            items = trackedRows,
-                            key = { _, item -> "tracked-${item.stableKey}" },
-                            contentType = { _, _ -> "tracked-row" },
-                        ) { index, item ->
-                            val onItemClick = remember(item, onOpenPr, onOpenIssue) {
-                                {
-                                    if (item.isPullRequest) {
-                                        onOpenPr(item.repoFullName, item.number)
-                                    } else {
-                                        onOpenIssue(item.owner, item.repo, item.number)
-                                    }
-                                }
-                            }
-                            val onTogglePin = remember(item, viewModel, haptics) {
-                                {
-                                    if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
-                                    viewModel.togglePinTrackedItem(item)
-                                }
-                            }
-                            Column(
+                        item(key = "tracked-filters", contentType = "tracked-filters") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(
@@ -751,135 +512,91 @@ fun TodayScreen(
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
                             ) {
-                                TrackedItemRow(
-                                    item = item,
-                                    onClick = onItemClick,
-                                    onTogglePin = onTogglePin,
-                                )
-                                if (index < trackedRows.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
-                            }
-                        }
-                    }
-                    }
-                }
-                }
-
-                if (displayRepos.isNotEmpty()) {
-                    item(key = "pinned-repos-header", contentType = "section-header") {
-                        LitHubSectionHeader(
-                            title = stringResource(if (uiState.isUsingPinnedRepos) R.string.today_section_pinned_repos else R.string.today_section_recent_repos),
-                            trailing = {
-                                PinnedReposHeaderAction(
-                                    isUsingPinnedRepos = uiState.isUsingPinnedRepos,
-                                    onClick = viewModel::openPinnedReposSheet,
-                                )
-                            },
-                            modifier = Modifier
-                                .padding(top = 18.dp, bottom = 2.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        )
-                    }
-                    itemsIndexed(
-                        items = displayRepos,
-                        key = { _, repo -> "repo-${repo.id}" },
-                        contentType = { _, _ -> "repo-row" },
-                    ) { index, repo ->
-                        val onRepoClick = remember(repo.owner, repo.name, onOpenRepo) {
-                            { onOpenRepo(repo.owner, repo.name) }
-                        }
-                        val onRepoOwnerClick = remember(repo.owner, onUserClick) {
-                            { onUserClick(repo.owner) }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            LitHubRepoRow(
-                                owner = repo.owner,
-                                name = repo.name,
-                                ownerAvatarUrl = repo.ownerAvatarUrl,
-                                description = repo.description,
-                                language = repo.primaryLanguage,
-                                starsCount = repo.starsCount,
-                                forksCount = repo.forksCount,
-                                updatedAt = repo.updatedAtRelative,
-                                onClick = onRepoClick,
-                                onOwnerClick = onRepoOwnerClick,
-                            )
-                            if (index < displayRepos.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                            }
-                        }
-                    }
-                }
-
-                if (uiState.followingEvents.isNotEmpty() || uiState.rawFollowingEventCount > 0) {
-                    val showFollowingRows = !collapseFollowing || followingExpanded
-                    if (collapseFollowing) {
-                        item(key = "following-activity-disclosure", contentType = "zen-disclosure") {
-                            LitHubZenDisclosureRow(
-                                label = stringResource(R.string.today_following_activity_label),
-                                expanded = followingExpanded,
-                                onToggle = { followingExpanded = !followingExpanded },
-                                countText = if (uiState.followingEvents.isNotEmpty()) "${uiState.followingEvents.size}" else null,
-                                modifier = Modifier
-                                    .padding(top = 12.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                    }
-                    if (showFollowingRows) {
-                        item(key = "following-activity-header", contentType = "section-header") {
-                            LitHubSectionHeader(
-                                title = stringResource(if (collapseFollowing) R.string.today_section_following else R.string.today_section_following_activity),
-                                modifier = Modifier
-                                    .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                                trailing = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        val muteCount = uiState.followingFeedPreferences.activeMuteCount
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(0.dp))
-                                                .clickable(onClick = viewModel::openFollowingFilterSheet)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.VisibilityOff,
-                                                contentDescription = stringResource(R.string.today_filter_activity_cd),
-                                                modifier = Modifier.size(14.dp),
-                                                tint = if (muteCount > 0 || uiState.followingFeedPreferences.hideStarForkNoise) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    LitHubTheme.extendedColors.textTertiary
-                                                },
+                                items(
+                                    items = TrackedFilter.entries,
+                                    key = { it.storageKey },
+                                ) { filter ->
+                                    val selected = filter == uiState.trackedFilter
+                                    LitHubFilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            haptics.segmentTick()
+                                            viewModel.selectTrackedFilter(filter)
+                                        },
+                                        label = {
+                                            Text(
+                                                text = filter.localizedLabel(),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight =
+                                                    if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                ),
                                             )
-                                            if (muteCount > 0 && !zenMode.isHideSocialMetricsActive) {
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
+                            item(key = "tracked-maintained-controls", contentType = "tracked-controls") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                ) {
+                                    items(
+                                        items = TrackedItemKind.entries,
+                                        key = { "kind-${it.storageKey}" },
+                                    ) { kind ->
+                                        val selected = kind == uiState.trackedKind
+                                        LitHubFilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                haptics.segmentTick()
+                                                viewModel.selectTrackedKind(kind)
+                                            },
+                                            label = {
                                                 Text(
-                                                    text = "$muteCount",
+                                                    text = kind.localizedLabel(),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight =
+                                                        if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    }
+                                    item(key = "manage-maintained-repos") {
+                                        val watchCount = uiState.trackedWatchedRepos.size
+                                        val manageLabel = if (watchCount == 0) {
+                                            stringResource(R.string.today_auto_manage_repos)
+                                        } else {
+                                            stringResource(R.string.today_manage_repos_count, watchCount)
+                                        }
+                                        Surface(
+                                            onClick = viewModel::openTrackedMaintainedReposSheet,
+                                            shape = RoundedCornerShape(0.dp),
+                                            color = extended.surfaceInset,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = LitHubIcons.Settings,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = manageLabel,
                                                     style = MaterialTheme.typography.labelSmall.copy(
                                                         fontWeight = FontWeight.SemiBold,
                                                     ),
@@ -887,158 +604,482 @@ fun TodayScreen(
                                                 )
                                             }
                                         }
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(0.dp))
-                                                .clickable(onClick = viewModel::openFollowingFeed)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.today_see_all),
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Icon(
-                                                imageVector = LitHubIcons.ChevronRight,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
                                     }
-                                },
-                            )
+                                }
+                            }
                         }
-                        if (uiState.followingEvents.isEmpty()) {
-                            item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(onClick = viewModel::openFollowingFilterSheet)
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.today_all_filtered_inline),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LitHubTheme.extendedColors.textTertiary,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.today_action_manage),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
+                        item(key = "tracked-refresh-indicator", contentType = "refresh-slot") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp),
+                            ) {
+                                if (uiState.isRefreshingTracked && !uiState.isLoadingTracked) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             }
-                        } else {
-                            itemsIndexed(
-                                items = uiState.followingEvents,
-                                key = { _, item -> "following-${item.event.id}" },
-                                contentType = { _, _ -> "following-row" },
-                            ) { index, displayItem ->
-                                val event = displayItem.event
-                                val onActorClick = remember(event.actorLogin, onUserClick) {
-                                    { onUserClick(event.actorLogin) }
+                        }
+                        when (val trackedState = uiState.trackedLoadState) {
+                            LoadState.Loading -> {
+                                item(key = "tracked-loading", contentType = "loading-row") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.today_loading_tracked,
+                                                    uiState.trackedFilter.localizedLabel().lowercase(),
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
                                 }
-                                val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                                    {
+                            }
+
+                            is LoadState.Error -> {
+                                item(key = "tracked-error", contentType = "error-section") {
+                                    LitHubSectionErrorRow(
+                                        title =
+                                        "Could not load " +
+                                            "${uiState.trackedFilter.localizedLabel().lowercase()} items",
+                                        message = trackedState.githubErrorOrNull?.asString() ?: trackedState.message,
+                                        onRetry = viewModel::retryTrackedItems,
+                                        modifier = Modifier
+                                            .padding(top = 4.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                    )
+                                }
+                            }
+
+                            LoadState.Empty -> {
+                                item(key = "tracked-empty", contentType = "empty-section") {
+                                    LitHubGroupedCard(
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        contentPadding = PaddingValues(16.dp),
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                text = when (uiState.trackedFilter) {
+                                                    TrackedFilter.PINNED ->
+                                                        stringResource(R.string.today_tracked_empty_pinned)
+                                                    TrackedFilter.MAINTAINED ->
+                                                        if (uiState.trackedWatchedRepos.isEmpty()) {
+                                                            stringResource(
+                                                                R.string.today_tracked_empty_maintained_auto,
+                                                            )
+                                                        } else {
+                                                            stringResource(
+                                                                R.string.today_tracked_empty_maintained_watched,
+                                                            )
+                                                        }
+                                                    else -> stringResource(
+                                                        R.string.today_tracked_empty_filter,
+                                                        uiState.trackedFilter.localizedLabel().lowercase(),
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
+                                                TextButton(
+                                                    onClick = viewModel::openTrackedMaintainedReposSheet,
+                                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.today_manage_repos),
+                                                        style = MaterialTheme.typography.labelLarge
+                                                            .copy(fontWeight = FontWeight.Medium),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            is LoadState.Content,
+                            is LoadState.StaleContent,
+                            -> {
+                                if (trackedState is LoadState.StaleContent) {
+                                    item(key = "tracked-stale-status", contentType = "status-pill") {
+                                        val staleErr =
+                                            trackedState.githubErrorOrNull?.asString() ?: trackedState.errorMessage
+                                        LitHubInlineStatusPill(
+                                            message = "Showing cached items · $staleErr",
+                                            onRetry = viewModel::retryTrackedItems,
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
+                                        )
+                                    }
+                                }
+                                val trackedRows = trackedState.dataOrNull.orEmpty()
+                                itemsIndexed(
+                                    items = trackedRows,
+                                    key = { _, item -> "tracked-${item.stableKey}" },
+                                    contentType = { _, _ -> "tracked-row" },
+                                ) { index, item ->
+                                    val onItemClick = remember(item, onOpenPr, onOpenIssue) {
+                                        {
+                                            if (item.isPullRequest) {
+                                                onOpenPr(item.repoFullName, item.number)
+                                            } else {
+                                                onOpenIssue(item.owner, item.repo, item.number)
+                                            }
+                                        }
+                                    }
+                                    val onTogglePin = remember(item, viewModel, haptics) {
+                                        {
+                                            if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
+                                            viewModel.togglePinTrackedItem(item)
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                    ) {
+                                        TrackedItemRow(
+                                            item = item,
+                                            onClick = onItemClick,
+                                            onTogglePin = onTogglePin,
+                                        )
+                                        if (index < trackedRows.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (displayRepos.isNotEmpty()) {
+                        item(key = "pinned-repos-header", contentType = "section-header") {
+                            LitHubSectionHeader(
+                                title = stringResource(
+                                    if (uiState.isUsingPinnedRepos) {
+                                        R.string
+                                            .today_section_pinned_repos
+                                    } else {
+                                        R.string.today_section_recent_repos
+                                    },
+                                ),
+                                trailing = {
+                                    PinnedReposHeaderAction(
+                                        isUsingPinnedRepos = uiState.isUsingPinnedRepos,
+                                        onClick = viewModel::openPinnedReposSheet,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .padding(top = 18.dp, bottom = 2.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                        itemsIndexed(
+                            items = displayRepos,
+                            key = { _, repo -> "repo-${repo.id}" },
+                            contentType = { _, _ -> "repo-row" },
+                        ) { index, repo ->
+                            val onRepoClick = remember(repo.owner, repo.name, onOpenRepo) {
+                                { onOpenRepo(repo.owner, repo.name) }
+                            }
+                            val onRepoOwnerClick = remember(repo.owner, onUserClick) {
+                                { onUserClick(repo.owner) }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            ) {
+                                LitHubRepoRow(
+                                    owner = repo.owner,
+                                    name = repo.name,
+                                    ownerAvatarUrl = repo.ownerAvatarUrl,
+                                    description = repo.description,
+                                    language = repo.primaryLanguage,
+                                    starsCount = repo.starsCount,
+                                    forksCount = repo.forksCount,
+                                    updatedAt = repo.updatedAtRelative,
+                                    onClick = onRepoClick,
+                                    onOwnerClick = onRepoOwnerClick,
+                                )
+                                if (index < displayRepos.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.followingEvents.isNotEmpty() || uiState.rawFollowingEventCount > 0) {
+                        val showFollowingRows = !collapseFollowing || followingExpanded
+                        if (collapseFollowing) {
+                            item(key = "following-activity-disclosure", contentType = "zen-disclosure") {
+                                LitHubZenDisclosureRow(
+                                    label = stringResource(R.string.today_following_activity_label),
+                                    expanded = followingExpanded,
+                                    onToggle = { followingExpanded = !followingExpanded },
+                                    countText =
+                                    if (uiState.followingEvents.isNotEmpty()) {
+                                        "${uiState.followingEvents.size}"
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .padding(top = 12.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+                        if (showFollowingRows) {
+                            item(key = "following-activity-header", contentType = "section-header") {
+                                LitHubSectionHeader(
+                                    title = stringResource(
+                                        if (collapseFollowing) {
+                                            R.string.today_section_following
+                                        } else {
+                                            R.string.today_section_following_activity
+                                        },
+                                    ),
+                                    modifier = Modifier
+                                        .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                    trailing = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            val muteCount = uiState.followingFeedPreferences.activeMuteCount
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(0.dp))
+                                                    .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = LitHubIcons.VisibilityOff,
+                                                    contentDescription =
+                                                    stringResource(R.string.today_filter_activity_cd),
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = if (muteCount > 0 ||
+                                                        uiState.followingFeedPreferences.hideStarForkNoise
+                                                    ) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        LitHubTheme.extendedColors.textTertiary
+                                                    },
+                                                )
+                                                if (muteCount > 0 && !zenMode.isHideSocialMetricsActive) {
+                                                    Text(
+                                                        text = "$muteCount",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(0.dp))
+                                                    .clickable(onClick = viewModel::openFollowingFeed)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.today_see_all),
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Icon(
+                                                    imageVector = LitHubIcons.ChevronRight,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            if (uiState.followingEvents.isEmpty()) {
+                                item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.today_all_filtered_inline),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LitHubTheme.extendedColors.textTertiary,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.today_action_manage),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = uiState.followingEvents,
+                                    key = { _, item -> "following-${item.event.id}" },
+                                    contentType = { _, _ -> "following-row" },
+                                ) { index, displayItem ->
+                                    val event = displayItem.event
+                                    val onActorClick = remember(event.actorLogin, onUserClick) {
+                                        { onUserClick(event.actorLogin) }
+                                    }
+                                    val onRepoClick = remember(event.repoFullName, onOpenRepo) {
+                                        {
+                                            val parts = event.repoFullName.split("/")
+                                            if (parts.size == 2) {
+                                                onOpenRepo(parts[0], parts[1])
+                                            }
+                                        }
+                                    }
+                                    val onLongClick = remember(event, viewModel) {
+                                        { viewModel.openEventMuteSheet(event) }
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                    ) {
+                                        FollowingEventRow(
+                                            displayItem = displayItem,
+                                            onActorClick = onActorClick,
+                                            onRepoClick = onRepoClick,
+                                            onLongClick = onLongClick,
+                                        )
+                                        if (index < uiState.followingEvents.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (uiState.recentActivity.isNotEmpty()) {
+                        val visibleRecentActivity = uiState.recentActivity
+                        item(key = "recent-activity-header", contentType = "section-header") {
+                            LitHubSectionHeader(
+                                title = stringResource(R.string.today_section_recent_activity),
+                                modifier = Modifier
+                                    .padding(top = 18.dp, bottom = 2.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                        itemsIndexed(
+                            items = visibleRecentActivity,
+                            key = { _, event -> "activity-${event.id}" },
+                            contentType = { _, _ -> "activity-row" },
+                        ) { index, event ->
+                            val onActorClick = remember(event.actorLogin, onUserClick) {
+                                { onUserClick(event.actorLogin) }
+                            }
+                            val onActivityClick = remember(event.targetRef, event.repoFullName, onOpenPr, onOpenRepo) {
+                                {
+                                    val prNum = event.targetRef
+                                        .removePrefix("#")
+                                        .toIntOrNull()
+                                    if (prNum != null) {
+                                        onOpenPr(event.repoFullName, prNum)
+                                    } else {
                                         val parts = event.repoFullName.split("/")
                                         if (parts.size == 2) {
                                             onOpenRepo(parts[0], parts[1])
                                         }
                                     }
                                 }
-                                val onLongClick = remember(event, viewModel) {
-                                    { viewModel.openEventMuteSheet(event) }
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
-                                ) {
-                                    FollowingEventRow(
-                                        displayItem = displayItem,
-                                        onActorClick = onActorClick,
-                                        onRepoClick = onRepoClick,
-                                        onLongClick = onLongClick,
-                                    )
-                                    if (index < uiState.followingEvents.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
-                                    }
-                                }
                             }
-                        }
-                    }
-                } else if (uiState.recentActivity.isNotEmpty()) {
-                    val visibleRecentActivity = uiState.recentActivity
-                    item(key = "recent-activity-header", contentType = "section-header") {
-                        LitHubSectionHeader(
-                            title = stringResource(R.string.today_section_recent_activity),
-                            modifier = Modifier
-                                .padding(top = 18.dp, bottom = 2.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        )
-                    }
-                    itemsIndexed(
-                        items = visibleRecentActivity,
-                        key = { _, event -> "activity-${event.id}" },
-                        contentType = { _, _ -> "activity-row" },
-                    ) { index, event ->
-                        val onActorClick = remember(event.actorLogin, onUserClick) {
-                            { onUserClick(event.actorLogin) }
-                        }
-                        val onActivityClick = remember(event.targetRef, event.repoFullName, onOpenPr, onOpenRepo) {
-                            {
-                                val prNum = event.targetRef
-                                    .removePrefix("#")
-                                    .toIntOrNull()
-                                if (prNum != null) {
-                                    onOpenPr(event.repoFullName, prNum)
-                                } else {
-                                    val parts = event.repoFullName.split("/")
-                                    if (parts.size == 2) {
-                                        onOpenRepo(parts[0], parts[1])
-                                    }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            ) {
+                                ActivityEventRow(
+                                    event = event,
+                                    onActorClick = onActorClick,
+                                    onClick = onActivityClick,
+                                )
+                                if (index < visibleRecentActivity.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
                                 }
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            ActivityEventRow(
-                                event = event,
-                                onActorClick = onActorClick,
-                                onClick = onActivityClick,
-                            )
-                            if (index < visibleRecentActivity.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
                             }
                         }
                     }
                 }
             }
-        }
         }
 
         LitHubSnackbarHost(
@@ -1500,11 +1541,7 @@ private fun TodaySheetsHost(
 }
 
 @Composable
-private fun TrackedItemRow(
-    item: TrackedItemSummary,
-    onClick: () -> Unit,
-    onTogglePin: () -> Unit,
-) {
+private fun TrackedItemRow(item: TrackedItemSummary, onClick: () -> Unit, onTogglePin: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val iconTint = when {
         item.isPullRequest && item.state == "MERGED" -> extended.purple
@@ -1568,7 +1605,8 @@ private fun TrackedItemRow(
         ) {
             Icon(
                 imageVector = LitHubIcons.PushPin,
-                contentDescription = stringResource(if (item.isPinnedManual) R.string.today_untrack_cd else R.string.today_track_cd),
+                contentDescription =
+                stringResource(if (item.isPinnedManual) R.string.today_untrack_cd else R.string.today_track_cd),
                 tint = if (item.isPinnedManual) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -1581,11 +1619,7 @@ private fun TrackedItemRow(
 }
 
 @Composable
-private fun ActivePrRow(
-    pr: PullRequestDetail,
-    isMinimalistUi: Boolean = false,
-    onClick: () -> Unit,
-) {
+private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val iconTint = when (pr.state) {
         PrState.OPEN -> extended.emerald
@@ -1655,22 +1689,30 @@ private fun ActivePrRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val reviewRequestedLabel = stringResource(R.string.today_review_requested)
-                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch, pr.isReviewRequested, isMinimalistUi, reviewRequestedLabel) {
-                    buildAnnotatedString {
-                        val base = listOfNotNull(
-                            pr.repoFullName.takeIf { it.isNotBlank() },
-                            "#${pr.number}",
-                            reviewRequestedLabel.takeIf { pr.isReviewRequested },
-                        ).joinToString(" · ")
-                        append(base)
-                        if (!isMinimalistUi && pr.sourceBranch.isNotBlank()) {
-                            if (base.isNotEmpty()) append(" · ")
-                            withStyle(SpanStyle(fontFamily = LitHubMonoFamily)) {
-                                append(pr.sourceBranch)
+                val metaSubtitle =
+                    remember(
+                        pr.repoFullName,
+                        pr.number,
+                        pr.sourceBranch,
+                        pr.isReviewRequested,
+                        isMinimalistUi,
+                        reviewRequestedLabel,
+                    ) {
+                        buildAnnotatedString {
+                            val base = listOfNotNull(
+                                pr.repoFullName.takeIf { it.isNotBlank() },
+                                "#${pr.number}",
+                                reviewRequestedLabel.takeIf { pr.isReviewRequested },
+                            ).joinToString(" · ")
+                            append(base)
+                            if (!isMinimalistUi && pr.sourceBranch.isNotBlank()) {
+                                if (base.isNotEmpty()) append(" · ")
+                                withStyle(SpanStyle(fontFamily = LitHubMonoFamily)) {
+                                    append(pr.sourceBranch)
+                                }
                             }
                         }
                     }
-                }
                 Text(
                     text = metaSubtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -1691,7 +1733,8 @@ private fun ActivePrRow(
                         val (ciLabel, ciTone) = when (pr.checks.status) {
                             CheckStatus.PASSING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.OPEN
                             CheckStatus.FAILING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.CLOSED
-                            CheckStatus.RUNNING, CheckStatus.PENDING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.INFO
+                            CheckStatus.RUNNING, CheckStatus.PENDING ->
+                                "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.INFO
                         }
                         LitHubStatusPill(label = ciLabel, tone = ciTone)
                     }
@@ -1699,7 +1742,9 @@ private fun ActivePrRow(
                 }
             }
 
-            if (pr.checks.total > 0 && (pr.checks.status == CheckStatus.RUNNING || pr.checks.status == CheckStatus.PENDING)) {
+            if (pr.checks.total > 0 &&
+                (pr.checks.status == CheckStatus.RUNNING || pr.checks.status == CheckStatus.PENDING)
+            ) {
                 val progressFraction = (pr.checks.passed.toFloat() / pr.checks.total.toFloat()).coerceIn(0f, 1f)
 
                 Row(
@@ -1836,11 +1881,7 @@ private fun FollowingEventRow(
 }
 
 @Composable
-private fun ActivityEventRow(
-    event: ActivityEvent,
-    onActorClick: () -> Unit,
-    onClick: () -> Unit,
-) {
+private fun ActivityEventRow(event: ActivityEvent, onActorClick: () -> Unit, onClick: () -> Unit) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val formattedSummary = remember(
@@ -1990,13 +2031,7 @@ private fun TodayQuickActionSheetContent(
 }
 
 @Composable
-private fun QuickActionRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
+private fun QuickActionRow(icon: ImageVector, iconTint: Color, title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2368,7 +2403,15 @@ private fun CreateRepoSheetContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(stringResource(if (isCreating) R.string.today_creating else R.string.today_create_repo_action))
+                        Text(
+                            stringResource(
+                                if (isCreating) {
+                                    R.string.today_creating
+                                } else {
+                                    R.string.today_create_repo_action
+                                },
+                            ),
+                        )
                     }
                 }
             }
@@ -2545,7 +2588,11 @@ private fun FollowingFeedFilterSheetContent(
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
                         }
@@ -2632,11 +2679,7 @@ private fun FollowingFeedFilterSheetContent(
 }
 
 @Composable
-private fun MutedChipGroup(
-    label: String,
-    items: List<String>,
-    onRemove: (String) -> Unit,
-) {
+private fun MutedChipGroup(label: String, items: List<String>, onRemove: (String) -> Unit) {
     val extended = LitHubTheme.extendedColors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -2737,11 +2780,7 @@ private fun FollowingEventMuteSheetContent(
 }
 
 @Composable
-private fun MuteActionRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
+private fun MuteActionRow(title: String, subtitle: String, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Column(
         modifier = Modifier
@@ -2782,7 +2821,15 @@ private fun PinnedReposSheetContent(
         val q = searchQuery.trim()
         allRepos.filter { repo ->
             repo.id !in pinnedIds &&
-                (q.isEmpty() || repo.fullName.contains(q, ignoreCase = true) || repo.description.contains(q, ignoreCase = true))
+                (
+                    q.isEmpty() ||
+                        repo.fullName.contains(
+                            q,
+                            ignoreCase =
+                            true,
+                        ) ||
+                        repo.description.contains(q, ignoreCase = true)
+                    )
         }
     }
 
@@ -2947,7 +2994,13 @@ private fun PinnedReposSheetContent(
 
             if (availableRepos.isEmpty()) {
                 Text(
-                    text = stringResource(if (searchQuery.isBlank()) R.string.today_all_cached_pinned else R.string.today_no_matching_repos),
+                    text = stringResource(
+                        if (searchQuery.isBlank()) {
+                            R.string.today_all_cached_pinned
+                        } else {
+                            R.string.today_no_matching_repos
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -3298,7 +3351,13 @@ private fun TrackedMaintainedReposSheet(
                                 } else {
                                     LitHubIcons.CheckBoxOutlineBlank
                                 },
-                                contentDescription = stringResource(if (isWatched) R.string.today_watched_cd else R.string.today_not_watched_cd),
+                                contentDescription = stringResource(
+                                    if (isWatched) {
+                                        R.string.today_watched_cd
+                                    } else {
+                                        R.string.today_not_watched_cd
+                                    },
+                                ),
                                 tint = if (isWatched) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -3411,10 +3470,7 @@ internal fun TrackedKindHeaderAction(
 }
 
 @Composable
-internal fun PinnedReposHeaderAction(
-    isUsingPinnedRepos: Boolean,
-    onClick: () -> Unit,
-) {
+internal fun PinnedReposHeaderAction(isUsingPinnedRepos: Boolean, onClick: () -> Unit) {
     LitHubInlineAction(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 8.dp),

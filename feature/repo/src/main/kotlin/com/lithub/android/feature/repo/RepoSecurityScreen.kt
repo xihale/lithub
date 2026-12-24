@@ -1,10 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -32,10 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -43,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,21 +53,20 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.SecurityAlertItem
-import androidx.compose.runtime.Immutable
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -83,6 +78,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 @Immutable
 data class RepoSecurityUiState(
@@ -98,9 +94,7 @@ data class RepoSecurityUiState(
 )
 
 @HiltViewModel
-class RepoSecurityViewModel @Inject constructor(
-    private val repository: LitHubRepository,
-) : ViewModel() {
+class RepoSecurityViewModel @Inject constructor(private val repository: LitHubRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RepoSecurityUiState())
     val uiState: StateFlow<RepoSecurityUiState> = _uiState.asStateFlow()
@@ -171,7 +165,8 @@ class RepoSecurityViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             hasLoaded = true,
-                            isPermissionOrDisabledError = if (preserveExisting) it.isPermissionOrDisabledError else isPermissionOrDisabled,
+                            isPermissionOrDisabledError =
+                            if (preserveExisting) it.isPermissionOrDisabledError else isPermissionOrDisabled,
                             errorMessage = if (preserveExisting) {
                                 it.errorMessage
                             } else if (isPermissionOrDisabled) {
@@ -214,11 +209,7 @@ private fun isDependabotPermissionOrDisabledError(error: Throwable): Boolean {
 }
 
 @Composable
-fun RepoSecuritySheet(
-    owner: String,
-    repo: String,
-    onDismiss: () -> Unit,
-) {
+fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
     val viewModel: RepoSecurityViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -293,7 +284,7 @@ fun RepoSecuritySheet(
         },
     ) { _ ->
         Column(modifier = Modifier.fillMaxSize()) {
-                if (uiState.alerts.isNotEmpty()) {
+            if (uiState.alerts.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -406,11 +397,7 @@ private fun normalizeSeverityKey(severity: String): String = when (severity.trim
 }
 
 @Composable
-private fun SecuritySeverityFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun SecuritySeverityFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     LitHubFilterChip(
         selected = selected,
         onClick = onClick,
@@ -426,11 +413,7 @@ private fun SecuritySeverityFilterChip(
 }
 
 @Composable
-private fun DependabotPermissionState(
-    message: String,
-    onOpenGitHub: () -> Unit,
-    onRetry: () -> Unit,
-) {
+private fun DependabotPermissionState(message: String, onOpenGitHub: () -> Unit, onRetry: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Column(
         modifier = Modifier
@@ -495,11 +478,7 @@ private fun DependabotPermissionState(
 }
 
 @Composable
-private fun SecurityAlertRow(
-    alert: SecurityAlertItem,
-    fallbackUrl: String,
-    onOpenInGitHub: (String) -> Unit,
-) {
+private fun SecurityAlertRow(alert: SecurityAlertItem, fallbackUrl: String, onOpenInGitHub: (String) -> Unit) {
     val extended = LitHubTheme.extendedColors
     val targetUrl = alert.htmlUrl.ifBlank { fallbackUrl }
 
@@ -631,10 +610,7 @@ private fun SecurityAlertRow(
 }
 
 @Composable
-private fun SeverityPill(
-    severity: String,
-    modifier: Modifier = Modifier,
-) {
+private fun SeverityPill(severity: String, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val normalized = normalizeSeverityKey(severity)
     val label = normalized.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }

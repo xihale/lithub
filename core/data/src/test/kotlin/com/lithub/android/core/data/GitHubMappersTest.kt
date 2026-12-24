@@ -1,5 +1,9 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.network.GitHubCommitAuthorDto
 import com.lithub.android.core.network.GitHubCommitDto
 import com.lithub.android.core.network.GitHubCommitInnerDto
@@ -26,10 +30,6 @@ import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.GitHubWorkflowJobsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.RepoPermissionsDto
-import com.lithub.android.core.database.NotificationEntity
-import com.lithub.android.core.model.CheckStatus
-import com.lithub.android.core.model.NotificationReason
-import com.lithub.android.core.model.PrCheckSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -173,7 +173,10 @@ class GitHubMappersTest {
             description = "Snippet",
             public = false,
             comments = 2,
-            files = mapOf("Main.kt" to GitHubGistFileDto(filename = "Main.kt", language = "Kotlin", size = 42, content = "fun main() {}")),
+            files = mapOf(
+                "Main.kt" to
+                    GitHubGistFileDto(filename = "Main.kt", language = "Kotlin", size = 42, content = "fun main() {}"),
+            ),
         ).toGistSummary()
         assertFalse(gist.isPublic)
         assertEquals(1, gist.files.size)
@@ -184,7 +187,14 @@ class GitHubMappersTest {
             tagName = "v2.0.0",
             name = "",
             prerelease = true,
-            assets = listOf(GitHubReleaseAssetDto(name = "app.apk", size = 1024, downloadCount = 50, browserDownloadUrl = "https://example/app.apk")),
+            assets = listOf(
+                GitHubReleaseAssetDto(
+                    name = "app.apk",
+                    size = 1024,
+                    downloadCount = 50,
+                    browserDownloadUrl = "https://example/app.apk",
+                ),
+            ),
         ).toReleaseItem()
         assertEquals("v2.0.0", release.name)
         assertTrue(release.isPrerelease)
@@ -698,13 +708,14 @@ class GitHubMappersTest {
         assertTrue(mappedCrossRef.referenceIsPullRequest)
         assertEquals("closed", mappedCrossRef.referenceState)
 
+        val sha = "dac2c24fc1f51df9e6facb11170a6d9f269b34d8"
         val referenced = Json.parseToJsonElement(
             """
             {
               "event": "referenced",
               "actor": { "login": "D4vidDf" },
-              "commit_id": "dac2c24fc1f51df9e6facb11170a6d9f269b34d8",
-              "commit_url": "https://api.github.com/repos/D4vidDf/HyperBridge/commits/dac2c24fc1f51df9e6facb11170a6d9f269b34d8"
+              "commit_id": "$sha",
+              "commit_url": "https://api.github.com/repos/D4vidDf/HyperBridge/commits/$sha"
             }
             """.trimIndent(),
         ) as JsonObject

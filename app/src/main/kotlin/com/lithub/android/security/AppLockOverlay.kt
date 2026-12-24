@@ -30,11 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.lithub.android.R
@@ -49,11 +49,7 @@ internal const val DEVICE_CREDENTIAL_AUTHENTICATOR =
     BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
 @Composable
-fun AppLockOverlay(
-    activity: FragmentActivity,
-    onUnlocked: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -164,10 +160,8 @@ internal sealed interface BiometricAuthAction {
     data object BypassNoCredentialsEnrolled : BiometricAuthAction
 }
 
-internal fun resolveBiometricAuthAction(
-    canAuthenticate: (Int) -> Int,
-): BiometricAuthAction {
-    return when (canAuthenticate(ALLOWED_AUTHENTICATORS)) {
+internal fun resolveBiometricAuthAction(canAuthenticate: (Int) -> Int): BiometricAuthAction =
+    when (canAuthenticate(ALLOWED_AUTHENTICATORS)) {
         BiometricManager.BIOMETRIC_SUCCESS -> {
             BiometricAuthAction.Authenticate(ALLOWED_AUTHENTICATORS)
         }
@@ -242,17 +236,14 @@ internal fun resolveBiometricAuthAction(
             )
         }
     }
-}
 
 private fun fallbackToDeviceCredentialOrFailClosed(
     canAuthenticate: (Int) -> Int,
     errorMessage: String,
-): BiometricAuthAction {
-    return if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
-        BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
-    } else {
-        BiometricAuthAction.FailClosed(errorMessage)
-    }
+): BiometricAuthAction = if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
+    BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
+} else {
+    BiometricAuthAction.FailClosed(errorMessage)
 }
 
 internal fun launchBiometricPrompt(
@@ -268,11 +259,7 @@ internal fun launchBiometricPrompt(
     }
 }
 
-fun launchBiometricPrompt(
-    activity: FragmentActivity,
-    onSuccess: () -> Unit,
-    onError: (String) -> Unit,
-) {
+fun launchBiometricPrompt(activity: FragmentActivity, onSuccess: () -> Unit, onError: (String) -> Unit) {
     val biometricManager = BiometricManager.from(activity)
     launchBiometricPrompt(
         canAuthenticate = biometricManager::canAuthenticate,

@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubClipboardTest {
-
     @Test
     fun `sanitizeClipboardPayload returns original text when within limit`() {
         val (payload, truncated) = sanitizeClipboardPayload("https://github.com/xihale/lithub", maxChars = 64)
@@ -47,17 +46,18 @@ class LitHubClipboardTest {
         var writtenPayload: String? = null
         var writtenSensitive: Boolean? = null
 
-        val result = copyToClipboardInternal(
-            clipboard = Any(),
-            label = "Gist file",
-            text = "abcdefghij",
-            maxChars = 6,
-            sensitive = false,
-        ) { _, label, payload, sensitive ->
-            writtenLabel = label
-            writtenPayload = payload
-            writtenSensitive = sensitive
-        }
+        val result =
+            copyToClipboardInternal(
+                clipboard = Any(),
+                label = "Gist file",
+                text = "abcdefghij",
+                maxChars = 6,
+                sensitive = false,
+            ) { _, label, payload, sensitive ->
+                writtenLabel = label
+                writtenPayload = payload
+                writtenSensitive = sensitive
+            }
 
         assertEquals(ClipboardCopyResult(copied = true, truncated = true), result)
         assertEquals("Gist file", writtenLabel)
@@ -69,14 +69,15 @@ class LitHubClipboardTest {
     fun `copyToClipboardInternal preserves sensitive flag when copying sensitive text`() {
         var writtenSensitive: Boolean? = null
 
-        val result = copyToClipboardInternal(
-            clipboard = Any(),
-            label = "logs",
-            text = "secret-token",
-            sensitive = true,
-        ) { _, _, _, sensitive ->
-            writtenSensitive = sensitive
-        }
+        val result =
+            copyToClipboardInternal(
+                clipboard = Any(),
+                label = "logs",
+                text = "secret-token",
+                sensitive = true,
+            ) { _, _, _, sensitive ->
+                writtenSensitive = sensitive
+            }
 
         assertEquals(ClipboardCopyResult(copied = true, truncated = false), result)
         assertEquals(true, writtenSensitive)
@@ -86,14 +87,15 @@ class LitHubClipboardTest {
     fun `copyToClipboardInternal returns not copied when ClipboardManager is unavailable`() {
         var writerInvoked = false
 
-        val result = copyToClipboardInternal<Any>(
-            clipboard = null,
-            label = "Repository URL",
-            text = "https://github.com/xihale/lithub",
-            sensitive = false,
-        ) { _, _, _, _ ->
-            writerInvoked = true
-        }
+        val result =
+            copyToClipboardInternal<Any>(
+                clipboard = null,
+                label = "Repository URL",
+                text = "https://github.com/xihale/lithub",
+                sensitive = false,
+            ) { _, _, _, _ ->
+                writerInvoked = true
+            }
 
         assertEquals(ClipboardCopyResult(copied = false, truncated = false), result)
         assertFalse(writerInvoked)
@@ -101,15 +103,16 @@ class LitHubClipboardTest {
 
     @Test
     fun `copyToClipboardInternal catches write exceptions and reports failure safely`() {
-        val result = copyToClipboardInternal(
-            clipboard = Any(),
-            label = "Commit SHA",
-            text = "1234567890",
-            maxChars = 7,
-            sensitive = false,
-        ) { _, _, _, _ ->
-            throw SecurityException("Clipboard write denied")
-        }
+        val result =
+            copyToClipboardInternal(
+                clipboard = Any(),
+                label = "Commit SHA",
+                text = "1234567890",
+                maxChars = 7,
+                sensitive = false,
+            ) { _, _, _, _ ->
+                throw SecurityException("Clipboard write denied")
+            }
 
         assertEquals(ClipboardCopyResult(copied = false, truncated = true), result)
     }

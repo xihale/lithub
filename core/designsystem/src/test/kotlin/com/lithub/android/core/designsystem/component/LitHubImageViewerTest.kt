@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubImageViewerTest {
-
     @Test
     fun `isImageFilePath recognizes raster and svg extensions ignoring query and fragment`() {
         assertTrue(isImageFilePath("docs/screenshot.png"))
@@ -95,18 +94,20 @@ class LitHubImageViewerTest {
         val openedLinks = mutableListOf<String>()
         val openedUsers = mutableListOf<String>()
         val previewed = mutableListOf<MediaPreviewRequest>()
-        val fallback = object : UriHandler {
-            override fun openUri(uri: String) {
-                openedLinks += "fallback:$uri"
+        val fallback =
+            object : UriHandler {
+                override fun openUri(uri: String) {
+                    openedLinks += "fallback:$uri"
+                }
             }
-        }
 
-        val handler = createMarkdownUriHandler(
-            onLinkClick = { openedLinks += it },
-            onUserClick = { openedUsers += it },
-            fallbackUriHandler = fallback,
-            onImagePreview = { previewed += it },
-        )
+        val handler =
+            createMarkdownUriHandler(
+                onLinkClick = { openedLinks += it },
+                onUserClick = { openedUsers += it },
+                fallbackUriHandler = fallback,
+                onImagePreview = { previewed += it },
+            )
 
         handler.openUri("https://example.com/demo.png")
         handler.openUri("https://github.com/org/repo/blob/main/docs/flow.svg")

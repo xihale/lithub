@@ -65,5 +65,4 @@ fun GitHubError.resolve(context: Context): String = when (this) {
 /**
  * Convenience helper to classify a [Throwable] and immediately resolve it to a localized string.
  */
-fun Throwable?.toLocalizedErrorMessage(context: Context): String =
-    GitHubErrorFormatter.classify(this).resolve(context)
+fun Throwable?.toLocalizedErrorMessage(context: Context): String = GitHubErrorFormatter.classify(this).resolve(context)

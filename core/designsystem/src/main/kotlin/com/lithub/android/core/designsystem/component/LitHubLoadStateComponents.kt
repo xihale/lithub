@@ -50,7 +50,8 @@ fun LitHubInlineStatusPill(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -68,7 +69,8 @@ fun LitHubInlineStatusPill(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .weight(1f)
                         .padding(vertical = 8.dp),
                 )
@@ -77,7 +79,8 @@ fun LitHubInlineStatusPill(
                         onClick = onRetry,
                         shape = RectangleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.textButtonColors(
+                        colors =
+                        ButtonDefaults.textButtonColors(
                             containerColor = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.primary,
                         ),
@@ -85,7 +88,8 @@ fun LitHubInlineStatusPill(
                     ) {
                         Text(
                             text = retryLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style =
+                            MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -114,13 +118,15 @@ fun LitHubSectionErrorRow(
     val extended = LitHubTheme.extendedColors
 
     Column(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background),
     ) {
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         Row(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -135,7 +141,8 @@ fun LitHubSectionErrorRow(
                     imageVector = LitHubIcons.ErrorOutline,
                     contentDescription = null,
                     tint = extended.coral,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .padding(top = 2.dp)
                         .size(18.dp),
                 )
@@ -164,7 +171,8 @@ fun LitHubSectionErrorRow(
                     onClick = onRetry,
                     shape = RectangleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.textButtonColors(
+                    colors =
+                    ButtonDefaults.textButtonColors(
                         containerColor = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.primary,
                     ),
@@ -172,7 +180,8 @@ fun LitHubSectionErrorRow(
                 ) {
                     Text(
                         text = retryLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style =
+                        MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         maxLines = 1,

@@ -9,50 +9,50 @@ import java.nio.charset.StandardCharsets
  * to [LitHubRoute] navigation destinations.
  */
 object GitHubDeepLinkParser {
-
     private val SUPPORTED_SCHEMES = setOf("https", "http")
     private val SUPPORTED_HOSTS = setOf("github.com", "www.github.com")
 
     /**
      * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
      */
-    val RESERVED_TOP_LEVEL_PATHS: Set<String> = setOf(
-        "notifications",
-        "settings",
-        "explore",
-        "search",
-        "login",
-        "signup",
-        "marketplace",
-        "sponsors",
-        "orgs",
-        "topics",
-        "trending",
-        "features",
-        "pricing",
-        "about",
-        "account",
-        "apps",
-        "codespaces",
-        "collections",
-        "contact",
-        "copilot",
-        "customer-stories",
-        "discussions",
-        "enterprise",
-        "events",
-        "issues",
-        "join",
-        "logout",
-        "new",
-        "organizations",
-        "pulls",
-        "readme",
-        "security",
-        "sessions",
-        "team",
-        "users",
-    )
+    val RESERVED_TOP_LEVEL_PATHS: Set<String> =
+        setOf(
+            "notifications",
+            "settings",
+            "explore",
+            "search",
+            "login",
+            "signup",
+            "marketplace",
+            "sponsors",
+            "orgs",
+            "topics",
+            "trending",
+            "features",
+            "pricing",
+            "about",
+            "account",
+            "apps",
+            "codespaces",
+            "collections",
+            "contact",
+            "copilot",
+            "customer-stories",
+            "discussions",
+            "enterprise",
+            "events",
+            "issues",
+            "join",
+            "logout",
+            "new",
+            "organizations",
+            "pulls",
+            "readme",
+            "security",
+            "sessions",
+            "team",
+            "users",
+        )
 
     fun parse(rawUrl: String?): LitHubRoute? {
         val trimmed = rawUrl?.trim().orEmpty()
@@ -66,10 +66,11 @@ object GitHubDeepLinkParser {
         if (host !in SUPPORTED_HOSTS) return null
 
         val rawPath = uri.rawPath.orEmpty()
-        val segments = rawPath
-            .split('/')
-            .filter { it.isNotEmpty() }
-            .map { decodeSegment(it) }
+        val segments =
+            rawPath
+                .split('/')
+                .filter { it.isNotEmpty() }
+                .map { decodeSegment(it) }
 
         if (segments.isEmpty()) return null
 
@@ -145,20 +146,23 @@ object GitHubDeepLinkParser {
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
                 when {
-                    segments.size == 4 -> LitHubRoute.PrDetail(
-                        repoFullName = repoFullName,
-                        number = number,
-                        targetCommentId = parseCommentId(uri.fragment),
-                    )
-                    segments.size == 5 && (
-                        segments[4].equals("files", ignoreCase = true) ||
-                            segments[4].equals("changes", ignoreCase = true)
-                        ) ->
+                    segments.size == 4 ->
+                        LitHubRoute.PrDetail(
+                            repoFullName = repoFullName,
+                            number = number,
+                            targetCommentId = parseCommentId(uri.fragment),
+                        )
+                    segments.size == 5 &&
+                        (
+                            segments[4].equals("files", ignoreCase = true) ||
+                                segments[4].equals("changes", ignoreCase = true)
+                            ) ->
                         LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
-                    segments.size == 6 && (
-                        segments[4].equals("files", ignoreCase = true) ||
-                            segments[4].equals("changes", ignoreCase = true)
-                        ) -> {
+                    segments.size == 6 &&
+                        (
+                            segments[4].equals("files", ignoreCase = true) ||
+                                segments[4].equals("changes", ignoreCase = true)
+                            ) -> {
                         val range = parseCommitRange(segments[5])
                         if (range != null) {
                             LitHubRoute.DiffReview(
@@ -259,13 +263,14 @@ object GitHubDeepLinkParser {
 
     private fun parseCommentId(rawFragment: String?): Long? {
         val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val idPart = when {
-            fragment.startsWith("issuecomment-", ignoreCase = true) ->
-                fragment.substring("issuecomment-".length)
-            fragment.startsWith("discussion_r", ignoreCase = true) ->
-                fragment.substring("discussion_r".length)
-            else -> return null
-        }
+        val idPart =
+            when {
+                fragment.startsWith("issuecomment-", ignoreCase = true) ->
+                    fragment.substring("issuecomment-".length)
+                fragment.startsWith("discussion_r", ignoreCase = true) ->
+                    fragment.substring("discussion_r".length)
+                else -> return null
+            }
         if (idPart.isEmpty() || !idPart.all { it.isDigit() }) return null
         return idPart.toLongOrNull()?.takeIf { it > 0L }
     }
@@ -273,7 +278,12 @@ object GitHubDeepLinkParser {
     private val LINE_ANCHOR_REGEX = Regex("^L(\\d+)(?:-L(\\d+))?$", RegexOption.IGNORE_CASE)
 
     private fun parseLineAnchor(fragment: String?): Pair<Int, Int?>? {
-        val cleaned = fragment?.trim()?.removePrefix("#")?.trim().orEmpty()
+        val cleaned =
+            fragment
+                ?.trim()
+                ?.removePrefix("#")
+                ?.trim()
+                .orEmpty()
         if (cleaned.isEmpty()) return null
         val match = LINE_ANCHOR_REGEX.matchEntire(cleaned) ?: return null
         val start = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
@@ -284,11 +294,12 @@ object GitHubDeepLinkParser {
     }
 
     private fun parseCommitRange(segment: String): Pair<String, String>? {
-        val separator = when {
-            "..." in segment -> "..."
-            ".." in segment -> ".."
-            else -> return null
-        }
+        val separator =
+            when {
+                "..." in segment -> "..."
+                ".." in segment -> ".."
+                else -> return null
+            }
         val parts = segment.split(separator)
         if (parts.size != 2) return null
         val base = parts[0].trim()
@@ -298,16 +309,12 @@ object GitHubDeepLinkParser {
         return base to head
     }
 
-    private fun isValidCommitRef(ref: String): Boolean {
-        return ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
-    }
+    private fun isValidCommitRef(ref: String): Boolean = ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
 
-    private fun decodeSegment(segment: String): String {
-        return runCatching {
-            // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)
-            URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8.name())
-        }.getOrDefault(segment)
-    }
+    private fun decodeSegment(segment: String): String = runCatching {
+        // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)
+        URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+    }.getOrDefault(segment)
 
     private fun extractQueryParam(rawQuery: String?, key: String): String? {
         if (rawQuery.isNullOrBlank()) return null
@@ -315,9 +322,10 @@ object GitHubDeepLinkParser {
             if (pair.isEmpty()) continue
             val idx = pair.indexOf('=')
             val rawName = if (idx >= 0) pair.substring(0, idx) else pair
-            val name = runCatching {
-                URLDecoder.decode(rawName, StandardCharsets.UTF_8.name())
-            }.getOrDefault(rawName)
+            val name =
+                runCatching {
+                    URLDecoder.decode(rawName, StandardCharsets.UTF_8.name())
+                }.getOrDefault(rawName)
             if (name == key) {
                 val rawValue = if (idx >= 0) pair.substring(idx + 1) else ""
                 return runCatching {

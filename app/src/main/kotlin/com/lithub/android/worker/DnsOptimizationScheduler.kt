@@ -14,39 +14,42 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DnsOptimizationScheduler @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) {
+class DnsOptimizationScheduler
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
     fun schedulePeriodicRefresh(
         intervalMinutes: Int = DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
         replaceExisting: Boolean = false,
     ) {
-        val clampedMinutes = intervalMinutes
-            .coerceAtLeast(DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
-            .toLong()
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
-            .build()
+        val clampedMinutes =
+            intervalMinutes
+                .coerceAtLeast(DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+                .toLong()
+        val constraints =
+            Constraints
+                .Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
 
-        val request = PeriodicWorkRequestBuilder<DnsOptimizationWorker>(
-            clampedMinutes,
-            TimeUnit.MINUTES,
-        )
-            .setConstraints(constraints)
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                BACKOFF_DELAY_MINUTES,
+        val request =
+            PeriodicWorkRequestBuilder<DnsOptimizationWorker>(
+                clampedMinutes,
                 TimeUnit.MINUTES,
-            )
-            .addTag(WORK_TAG)
-            .build()
+            ).setConstraints(constraints)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    BACKOFF_DELAY_MINUTES,
+                    TimeUnit.MINUTES,
+                ).addTag(WORK_TAG)
+                .build()
 
-        val policy = if (replaceExisting) {
-            ExistingPeriodicWorkPolicy.UPDATE
-        } else {
-            ExistingPeriodicWorkPolicy.KEEP
-        }
+        val policy =
+            if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.UPDATE
+            } else {
+                ExistingPeriodicWorkPolicy.KEEP
+            }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_WORK_NAME,
             policy,

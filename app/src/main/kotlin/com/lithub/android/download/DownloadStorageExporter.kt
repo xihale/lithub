@@ -22,20 +22,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DownloadStorageExporter @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) : DownloadFileExporter {
-
-    suspend fun inspectExistingFile(
-        fileName: String,
-        expectedSha256: String?,
-    ): ExistingDownloadConflict? = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            inspectViaMediaStore(fileName, expectedSha256)
-        } else {
-            inspectLegacy(fileName, expectedSha256)
+class DownloadStorageExporter
+@Inject
+constructor(@param:ApplicationContext private val context: Context) :
+    DownloadFileExporter {
+    suspend fun inspectExistingFile(fileName: String, expectedSha256: String?): ExistingDownloadConflict? =
+        withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                inspectViaMediaStore(fileName, expectedSha256)
+            } else {
+                inspectLegacy(fileName, expectedSha256)
+            }
         }
-    }
 
     override suspend fun export(
         partFile: File,
@@ -52,35 +50,35 @@ class DownloadStorageExporter @Inject constructor(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun inspectViaMediaStore(
-        fileName: String,
-        expectedSha256: String?,
-    ): ExistingDownloadConflict? {
+    private fun inspectViaMediaStore(fileName: String, expectedSha256: String?): ExistingDownloadConflict? {
         val resolver = context.contentResolver
-        val projection = arrayOf(
-            MediaStore.Downloads._ID,
-            MediaStore.Downloads.SIZE,
-        )
+        val projection =
+            arrayOf(
+                MediaStore.Downloads._ID,
+                MediaStore.Downloads.SIZE,
+            )
         val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.IS_PENDING} = 0"
         val selectionArgs = arrayOf(fileName)
         val sortOrder = "${MediaStore.Downloads.DATE_MODIFIED} DESC"
 
-        val match = runCatching {
-            resolver.query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                sortOrder,
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
-                val id = cursor.getLong(idCol)
-                val size = cursor.getLong(sizeCol)
-                ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id) to size
-            }
-        }.getOrNull() ?: return null
+        val match =
+            runCatching {
+                resolver
+                    .query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        projection,
+                        selection,
+                        selectionArgs,
+                        sortOrder,
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) return@use null
+                        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                        val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                        val id = cursor.getLong(idCol)
+                        val size = cursor.getLong(sizeCol)
+                        ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id) to size
+                    }
+            }.getOrNull() ?: return null
 
         val (uri, sizeBytes) = match
         if (expectedSha256.isNullOrBlank()) {
@@ -93,11 +91,12 @@ class DownloadStorageExporter @Inject constructor(
             )
         }
 
-        val localSha256 = runCatching {
-            resolver.openInputStream(uri)?.use { input ->
-                DownloadHashUtils.computeSha256Hex(input)
-            }
-        }.getOrNull()
+        val localSha256 =
+            runCatching {
+                resolver.openInputStream(uri)?.use { input ->
+                    DownloadHashUtils.computeSha256Hex(input)
+                }
+            }.getOrNull()
 
         return ExistingDownloadConflict(
             fileName = fileName,
@@ -111,10 +110,7 @@ class DownloadStorageExporter @Inject constructor(
     }
 
     @Suppress("DEPRECATION")
-    private fun inspectLegacy(
-        fileName: String,
-        expectedSha256: String?,
-    ): ExistingDownloadConflict? {
+    private fun inspectLegacy(fileName: String, expectedSha256: String?): ExistingDownloadConflict? {
         val targetDir = resolveLegacyDownloadDir()
         val existing = File(targetDir, fileName)
         if (!existing.isFile) return null
@@ -129,9 +125,10 @@ class DownloadStorageExporter @Inject constructor(
             )
         }
 
-        val localSha256 = runCatching {
-            DownloadHashUtils.computeSha256Hex(existing)
-        }.getOrNull()
+        val localSha256 =
+            runCatching {
+                DownloadHashUtils.computeSha256Hex(existing)
+            }.getOrNull()
 
         return ExistingDownloadConflict(
             fileName = fileName,
@@ -155,30 +152,37 @@ class DownloadStorageExporter @Inject constructor(
         if (overwriteExisting) {
             val existingUri = findMediaStoreUriByName(fileName)
             if (existingUri != null) {
-                val overwritten = runCatching {
-                    resolver.openOutputStream(existingUri, "wt")?.use { out ->
-                        partFile.inputStream().use { input ->
-                            input.copyTo(out, bufferSize = 32 * 1024)
-                        }
-                    } ?: throw IOException("Failed to open existing MediaStore stream")
-                    existingUri.toString()
-                }.onFailure { error ->
-                    Timber.w(error, "Could not overwrite MediaStore entry %s in place; falling back to new entry", existingUri)
-                }.getOrNull()
+                val overwritten =
+                    runCatching {
+                        resolver.openOutputStream(existingUri, "wt")?.use { out ->
+                            partFile.inputStream().use { input ->
+                                input.copyTo(out, bufferSize = 32 * 1024)
+                            }
+                        } ?: throw IOException("Failed to open existing MediaStore stream")
+                        existingUri.toString()
+                    }.onFailure { error ->
+                        Timber.w(
+                            error,
+                            "Could not overwrite MediaStore entry %s in place; falling back to new entry",
+                            existingUri,
+                        )
+                    }.getOrNull()
                 if (overwritten != null) {
                     return overwritten
                 }
             }
         }
 
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("Failed to create MediaStore entry for $fileName")
+        val values =
+            ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+        val uri =
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Failed to create MediaStore entry for $fileName")
 
         try {
             resolver.openOutputStream(uri)?.use { out ->
@@ -187,9 +191,10 @@ class DownloadStorageExporter @Inject constructor(
                 }
             } ?: throw IOException("Failed to open MediaStore output stream for $fileName")
 
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
-            }
+            val publishValues =
+                ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }
             resolver.update(uri, publishValues, null, null)
             return uri.toString()
         } catch (e: Exception) {
@@ -204,32 +209,30 @@ class DownloadStorageExporter @Inject constructor(
         val projection = arrayOf(MediaStore.Downloads._ID)
         val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.IS_PENDING} = 0"
         return runCatching {
-            resolver.query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                arrayOf(fileName),
-                "${MediaStore.Downloads.DATE_MODIFIED} DESC",
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
-                ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
-            }
+            resolver
+                .query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    arrayOf(fileName),
+                    "${MediaStore.Downloads.DATE_MODIFIED} DESC",
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
+                    ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                }
         }.getOrNull()
     }
 
     @Suppress("DEPRECATION")
-    private fun exportLegacy(
-        partFile: File,
-        fileName: String,
-        overwriteExisting: Boolean,
-    ): String {
+    private fun exportLegacy(partFile: File, fileName: String, overwriteExisting: Boolean): String {
         val targetDir = resolveLegacyDownloadDir()
-        val destFile = if (overwriteExisting) {
-            File(targetDir, fileName)
-        } else {
-            resolveUniqueFile(targetDir, fileName)
-        }
+        val destFile =
+            if (overwriteExisting) {
+                File(targetDir, fileName)
+            } else {
+                resolveUniqueFile(targetDir, fileName)
+            }
         partFile.inputStream().use { input ->
             destFile.outputStream().use { output ->
                 input.copyTo(output, bufferSize = 32 * 1024)
@@ -268,11 +271,12 @@ class DownloadStorageExporter @Inject constructor(
             return serverMime
         }
         val ext = fileName.substringAfterLast('.', "").lowercase()
-        val fromExt = if (ext.isNotEmpty()) {
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-        } else {
-            null
-        }
+        val fromExt =
+            if (ext.isNotEmpty()) {
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            } else {
+                null
+            }
         return fromExt ?: serverMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
     }
 }

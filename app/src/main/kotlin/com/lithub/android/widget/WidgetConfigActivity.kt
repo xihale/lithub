@@ -65,7 +65,6 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class WidgetConfigActivity : AppCompatActivity() {
-
     @Inject
     lateinit var repository: LitHubRepository
 
@@ -82,30 +81,35 @@ class WidgetConfigActivity : AppCompatActivity() {
             appLockManager = appLockManager,
             expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
         ) { appWidgetId, darkTheme ->
-            val allRepos by repository.observeAllRepos()
+            val allRepos by repository
+                .observeAllRepos()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
-            val pinnedRepoIds by repository.observePinnedRepoIds()
+            val pinnedRepoIds by repository
+                .observePinnedRepoIds()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
-            val pinnedRepos = remember(allRepos, pinnedRepoIds) {
-                LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
-            }
+            val pinnedRepos =
+                remember(allRepos, pinnedRepoIds) {
+                    LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
+                }
 
             var selectedRepoFullName by remember { mutableStateOf<String?>(null) }
             var isSaving by remember { mutableStateOf(false) }
 
             LaunchedEffect(appWidgetId) {
-                selectedRepoFullName = runCatching {
-                    userPreferencesDataStore.getWidgetRepo(appWidgetId)
-                }.getOrNull()
+                selectedRepoFullName =
+                    runCatching {
+                        userPreferencesDataStore.getWidgetRepo(appWidgetId)
+                    }.getOrNull()
             }
 
-            val displayRepos = remember(pinnedRepos, allRepos) {
-                LitHubWidgetLogic.selectDisplayRepos(
-                    pinned = pinnedRepos,
-                    all = allRepos,
-                    limit = 50,
-                )
-            }
+            val displayRepos =
+                remember(pinnedRepos, allRepos) {
+                    LitHubWidgetLogic.selectDisplayRepos(
+                        pinned = pinnedRepos,
+                        all = allRepos,
+                        limit = 50,
+                    )
+                }
 
             WidgetConfigScreen(
                 selectedRepoFullName = selectedRepoFullName,
@@ -129,17 +133,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
     }
 
-    private fun isOwnedSpotlightWidgetId(appWidgetId: Int): Boolean =
-        isOwnedAppWidgetId(
-            appWidgetManager = AppWidgetManager.getInstance(this),
-            appWidgetId = appWidgetId,
-            expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
-        )
+    private fun isOwnedSpotlightWidgetId(appWidgetId: Int): Boolean = isOwnedAppWidgetId(
+        appWidgetManager = AppWidgetManager.getInstance(this),
+        appWidgetId = appWidgetId,
+        expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
+    )
 
-    internal fun saveSelectionAndFinish(
-        appWidgetId: Int,
-        selectedRepoFullName: String?,
-    ) {
+    internal fun saveSelectionAndFinish(appWidgetId: Int, selectedRepoFullName: String?) {
         if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
             setResult(Activity.RESULT_CANCELED)
             finish()
@@ -154,8 +154,9 @@ class WidgetConfigActivity : AppCompatActivity() {
             runCatching {
                 val normalized = selectedRepoFullName?.let(LitHubWidgetLogic::normalizeOwnerRepo)
                 userPreferencesDataStore.setWidgetRepo(appWidgetId, normalized)
-                val glanceId = GlanceAppWidgetManager(this@WidgetConfigActivity)
-                    .getGlanceIdBy(appWidgetId)
+                val glanceId =
+                    GlanceAppWidgetManager(this@WidgetConfigActivity)
+                        .getGlanceIdBy(appWidgetId)
                 RepoSpotlightWidget().update(this@WidgetConfigActivity, glanceId)
             }
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -182,22 +183,24 @@ private fun WidgetConfigScreen(
     var manualInput by remember(selectedRepoFullName) {
         mutableStateOf(selectedRepoFullName.orEmpty())
     }
-    val normalizedInput = remember(manualInput) {
-        LitHubWidgetLogic.normalizeOwnerRepo(manualInput)
-    }
+    val normalizedInput =
+        remember(manualInput) {
+            LitHubWidgetLogic.normalizeOwnerRepo(manualInput)
+        }
     val isManualValid = normalizedInput != null
     val activeRepoName = selectedRepoFullName ?: displayRepos.firstOrNull()?.fullName
-    val previewRepo = remember(activeRepoName, pinnedRepos, allRepos) {
-        if (!activeRepoName.isNullOrBlank()) {
-            LitHubWidgetLogic.resolveConfiguredRepo(
-                configuredRepoFullName = activeRepoName,
-                pinned = pinnedRepos,
-                all = allRepos,
-            )
-        } else {
-            null
+    val previewRepo =
+        remember(activeRepoName, pinnedRepos, allRepos) {
+            if (!activeRepoName.isNullOrBlank()) {
+                LitHubWidgetLogic.resolveConfiguredRepo(
+                    configuredRepoFullName = activeRepoName,
+                    pinned = pinnedRepos,
+                    all = allRepos,
+                )
+            } else {
+                null
+            }
         }
-    }
 
     WidgetConfigScaffold(
         title = stringResource(R.string.widget_spotlight_config_title),
@@ -258,7 +261,8 @@ private fun WidgetConfigScreen(
         )
 
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
@@ -278,7 +282,8 @@ private fun WidgetConfigScreen(
                     },
                     isError = manualInput.isNotBlank() && !isManualValid,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
+                    keyboardActions =
+                    KeyboardActions(
                         onDone = {
                             val normalized = normalizedInput
                             if (normalized != null && !isSaving) {
@@ -298,7 +303,8 @@ private fun WidgetConfigScreen(
                     },
                     enabled = isManualValid && !isSaving,
                     shape = LitHubControlShape,
-                    elevation = ButtonDefaults.buttonElevation(
+                    elevation =
+                    ButtonDefaults.buttonElevation(
                         defaultElevation = 0.dp,
                         pressedElevation = 0.dp,
                         disabledElevation = 0.dp,
@@ -307,7 +313,8 @@ private fun WidgetConfigScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.widget_config_apply),
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style =
+                        MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
                     )
@@ -330,8 +337,9 @@ private fun WidgetConfigScreen(
             WidgetConfigEdgeHairline()
             Column(modifier = Modifier.fillMaxWidth()) {
                 displayRepos.forEachIndexed { index, repo ->
-                    val isSelected = selectedRepoFullName != null &&
-                        selectedRepoFullName.equals(repo.fullName, ignoreCase = true)
+                    val isSelected =
+                        selectedRepoFullName != null &&
+                            selectedRepoFullName.equals(repo.fullName, ignoreCase = true)
                     RepoOptionRow(
                         repo = repo,
                         isSelected = isSelected,
@@ -354,15 +362,11 @@ private fun WidgetConfigScreen(
 }
 
 @Composable
-private fun RepoOptionRow(
-    repo: RepoSummary,
-    isSelected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
+private fun RepoOptionRow(repo: RepoSummary, isSelected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) {
+        targetValue =
+        if (isSelected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
             Color.Transparent
@@ -372,7 +376,8 @@ private fun RepoOptionRow(
     )
 
     Row(
-        modifier = Modifier
+        modifier =
+        Modifier
             .fillMaxWidth()
             .background(containerColor)
             .clickable(enabled = enabled, onClick = onClick)
@@ -383,11 +388,13 @@ private fun RepoOptionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = repo.fullName,
-                style = MaterialTheme.typography.titleSmall.copy(
+                style =
+                MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
                 ),
-                color = if (isSelected) {
+                color =
+                if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -412,13 +419,15 @@ private fun RepoOptionRow(
             ) {
                 if (repo.primaryLanguage.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val dotColor = if (repo.languageColorHex != 0L) {
-                            Color(repo.languageColorHex)
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        }
+                        val dotColor =
+                            if (repo.languageColorHex != 0L) {
+                                Color(repo.languageColorHex)
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            }
                         Box(
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
                                 .background(dotColor),
@@ -459,5 +468,4 @@ private fun RepoOptionRow(
     }
 }
 
-internal fun isValidOwnerRepo(input: String): Boolean =
-    LitHubWidgetLogic.isValidOwnerRepo(input)
+internal fun isValidOwnerRepo(input: String): Boolean = LitHubWidgetLogic.isValidOwnerRepo(input)

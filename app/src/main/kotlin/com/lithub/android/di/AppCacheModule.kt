@@ -14,9 +14,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class CoilImageCacheCleaner @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) : ImageCacheCleaner {
+class CoilImageCacheCleaner
+@Inject
+constructor(@param:ApplicationContext private val context: Context) :
+    ImageCacheCleaner {
     override suspend fun clear() {
         withContext(Dispatchers.IO) {
             runCatching {
@@ -39,7 +40,5 @@ class CoilImageCacheCleaner @Inject constructor(
 abstract class AppCacheModule {
     @Binds
     @Singleton
-    abstract fun bindImageCacheCleaner(
-        impl: CoilImageCacheCleaner,
-    ): ImageCacheCleaner
+    abstract fun bindImageCacheCleaner(impl: CoilImageCacheCleaner): ImageCacheCleaner
 }

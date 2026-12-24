@@ -1,11 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
-
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -83,14 +78,15 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
-import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -98,16 +94,17 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.model.WorkflowSummary
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 // --- 6. Actions / Workflow Runs Sheet ---
 
@@ -183,507 +180,520 @@ internal fun RepoActionsScreen(
             isRefreshing = state.isRefreshing,
             onRefresh = { onRefresh(selectedActionsTab) },
             topBar = {
-            when {
-                selectedJob != null -> {
-                    val jobSubtitle = listOfNotNull(
-                        formatWorkflowDuration(selectedJob.durationSeconds),
-                        selectedJob.runnerName?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column {
-                                Text(
-                                    text = selectedJob.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (jobSubtitle.isNotBlank()) {
+                when {
+                    selectedJob != null -> {
+                        val jobSubtitle = listOfNotNull(
+                            formatWorkflowDuration(selectedJob.durationSeconds),
+                            selectedJob.runnerName?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
+                        LitHubTopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = onNavigateUp) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ArrowBack,
+                                        contentDescription = stringResource(R.string.repo_back_cd),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            },
+                            title = {
+                                Column {
                                     Text(
-                                        text = jobSubtitle,
-                                        style = LitHubMetaTextStyle.tabularNumbers(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = selectedJob.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (jobSubtitle.isNotBlank()) {
+                                        Text(
+                                            text = jobSubtitle,
+                                            style = LitHubMetaTextStyle.tabularNumbers(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        actions = {
-                            IconButton(
-                                onClick = { wrapLogs = !wrapLogs },
-                                colors = if (wrapLogs) {
-                                    IconButtonDefaults.iconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    IconButtonDefaults.iconButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.WrapText,
-                                    contentDescription = if (wrapLogs) "Disable line wrap" else "Wrap lines",
-                                )
-                            }
-                            if (!state.jobLogs.isNullOrEmpty()) {
+                            },
+                            actions = {
                                 IconButton(
-                                    onClick = { onCopyLogs(state.jobLogs) },
+                                    onClick = { wrapLogs = !wrapLogs },
+                                    colors = if (wrapLogs) {
+                                        IconButtonDefaults.iconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        IconButtonDefaults.iconButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
                                 ) {
                                     Icon(
-                                        imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = "Copy logs",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        imageVector = LitHubIcons.WrapText,
+                                        contentDescription = if (wrapLogs) "Disable line wrap" else "Wrap lines",
                                     )
                                 }
-                            }
-                            if (browserUrl.isNotBlank()) {
-                                IconButton(
-                                    onClick = { onOpenUrl(browserUrl) },
-                                ) {
+                                if (!state.jobLogs.isNullOrEmpty()) {
+                                    IconButton(
+                                        onClick = { onCopyLogs(state.jobLogs) },
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.ContentCopy,
+                                            contentDescription = "Copy logs",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (browserUrl.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { onOpenUrl(browserUrl) },
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.OpenInNew,
+                                            contentDescription = "Open in browser",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    selectedRun == null && directRunId != null -> {
+                        LitHubTopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = onNavigateUp) {
                                     Icon(
-                                        imageVector = LitHubIcons.OpenInNew,
-                                        contentDescription = "Open in browser",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        imageVector = LitHubIcons.ArrowBack,
+                                        contentDescription = stringResource(R.string.repo_back_cd),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                            }
-                        },
-                    )
-                }
-
-                selectedRun == null && directRunId != null -> {
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = "Workflow Run #$directRunId",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-
-                selectedRun != null -> {
-                    val runTitle = selectedRun.displayTitle.ifBlank { selectedRun.name }
-                    val runSubtitle = listOfNotNull(
-                        selectedRun.name.takeIf { it.isNotBlank() },
-                        selectedRun.runNumber.takeIf { it > 0 }?.let { "#$it" },
-                    ).joinToString(" ")
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column {
+                            },
+                            title = {
                                 Text(
-                                    text = runTitle,
+                                    text = "Workflow Run #$directRunId",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (runSubtitle.isNotBlank()) {
+                            },
+                        )
+                    }
+
+                    selectedRun != null -> {
+                        val runTitle = selectedRun.displayTitle.ifBlank { selectedRun.name }
+                        val runSubtitle = listOfNotNull(
+                            selectedRun.name.takeIf { it.isNotBlank() },
+                            selectedRun.runNumber.takeIf { it > 0 }?.let { "#$it" },
+                        ).joinToString(" ")
+                        LitHubTopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = onNavigateUp) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ArrowBack,
+                                        contentDescription = stringResource(R.string.repo_back_cd),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            },
+                            title = {
+                                Column {
                                     Text(
-                                        text = runSubtitle,
+                                        text = runTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (runSubtitle.isNotBlank()) {
+                                        Text(
+                                            text = runSubtitle,
+                                            style = LitHubMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            },
+                            actions = {
+                                if (canManageActions) {
+                                    WorkflowRunActionMenuButton(
+                                        run = selectedRun,
+                                        isActionInProgress = state.isPerformingRunAction &&
+                                            state.activeRunActionId == selectedRun.id,
+                                        enabled = !state.isPerformingRunAction,
+                                        onCancelRun = { onCancelRun(selectedRun) },
+                                        onRerunAll = { onRerunAll(selectedRun) },
+                                        onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
+                                    )
+                                }
+                                if (selectedRun.htmlUrl.isNotBlank()) {
+                                    IconButton(onClick = { onOpenUrl(selectedRun.htmlUrl) }) {
+                                        Icon(
+                                            imageVector = LitHubIcons.OpenInNew,
+                                            contentDescription = "Open in browser",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    else -> {
+                        LitHubTopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = onNavigateUp) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ArrowBack,
+                                        contentDescription = stringResource(R.string.repo_back_cd),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            },
+                            title = {
+                                Column {
+                                    Text(
+                                        text = "Actions",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = repoFullName,
                                         style = LitHubMetaTextStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                            }
-                        },
-                        actions = {
-                            if (canManageActions) {
-                                WorkflowRunActionMenuButton(
-                                    run = selectedRun,
-                                    isActionInProgress = state.isPerformingRunAction &&
-                                        state.activeRunActionId == selectedRun.id,
-                                    enabled = !state.isPerformingRunAction,
-                                    onCancelRun = { onCancelRun(selectedRun) },
-                                    onRerunAll = { onRerunAll(selectedRun) },
-                                    onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
-                                )
-                            }
-                            if (selectedRun.htmlUrl.isNotBlank()) {
-                                IconButton(onClick = { onOpenUrl(selectedRun.htmlUrl) }) {
-                                    Icon(
-                                        imageVector = LitHubIcons.OpenInNew,
-                                        contentDescription = "Open in browser",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-
-                else -> {
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column {
-                                Text(
-                                    text = "Actions",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = repoFullName,
-                                    style = LitHubMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        actions = {
-                            if (canManageActions) {
-                                FilledTonalButton(
-                                    onClick = onOpenDispatchSheet,
-                                    shape = LitHubControlShape,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                    modifier = Modifier.padding(end = 12.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.PlayCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Run workflow",
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        },
-    ) { _ ->
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            when {
-                selectedJob != null -> {
-                    val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
-                    when {
-                        state.isLoadingLogs && state.jobLogs == null -> LitHubListSkeleton(itemCount = 8)
-                        state.logsError != null && state.jobLogs == null -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                LitHubErrorState(
-                                    error = state.logsError,
-                                    onRetry = onRetryJobLogs,
-                                )
-                                if (browserUrl.isNotBlank()) {
-                                    TextButton(onClick = { onOpenUrl(browserUrl) }) {
+                            },
+                            actions = {
+                                if (canManageActions) {
+                                    FilledTonalButton(
+                                        onClick = onOpenDispatchSheet,
+                                        shape = LitHubControlShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        ),
+                                        modifier = Modifier.padding(end = 12.dp),
+                                    ) {
                                         Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
+                                            imageVector = LitHubIcons.PlayCircle,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Open in browser",
+                                            text = "Run workflow",
                                             style = MaterialTheme.typography.labelLarge,
                                         )
                                     }
                                 }
-                            }
-                        }
-                        state.jobLogs.isNullOrBlank() -> Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        ) {
-                            LitHubEmptyState(
-                                title = "No logs available",
-                                subtitle = "This job has no log output to display.",
-                                icon = LitHubIcons.Description,
-                            )
-                        }
-                        else -> {
-                            WorkflowJobLogsViewer(
-                                logs = state.jobLogs,
-                                wrapLines = wrapLogs,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            )
-                        }
+                            },
+                        )
                     }
                 }
-
-                selectedRun == null && directRunId != null -> {
-                    LitHubListSkeleton(itemCount = 6)
-                }
-
-                selectedRun != null -> {
-                    val matchedWorkflowPath = remember(selectedRun.name, state.workflows) {
-                        state.workflows.firstOrNull {
-                            it.name.equals(selectedRun.name, ignoreCase = true)
-                        }?.path?.takeIf { it.isNotBlank() }
-                    }
-                    WorkflowRunDetailContent(
-                        run = selectedRun,
-                        jobs = state.jobs,
-                        isLoading = state.isLoadingJobs,
-                        errorMessage = state.jobsError,
-                        artifacts = state.artifacts,
-                        isLoadingArtifacts = state.isLoadingArtifacts,
-                        artifactsError = state.artifactsError,
-                        downloadingArtifactId = state.downloadingArtifactId,
-                        workflowPath = matchedWorkflowPath,
-                        canManageActions = canManageActions,
-                        isPerformingRunAction = state.isPerformingRunAction &&
-                            state.activeRunActionId == selectedRun.id,
-                        navBarBottom = navBarBottom,
-                        onRetry = onRetryJobs,
-                        onOpenJobLogs = onOpenJobLogs,
-                        onOpenUrl = onOpenUrl,
-                        onCancelRun = { onCancelRun(selectedRun) },
-                        onRerunAll = { onRerunAll(selectedRun) },
-                        onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
-                        onViewWorkflowYaml = onViewWorkflowYaml,
-                        onDownloadArtifact = onDownloadArtifact,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
-                }
-
-                else -> {
-                    LitHubSegmentedControl(
-                        options = listOf(
-                            "Runs",
-                            if (state.workflows.isNotEmpty()) "Workflows (${state.workflows.size})" else "Workflows",
-                        ),
-                        selectedIndex = selectedActionsTab,
-                        onSelect = { selectedActionsTab = it },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-
-                    if (selectedActionsTab == 1) {
+            },
+        ) { _ ->
+            Column(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                when {
+                    selectedJob != null -> {
+                        val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
                         when {
-                            state.isLoadingWorkflows && state.workflows.isEmpty() -> LitHubListSkeleton(itemCount = 5)
-                            state.workflowsError != null && state.workflows.isEmpty() -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            ) {
-                                LitHubErrorState(
-                                    error = state.workflowsError,
-                                    onRetry = onRetryWorkflows,
-                                )
-                            }
-                            state.workflows.isEmpty() -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            ) {
-                                LitHubEmptyState(
-                                    title = "No workflows found",
-                                    subtitle = "Workflow YAML files under .github/workflows will appear here.",
-                                    icon = LitHubIcons.Code,
-                                )
-                            }
-                            else -> {
-                                LazyColumn(
+                            state.isLoadingLogs && state.jobLogs == null -> LitHubListSkeleton(itemCount = 8)
+                            state.logsError != null && state.jobLogs == null -> {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .weight(1f),
-                                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = state.workflows,
-                                        key = { _, workflow -> workflow.id },
-                                        contentType = { _, _ -> "workflow_definition" },
-                                    ) { index, workflow ->
-                                        WorkflowDefinitionRow(
-                                            workflow = workflow,
-                                            onSelectWorkflow = {
-                                                onWorkflowFilterChange(workflow.id)
-                                                selectedActionsTab = 0
-                                            },
-                                            onViewYaml = {
-                                                if (workflow.path.isNotBlank()) {
-                                                    onViewWorkflowYaml(workflow.path)
-                                                }
-                                            },
-                                        )
-                                        if (index < state.workflows.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        WorkflowRunsFilterBar(
-                            state = state,
-                            defaultBranch = defaultBranch,
-                            activeBranch = activeBranch,
-                            onWorkflowFilterChange = onWorkflowFilterChange,
-                            onBranchFilterChange = onBranchFilterChange,
-                            onStatusFilterChange = onStatusFilterChange,
-                            onEventFilterChange = onEventFilterChange,
-                            onActorFilterChange = onActorFilterChange,
-                            onClearFilters = onClearFilters,
-                        )
-                        LitHubHairlineDivider()
-
-                        when {
-                            state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                            state.errorMessage != null && state.runs.isEmpty() -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            ) {
-                                LitHubErrorState(
-                                    error = state.errorMessage,
-                                    onRetry = onRetry,
-                                )
-                            }
-                            state.runs.isEmpty() -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
+                                        .padding(16.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    LitHubEmptyState(
-                                        title = if (state.hasActiveFilters) {
-                                            "No matching workflow runs"
-                                        } else {
-                                            "No workflow runs"
-                                        },
-                                        subtitle = if (state.hasActiveFilters) {
-                                            "Try adjusting or clearing the active run filters."
-                                        } else {
-                                            "GitHub Actions workflow runs for this repository will appear here."
-                                        },
-                                        icon = LitHubIcons.PlayCircle,
+                                    LitHubErrorState(
+                                        error = state.logsError,
+                                        onRetry = onRetryJobLogs,
                                     )
-                                    if (state.hasActiveFilters) {
-                                        FilledTonalButton(
-                                            onClick = onClearFilters,
-                                            shape = LitHubControlShape,
-                                        ) {
+                                    if (browserUrl.isNotBlank()) {
+                                        TextButton(onClick = { onOpenUrl(browserUrl) }) {
+                                            Icon(
+                                                imageVector = LitHubIcons.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Clear filters",
+                                                text = "Open in browser",
                                                 style = MaterialTheme.typography.labelLarge,
                                             )
                                         }
                                     }
                                 }
                             }
+                            state.jobLogs.isNullOrBlank() -> Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            ) {
+                                LitHubEmptyState(
+                                    title = "No logs available",
+                                    subtitle = "This job has no log output to display.",
+                                    icon = LitHubIcons.Description,
+                                )
+                            }
                             else -> {
-                                val runsListState = rememberLazyListState()
-                                LaunchedEffect(
-                                    runsListState,
-                                    state.runs.size,
-                                    state.hasMore,
-                                    state.isLoading,
-                                    state.isLoadingMore,
-                                ) {
-                                    if (!state.hasMore || state.isLoading || state.isLoadingMore || state.runs.isEmpty()) {
-                                        return@LaunchedEffect
-                                    }
-                                    snapshotFlow {
-                                        val lastVisible = runsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                        lastVisible >= (state.runs.size - 4).coerceAtLeast(0)
-                                    }
-                                        .distinctUntilChanged()
-                                        .collect { nearBottom ->
-                                            if (nearBottom) {
-                                                onLoadMore()
-                                            }
-                                        }
-                                }
-                                LazyColumn(
-                                    state = runsListState,
+                                WorkflowJobLogsViewer(
+                                    logs = state.jobLogs,
+                                    wrapLines = wrapLogs,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
-                                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    selectedRun == null && directRunId != null -> {
+                        LitHubListSkeleton(itemCount = 6)
+                    }
+
+                    selectedRun != null -> {
+                        val matchedWorkflowPath = remember(selectedRun.name, state.workflows) {
+                            state.workflows.firstOrNull {
+                                it.name.equals(selectedRun.name, ignoreCase = true)
+                            }?.path?.takeIf { it.isNotBlank() }
+                        }
+                        WorkflowRunDetailContent(
+                            run = selectedRun,
+                            jobs = state.jobs,
+                            isLoading = state.isLoadingJobs,
+                            errorMessage = state.jobsError,
+                            artifacts = state.artifacts,
+                            isLoadingArtifacts = state.isLoadingArtifacts,
+                            artifactsError = state.artifactsError,
+                            downloadingArtifactId = state.downloadingArtifactId,
+                            workflowPath = matchedWorkflowPath,
+                            canManageActions = canManageActions,
+                            isPerformingRunAction = state.isPerformingRunAction &&
+                                state.activeRunActionId == selectedRun.id,
+                            navBarBottom = navBarBottom,
+                            onRetry = onRetryJobs,
+                            onOpenJobLogs = onOpenJobLogs,
+                            onOpenUrl = onOpenUrl,
+                            onCancelRun = { onCancelRun(selectedRun) },
+                            onRerunAll = { onRerunAll(selectedRun) },
+                            onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
+                            onViewWorkflowYaml = onViewWorkflowYaml,
+                            onDownloadArtifact = onDownloadArtifact,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        )
+                    }
+
+                    else -> {
+                        LitHubSegmentedControl(
+                            options = listOf(
+                                "Runs",
+                                if (state.workflows.isNotEmpty()) {
+                                    "Workflows (${state.workflows.size})"
+                                } else {
+                                    "Workflows"
+                                },
+                            ),
+                            selectedIndex = selectedActionsTab,
+                            onSelect = { selectedActionsTab = it },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+
+                        if (selectedActionsTab == 1) {
+                            when {
+                                state.isLoadingWorkflows && state.workflows.isEmpty() -> LitHubListSkeleton(
+                                    itemCount =
+                                    5,
+                                )
+                                state.workflowsError != null && state.workflows.isEmpty() -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
                                 ) {
-                                    itemsIndexed(
-                                        items = state.runs,
-                                        key = { index, run -> run.id.ifBlank { "run_$index" } },
-                                        contentType = { _, _ -> "workflow_run" },
-                                    ) { index, run ->
-                                        WorkflowRunRow(
-                                            run = run,
-                                            canManageActions = canManageActions,
-                                            isActionInProgress = state.isPerformingRunAction &&
-                                                state.activeRunActionId == run.id,
-                                            actionsEnabled = !state.isPerformingRunAction,
-                                            onCancelRun = { onCancelRun(run) },
-                                            onRerunAll = { onRerunAll(run) },
-                                            onRerunFailedJobs = { onRerunFailedJobs(run) },
-                                            onClick = { onOpenRun(run) },
-                                        )
-                                        if (index < state.runs.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                    LitHubErrorState(
+                                        error = state.workflowsError,
+                                        onRetry = onRetryWorkflows,
+                                    )
+                                }
+                                state.workflows.isEmpty() -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                ) {
+                                    LitHubEmptyState(
+                                        title = "No workflows found",
+                                        subtitle = "Workflow YAML files under .github/workflows will appear here.",
+                                        icon = LitHubIcons.Code,
+                                    )
+                                }
+                                else -> {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                                    ) {
+                                        itemsIndexed(
+                                            items = state.workflows,
+                                            key = { _, workflow -> workflow.id },
+                                            contentType = { _, _ -> "workflow_definition" },
+                                        ) { index, workflow ->
+                                            WorkflowDefinitionRow(
+                                                workflow = workflow,
+                                                onSelectWorkflow = {
+                                                    onWorkflowFilterChange(workflow.id)
+                                                    selectedActionsTab = 0
+                                                },
+                                                onViewYaml = {
+                                                    if (workflow.path.isNotBlank()) {
+                                                        onViewWorkflowYaml(workflow.path)
+                                                    }
+                                                },
+                                            )
+                                            if (index < state.workflows.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                            }
                                         }
                                     }
-                                    if (state.isLoadingMore) {
-                                        item(key = "runs_loading_more") {
-                                            LitHubPaginationLoadingFooter()
+                                }
+                            }
+                        } else {
+                            WorkflowRunsFilterBar(
+                                state = state,
+                                defaultBranch = defaultBranch,
+                                activeBranch = activeBranch,
+                                onWorkflowFilterChange = onWorkflowFilterChange,
+                                onBranchFilterChange = onBranchFilterChange,
+                                onStatusFilterChange = onStatusFilterChange,
+                                onEventFilterChange = onEventFilterChange,
+                                onActorFilterChange = onActorFilterChange,
+                                onClearFilters = onClearFilters,
+                            )
+                            LitHubHairlineDivider()
+
+                            when {
+                                state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                                state.errorMessage != null && state.runs.isEmpty() -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                ) {
+                                    LitHubErrorState(
+                                        error = state.errorMessage,
+                                        onRetry = onRetry,
+                                    )
+                                }
+                                state.runs.isEmpty() -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        LitHubEmptyState(
+                                            title = if (state.hasActiveFilters) {
+                                                "No matching workflow runs"
+                                            } else {
+                                                "No workflow runs"
+                                            },
+                                            subtitle = if (state.hasActiveFilters) {
+                                                "Try adjusting or clearing the active run filters."
+                                            } else {
+                                                "GitHub Actions workflow runs for this repository will appear here."
+                                            },
+                                            icon = LitHubIcons.PlayCircle,
+                                        )
+                                        if (state.hasActiveFilters) {
+                                            FilledTonalButton(
+                                                onClick = onClearFilters,
+                                                shape = LitHubControlShape,
+                                            ) {
+                                                Text(
+                                                    text = "Clear filters",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    val runsListState = rememberLazyListState()
+                                    LaunchedEffect(
+                                        runsListState,
+                                        state.runs.size,
+                                        state.hasMore,
+                                        state.isLoading,
+                                        state.isLoadingMore,
+                                    ) {
+                                        if (!state.hasMore ||
+                                            state.isLoading ||
+                                            state.isLoadingMore ||
+                                            state.runs.isEmpty()
+                                        ) {
+                                            return@LaunchedEffect
+                                        }
+                                        snapshotFlow {
+                                            val lastVisible =
+                                                runsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                            lastVisible >= (state.runs.size - 4).coerceAtLeast(0)
+                                        }
+                                            .distinctUntilChanged()
+                                            .collect { nearBottom ->
+                                                if (nearBottom) {
+                                                    onLoadMore()
+                                                }
+                                            }
+                                    }
+                                    LazyColumn(
+                                        state = runsListState,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                                    ) {
+                                        itemsIndexed(
+                                            items = state.runs,
+                                            key = { index, run -> run.id.ifBlank { "run_$index" } },
+                                            contentType = { _, _ -> "workflow_run" },
+                                        ) { index, run ->
+                                            WorkflowRunRow(
+                                                run = run,
+                                                canManageActions = canManageActions,
+                                                isActionInProgress = state.isPerformingRunAction &&
+                                                    state.activeRunActionId == run.id,
+                                                actionsEnabled = !state.isPerformingRunAction,
+                                                onCancelRun = { onCancelRun(run) },
+                                                onRerunAll = { onRerunAll(run) },
+                                                onRerunFailedJobs = { onRerunFailedJobs(run) },
+                                                onClick = { onOpenRun(run) },
+                                            )
+                                            if (index < state.runs.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                        if (state.isLoadingMore) {
+                                            item(key = "runs_loading_more") {
+                                                LitHubPaginationLoadingFooter()
+                                            }
                                         }
                                     }
                                 }
@@ -693,25 +703,24 @@ internal fun RepoActionsScreen(
                 }
             }
         }
-    }
 
-    if (state.isDispatchSheetOpen) {
-        DispatchWorkflowSheetContent(
-            repoFullName = repoFullName,
-            defaultBranch = defaultBranch.ifBlank { "main" },
-            activeBranch = activeBranch,
-            workflows = state.workflows,
-            isLoadingWorkflows = state.isLoadingWorkflows,
-            workflowsError = state.workflowsError,
-            branches = state.dispatchBranches,
-            isLoadingBranches = state.isLoadingDispatchBranches,
-            isSubmitting = state.isDispatchingWorkflow,
-            onRetryWorkflows = onRetryWorkflows,
-            onViewWorkflowYaml = onViewWorkflowYaml,
-            onCancel = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
-            onSubmit = onDispatchWorkflow,
-        )
-    }
+        if (state.isDispatchSheetOpen) {
+            DispatchWorkflowSheetContent(
+                repoFullName = repoFullName,
+                defaultBranch = defaultBranch.ifBlank { "main" },
+                activeBranch = activeBranch,
+                workflows = state.workflows,
+                isLoadingWorkflows = state.isLoadingWorkflows,
+                workflowsError = state.workflowsError,
+                branches = state.dispatchBranches,
+                isLoadingBranches = state.isLoadingDispatchBranches,
+                isSubmitting = state.isDispatchingWorkflow,
+                onRetryWorkflows = onRetryWorkflows,
+                onViewWorkflowYaml = onViewWorkflowYaml,
+                onCancel = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
+                onSubmit = onDispatchWorkflow,
+            )
+        }
     }
 }
 
@@ -1078,11 +1087,7 @@ private fun WorkflowArtifactsSection(
 }
 
 @Composable
-private fun WorkflowDefinitionRow(
-    workflow: WorkflowSummary,
-    onSelectWorkflow: () -> Unit,
-    onViewYaml: () -> Unit,
-) {
+private fun WorkflowDefinitionRow(workflow: WorkflowSummary, onSelectWorkflow: () -> Unit, onViewYaml: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1225,10 +1230,7 @@ private fun WorkflowJobSection(
 }
 
 @Composable
-private fun WorkflowStepRow(
-    step: WorkflowStepItem,
-    onClick: () -> Unit,
-) {
+private fun WorkflowStepRow(step: WorkflowStepItem, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val (statusDesc, statusIcon, statusTint) = workflowJobStatusVisual(step.status, step.conclusion)
     val durationText = formatWorkflowDuration(step.durationSeconds)
@@ -1717,11 +1719,7 @@ private fun WorkflowRunsFilterBar(
 }
 
 @Composable
-private fun WorkflowJobLogsViewer(
-    logs: String,
-    wrapLines: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun WorkflowJobLogsViewer(logs: String, wrapLines: Boolean, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val logListState = rememberLazyListState()
@@ -2349,18 +2347,16 @@ private fun workflowJobStatusVisual(
     }
 }
 
-internal fun isWorkflowRunActive(run: WorkflowRunItem): Boolean =
-    run.status == CheckStatus.RUNNING ||
-        (run.status == CheckStatus.PENDING && run.conclusion.isNullOrBlank())
+internal fun isWorkflowRunActive(run: WorkflowRunItem): Boolean = run.status == CheckStatus.RUNNING ||
+    (run.status == CheckStatus.PENDING && run.conclusion.isNullOrBlank())
 
-internal fun isWorkflowRunFailed(run: WorkflowRunItem): Boolean =
-    run.status == CheckStatus.FAILING ||
-        run.conclusion?.lowercase(Locale.ROOT) in setOf(
-            "failure",
-            "timed_out",
-            "startup_failure",
-            "action_required",
-        )
+internal fun isWorkflowRunFailed(run: WorkflowRunItem): Boolean = run.status == CheckStatus.FAILING ||
+    run.conclusion?.lowercase(Locale.ROOT) in setOf(
+        "failure",
+        "timed_out",
+        "startup_failure",
+        "action_required",
+    )
 
 @Composable
 private fun WorkflowRunActionMenuButton(
@@ -2538,141 +2534,140 @@ private fun DispatchWorkflowSheetContent(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-
-        FlatBranchPickerField(
-            label = "Use workflow from branch",
-            selectedBranch = selectedBranch,
-            branches = branchNames,
-            isLoading = isLoadingBranches,
-            enabled = !isSubmitting,
-            onSelect = { selectedBranch = it },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Text(
-            text = "WORKFLOW",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        when {
-            isLoadingWorkflows && workflows.isEmpty() -> {
-                LitHubListSkeleton(itemCount = 3)
-            }
-
-            workflowsError != null && workflows.isEmpty() -> {
-                LitHubErrorState(
-                    error = workflowsError,
-                    onRetry = onRetryWorkflows,
+                FlatBranchPickerField(
+                    label = "Use workflow from branch",
+                    selectedBranch = selectedBranch,
+                    branches = branchNames,
+                    isLoading = isLoadingBranches,
+                    enabled = !isSubmitting,
+                    onSelect = { selectedBranch = it },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
 
-            workflows.isEmpty() -> {
-                LitHubEmptyState(
-                    title = "No workflows found",
-                    subtitle = "Add a workflow with workflow_dispatch to run it manually.",
-                    icon = LitHubIcons.PlayCircle,
+                Text(
+                    text = "WORKFLOW",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
 
-            else -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .border(
-                            width = 1.dp,
-                            color = extended.cardBorder,
-                            shape = LitHubControlShape,
-                        ),
-                ) {
-                    workflows.forEachIndexed { index, workflow ->
-                        val isSelected = workflow.id == selectedWorkflowId
-                        Row(
+                when {
+                    isLoadingWorkflows && workflows.isEmpty() -> {
+                        LitHubListSkeleton(itemCount = 3)
+                    }
+
+                    workflowsError != null && workflows.isEmpty() -> {
+                        LitHubErrorState(
+                            error = workflowsError,
+                            onRetry = onRetryWorkflows,
+                        )
+                    }
+
+                    workflows.isEmpty() -> {
+                        LitHubEmptyState(
+                            title = "No workflows found",
+                            subtitle = "Add a workflow with workflow_dispatch to run it manually.",
+                            icon = LitHubIcons.PlayCircle,
+                        )
+                    }
+
+                    else -> {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !isSubmitting) { selectedWorkflowId = workflow.id }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .clip(LitHubControlShape)
+                                .border(
+                                    width = 1.dp,
+                                    color = extended.cardBorder,
+                                    shape = LitHubControlShape,
+                                ),
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = workflow.name.ifBlank { workflow.path },
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (workflow.path.isNotBlank()) {
-                                    Text(
-                                        text = workflow.path,
-                                        style = LitHubMonoMetaTextStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (workflow.path.isNotBlank()) {
-                                LitHubIconButton(
-                                    onClick = { onViewWorkflowYaml(workflow.path) },
+                            workflows.forEachIndexed { index, workflow ->
+                                val isSelected = workflow.id == selectedWorkflowId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isSubmitting) { selectedWorkflowId = workflow.id }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Code,
-                                        contentDescription = "View YAML",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = workflow.name.ifBlank { workflow.path },
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (workflow.path.isNotBlank()) {
+                                            Text(
+                                                text = workflow.path,
+                                                style = LitHubMonoMetaTextStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (workflow.path.isNotBlank()) {
+                                        LitHubIconButton(
+                                            onClick = { onViewWorkflowYaml(workflow.path) },
+                                        ) {
+                                            Icon(
+                                                imageVector = LitHubIcons.Code,
+                                                contentDescription = "View YAML",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = LitHubIcons.Check,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
                             }
                         }
                     }
                 }
-            }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = {
-                    val workflowId = selectedWorkflowId ?: return@Button
-                    onSubmit(workflowId, selectedBranch)
-                },
-                enabled = canSubmit,
-                shape = LitHubControlShape,
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = {
+                            val workflowId = selectedWorkflowId ?: return@Button
+                            onSubmit(workflowId, selectedBranch)
+                        },
+                        enabled = canSubmit,
+                        shape = LitHubControlShape,
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("Run workflow")
+                    }
                 }
-                Text("Run workflow")
-            }
-        }
             }
         }
     }
@@ -2772,4 +2767,3 @@ private fun WorkflowRunRow(
         }
     }
 }
-

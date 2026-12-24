@@ -64,7 +64,7 @@ class AppLockManagerTest {
     }
 
     @Test
-    fun `cold start remains unlocked when biometric lock is disabled and enabling in-session does not lock immediately`() {
+    fun `cold start stays unlocked when biometric lock is disabled and enabling in-session does not lock`() {
         var nowMs = 1_000L
         val manager = AppLockManager(elapsedRealtimeProvider = { nowMs })
 

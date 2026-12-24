@@ -24,29 +24,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SearchTouchTargetTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun parsedQualifiersStrip_removeButtonsAreAtLeast48dpAndNonOverlapping() {
         val removed = mutableListOf<String>()
-        val qualifiers = listOf(
-            ParsedSearchQualifier(
-                key = "language",
-                value = "kotlin",
-                rawText = "language:kotlin",
-                startIndex = 0,
-                endIndex = 15,
-            ),
-            ParsedSearchQualifier(
-                key = "is",
-                value = "open",
-                rawText = "is:open",
-                startIndex = 16,
-                endIndex = 23,
-            ),
-        )
+        val qualifiers =
+            listOf(
+                ParsedSearchQualifier(
+                    key = "language",
+                    value = "kotlin",
+                    rawText = "language:kotlin",
+                    startIndex = 0,
+                    endIndex = 15,
+                ),
+                ParsedSearchQualifier(
+                    key = "is",
+                    value = "open",
+                    rawText = "is:open",
+                    startIndex = 16,
+                    endIndex = 23,
+                ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -65,7 +65,9 @@ class SearchTouchTargetTest {
 
         assertFalse(
             "Adjacent qualifier remove buttons must not overlap",
-            firstRemove.fetchSemanticsNode().touchBoundsInRoot
+            firstRemove
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(secondRemove.fetchSemanticsNode().touchBoundsInRoot),
         )
 

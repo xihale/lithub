@@ -16,10 +16,10 @@ import javax.inject.Singleton
  * - `https://api.github.com/{rest}` -> `https://{host}/api/v3/{rest}`
  */
 @Singleton
-class DynamicBaseUrlInterceptor @Inject constructor(
-    private val endpointProvider: GitHubEndpointProvider,
-) : Interceptor {
-
+class DynamicBaseUrlInterceptor
+@Inject
+constructor(private val endpointProvider: GitHubEndpointProvider) :
+    Interceptor {
     constructor() : this(GitHubEndpointProvider.Default)
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -41,31 +41,37 @@ class DynamicBaseUrlInterceptor @Inject constructor(
             return chain.proceed(originalRequest)
         }
 
-        val targetBase = endpointProvider.apiBaseUrl.trim().toHttpUrlOrNull()
-            ?: "https://$activeHost/api/v3/".toHttpUrlOrNull()
-            ?: return chain.proceed(originalRequest)
+        val targetBase =
+            endpointProvider.apiBaseUrl.trim().toHttpUrlOrNull()
+                ?: "https://$activeHost/api/v3/".toHttpUrlOrNull()
+                ?: return chain.proceed(originalRequest)
 
         if (!targetBase.isHttps || targetBase.host.isBlank()) {
             return chain.proceed(originalRequest)
         }
 
         val currentEncodedPath = url.encodedPath
-        val rewrittenEncodedPath = when {
-            currentEncodedPath.equals("/graphql", ignoreCase = true) -> "/api/graphql"
-            currentEncodedPath.startsWith("/api/v3/") || currentEncodedPath == "/api/v3" -> currentEncodedPath
-            else -> "/api/v3$currentEncodedPath"
-        }
+        val rewrittenEncodedPath =
+            when {
+                currentEncodedPath.equals("/graphql", ignoreCase = true) -> "/api/graphql"
+                currentEncodedPath.startsWith("/api/v3/") || currentEncodedPath == "/api/v3" -> currentEncodedPath
+                else -> "/api/v3$currentEncodedPath"
+            }
 
-        val rewrittenUrl = url.newBuilder()
-            .scheme("https")
-            .host(targetBase.host)
-            .port(targetBase.port)
-            .encodedPath(rewrittenEncodedPath)
-            .build()
+        val rewrittenUrl =
+            url
+                .newBuilder()
+                .scheme("https")
+                .host(targetBase.host)
+                .port(targetBase.port)
+                .encodedPath(rewrittenEncodedPath)
+                .build()
 
-        val rewrittenRequest = originalRequest.newBuilder()
-            .url(rewrittenUrl)
-            .build()
+        val rewrittenRequest =
+            originalRequest
+                .newBuilder()
+                .url(rewrittenUrl)
+                .build()
 
         return chain.proceed(rewrittenRequest)
     }

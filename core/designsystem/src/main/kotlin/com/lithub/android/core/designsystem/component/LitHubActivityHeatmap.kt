@@ -24,7 +24,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,10 +39,7 @@ private val CellSize = 11.dp
 private val CellGap = 3.dp
 private val ColumnStep = CellSize + CellGap
 
-internal data class MonthLabelPlacement(
-    val weekIndex: Int,
-    val label: String,
-)
+internal data class MonthLabelPlacement(val weekIndex: Int, val label: String)
 
 internal fun computeMonthLabels(
     calendar: ContributionCalendar,
@@ -60,10 +56,11 @@ internal fun computeMonthLabels(
         if (month != lastMonth) {
             // Avoid overlapping adjacent month labels when a partial week sits at the left edge
             if (weekIndex - lastLabelWeek >= 3) {
-                placements += MonthLabelPlacement(
-                    weekIndex = weekIndex,
-                    label = date.month.getDisplayName(TextStyle.SHORT, locale),
-                )
+                placements +=
+                    MonthLabelPlacement(
+                        weekIndex = weekIndex,
+                        label = date.month.getDisplayName(TextStyle.SHORT, locale),
+                    )
                 lastLabelWeek = weekIndex
             }
             lastMonth = month
@@ -85,11 +82,7 @@ internal fun sundayRowIndex(isoDate: String, fallbackIndex: Int): Int {
     }
 }
 
-private data class HeatmapCell(
-    val col: Int,
-    val row: Int,
-    val level: Int,
-)
+private data class HeatmapCell(val col: Int, val row: Int, val level: Int)
 
 /**
  * Real GitHub 52-week contribution calendar heatmap (Sun-Sat rows, horizontally scrollable,
@@ -106,36 +99,38 @@ fun LitHubContributionHeatmap(
     val extended = LitHubTheme.extendedColors
     val emptyColor = extended.surfaceInset
     val accent = extended.emerald
-    val levelColors = remember(emptyColor, accent, extended.isDark) {
-        listOf(
-            emptyColor,
-            accent.copy(alpha = if (extended.isDark) 0.30f else 0.25f),
-            accent.copy(alpha = if (extended.isDark) 0.52f else 0.48f),
-            accent.copy(alpha = if (extended.isDark) 0.76f else 0.74f),
-            accent,
-        )
-    }
+    val levelColors =
+        remember(emptyColor, accent, extended.isDark) {
+            listOf(
+                emptyColor,
+                accent.copy(alpha = if (extended.isDark) 0.30f else 0.25f),
+                accent.copy(alpha = if (extended.isDark) 0.52f else 0.48f),
+                accent.copy(alpha = if (extended.isDark) 0.76f else 0.74f),
+                accent,
+            )
+        }
 
     val activeLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val weekCount = calendar.weeks.size
     val totalWidth = ColumnStep * weekCount - CellGap
     val totalHeight = ColumnStep * 7 - CellGap
     val monthLabels = remember(calendar, activeLocale) { computeMonthLabels(calendar, activeLocale) }
-    val cells = remember(calendar) {
-        buildList {
-            calendar.weeks.forEachIndexed { col, days ->
-                days.forEachIndexed { fallbackRow, day ->
-                    add(
-                        HeatmapCell(
-                            col = col,
-                            row = sundayRowIndex(day.date, fallbackRow),
-                            level = day.level.coerceIn(0, 4),
-                        ),
-                    )
+    val cells =
+        remember(calendar) {
+            buildList {
+                calendar.weeks.forEachIndexed { col, days ->
+                    days.forEachIndexed { fallbackRow, day ->
+                        add(
+                            HeatmapCell(
+                                col = col,
+                                row = sundayRowIndex(day.date, fallbackRow),
+                                level = day.level.coerceIn(0, 4),
+                            ),
+                        )
+                    }
                 }
             }
         }
-    }
     val scrollState = rememberScrollState()
 
     LaunchedEffect(weekCount, scrollState.maxValue) {
@@ -146,13 +141,15 @@ fun LitHubContributionHeatmap(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .horizontalScroll(scrollState),
         ) {
             if (monthLabels.isNotEmpty()) {
                 Box(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .width(totalWidth)
                         .height(16.dp),
                 ) {
@@ -170,7 +167,8 @@ fun LitHubContributionHeatmap(
             }
 
             Canvas(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .width(totalWidth)
                     .height(totalHeight),
             ) {
@@ -197,7 +195,8 @@ fun LitHubContributionHeatmap(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(
+                    text =
+                    stringResource(
                         R.string.designsystem_heatmap_contributions_last_year,
                         formatCompactCount(calendar.totalContributions),
                     ),

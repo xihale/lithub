@@ -21,8 +21,6 @@ import java.net.InetAddress
 import java.net.Socket
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLParameters
-import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlin.reflect.KClass
 
@@ -140,7 +138,9 @@ class NetworkAccelerationTest {
                 if (url.startsWith("https://223.5.5.5")) {
                     null // simulate primary failure -> should fall back to 1.12.12.12
                 } else {
-                    """{"Status":0,"Answer":[{"name":"raw.githubusercontent.com.","type":1,"TTL":60,"data":"185.199.108.133"},{"name":"raw.githubusercontent.com.","type":1,"TTL":60,"data":"185.199.110.133"}]}"""
+                    """{"Status":0,"Answer":[{"name":"raw.githubusercontent.com.","type":1,"TTL":60,""" +
+                        """"data":"185.199.108.133"},{"name":"raw.githubusercontent.com.","type":1,"TTL":60,""" +
+                        """"data":"185.199.110.133"}]}"""
                 }
             },
         )
@@ -177,8 +177,7 @@ class NetworkAccelerationTest {
             configProvider = config,
             json = json,
             fallbackDns = object : Dns {
-                override fun lookup(hostname: String): List<InetAddress> =
-                    listOf(InetAddress.getByName("10.0.0.1"))
+                override fun lookup(hostname: String): List<InetAddress> = listOf(InetAddress.getByName("10.0.0.1"))
             },
             dohFetcher = {
                 dohCalled = true
@@ -208,9 +207,15 @@ class NetworkAccelerationTest {
                 return Socket()
             }
             override fun createSocket(host: String, port: Int): Socket = Socket()
-            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+                Socket()
             override fun createSocket(host: InetAddress, port: Int): Socket = Socket()
-            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(
+                address: InetAddress,
+                port: Int,
+                localAddress: InetAddress,
+                localPort: Int,
+            ): Socket = Socket()
         }
 
         val factory = SniDisguiseSocketFactory(delegate = fakeDelegate, configProvider = config)
@@ -244,9 +249,15 @@ class NetworkAccelerationTest {
                 return Socket()
             }
             override fun createSocket(host: String, port: Int): Socket = Socket()
-            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+                Socket()
             override fun createSocket(host: InetAddress, port: Int): Socket = Socket()
-            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(
+                address: InetAddress,
+                port: Int,
+                localAddress: InetAddress,
+                localPort: Int,
+            ): Socket = Socket()
         }
         val factory = SniDisguiseSocketFactory(
             delegate = fakeDelegate,
@@ -290,9 +301,15 @@ class NetworkAccelerationTest {
             override fun getSupportedCipherSuites(): Array<String> = emptyArray()
             override fun createSocket(s: Socket, host: String?, port: Int, autoClose: Boolean): Socket = Socket()
             override fun createSocket(host: String, port: Int): Socket = Socket()
-            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+                Socket()
             override fun createSocket(host: InetAddress, port: Int): Socket = Socket()
-            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(
+                address: InetAddress,
+                port: Int,
+                localAddress: InetAddress,
+                localPort: Int,
+            ): Socket = Socket()
         }
         val factory = SniDisguiseSocketFactory(
             delegate = fakeDelegate,

@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReducedMotionResolverTest {
-
     @Test
     fun `isSystemAnimatorScaleDisabled treats zero and negative values as reduced motion`() {
         assertTrue(isSystemAnimatorScaleDisabled(0f))

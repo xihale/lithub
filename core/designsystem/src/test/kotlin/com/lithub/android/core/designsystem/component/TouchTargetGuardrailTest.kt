@@ -1,9 +1,9 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.ui.unit.dp
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Automated guardrail enforcing DESIGN.md §4.2:
@@ -12,16 +12,16 @@ import org.junit.Test
  * 48dp x 48dp touch target without sub-48dp size overrides.
  */
 class TouchTargetGuardrailTest {
-
-    private val auditedModules = listOf(
-        "core/designsystem",
-        "feature/inbox",
-        "feature/pr",
-        "feature/repo",
-        "feature/search",
-        "feature/today",
-        "feature/user",
-    )
+    private val auditedModules =
+        listOf(
+            "core/designsystem",
+            "feature/inbox",
+            "feature/pr",
+            "feature/repo",
+            "feature/search",
+            "feature/today",
+            "feature/user",
+        )
 
     private val sub48DpSizeRegex = Regex("""\.(?:size|width|height)\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
 
@@ -43,7 +43,8 @@ class TouchTargetGuardrailTest {
             if (!srcDir.isDirectory) {
                 emptyList()
             } else {
-                srcDir.walkTopDown()
+                srcDir
+                    .walkTopDown()
                     .filter { it.isFile && it.extension == "kt" }
                     .sortedBy { it.path }
                     .toList()
@@ -131,9 +132,10 @@ class TouchTargetGuardrailTest {
                 if (!iconCallRegex.containsMatchIn(lines[i])) continue
                 val header = extractCallHeader(lines, i, "Icon(")
                 if (!header.contains(".clickable")) continue
-                val hasSub48 = sub48DpSizeRegex.findAll(header).any {
-                    (it.groupValues[1].toDoubleOrNull() ?: 48.0) < 48.0
-                }
+                val hasSub48 =
+                    sub48DpSizeRegex.findAll(header).any {
+                        (it.groupValues[1].toDoubleOrNull() ?: 48.0) < 48.0
+                    }
                 if (hasSub48) {
                     violations.add("$relPath:${i + 1} attaches .clickable directly to a sub-48dp Icon")
                 }
@@ -141,7 +143,9 @@ class TouchTargetGuardrailTest {
         }
 
         assertTrue(
-            "Found clickable sub-48dp Icon call sites (wrap with LitHubIconButton instead):\n${violations.joinToString("\n")}",
+            "Found clickable sub-48dp Icon call sites (wrap with LitHubIconButton instead):\n${violations.joinToString(
+                "\n",
+            )}",
             violations.isEmpty(),
         )
     }
@@ -150,37 +154,42 @@ class TouchTargetGuardrailTest {
     fun sharedDesignSystemPrimitivesEnforce48dpTouchTargets() {
         val root = resolveRepoRoot()
 
-        val avatarSource = File(
-            root,
-            "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubAvatar.kt",
-        ).readText()
+        val avatarSource =
+            File(
+                root,
+                "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubAvatar.kt",
+            ).readText()
         assertTrue(
             "LitHubAvatar must enforce LitHubMinTouchTargetSize when onClick is non-null",
             avatarSource.contains("LitHubMinTouchTargetSize") && avatarSource.contains("if (onClick != null)"),
         )
 
-        val componentsSource = File(
-            root,
-            "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubComponents.kt",
-        ).readText()
+        val componentsSource =
+            File(
+                root,
+                "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubComponents.kt",
+            ).readText()
         assertTrue(
             "LitHubRepoRow must separate clickable owner avatar from parent row click target",
             componentsSource.contains("hasClickableOwner") && componentsSource.contains("Alignment.TopStart"),
         )
 
-        val commentSource = File(
-            root,
-            "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubCommentComponents.kt",
-        ).readText()
+        val commentSource =
+            File(
+                root,
+                "core/designsystem/src/main/kotlin/com/lithub/android/core/designsystem/component/" +
+                    "LitHubCommentComponents.kt",
+            ).readText()
         assertTrue(
             "LitHubCommentComponents must wrap inline tabs/actions in LitHubTouchTarget and LitHubIconButton",
             commentSource.contains("LitHubTouchTarget(") && commentSource.contains("LitHubIconButton("),
         )
 
-        val prCollabSource = File(
-            root,
-            "feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt",
-        ).readText()
+        val prCollabSource =
+            File(
+                root,
+                "feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt",
+            ).readText()
         assertTrue(
             "PrCollabComponents must wrap clickable triage chips in LitHubTouchTarget",
             prCollabSource.contains("LitHubTouchTarget("),

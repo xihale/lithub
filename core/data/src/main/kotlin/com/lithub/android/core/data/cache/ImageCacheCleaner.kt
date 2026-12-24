@@ -6,5 +6,6 @@ package com.lithub.android.core.data.cache
  */
 interface ImageCacheCleaner {
     suspend fun clear()
+
     suspend fun currentSizeBytes(): Long = 0L
 }

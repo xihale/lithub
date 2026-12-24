@@ -149,20 +149,17 @@ data class UserProfileUiState(
     val sortedRepos: ImmutableList<RepoSummary> = persistentListOf(),
 )
 
-private fun computePopularRepos(repos: ImmutableList<RepoSummary>): ImmutableList<RepoSummary> =
-    repos
-        .sortedByDescending { it.starsCount }
-        .take(4)
-        .toImmutableList()
+private fun computePopularRepos(repos: ImmutableList<RepoSummary>): ImmutableList<RepoSummary> = repos
+    .sortedByDescending { it.starsCount }
+    .take(4)
+    .toImmutableList()
 
-private fun computeSortedRepos(
-    repos: ImmutableList<RepoSummary>,
-    repoSort: UserRepoSort,
-): ImmutableList<RepoSummary> = when (repoSort) {
-    UserRepoSort.UPDATED -> repos
-    UserRepoSort.STARS -> repos.sortedByDescending { it.starsCount }.toImmutableList()
-    UserRepoSort.NAME -> repos.sortedBy { it.name.lowercase() }.toImmutableList()
-}
+private fun computeSortedRepos(repos: ImmutableList<RepoSummary>, repoSort: UserRepoSort): ImmutableList<RepoSummary> =
+    when (repoSort) {
+        UserRepoSort.UPDATED -> repos
+        UserRepoSort.STARS -> repos.sortedByDescending { it.starsCount }.toImmutableList()
+        UserRepoSort.NAME -> repos.sortedBy { it.name.lowercase() }.toImmutableList()
+    }
 
 @HiltViewModel
 class UserProfileViewModel : ViewModel {
@@ -227,8 +224,10 @@ class UserProfileViewModel : ViewModel {
             isLoadingRepos = initialTab == UserProfileTab.OVERVIEW || initialTab == UserProfileTab.REPOSITORIES,
             isLoadingEvents = initialTab == UserProfileTab.OVERVIEW,
             isLoadingStarred = initialTab == UserProfileTab.STARRED,
-            isLoadingFollowers = initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWERS,
-            isLoadingFollowing = initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWING,
+            isLoadingFollowers =
+            initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWERS,
+            isLoadingFollowing =
+            initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWING,
             isLoadingGists = initialTab == UserProfileTab.GISTS,
             isLoadingOrgMembers = initialTab == UserProfileTab.MEMBERS,
             isLoadingOrgTeams = initialTab == UserProfileTab.TEAMS,
@@ -394,7 +393,9 @@ class UserProfileViewModel : ViewModel {
             it.copy(
                 selectedTab = resolvedTab,
                 socialSegment = targetSegment,
-                returnTabAfterSocial = if (resolvedTab == UserProfileTab.SOCIAL && it.selectedTab != UserProfileTab.SOCIAL) {
+                returnTabAfterSocial = if (resolvedTab == UserProfileTab.SOCIAL &&
+                    it.selectedTab != UserProfileTab.SOCIAL
+                ) {
                     it.selectedTab
                 } else if (resolvedTab != UserProfileTab.SOCIAL) {
                     null
@@ -480,7 +481,8 @@ class UserProfileViewModel : ViewModel {
                         it.copy(
                             profile = currentProfile,
                             isFollowPending = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -593,7 +595,8 @@ class UserProfileViewModel : ViewModel {
                     _uiState.update {
                         it.copy(
                             isPostingGistComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -621,12 +624,7 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
-    fun createGist(
-        description: String,
-        filename: String,
-        content: String,
-        isPublic: Boolean,
-    ) {
+    fun createGist(description: String, filename: String, content: String, isPublic: Boolean) {
         if (_uiState.value.isCreatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
@@ -695,13 +693,7 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
-    fun updateGist(
-        gistId: String,
-        description: String,
-        originalFilename: String?,
-        filename: String,
-        content: String,
-    ) {
+    fun updateGist(gistId: String, description: String, originalFilename: String?, filename: String, content: String) {
         if (_uiState.value.isUpdatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
@@ -736,7 +728,13 @@ class UserProfileViewModel : ViewModel {
                         }.toImmutableList()
                         current.copy(
                             gists = updatedList,
-                            selectedGist = if (current.selectedGist?.id == updated.id) updated else current.selectedGist,
+                            selectedGist = if (current.selectedGist?.id ==
+                                updated.id
+                            ) {
+                                updated
+                            } else {
+                                current.selectedGist
+                            },
                             editingGist = null,
                             isUpdatingGist = false,
                             updateGistError = null,
@@ -783,7 +781,13 @@ class UserProfileViewModel : ViewModel {
                         current.copy(
                             gists = current.gists.filterNot { it.id == target.id }.toImmutableList(),
                             selectedGist = if (current.selectedGist?.id == target.id) null else current.selectedGist,
-                            gistComments = if (current.selectedGist?.id == target.id) persistentListOf() else current.gistComments,
+                            gistComments = if (current.selectedGist?.id ==
+                                target.id
+                            ) {
+                                persistentListOf()
+                            } else {
+                                current.gistComments
+                            },
                             deletingGist = null,
                             isDeletingGist = false,
                             snackbarMessage = "Gist deleted",
@@ -797,7 +801,8 @@ class UserProfileViewModel : ViewModel {
                         it.copy(
                             deletingGist = null,
                             isDeletingGist = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -903,7 +908,13 @@ class UserProfileViewModel : ViewModel {
     fun loadMoreOrgMembers() {
         val username = activeUsername
         val state = _uiState.value
-        if (username.isEmpty() || !state.hasMoreOrgMembers || state.isLoadingMoreOrgMembers || state.isLoadingOrgMembers) return
+        if (username.isEmpty() ||
+            !state.hasMoreOrgMembers ||
+            state.isLoadingMoreOrgMembers ||
+            state.isLoadingOrgMembers
+        ) {
+            return
+        }
         val nextPage = state.orgMembersPage + 1
         _uiState.update { it.copy(isLoadingMoreOrgMembers = true, orgMembersLoadMoreError = null) }
         viewModelScope.launch {
@@ -1028,7 +1039,13 @@ class UserProfileViewModel : ViewModel {
     fun loadMoreFollowers() {
         val username = activeUsername
         val state = _uiState.value
-        if (username.isEmpty() || !state.hasMoreFollowers || state.isLoadingMoreFollowers || state.isLoadingFollowers) return
+        if (username.isEmpty() ||
+            !state.hasMoreFollowers ||
+            state.isLoadingMoreFollowers ||
+            state.isLoadingFollowers
+        ) {
+            return
+        }
         val nextPage = state.followersPage + 1
         _uiState.update { it.copy(isLoadingMoreFollowers = true) }
         viewModelScope.launch {
@@ -1052,7 +1069,8 @@ class UserProfileViewModel : ViewModel {
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowers = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -1063,7 +1081,13 @@ class UserProfileViewModel : ViewModel {
     fun loadMoreFollowing() {
         val username = activeUsername
         val state = _uiState.value
-        if (username.isEmpty() || !state.hasMoreFollowing || state.isLoadingMoreFollowing || state.isLoadingFollowing) return
+        if (username.isEmpty() ||
+            !state.hasMoreFollowing ||
+            state.isLoadingMoreFollowing ||
+            state.isLoadingFollowing
+        ) {
+            return
+        }
         val nextPage = state.followingPage + 1
         _uiState.update { it.copy(isLoadingMoreFollowing = true) }
         viewModelScope.launch {
@@ -1087,7 +1111,8 @@ class UserProfileViewModel : ViewModel {
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowing = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -1572,7 +1597,8 @@ class UserProfileViewModel : ViewModel {
                         orgTeamsError = if (isScopeOrForbidden) {
                             GitHubError.CustomMessage(
                                 "You need to be a member of this organization to view its teams. " +
-                                    "If you are already a member, sign out and sign back in to refresh your organization permissions.",
+                                    "If you are already a member, sign out and sign back in to refresh your " +
+                                    "organization permissions.",
                             )
                         } else {
                             classified
@@ -1587,11 +1613,10 @@ class UserProfileViewModel : ViewModel {
     private fun isOrgProfile(profile: UserProfileDetail? = _uiState.value.profile): Boolean =
         profile?.type.equals("Organization", ignoreCase = true)
 
-    private fun isOrgSupportedTab(tab: UserProfileTab): Boolean =
-        tab == UserProfileTab.OVERVIEW ||
-            tab == UserProfileTab.REPOSITORIES ||
-            tab == UserProfileTab.MEMBERS ||
-            tab == UserProfileTab.TEAMS
+    private fun isOrgSupportedTab(tab: UserProfileTab): Boolean = tab == UserProfileTab.OVERVIEW ||
+        tab == UserProfileTab.REPOSITORIES ||
+        tab == UserProfileTab.MEMBERS ||
+        tab == UserProfileTab.TEAMS
 
     private fun cancelAllJobs() {
         initialLoadJob?.cancel()

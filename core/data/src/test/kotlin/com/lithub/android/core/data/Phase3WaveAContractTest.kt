@@ -57,8 +57,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -90,10 +88,14 @@ class Phase3WaveAContractTest {
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
         override suspend fun toggleStar(repoId: String) = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
@@ -102,7 +104,9 @@ class Phase3WaveAContractTest {
         override fun observeUnreadCount(): Flow<Int> =
             kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.count { it.isUnread && !it.isDone }) } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+            state.value = notifications
+        }
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
@@ -114,7 +118,9 @@ class Phase3WaveAContractTest {
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class FakePreferences(var token: String? = "ghp_test") : UserPreferencesStore {
@@ -125,12 +131,16 @@ class Phase3WaveAContractTest {
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) { this.token = token }
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
         override suspend fun setCachedUser(user: GitHubUser?) = Unit
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() { token = null }
+        override suspend fun clearAuthSession() {
+            token = null
+        }
     }
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =
@@ -154,17 +164,14 @@ class Phase3WaveAContractTest {
         return Response.success(body, raw)
     }
 
-    private fun newRepo(
-        api: GitHubApiService,
-        token: String? = "ghp_test",
-        okHttpClient: OkHttpClient? = null,
-    ) = DefaultLitHubRepository(
-        repoDao = InMemoryRepoDao(),
-        notificationDao = InMemoryNotificationDao(),
-        preferences = FakePreferences(token = token),
-        apiService = api,
-        okHttpClient = okHttpClient,
-    )
+    private fun newRepo(api: GitHubApiService, token: String? = "ghp_test", okHttpClient: OkHttpClient? = null) =
+        DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakePreferences(token = token),
+            apiService = api,
+            okHttpClient = okHttpClient,
+        )
 
     @Test
     fun `oauth default scope includes phase 3 scopes`() {
@@ -504,7 +511,8 @@ class Phase3WaveAContractTest {
         assertEquals(1, commitComments.size)
         assertEquals(12, commitComments[0].line)
 
-        val addedComment = repo.addCommitComment("octo", "repo", "1234567", "LGTM", path = "README.md", line = 5).getOrThrow()
+        val addedComment =
+            repo.addCommitComment("octo", "repo", "1234567", "LGTM", path = "README.md", line = 5).getOrThrow()
         assertEquals(12L, addedComment.id)
         assertEquals(5, addedComment.line)
 
@@ -512,7 +520,8 @@ class Phase3WaveAContractTest {
         assertEquals("gist_1", createdGist.id)
         assertTrue(createdGist.isPublic)
 
-        val updatedGist = repo.updateGist("gist_1", "Updated", mapOf("a.kt" to "val x = 1", "old.kt" to null)).getOrThrow()
+        val updatedGist =
+            repo.updateGist("gist_1", "Updated", mapOf("a.kt" to "val x = 1", "old.kt" to null)).getOrThrow()
         assertEquals("Updated", updatedGist.description)
         assertNull(capturedUpdateGist!!.files["old.kt"])
         // Verify null file deletion serializes as JSON null for GitHub API
@@ -532,7 +541,18 @@ class Phase3WaveAContractTest {
                     val req = args!![0] as GraphQlRequestDto
                     val payload = when {
                         req.query.contains("createUserList") -> """
-                            { "data": { "createUserList": { "list": { "id": "UL_1", "name": "Android", "description": "Libs", "isPrivate": false } } } }
+                            {
+                              "data": {
+                                "createUserList": {
+                                  "list": {
+                                    "id": "UL_1",
+                                    "name": "Android",
+                                    "description": "Libs",
+                                    "isPrivate": false
+                                  }
+                                }
+                              }
+                            }
                         """.trimIndent()
                         req.query.contains("deleteUserList") -> """
                             { "data": { "deleteUserList": { "user": { "id": "U_1" } } } }
@@ -579,116 +599,160 @@ class Phase3WaveAContractTest {
     }
 
     @Test
-    fun `contributors, topics, release crud, workflow artifacts, 302 artifact redirect and dependabot alerts work`() = runBlocking {
-        var capturedTopics: List<String>? = null
-        var capturedCreateRelease: GitHubCreateReleaseRequestDto? = null
-        var capturedUpdateRelease: GitHubUpdateReleaseRequestDto? = null
+    fun `contributors, topics, release crud, workflow artifacts, 302 artifact redirect and dependabot alerts work`() =
+        runBlocking {
+            var capturedTopics: List<String>? = null
+            var capturedCreateRelease: GitHubCreateReleaseRequestDto? = null
+            var capturedUpdateRelease: GitHubUpdateReleaseRequestDto? = null
 
-        val api = fakeApi { methodName, args ->
-            when (methodName) {
-                "getRepoContributorStats" -> listOf(
-                    GitHubContributorDto(login = "alice", avatarUrl = "https://avatars.example/a", contributions = 120, htmlUrl = "https://github.com/alice"),
-                )
-                "replaceRepoTopics" -> {
-                    val req = args!![2] as GitHubReplaceTopicsRequestDto
-                    capturedTopics = req.names
-                    GitHubTopicsResponseDto(names = req.names)
-                }
-                "createRelease" -> {
-                    capturedCreateRelease = args!![2] as GitHubCreateReleaseRequestDto
-                    GitHubReleaseDto(id = 700L, tagName = capturedCreateRelease.tagName, name = capturedCreateRelease.name, body = capturedCreateRelease.body)
-                }
-                "updateRelease" -> {
-                    capturedUpdateRelease = args!![3] as GitHubUpdateReleaseRequestDto
-                    GitHubReleaseDto(id = 700L, tagName = "v1.0.1", name = "Release 1.0.1", body = "Updated", prerelease = true)
-                }
-                "deleteRelease" -> Response.success(Unit)
-                "generateReleaseNotes" -> {
-                    val req = args!![2] as GitHubGenerateReleaseNotesRequestDto
-                    GitHubGeneratedReleaseNotesDto(name = req.tagName, body = "## What's Changed\n* Fix bug")
-                }
-                "getWorkflowRunArtifacts" -> GitHubWorkflowArtifactsResponseDto(
-                    totalCount = 1,
-                    artifacts = listOf(
-                        GitHubWorkflowArtifactDto(
-                            id = 9001L,
-                            name = "app-debug-apk",
-                            sizeInBytes = 4_200_000L,
-                            expired = false,
-                            createdAt = "2026-01-01T00:00:00Z",
-                            archiveDownloadUrl = "https://api.github.com/repos/octo/repo/actions/artifacts/9001/zip",
+            val api = fakeApi { methodName, args ->
+                when (methodName) {
+                    "getRepoContributorStats" -> listOf(
+                        GitHubContributorDto(
+                            login =
+                            "alice",
+                            avatarUrl =
+                            "https://avatars.example/a",
+                            contributions = 120,
+                            htmlUrl = "https://github.com/alice",
                         ),
-                    ),
-                )
-                "getDependabotAlerts" -> listOf(
-                    GitHubDependabotAlertDto(
-                        number = 7,
-                        state = "open",
-                        dependency = GitHubDependabotDependencyDto(
-                            pkg = GitHubDependabotPackageDto(ecosystem = "maven", name = "com.squareup.okhttp3:okhttp"),
+                    )
+                    "replaceRepoTopics" -> {
+                        val req = args!![2] as GitHubReplaceTopicsRequestDto
+                        capturedTopics = req.names
+                        GitHubTopicsResponseDto(names = req.names)
+                    }
+                    "createRelease" -> {
+                        capturedCreateRelease = args!![2] as GitHubCreateReleaseRequestDto
+                        GitHubReleaseDto(
+                            id =
+                            700L,
+                            tagName =
+                            capturedCreateRelease.tagName,
+                            name =
+                            capturedCreateRelease.name,
+                            body = capturedCreateRelease.body,
+                        )
+                    }
+                    "updateRelease" -> {
+                        capturedUpdateRelease = args!![3] as GitHubUpdateReleaseRequestDto
+                        GitHubReleaseDto(
+                            id =
+                            700L,
+                            tagName = "v1.0.1",
+                            name = "Release 1.0.1",
+                            body = "Updated",
+                            prerelease = true,
+                        )
+                    }
+                    "deleteRelease" -> Response.success(Unit)
+                    "generateReleaseNotes" -> {
+                        val req = args!![2] as GitHubGenerateReleaseNotesRequestDto
+                        GitHubGeneratedReleaseNotesDto(name = req.tagName, body = "## What's Changed\n* Fix bug")
+                    }
+                    "getWorkflowRunArtifacts" -> GitHubWorkflowArtifactsResponseDto(
+                        totalCount = 1,
+                        artifacts = listOf(
+                            GitHubWorkflowArtifactDto(
+                                id = 9001L,
+                                name = "app-debug-apk",
+                                sizeInBytes = 4_200_000L,
+                                expired = false,
+                                createdAt = "2026-01-01T00:00:00Z",
+                                archiveDownloadUrl =
+                                "https://api.github.com/repos/octo/repo/actions/artifacts/9001/zip",
+                            ),
                         ),
-                        securityAdvisory = GitHubDependabotAdvisoryDto(summary = "Header parsing issue", severity = "high"),
-                        securityVulnerability = GitHubDependabotVulnerabilityDto(
-                            severity = "high",
-                            vulnerableVersionRange = "< 4.12.0",
-                            firstPatchedVersion = GitHubDependabotFirstPatchedVersionDto(identifier = "4.12.0"),
+                    )
+                    "getDependabotAlerts" -> listOf(
+                        GitHubDependabotAlertDto(
+                            number = 7,
+                            state = "open",
+                            dependency = GitHubDependabotDependencyDto(
+                                pkg = GitHubDependabotPackageDto(
+                                    ecosystem = "maven",
+                                    name = "com.squareup.okhttp3:okhttp",
+                                ),
+                            ),
+                            securityAdvisory =
+                            GitHubDependabotAdvisoryDto(summary = "Header parsing issue", severity = "high"),
+                            securityVulnerability = GitHubDependabotVulnerabilityDto(
+                                severity = "high",
+                                vulnerableVersionRange = "< 4.12.0",
+                                firstPatchedVersion = GitHubDependabotFirstPatchedVersionDto(identifier = "4.12.0"),
+                            ),
+                            htmlUrl = "https://github.com/octo/repo/security/dependabot/7",
                         ),
-                        htmlUrl = "https://github.com/octo/repo/security/dependabot/7",
-                    ),
-                )
-                else -> error("Unexpected method $methodName")
+                    )
+                    else -> error("Unexpected method $methodName")
+                }
             }
+
+            // Mock OkHttpClient returning 302 Location without following redirect
+            val redirectLocation = "https://pipelines.actions.githubusercontent.com/signed-zip?sig=xyz"
+            val mockOkHttp = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        val req = chain.request()
+                        okhttp3.Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(302)
+                            .message("Found")
+                            .header("Location", redirectLocation)
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+
+            val repo = newRepo(api, okHttpClient = mockOkHttp)
+
+            val contributors = repo.getRepoContributorStats("octo", "repo").getOrThrow()
+            assertEquals(1, contributors.size)
+            assertEquals(120, contributors[0].contributions)
+
+            val topics = repo.updateRepoTopics("octo", "repo", listOf(" Android ", "kotlin", "android")).getOrThrow()
+            assertEquals(listOf("android", "kotlin"), topics)
+            assertEquals(listOf("android", "kotlin"), capturedTopics)
+
+            val createdRelease = repo.createRelease("octo", "repo", "v1.0.0", "Release 1.0", "Notes").getOrThrow()
+            assertEquals("700", createdRelease.id)
+            assertEquals("v1.0.0", createdRelease.tagName)
+
+            val updatedRelease =
+                repo.updateRelease(
+                    "octo",
+                    "repo",
+                    700L,
+                    "v1.0.1",
+                    "Release 1.0.1",
+                    "Updated",
+                    draft =
+                    false,
+                    prerelease = true,
+                ).getOrThrow()
+            assertTrue(updatedRelease.isPrerelease)
+            assertEquals(true, capturedUpdateRelease!!.prerelease)
+
+            assertTrue(repo.deleteRelease("octo", "repo", 700L).isSuccess)
+            assertEquals(
+                "## What's Changed\n* Fix bug",
+                repo.generateReleaseNotes("octo", "repo", "v1.0.1").getOrThrow(),
+            )
+
+            val artifacts = repo.getWorkflowRunArtifacts("octo", "repo", 500L).getOrThrow()
+            assertEquals(1, artifacts.size)
+            assertEquals("app-debug-apk", artifacts[0].name)
+            assertFalse(artifacts[0].expired)
+
+            val resolvedUrl = repo.resolveArtifactDownloadUrl("octo", "repo", 9001L).getOrThrow()
+            assertEquals(redirectLocation, resolvedUrl)
+
+            val alerts = repo.getDependabotAlerts("octo", "repo").getOrThrow()
+            assertEquals(1, alerts.size)
+            assertEquals("high", alerts[0].severity)
+            assertEquals("com.squareup.okhttp3:okhttp", alerts[0].packageName)
+            assertEquals("4.12.0", alerts[0].patchedVersion)
         }
-
-        // Mock OkHttpClient returning 302 Location without following redirect
-        val redirectLocation = "https://pipelines.actions.githubusercontent.com/signed-zip?sig=xyz"
-        val mockOkHttp = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                okhttp3.Response.Builder()
-                    .request(req)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(302)
-                    .message("Found")
-                    .header("Location", redirectLocation)
-                    .body("".toResponseBody("text/plain".toMediaType()))
-                    .build()
-            })
-            .build()
-
-        val repo = newRepo(api, okHttpClient = mockOkHttp)
-
-        val contributors = repo.getRepoContributorStats("octo", "repo").getOrThrow()
-        assertEquals(1, contributors.size)
-        assertEquals(120, contributors[0].contributions)
-
-        val topics = repo.updateRepoTopics("octo", "repo", listOf(" Android ", "kotlin", "android")).getOrThrow()
-        assertEquals(listOf("android", "kotlin"), topics)
-        assertEquals(listOf("android", "kotlin"), capturedTopics)
-
-        val createdRelease = repo.createRelease("octo", "repo", "v1.0.0", "Release 1.0", "Notes").getOrThrow()
-        assertEquals("700", createdRelease.id)
-        assertEquals("v1.0.0", createdRelease.tagName)
-
-        val updatedRelease = repo.updateRelease("octo", "repo", 700L, "v1.0.1", "Release 1.0.1", "Updated", draft = false, prerelease = true).getOrThrow()
-        assertTrue(updatedRelease.isPrerelease)
-        assertEquals(true, capturedUpdateRelease!!.prerelease)
-
-        assertTrue(repo.deleteRelease("octo", "repo", 700L).isSuccess)
-        assertEquals("## What's Changed\n* Fix bug", repo.generateReleaseNotes("octo", "repo", "v1.0.1").getOrThrow())
-
-        val artifacts = repo.getWorkflowRunArtifacts("octo", "repo", 500L).getOrThrow()
-        assertEquals(1, artifacts.size)
-        assertEquals("app-debug-apk", artifacts[0].name)
-        assertFalse(artifacts[0].expired)
-
-        val resolvedUrl = repo.resolveArtifactDownloadUrl("octo", "repo", 9001L).getOrThrow()
-        assertEquals(redirectLocation, resolvedUrl)
-
-        val alerts = repo.getDependabotAlerts("octo", "repo").getOrThrow()
-        assertEquals(1, alerts.size)
-        assertEquals("high", alerts[0].severity)
-        assertEquals("com.squareup.okhttp3:okhttp", alerts[0].packageName)
-        assertEquals("4.12.0", alerts[0].patchedVersion)
-    }
 }

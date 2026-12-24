@@ -24,26 +24,24 @@ private val LabelChipShape = RoundedCornerShape(0.dp)
  * subtle background tint and text color in both Light and Dark themes.
  */
 @Composable
-fun LitHubLabelChip(
-    name: String,
-    colorHex: String? = null,
-    modifier: Modifier = Modifier,
-) {
+fun LitHubLabelChip(name: String, colorHex: String? = null, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val fallbackBg = extended.surfaceInset
     val fallbackText = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val (containerColor, contentColor) = remember(colorHex, extended.isDark) {
-        val parsed = colorHex?.let { parseGitHubHexColor(it) } ?: Color.Unspecified
-        if (parsed == Color.Unspecified) {
-            fallbackBg to fallbackText
-        } else {
-            computeLabelColors(baseColor = parsed, isDark = extended.isDark)
+    val (containerColor, contentColor) =
+        remember(colorHex, extended.isDark) {
+            val parsed = colorHex?.let { parseGitHubHexColor(it) } ?: Color.Unspecified
+            if (parsed == Color.Unspecified) {
+                fallbackBg to fallbackText
+            } else {
+                computeLabelColors(baseColor = parsed, isDark = extended.isDark)
+            }
         }
-    }
 
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .background(containerColor, LabelChipShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
@@ -62,10 +60,7 @@ fun LitHubLabelChip(
  * Parses a GitHub hex color string (`"d73a4a"`, `"#d73a4a"`, 3-char `"f00"`, or 8-char ARGB)
  * into a Compose [Color], returning [fallback] when blank or malformed.
  */
-fun parseGitHubHexColor(
-    hex: String,
-    fallback: Color = Color.Unspecified,
-): Color {
+fun parseGitHubHexColor(hex: String, fallback: Color = Color.Unspecified): Color {
     val cleaned = hex.trim().removePrefix("#")
     if (cleaned.isEmpty()) return fallback
     return try {
@@ -73,12 +68,13 @@ fun parseGitHubHexColor(
             6 -> Color(0xFF000000L or cleaned.toLong(16))
             8 -> Color(cleaned.toLong(16))
             3 -> {
-                val expanded = buildString(6) {
-                    for (ch in cleaned) {
-                        append(ch)
-                        append(ch)
+                val expanded =
+                    buildString(6) {
+                        for (ch in cleaned) {
+                            append(ch)
+                            append(ch)
+                        }
                     }
-                }
                 Color(0xFF000000L or expanded.toLong(16))
             }
             else -> fallback
@@ -88,10 +84,7 @@ fun parseGitHubHexColor(
     }
 }
 
-private fun computeLabelColors(
-    baseColor: Color,
-    isDark: Boolean,
-): Pair<Color, Color> {
+private fun computeLabelColors(baseColor: Color, isDark: Boolean): Pair<Color, Color> {
     val hsl = FloatArray(3)
     rgbToHsl(baseColor.toArgb(), hsl)
     val hue = hsl[0]
@@ -123,18 +116,20 @@ private fun rgbToHsl(argb: Int, outHsl: FloatArray) {
     val delta = max - min
     val l = (max + min) / 2f
 
-    val s = if (delta == 0f) {
-        0f
-    } else {
-        delta / (1f - kotlin.math.abs(2f * l - 1f))
-    }
+    val s =
+        if (delta == 0f) {
+            0f
+        } else {
+            delta / (1f - kotlin.math.abs(2f * l - 1f))
+        }
 
-    val h = when {
-        delta == 0f -> 0f
-        max == r -> 60f * (((g - b) / delta) % 6f)
-        max == g -> 60f * (((b - r) / delta) + 2f)
-        else -> 60f * (((r - g) / delta) + 4f)
-    }.let { if (it < 0f) it + 360f else it }
+    val h =
+        when {
+            delta == 0f -> 0f
+            max == r -> 60f * (((g - b) / delta) % 6f)
+            max == g -> 60f * (((b - r) / delta) + 2f)
+            else -> 60f * (((r - g) / delta) + 4f)
+        }.let { if (it < 0f) it + 360f else it }
 
     outHsl[0] = h
     outHsl[1] = s.coerceIn(0f, 1f)
@@ -145,14 +140,15 @@ private fun hslToColor(h: Float, s: Float, l: Float): Color {
     val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
     val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
     val m = l - c / 2f
-    val (r1, g1, b1) = when {
-        h < 60f -> Triple(c, x, 0f)
-        h < 120f -> Triple(x, c, 0f)
-        h < 180f -> Triple(0f, c, x)
-        h < 240f -> Triple(0f, x, c)
-        h < 300f -> Triple(x, 0f, c)
-        else -> Triple(c, 0f, x)
-    }
+    val (r1, g1, b1) =
+        when {
+            h < 60f -> Triple(c, x, 0f)
+            h < 120f -> Triple(x, c, 0f)
+            h < 180f -> Triple(0f, c, x)
+            h < 240f -> Triple(0f, x, c)
+            h < 300f -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
     return Color(
         red = (r1 + m).coerceIn(0f, 1f),
         green = (g1 + m).coerceIn(0f, 1f),

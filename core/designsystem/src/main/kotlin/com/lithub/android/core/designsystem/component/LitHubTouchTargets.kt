@@ -44,18 +44,19 @@ fun LitHubIconButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
-    val contentColor = if (enabled) {
-        LocalContentColor.current
-    } else {
-        LocalContentColor.current.copy(alpha = 0.38f)
-    }
+    val contentColor =
+        if (enabled) {
+            LocalContentColor.current
+        } else {
+            LocalContentColor.current.copy(alpha = 0.38f)
+        }
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .sizeIn(
                 minWidth = LitHubMinTouchTargetSize,
                 minHeight = LitHubMinTouchTargetSize,
-            )
-            .clip(LitHubControlShape)
+            ).clip(LitHubControlShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -89,12 +90,12 @@ fun LitHubTouchTarget(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .sizeIn(
                 minWidth = LitHubMinTouchTargetSize,
                 minHeight = LitHubMinTouchTargetSize,
-            )
-            .clip(shape)
+            ).clip(shape)
             .clickable(
                 enabled = enabled,
                 onClickLabel = onClickLabel,

@@ -50,197 +50,236 @@ data class SearchSuggestionItem(
 )
 
 object SearchQueryParser {
+    val qualifierSpecs: List<SearchQualifierSpec> =
+        listOf(
+            SearchQualifierSpec(
+                canonicalKey = "repo",
+                aliases = listOf("repo", "repository", "r"),
+                description = "Search within a repository",
+                example = "owner/name",
+                valueSuggestions = emptyList(),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "org",
+                aliases = listOf("org", "organization", "o"),
+                description = "Filter by organization",
+                example = "google",
+                valueSuggestions = listOf("google", "JetBrains", "android", "square", "openai", "microsoft"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "user",
+                aliases = listOf("user", "owner", "u"),
+                description = "Search within a user or org",
+                example = "torvalds",
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "language",
+                aliases = listOf("language", "lang", "l"),
+                description = "Filter by programming language",
+                example = "kotlin",
+                scopes = setOf(SearchScope.REPOSITORIES, SearchScope.CODE, SearchScope.USERS),
+                valueSuggestions = listOf("kotlin", "rust", "typescript", "python", "go", "swift", "java", "c++"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "topic",
+                aliases = listOf("topic", "t"),
+                description = "Filter repositories by topic",
+                example = "android",
+                scopes = setOf(SearchScope.REPOSITORIES),
+                valueSuggestions = listOf("android", "jetpack-compose", "llm", "cli", "devops", "self-hosted", "react"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "is",
+                aliases = listOf("is", "state"),
+                description = "Filter by state or kind",
+                example = "open",
+                scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.REPOSITORIES),
+                valueSuggestions = listOf("open", "closed", "merged", "draft", "pr", "issue", "public"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "stars",
+                aliases = listOf("stars", "star", "s"),
+                description = "Filter by star count",
+                example = ">1k",
+                scopes = setOf(SearchScope.REPOSITORIES),
+                valueSuggestions = listOf(">100", ">1k", ">5k", ">10k"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "forks",
+                aliases = listOf("forks", "fork", "f"),
+                description = "Filter by fork count",
+                example = ">100",
+                scopes = setOf(SearchScope.REPOSITORIES),
+                valueSuggestions = listOf(">50", ">100", ">500", ">1k"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "author",
+                aliases = listOf("author", "by"),
+                description = "Filter by author",
+                example = "octocat",
+                scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.COMMITS),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "assignee",
+                aliases = listOf("assignee"),
+                description = "Filter by assignee",
+                example = "octocat",
+                scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "label",
+                aliases = listOf("label", "lbl"),
+                description = "Filter by label",
+                example = "bug",
+                scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
+                valueSuggestions = listOf("bug", "enhancement", "documentation", "good-first-issue"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "path",
+                aliases = listOf("path", "p"),
+                description = "Filter code by file path",
+                example = "src/main",
+                scopes = setOf(SearchScope.CODE),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "extension",
+                aliases = listOf("extension", "ext", "e"),
+                description = "Filter code by file extension",
+                example = "kt",
+                scopes = setOf(SearchScope.CODE),
+                valueSuggestions = listOf("kt", "rs", "ts", "py", "go", "java", "md"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "in",
+                aliases = listOf("in"),
+                description = "Restrict where to match",
+                example = "readme",
+                scopes = setOf(SearchScope.REPOSITORIES, SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
+                valueSuggestions = listOf("name", "description", "readme", "title", "body"),
+            ),
+            SearchQualifierSpec(
+                canonicalKey = "type",
+                aliases = listOf("type"),
+                description = "Filter users or organizations",
+                example = "org",
+                scopes = setOf(SearchScope.USERS),
+                valueSuggestions = listOf("org", "user"),
+            ),
+        )
 
-    val qualifierSpecs: List<SearchQualifierSpec> = listOf(
-        SearchQualifierSpec(
-            canonicalKey = "repo",
-            aliases = listOf("repo", "repository", "r"),
-            description = "Search within a repository",
-            example = "owner/name",
-            valueSuggestions = emptyList(),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "org",
-            aliases = listOf("org", "organization", "o"),
-            description = "Filter by organization",
-            example = "google",
-            valueSuggestions = listOf("google", "JetBrains", "android", "square", "openai", "microsoft"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "user",
-            aliases = listOf("user", "owner", "u"),
-            description = "Search within a user or org",
-            example = "torvalds",
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "language",
-            aliases = listOf("language", "lang", "l"),
-            description = "Filter by programming language",
-            example = "kotlin",
-            scopes = setOf(SearchScope.REPOSITORIES, SearchScope.CODE, SearchScope.USERS),
-            valueSuggestions = listOf("kotlin", "rust", "typescript", "python", "go", "swift", "java", "c++"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "topic",
-            aliases = listOf("topic", "t"),
-            description = "Filter repositories by topic",
-            example = "android",
-            scopes = setOf(SearchScope.REPOSITORIES),
-            valueSuggestions = listOf("android", "jetpack-compose", "llm", "cli", "devops", "self-hosted", "react"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "is",
-            aliases = listOf("is", "state"),
-            description = "Filter by state or kind",
-            example = "open",
-            scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.REPOSITORIES),
-            valueSuggestions = listOf("open", "closed", "merged", "draft", "pr", "issue", "public"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "stars",
-            aliases = listOf("stars", "star", "s"),
-            description = "Filter by star count",
-            example = ">1k",
-            scopes = setOf(SearchScope.REPOSITORIES),
-            valueSuggestions = listOf(">100", ">1k", ">5k", ">10k"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "forks",
-            aliases = listOf("forks", "fork", "f"),
-            description = "Filter by fork count",
-            example = ">100",
-            scopes = setOf(SearchScope.REPOSITORIES),
-            valueSuggestions = listOf(">50", ">100", ">500", ">1k"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "author",
-            aliases = listOf("author", "by"),
-            description = "Filter by author",
-            example = "octocat",
-            scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.COMMITS),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "assignee",
-            aliases = listOf("assignee"),
-            description = "Filter by assignee",
-            example = "octocat",
-            scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "label",
-            aliases = listOf("label", "lbl"),
-            description = "Filter by label",
-            example = "bug",
-            scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
-            valueSuggestions = listOf("bug", "enhancement", "documentation", "good-first-issue"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "path",
-            aliases = listOf("path", "p"),
-            description = "Filter code by file path",
-            example = "src/main",
-            scopes = setOf(SearchScope.CODE),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "extension",
-            aliases = listOf("extension", "ext", "e"),
-            description = "Filter code by file extension",
-            example = "kt",
-            scopes = setOf(SearchScope.CODE),
-            valueSuggestions = listOf("kt", "rs", "ts", "py", "go", "java", "md"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "in",
-            aliases = listOf("in"),
-            description = "Restrict where to match",
-            example = "readme",
-            scopes = setOf(SearchScope.REPOSITORIES, SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
-            valueSuggestions = listOf("name", "description", "readme", "title", "body"),
-        ),
-        SearchQualifierSpec(
-            canonicalKey = "type",
-            aliases = listOf("type"),
-            description = "Filter users or organizations",
-            example = "org",
-            scopes = setOf(SearchScope.USERS),
-            valueSuggestions = listOf("org", "user"),
-        ),
-    )
-
-    private val aliasToSpec: Map<String, SearchQualifierSpec> = buildMap {
-        for (spec in qualifierSpecs) {
-            for (alias in spec.aliases) {
-                put(alias.lowercase(), spec)
+    private val aliasToSpec: Map<String, SearchQualifierSpec> =
+        buildMap {
+            for (spec in qualifierSpecs) {
+                for (alias in spec.aliases) {
+                    put(alias.lowercase(), spec)
+                }
             }
         }
-    }
 
     private val colonFreeAliasToSpec: Map<String, SearchQualifierSpec> = aliasToSpec.filterKeys { it.length >= 2 }
 
-    private val languageAliases: Map<String, String> = mapOf(
-        "kt" to "kotlin",
-        "kotlin" to "kotlin",
-        "java" to "java",
-        "js" to "javascript",
-        "javascript" to "javascript",
-        "ts" to "typescript",
-        "typescript" to "typescript",
-        "py" to "python",
-        "python" to "python",
-        "rs" to "rust",
-        "rust" to "rust",
-        "go" to "go",
-        "golang" to "go",
-        "c" to "c",
-        "cpp" to "c++",
-        "c++" to "c++",
-        "csharp" to "c#",
-        "c#" to "c#",
-        "swift" to "swift",
-        "dart" to "dart",
-        "ruby" to "ruby",
-        "rb" to "ruby",
-        "php" to "php",
-        "shell" to "shell",
-        "bash" to "bash",
-        "sh" to "shell",
-        "html" to "html",
-        "css" to "css",
-        "scss" to "scss",
-        "vue" to "vue",
-        "svelte" to "svelte",
-        "scala" to "scala",
-        "elixir" to "elixir",
-        "haskell" to "haskell",
-        "lua" to "lua",
-        "zig" to "zig",
-        "sql" to "sql",
-        "dockerfile" to "dockerfile",
-        "nix" to "nix",
-        "yaml" to "yaml",
-        "json" to "json",
-        "toml" to "toml",
-        "xml" to "xml",
-        "markdown" to "markdown",
-        "md" to "markdown",
-        "solidity" to "solidity",
-    )
+    private val languageAliases: Map<String, String> =
+        mapOf(
+            "kt" to "kotlin",
+            "kotlin" to "kotlin",
+            "java" to "java",
+            "js" to "javascript",
+            "javascript" to "javascript",
+            "ts" to "typescript",
+            "typescript" to "typescript",
+            "py" to "python",
+            "python" to "python",
+            "rs" to "rust",
+            "rust" to "rust",
+            "go" to "go",
+            "golang" to "go",
+            "c" to "c",
+            "cpp" to "c++",
+            "c++" to "c++",
+            "csharp" to "c#",
+            "c#" to "c#",
+            "swift" to "swift",
+            "dart" to "dart",
+            "ruby" to "ruby",
+            "rb" to "ruby",
+            "php" to "php",
+            "shell" to "shell",
+            "bash" to "bash",
+            "sh" to "shell",
+            "html" to "html",
+            "css" to "css",
+            "scss" to "scss",
+            "vue" to "vue",
+            "svelte" to "svelte",
+            "scala" to "scala",
+            "elixir" to "elixir",
+            "haskell" to "haskell",
+            "lua" to "lua",
+            "zig" to "zig",
+            "sql" to "sql",
+            "dockerfile" to "dockerfile",
+            "nix" to "nix",
+            "yaml" to "yaml",
+            "json" to "json",
+            "toml" to "toml",
+            "xml" to "xml",
+            "markdown" to "markdown",
+            "md" to "markdown",
+            "solidity" to "solidity",
+        )
 
-    private val validIsValues = setOf(
-        "open", "closed", "merged", "unmerged", "draft", "public", "private",
-        "pr", "issue", "archived", "locked", "unlocked",
-    )
+    private val validIsValues =
+        setOf(
+            "open",
+            "closed",
+            "merged",
+            "unmerged",
+            "draft",
+            "public",
+            "private",
+            "pr",
+            "issue",
+            "archived",
+            "locked",
+            "unlocked",
+        )
 
     private val validTypeValues = setOf("org", "user", "repo", "issue", "pr")
 
-    private val validInValues = setOf(
-        "name", "description", "readme", "title", "body", "comments", "file", "path",
-    )
+    private val validInValues =
+        setOf(
+            "name",
+            "description",
+            "readme",
+            "title",
+            "body",
+            "comments",
+            "file",
+            "path",
+        )
 
-    private val stopWords = setOf(
-        "the", "and", "or", "for", "with", "from", "that", "this", "into", "about",
-        "how", "why", "what", "list", "search", "find", "new", "all", "my",
-    )
+    private val stopWords =
+        setOf(
+            "the",
+            "and",
+            "or",
+            "for",
+            "with",
+            "from",
+            "that",
+            "this",
+            "into",
+            "about",
+            "how",
+            "why",
+            "what",
+            "list",
+            "search",
+            "find",
+            "new",
+            "all",
+            "my",
+        )
 
     private val repoSlugRegex = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
     private val handleRegex = Regex("""^@?[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$""")
@@ -252,11 +291,7 @@ object SearchQueryParser {
     private val numericRangeRegex = Regex("""^(?:[<>]=?|=)?\d+(?:\.\d+)?[kKmM]?(?:\.\.(?:\d+(?:\.\d+)?[kKmM]?|\*))?$""")
     private val safeValueRegex = Regex("""^[A-Za-z0-9_./+@-]+$""")
 
-    private data class RawToken(
-        val text: String,
-        val start: Int,
-        val end: Int,
-    )
+    private data class RawToken(val text: String, val start: Int, val end: Int)
 
     /**
      * Parses a user query, recognizing both standard `key:value` qualifiers and
@@ -385,7 +420,8 @@ object SearchQueryParser {
         val endsWithSpace = rawQuery.last().isWhitespace()
         val lastToken = tokens.last()
 
-        // Case 1: User typed a qualifier keyword followed by a space (no colon needed!), e.g. "lang " or "is " or "repo "
+        // Case 1: User typed a qualifier keyword followed by a space (no colon needed!), e.g. "lang " or "is " or
+        // "repo "
         if (endsWithSpace) {
             val bareKey = lastToken.text.removePrefix("-").lowercase()
             val negated = lastToken.text.startsWith("-")
@@ -486,7 +522,8 @@ object SearchQueryParser {
                 }
         }
 
-        // Case 3: Previous token was a colon-free qualifier keyword and user is typing its value, e.g. "lang kot" or "is op"
+        // Case 3: Previous token was a colon-free qualifier keyword and user is typing its value, e.g. "lang kot"
+        // or "is op"
         if (tokens.size >= 2) {
             val prevToken = tokens[tokens.size - 2]
             if (findColonIndex(prevToken.text) < 0) {
@@ -494,15 +531,16 @@ object SearchQueryParser {
                 val prevKey = prevToken.text.removePrefix("-").lowercase()
                 val prevSpec = colonFreeAliasToSpec[prevKey]
                 if (prevSpec != null) {
-                    val valueSuggestions = buildValueSuggestions(
-                        spec = prevSpec,
-                        valuePrefix = lastToken.text.removePrefix("@"),
-                        negated = negated,
-                        replaceStart = prevToken.start,
-                        replaceEnd = lastToken.end,
-                        recentRepoSlugs = recentRepoSlugs,
-                        recentOwners = recentOwners,
-                    )
+                    val valueSuggestions =
+                        buildValueSuggestions(
+                            spec = prevSpec,
+                            valuePrefix = lastToken.text.removePrefix("@"),
+                            negated = negated,
+                            replaceStart = prevToken.start,
+                            replaceEnd = lastToken.end,
+                            recentRepoSlugs = recentRepoSlugs,
+                            recentOwners = recentOwners,
+                        )
                     if (valueSuggestions.isNotEmpty()) {
                         return valueSuggestions
                     }
@@ -515,15 +553,15 @@ object SearchQueryParser {
         val needle = lastToken.text.removePrefix("-").lowercase()
         if (needle.length < 2) return emptyList()
 
-        val matchingSpecs = qualifierSpecs
-            .filter { spec ->
-                spec.aliases.any { alias -> alias.startsWith(needle) }
-            }
-            .sortedWith(
-                compareByDescending<SearchQualifierSpec> { activeScope in it.scopes }
-                    .thenByDescending { it.canonicalKey == needle || needle in it.aliases }
-                    .thenBy { it.canonicalKey },
-            )
+        val matchingSpecs =
+            qualifierSpecs
+                .filter { spec ->
+                    spec.aliases.any { alias -> alias.startsWith(needle) }
+                }.sortedWith(
+                    compareByDescending<SearchQualifierSpec> { activeScope in it.scopes }
+                        .thenByDescending { it.canonicalKey == needle || needle in it.aliases }
+                        .thenBy { it.canonicalKey },
+                )
 
         val results = mutableListOf<SearchSuggestionItem>()
         for (spec in matchingSpecs.take(5)) {
@@ -542,18 +580,20 @@ object SearchQueryParser {
             )
         }
 
-        // If exact match on a qualifier with preset values (e.g. user typed "is" or "lang"), also show top values inline!
+        // If exact match on a qualifier with preset values (e.g. user typed "is" or "lang"), also show top values
+        // inline!
         val exactSpec = aliasToSpec[needle]
         if (exactSpec != null) {
-            val valueItems = buildValueSuggestions(
-                spec = exactSpec,
-                valuePrefix = "",
-                negated = negated,
-                replaceStart = lastToken.start,
-                replaceEnd = lastToken.end,
-                recentRepoSlugs = recentRepoSlugs,
-                recentOwners = recentOwners,
-            ).take(4)
+            val valueItems =
+                buildValueSuggestions(
+                    spec = exactSpec,
+                    valuePrefix = "",
+                    negated = negated,
+                    replaceStart = lastToken.start,
+                    replaceEnd = lastToken.end,
+                    recentRepoSlugs = recentRepoSlugs,
+                    recentOwners = recentOwners,
+                ).take(4)
             results.addAll(valueItems)
         }
 
@@ -572,18 +612,20 @@ object SearchQueryParser {
         val prefix = if (negated) "-" else ""
         val needle = valuePrefix.trim().lowercase()
 
-        val candidates: List<String> = when (spec.canonicalKey) {
-            "repo" -> recentRepoSlugs.distinctBy { it.lowercase() }
-            "user", "author", "assignee" -> recentOwners.distinctBy { it.lowercase() }
-            "org" -> (recentOwners + spec.valueSuggestions).distinctBy { it.lowercase() }
-            else -> spec.valueSuggestions
-        }
+        val candidates: List<String> =
+            when (spec.canonicalKey) {
+                "repo" -> recentRepoSlugs.distinctBy { it.lowercase() }
+                "user", "author", "assignee" -> recentOwners.distinctBy { it.lowercase() }
+                "org" -> (recentOwners + spec.valueSuggestions).distinctBy { it.lowercase() }
+                else -> spec.valueSuggestions
+            }
 
-        val filtered = if (needle.isEmpty()) {
-            candidates
-        } else {
-            candidates.filter { it.lowercase().contains(needle) }
-        }
+        val filtered =
+            if (needle.isEmpty()) {
+                candidates
+            } else {
+                candidates.filter { it.lowercase().contains(needle) }
+            }
 
         return filtered.take(6).map { value ->
             SearchSuggestionItem(
@@ -729,12 +771,14 @@ object SearchQueryParser {
         )
     }
 
-    private fun stripOuterQuotes(raw: String): String =
-        if (raw.length >= 2 && raw.first() == '"' && raw.last() == '"') {
-            raw.substring(1, raw.length - 1).trim()
-        } else {
-            raw
-        }
+    private fun stripOuterQuotes(raw: String): String = if (raw.length >= 2 &&
+        raw.first() == '"' &&
+        raw.last() == '"'
+    ) {
+        raw.substring(1, raw.length - 1).trim()
+    } else {
+        raw
+    }
 
     private fun normalizeCountValue(rawValue: String): String? {
         val match = countTokenRegex.matchEntire(rawValue)
@@ -744,11 +788,12 @@ object SearchQueryParser {
         val op = match.groupValues[1].ifEmpty { ">=" }
         val num = match.groupValues[2].toDoubleOrNull() ?: return null
         val suffix = match.groupValues[3].lowercase()
-        val multiplier = when (suffix) {
-            "k" -> 1_000.0
-            "m" -> 1_000_000.0
-            else -> 1.0
-        }
+        val multiplier =
+            when (suffix) {
+                "k" -> 1_000.0
+                "m" -> 1_000_000.0
+                else -> 1.0
+            }
         val scaled = (num * multiplier).toLong()
         return "$op$scaled"
     }
@@ -761,12 +806,13 @@ object SearchQueryParser {
             "language" -> languageAliases[lower] ?: unquoted
             "stars", "forks" -> normalizeCountValue(unquoted) ?: unquoted
             "user", "org", "author", "assignee" -> unquoted.removePrefix("@").trimEnd('/').ifBlank { null }
-            "repo" -> unquoted
-                .removePrefix("https://github.com/")
-                .removePrefix("http://github.com/")
-                .removePrefix("github.com/")
-                .trimEnd('/')
-                .ifBlank { null }
+            "repo" ->
+                unquoted
+                    .removePrefix("https://github.com/")
+                    .removePrefix("http://github.com/")
+                    .removePrefix("github.com/")
+                    .trimEnd('/')
+                    .ifBlank { null }
             "topic" -> lower
             else -> rawValue
         }
@@ -816,10 +862,7 @@ object SearchQueryParser {
         return null
     }
 
-    private fun extractDirectUserTarget(
-        trimmed: String,
-        qualifiers: List<ParsedSearchQualifier>,
-    ): String? {
+    private fun extractDirectUserTarget(trimmed: String, qualifiers: List<ParsedSearchQualifier>): String? {
         if (trimmed.startsWith("@") && !trimmed.contains(' ')) {
             val handle = trimmed.removePrefix("@")
             if (handleRegex.matches(handle)) return handle

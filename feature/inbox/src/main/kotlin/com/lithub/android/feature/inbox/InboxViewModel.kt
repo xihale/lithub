@@ -41,19 +41,14 @@ import javax.inject.Inject
  */
 internal fun partitionFocusNotifications(
     items: List<NotificationItem>,
-): Pair<List<NotificationItem>, List<NotificationItem>> {
-    return items.partition { it.reason.isHighSignalFocus }
-}
+): Pair<List<NotificationItem>, List<NotificationItem>> = items.partition { it.reason.isHighSignalFocus }
 
 /**
  * Matches a notification against a user-entered local search query across title,
  * repository full name, author login, and subject number (supporting `#123` or `123`).
  * Every whitespace-separated token must match at least one field, case-insensitively.
  */
-internal fun matchesInboxSearchQuery(
-    item: NotificationItem,
-    rawQuery: String,
-): Boolean {
+internal fun matchesInboxSearchQuery(item: NotificationItem, rawQuery: String): Boolean {
     val trimmed = rawQuery.trim()
     if (trimmed.isEmpty()) return true
     val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -63,7 +58,11 @@ internal fun matchesInboxSearchQuery(
         item.title.contains(token, ignoreCase = true) ||
             item.repoFullName.contains(token, ignoreCase = true) ||
             item.authorLogin.contains(token, ignoreCase = true) ||
-            (subjectNumberText != null && numberToken.isNotEmpty() && subjectNumberText.contains(numberToken, ignoreCase = true))
+            (
+                subjectNumberText != null &&
+                    numberToken.isNotEmpty() &&
+                    subjectNumberText.contains(numberToken, ignoreCase = true)
+                )
     }
 }
 
@@ -182,7 +181,9 @@ private data class InboxStatusState(
 )
 
 @HiltViewModel
-class InboxViewModel @VisibleForTesting internal constructor(
+class InboxViewModel
+@VisibleForTesting
+internal constructor(
     private val repository: LitHubRepository,
     private val customScope: CoroutineScope?,
     computeDispatcher: CoroutineDispatcher,
@@ -190,7 +191,6 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : ViewModel() {
-
     @Inject
     constructor(repository: LitHubRepository) : this(
         repository = repository,
@@ -218,126 +218,137 @@ class InboxViewModel @VisibleForTesting internal constructor(
     @Volatile
     private var latestItemsById: Map<String, NotificationItem> = emptyMap()
 
-    val uiState: StateFlow<InboxUiState> = combine(
+    val uiState: StateFlow<InboxUiState> =
         combine(
-            repository.observeNotifications(),
-            repository.observeInboxNotificationPromptDismissed(),
-        ) { items, promptDismissed -> items to promptDismissed },
-        filterState,
-        pendingState,
-        selectionState,
-        combine(statusState, paginationState, ::Pair),
-    ) { (allItems, promptDismissed), filters, pending, selection, (status, pagination) ->
-        latestItemsById = allItems.associateBy { it.id }
+            combine(
+                repository.observeNotifications(),
+                repository.observeInboxNotificationPromptDismissed(),
+            ) { items, promptDismissed -> items to promptDismissed },
+            filterState,
+            pendingState,
+            selectionState,
+            combine(statusState, paginationState, ::Pair),
+        ) { (allItems, promptDismissed), filters, pending, selection, (status, pagination) ->
+            latestItemsById = allItems.associateBy { it.id }
 
-        val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
-        val activeItems = visibleAll.filter { !it.isDone }
-        val savedItems = visibleAll.filter { it.isSaved }
-        val doneItems = visibleAll.filter { it.isDone }
+            val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
+            val activeItems = visibleAll.filter { !it.isDone }
+            val savedItems = visibleAll.filter { it.isSaved }
+            val doneItems = visibleAll.filter { it.isDone }
 
-        val baseFiltered = when (filters.filter) {
-            InboxFilter.ALL -> activeItems
-            InboxFilter.UNREAD -> activeItems.filter { it.isUnread }
-            InboxFilter.REVIEW -> activeItems.filter {
-                it.reason == NotificationReason.REVIEW_REQUESTED
-            }
-            InboxFilter.MENTIONS -> activeItems.filter {
-                it.reason == NotificationReason.MENTION ||
-                    it.reason == NotificationReason.TEAM_MENTION ||
-                    it.reason == NotificationReason.COMMENT
-            }
-            InboxFilter.ASSIGNED -> activeItems.filter {
-                it.reason == NotificationReason.ASSIGN
-            }
-            InboxFilter.SAVED -> savedItems
-            InboxFilter.DONE -> doneItems
-        }
+            val baseFiltered =
+                when (filters.filter) {
+                    InboxFilter.ALL -> activeItems
+                    InboxFilter.UNREAD -> activeItems.filter { it.isUnread }
+                    InboxFilter.REVIEW ->
+                        activeItems.filter {
+                            it.reason == NotificationReason.REVIEW_REQUESTED
+                        }
+                    InboxFilter.MENTIONS ->
+                        activeItems.filter {
+                            it.reason == NotificationReason.MENTION ||
+                                it.reason == NotificationReason.TEAM_MENTION ||
+                                it.reason == NotificationReason.COMMENT
+                        }
+                    InboxFilter.ASSIGNED ->
+                        activeItems.filter {
+                            it.reason == NotificationReason.ASSIGN
+                        }
+                    InboxFilter.SAVED -> savedItems
+                    InboxFilter.DONE -> doneItems
+                }
 
-        val availableRepos = buildList {
-            visibleAll.mapNotNull { it.repoFullName.takeIf(String::isNotBlank) }
-                .distinct()
-                .sorted()
-                .forEach(::add)
-            val activeRepo = filters.selectedRepo
-            if (!activeRepo.isNullOrBlank() && activeRepo !in this) {
-                add(activeRepo)
-            }
-        }
+            val availableRepos =
+                buildList {
+                    visibleAll
+                        .mapNotNull { it.repoFullName.takeIf(String::isNotBlank) }
+                        .distinct()
+                        .sorted()
+                        .forEach(::add)
+                    val activeRepo = filters.selectedRepo
+                    if (!activeRepo.isNullOrBlank() && activeRepo !in this) {
+                        add(activeRepo)
+                    }
+                }
 
-        val filtered = baseFiltered.filter { item ->
-            val matchesRepo = filters.selectedRepo == null || item.repoFullName == filters.selectedRepo
-            val matchesReason = filters.selectedReason == null || item.reason == filters.selectedReason
-            val matchesSearch = matchesInboxSearchQuery(item, filters.searchQuery)
-            matchesRepo && matchesReason && matchesSearch
-        }
+            val filtered =
+                baseFiltered.filter { item ->
+                    val matchesRepo = filters.selectedRepo == null || item.repoFullName == filters.selectedRepo
+                    val matchesReason = filters.selectedReason == null || item.reason == filters.selectedReason
+                    val matchesSearch = matchesInboxSearchQuery(item, filters.searchQuery)
+                    matchesRepo && matchesReason && matchesSearch
+                }
 
-        val (newItems, earlierItems) = filtered.partition { it.isUnread }
+            val (newItems, earlierItems) = filtered.partition { it.isUnread }
 
-        val visibleIds = visibleAll.mapTo(HashSet()) { it.id }
-        val validSelectedIds = selection.selectedIds.filterTo(LinkedHashSet()) { it in visibleIds }
-        val allSelectedRead = validSelectedIds.isNotEmpty() && newItems.none { it.id in validSelectedIds }
+            val visibleIds = visibleAll.mapTo(HashSet()) { it.id }
+            val validSelectedIds = selection.selectedIds.filterTo(LinkedHashSet()) { it in visibleIds }
+            val allSelectedRead = validSelectedIds.isNotEmpty() && newItems.none { it.id in validSelectedIds }
 
-        val statusError = status.error
-        val statusErrorMessage = statusError?.let { GitHubErrorFormatter.run { it.defaultEnglish() } }
-        val isLoading = status.isRefreshing && visibleAll.isEmpty() && statusError == null
-        val loadState: LoadState<Unit> = when {
-            isLoading -> LoadState.Loading
-            visibleAll.isEmpty() && statusError != null -> LoadState.Error(
-                message = statusErrorMessage.orEmpty(),
-                error = statusError,
-            )
-            visibleAll.isEmpty() -> LoadState.Empty
-            statusError != null -> LoadState.StaleContent(
-                data = Unit,
-                errorMessage = statusErrorMessage.orEmpty(),
-                error = statusError,
+            val statusError = status.error
+            val statusErrorMessage = statusError?.let { GitHubErrorFormatter.run { it.defaultEnglish() } }
+            val isLoading = status.isRefreshing && visibleAll.isEmpty() && statusError == null
+            val loadState: LoadState<Unit> =
+                when {
+                    isLoading -> LoadState.Loading
+                    visibleAll.isEmpty() && statusError != null ->
+                        LoadState.Error(
+                            message = statusErrorMessage.orEmpty(),
+                            error = statusError,
+                        )
+                    visibleAll.isEmpty() -> LoadState.Empty
+                    statusError != null ->
+                        LoadState.StaleContent(
+                            data = Unit,
+                            errorMessage = statusErrorMessage.orEmpty(),
+                            error = statusError,
+                            isRefreshing = status.isRefreshing,
+                        )
+                    else ->
+                        LoadState.Content(
+                            data = Unit,
+                            isRefreshing = status.isRefreshing,
+                        )
+                }
+
+            InboxUiState(
+                selectedFilter = filters.filter,
+                selectedRepo = filters.selectedRepo,
+                selectedReason = filters.selectedReason,
+                searchQuery = filters.searchQuery,
+                availableRepos = availableRepos.toImmutableList(),
+                newNotifications = newItems.toImmutableList(),
+                earlierNotifications = earlierItems.toImmutableList(),
+                unreadCount = activeItems.count { it.isUnread },
+                savedCount = savedItems.size,
+                doneCount = doneItems.size,
+                totalActiveCount = activeItems.size,
+                pendingBatch = pending.pendingBatch,
+                selectedIds = validSelectedIds.toImmutableSet(),
+                allSelectedRead = allSelectedRead,
+                isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
+                isBatchActionInProgress = selection.isBatchActionInProgress,
+                isLoading = isLoading,
                 isRefreshing = status.isRefreshing,
+                isLoadingMore = pagination.isLoadingMore,
+                hasMorePages = pagination.hasMore,
+                loadMoreError = pagination.loadMoreError,
+                hasLoadedAdditionalPage = pagination.hasLoadedAdditionalPage,
+                error = statusError,
+                loadState = loadState,
+                snackbarMessage = status.snackbarMessage,
+                snackbarError = status.snackbarError,
+                snackbarActionLabel = status.snackbarActionLabel,
+                snackbarEventId = status.snackbarEventId,
+                notificationPromptDismissed = promptDismissed,
             )
-            else -> LoadState.Content(
-                data = Unit,
-                isRefreshing = status.isRefreshing,
+        }.flowOn(computeDispatcher)
+            .distinctUntilChanged()
+            .stateIn(
+                scope = scope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = InboxUiState(),
             )
-        }
-
-        InboxUiState(
-            selectedFilter = filters.filter,
-            selectedRepo = filters.selectedRepo,
-            selectedReason = filters.selectedReason,
-            searchQuery = filters.searchQuery,
-            availableRepos = availableRepos.toImmutableList(),
-            newNotifications = newItems.toImmutableList(),
-            earlierNotifications = earlierItems.toImmutableList(),
-            unreadCount = activeItems.count { it.isUnread },
-            savedCount = savedItems.size,
-            doneCount = doneItems.size,
-            totalActiveCount = activeItems.size,
-            pendingBatch = pending.pendingBatch,
-            selectedIds = validSelectedIds.toImmutableSet(),
-            allSelectedRead = allSelectedRead,
-            isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
-            isBatchActionInProgress = selection.isBatchActionInProgress,
-            isLoading = isLoading,
-            isRefreshing = status.isRefreshing,
-            isLoadingMore = pagination.isLoadingMore,
-            hasMorePages = pagination.hasMore,
-            loadMoreError = pagination.loadMoreError,
-            hasLoadedAdditionalPage = pagination.hasLoadedAdditionalPage,
-            error = statusError,
-            loadState = loadState,
-            snackbarMessage = status.snackbarMessage,
-            snackbarError = status.snackbarError,
-            snackbarActionLabel = status.snackbarActionLabel,
-            snackbarEventId = status.snackbarEventId,
-            notificationPromptDismissed = promptDismissed,
-        )
-    }
-        .flowOn(computeDispatcher)
-        .distinctUntilChanged()
-        .stateIn(
-        scope = scope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = InboxUiState(),
-    )
 
     fun refresh() {
         if (statusState.value.isRefreshing) return
@@ -347,12 +358,12 @@ class InboxViewModel @VisibleForTesting internal constructor(
         scope.launch {
             statusState.update { it.copy(isRefreshing = true, error = null) }
             paginationState.update { it.copy(isLoadingMore = false) }
-            repository.refreshAll()
+            repository
+                .refreshAll()
                 .onSuccess {
                     paginationState.value = InboxPaginationState()
                     statusState.update { it.copy(isRefreshing = false, error = null) }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     val classified = GitHubErrorFormatter.classify(error)
                     statusState.update {
                         it.copy(
@@ -382,29 +393,30 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         val nextPage = current.currentPage + 1
         loadMoreJob?.cancel()
-        loadMoreJob = scope.launch {
-            paginationState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
-            repository.loadMoreNotifications(page = nextPage, perPage = DEFAULT_PAGE_SIZE)
-                .onSuccess { paged ->
-                    paginationState.update { state ->
-                        state.copy(
-                            currentPage = if (paged.items.isNotEmpty()) paged.page else state.currentPage,
-                            isLoadingMore = false,
-                            hasMore = paged.hasNextPage,
-                            loadMoreError = null,
-                            hasLoadedAdditionalPage = true,
-                        )
+        loadMoreJob =
+            scope.launch {
+                paginationState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+                repository
+                    .loadMoreNotifications(page = nextPage, perPage = DEFAULT_PAGE_SIZE)
+                    .onSuccess { paged ->
+                        paginationState.update { state ->
+                            state.copy(
+                                currentPage = if (paged.items.isNotEmpty()) paged.page else state.currentPage,
+                                isLoadingMore = false,
+                                hasMore = paged.hasNextPage,
+                                loadMoreError = null,
+                                hasLoadedAdditionalPage = true,
+                            )
+                        }
+                    }.onFailure { error ->
+                        paginationState.update { state ->
+                            state.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
                     }
-                }
-                .onFailure { error ->
-                    paginationState.update { state ->
-                        state.copy(
-                            isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                }
-        }
+            }
     }
 
     fun updateSearchQuery(query: String) {
@@ -440,7 +452,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun markRead(notificationId: String) {
         scope.launch {
-            repository.markNotificationReadResult(notificationId)
+            repository
+                .markNotificationReadResult(notificationId)
                 .onFailure { error ->
                     statusState.update {
                         it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
@@ -451,11 +464,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun markUnread(notificationId: String) {
         scope.launch {
-            repository.markNotificationUnreadResult(notificationId)
+            repository
+                .markNotificationUnreadResult(notificationId)
                 .onSuccess {
                     emitTransientSnackbar("Marked as unread (this device)")
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
@@ -465,11 +478,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
         if (uiState.value.unreadCount == 0) return
         commitPendingBatch()
         scope.launch {
-            repository.markAllNotificationsRead()
+            repository
+                .markAllNotificationsRead()
                 .onSuccess {
                     emitTransientSnackbar("All notifications marked read")
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
@@ -491,11 +504,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun moveToInbox(notificationId: String) {
         scope.launch {
-            repository.unmarkNotificationDone(notificationId)
+            repository
+                .unmarkNotificationDone(notificationId)
                 .onSuccess {
                     emitTransientSnackbar("Moved to inbox (this device)")
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                 }
         }
@@ -519,9 +532,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     private fun stagePendingActions(items: List<NotificationItem>, type: PendingInboxActionType) {
         val currentState = pendingState.value
-        val newItems = items
-            .distinctBy { it.id }
-            .filter { it.id !in currentState.hiddenIds }
+        val newItems =
+            items
+                .distinctBy { it.id }
+                .filter { it.id !in currentState.hiddenIds }
         if (newItems.isEmpty()) return
 
         val previousBatch = currentState.pendingBatch
@@ -552,21 +566,22 @@ class InboxViewModel @VisibleForTesting internal constructor(
             }
         }
 
-        val updatedBatch = if (coalescing) {
-            previousBatch.copy(
-                items = (previousBatch.items + newItems).toImmutableList(),
-                deadlineMs = nextDeadlineMs,
-                totalDurationMs = nextTotalDurationMs,
-            )
-        } else {
-            PendingInboxBatch(
-                items = newItems.toImmutableList(),
-                type = type,
-                batchId = nextBatchId++,
-                deadlineMs = nextDeadlineMs,
-                totalDurationMs = nextTotalDurationMs,
-            )
-        }
+        val updatedBatch =
+            if (coalescing) {
+                previousBatch.copy(
+                    items = (previousBatch.items + newItems).toImmutableList(),
+                    deadlineMs = nextDeadlineMs,
+                    totalDurationMs = nextTotalDurationMs,
+                )
+            } else {
+                PendingInboxBatch(
+                    items = newItems.toImmutableList(),
+                    type = type,
+                    batchId = nextBatchId++,
+                    deadlineMs = nextDeadlineMs,
+                    totalDurationMs = nextTotalDurationMs,
+                )
+            }
 
         val newIds = newItems.map { it.id }
         pendingState.update { state ->
@@ -592,13 +607,14 @@ class InboxViewModel @VisibleForTesting internal constructor(
             return
         }
         pendingDeadlineMs = nowMs + delayMs
-        pendingCommitJob = scope.launch {
-            delay(delayMs)
-            val active = pendingState.value.pendingBatch
-            if (active != null && active.batchId == batchId) {
-                commitBatchInternal(active)
+        pendingCommitJob =
+            scope.launch {
+                delay(delayMs)
+                val active = pendingState.value.pendingBatch
+                if (active != null && active.batchId == batchId) {
+                    commitBatchInternal(active)
+                }
             }
-        }
     }
 
     fun undoPendingBatch() {
@@ -650,11 +666,12 @@ class InboxViewModel @VisibleForTesting internal constructor(
         if (ids.isEmpty()) return
 
         scope.launch {
-            val result = when (batch.type) {
-                PendingInboxActionType.DONE -> repository.markNotificationsDoneRemote(ids)
-                PendingInboxActionType.MUTE -> repository.muteNotificationThreads(ids)
-                PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThreads(ids)
-            }
+            val result =
+                when (batch.type) {
+                    PendingInboxActionType.DONE -> repository.markNotificationsDoneRemote(ids)
+                    PendingInboxActionType.MUTE -> repository.muteNotificationThreads(ids)
+                    PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThreads(ids)
+                }
             pendingState.update { it.copy(hiddenIds = it.hiddenIds - ids.toSet()) }
             if (result.failedCount > 0) {
                 if (result.failedCount == 1) {
@@ -675,11 +692,12 @@ class InboxViewModel @VisibleForTesting internal constructor(
     fun enterSelectionMode(initialNotificationId: String? = null) {
         commitPendingBatch()
         selectionState.update { state ->
-            val updatedIds = if (initialNotificationId != null) {
-                state.selectedIds + initialNotificationId
-            } else {
-                state.selectedIds
-            }
+            val updatedIds =
+                if (initialNotificationId != null) {
+                    state.selectedIds + initialNotificationId
+                } else {
+                    state.selectedIds
+                }
             state.copy(
                 isSelectionMode = true,
                 selectedIds = updatedIds,
@@ -689,11 +707,12 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun toggleSelection(notificationId: String) {
         selectionState.update { state ->
-            val updatedIds = if (notificationId in state.selectedIds) {
-                state.selectedIds - notificationId
-            } else {
-                state.selectedIds + notificationId
-            }
+            val updatedIds =
+                if (notificationId in state.selectedIds) {
+                    state.selectedIds - notificationId
+                } else {
+                    state.selectedIds + notificationId
+                }
             state.copy(
                 isSelectionMode = updatedIds.isNotEmpty(),
                 selectedIds = updatedIds,
@@ -702,10 +721,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     fun selectAllVisible() {
-        val visibleIds = buildSet {
-            uiState.value.newNotifications.forEach { add(it.id) }
-            uiState.value.earlierNotifications.forEach { add(it.id) }
-        }
+        val visibleIds =
+            buildSet {
+                uiState.value.newNotifications.forEach { add(it.id) }
+                uiState.value.earlierNotifications.forEach { add(it.id) }
+            }
         if (visibleIds.isEmpty()) return
         selectionState.update { state ->
             state.copy(
@@ -769,7 +789,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
             selectionState.value = InboxSelectionState()
             statusState.update {
                 it.copy(
-                    snackbarMessage = if (saving) {
+                    snackbarMessage =
+                    if (saving) {
                         "Saved ${targetIds.size} ${plural(targetIds.size)} on this device"
                     } else {
                         "Removed ${targetIds.size} local ${plural(targetIds.size, "save", "saves")}"
@@ -793,21 +814,24 @@ class InboxViewModel @VisibleForTesting internal constructor(
             val result = action(ids)
             selectionState.value = InboxSelectionState()
             when {
-                result.failedCount == 0 -> statusState.update {
-                    it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
-                }
-                result.succeededCount == 0 -> statusState.update {
-                    it.copy(
-                        snackbarError = GitHubErrorFormatter.classify(result.lastError),
-                        snackbarMessage = null,
-                    )
-                }
-                else -> statusState.update {
-                    it.copy(
-                        snackbarMessage = partialMessage(result.succeededCount, result.failedCount),
-                        snackbarError = null,
-                    )
-                }
+                result.failedCount == 0 ->
+                    statusState.update {
+                        it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
+                    }
+                result.succeededCount == 0 ->
+                    statusState.update {
+                        it.copy(
+                            snackbarError = GitHubErrorFormatter.classify(result.lastError),
+                            snackbarMessage = null,
+                        )
+                    }
+                else ->
+                    statusState.update {
+                        it.copy(
+                            snackbarMessage = partialMessage(result.succeededCount, result.failedCount),
+                            snackbarError = null,
+                        )
+                    }
             }
         }
     }
@@ -886,7 +910,13 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     private fun plural(count: Int, singular: String = "notification", plural: String = "notifications"): String =
-        if (count == 1) singular else plural
+        if (count ==
+            1
+        ) {
+            singular
+        } else {
+            plural
+        }
 
     companion object {
         internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L

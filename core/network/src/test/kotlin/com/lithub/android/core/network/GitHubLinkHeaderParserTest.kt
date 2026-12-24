@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubLinkHeaderParserTest {
-
     @Test
     fun `hasNextPage returns true when Link header contains rel next`() {
         val header =
-            """<https://api.github.com/search/repositories?q=kotlin&page=2>; rel="next", <https://api.github.com/search/repositories?q=kotlin&page=5>; rel="last""""
+            """<https://api.github.com/search/repositories?q=kotlin&page=2>; rel="next", <https://""" +
+                """api.github.com/search/repositories?q=kotlin&page=5>; rel="last""""
 
         assertTrue(GitHubLinkHeaderParser.hasNextPage(header, itemCount = 5, perPage = 20))
         assertEquals(5, GitHubLinkHeaderParser.parseLastPageNumber(header))
@@ -19,7 +19,8 @@ class GitHubLinkHeaderParserTest {
     @Test
     fun `hasNextPage returns false on last page when Link header has only prev and first`() {
         val header =
-            """<https://api.github.com/repos/a/b/issues?page=2>; rel="prev", <https://api.github.com/repos/a/b/issues?page=1>; rel="first""""
+            """<https://api.github.com/repos/a/b/issues?page=2>; rel="prev", <https://api.github.com/repos/a/b/""" +
+                """issues?page=1>; rel="first""""
 
         assertFalse(GitHubLinkHeaderParser.hasNextPage(header, itemCount = 30, perPage = 30))
     }

@@ -21,11 +21,7 @@ class TtlLruCache<K : Any, V : Any>(
     private val maxWeightBytes: Long = Long.MAX_VALUE,
     private val weightOf: (V) -> Long = { 1L },
 ) {
-    private data class Entry<V>(
-        val value: V,
-        val storedAtMs: Long,
-        val weightBytes: Long,
-    )
+    private data class Entry<V>(val value: V, val storedAtMs: Long, val weightBytes: Long)
 
     private val lock = Any()
     private var currentWeightBytes: Long = 0L
@@ -42,11 +38,7 @@ class TtlLruCache<K : Any, V : Any>(
     }
 
     /** Snapshot of a cached entry including storage timestamp and TTL freshness. */
-    data class CachedValue<V>(
-        val value: V,
-        val storedAtMs: Long,
-        val isFresh: Boolean,
-    )
+    data class CachedValue<V>(val value: V, val storedAtMs: Long, val isFresh: Boolean)
 
     /** Returns the cached value with timestamp and freshness if present, otherwise null. */
     fun getSnapshot(key: K): CachedValue<V>? = synchronized(lock) {
@@ -105,11 +97,12 @@ class TtlLruCache<K : Any, V : Any>(
                 return
             }
             val targetEntries = (map.size * clamped).toInt()
-            val targetWeight = if (maxWeightBytes == Long.MAX_VALUE) {
-                Long.MAX_VALUE
-            } else {
-                (maxWeightBytes * clamped).toLong().coerceAtLeast(1L)
-            }
+            val targetWeight =
+                if (maxWeightBytes == Long.MAX_VALUE) {
+                    Long.MAX_VALUE
+                } else {
+                    (maxWeightBytes * clamped).toLong().coerceAtLeast(1L)
+                }
             trimLocked(maxEntries = targetEntries, maxWeight = targetWeight)
         }
     }
@@ -155,10 +148,7 @@ class TtlLruCache<K : Any, V : Any>(
 class SingleFlight<K : Any>(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
-    private class Flight(
-        val deferred: Deferred<Any?>,
-        val waiters: AtomicInteger = AtomicInteger(0),
-    )
+    private class Flight(val deferred: Deferred<Any?>, val waiters: AtomicInteger = AtomicInteger(0))
 
     private val inFlight = ConcurrentHashMap<K, Flight>()
 
@@ -172,9 +162,10 @@ class SingleFlight<K : Any>(
                 }
                 continue
             }
-            val deferred = scope.async(start = CoroutineStart.LAZY) {
-                block()
-            }
+            val deferred =
+                scope.async(start = CoroutineStart.LAZY) {
+                    block()
+                }
             val created = Flight(deferred = deferred, waiters = AtomicInteger(1))
             if (inFlight.putIfAbsent(key, created) == null) {
                 deferred.invokeOnCompletion {
@@ -186,14 +177,12 @@ class SingleFlight<K : Any>(
         }
     }
 
-    private suspend fun awaitFlight(key: K, flight: Flight): Any? {
-        return try {
-            flight.deferred.await()
-        } finally {
-            if (flight.waiters.decrementAndGet() == 0 && !flight.deferred.isCompleted) {
-                inFlight.remove(key, flight)
-                flight.deferred.cancel()
-            }
+    private suspend fun awaitFlight(key: K, flight: Flight): Any? = try {
+        flight.deferred.await()
+    } finally {
+        if (flight.waiters.decrementAndGet() == 0 && !flight.deferred.isCompleted) {
+            inFlight.remove(key, flight)
+            flight.deferred.cancel()
         }
     }
 

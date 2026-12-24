@@ -27,26 +27,28 @@ data class ZenModeConfig(
         get() = enabled && focusFiltering
 
     val activePillarCount: Int
-        get() = if (!enabled) {
-            0
-        } else {
-            var count = 0
-            if (hideSocialMetrics) count++
-            if (minimalistUi) count++
-            if (immersiveReading) count++
-            if (focusFiltering) count++
-            count
-        }
+        get() =
+            if (!enabled) {
+                0
+            } else {
+                var count = 0
+                if (hideSocialMetrics) count++
+                if (minimalistUi) count++
+                if (immersiveReading) count++
+                if (focusFiltering) count++
+                count
+            }
 
     companion object {
         val Default = ZenModeConfig()
-        val Reader = ZenModeConfig(
-            enabled = true,
-            hideSocialMetrics = false,
-            minimalistUi = true,
-            immersiveReading = true,
-            focusFiltering = false,
-        )
+        val Reader =
+            ZenModeConfig(
+                enabled = true,
+                hideSocialMetrics = false,
+                minimalistUi = true,
+                immersiveReading = true,
+                focusFiltering = false,
+            )
         val Off = ZenModeConfig(enabled = false)
     }
 }

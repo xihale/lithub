@@ -50,15 +50,13 @@ private const val SVG_CACHE_KEY_MODE = "lithub_svg_mode"
  * [ImageRequest.Builder] so theme or mode changes immediately render the matching variant
  * without serving stale cached bitmaps (while still sharing raw network disk cache entries).
  */
-fun ImageRequest.Builder.svgDarkModeAdaptation(
-    isDarkTheme: Boolean,
-    mode: SvgAdaptationMode,
-): ImageRequest.Builder = apply {
-    extras[SvgDarkThemeExtraKey] = isDarkTheme
-    extras[SvgAdaptationModeExtraKey] = mode
-    memoryCacheKeyExtra(SVG_CACHE_KEY_DARK, if (isDarkTheme) "1" else "0")
-    memoryCacheKeyExtra(SVG_CACHE_KEY_MODE, mode.storageValue)
-}
+fun ImageRequest.Builder.svgDarkModeAdaptation(isDarkTheme: Boolean, mode: SvgAdaptationMode): ImageRequest.Builder =
+    apply {
+        extras[SvgDarkThemeExtraKey] = isDarkTheme
+        extras[SvgAdaptationModeExtraKey] = mode
+        memoryCacheKeyExtra(SVG_CACHE_KEY_DARK, if (isDarkTheme) "1" else "0")
+        memoryCacheKeyExtra(SVG_CACHE_KEY_MODE, mode.storageValue)
+    }
 
 /**
  * Pure-Kotlin SVG XML rewriter that adapts forced-light SVGs for dark mode before handing them
@@ -203,12 +201,7 @@ object SvgDarkModeRewriter {
         "oldlace" to 0xFDF5E6,
     )
 
-    internal data class ParsedColor(
-        val r: Int,
-        val g: Int,
-        val b: Int,
-        val alpha: Float = 1f,
-    ) {
+    internal data class ParsedColor(val r: Int, val g: Int, val b: Int, val alpha: Float = 1f) {
         val hsl: FloatArray by lazy { rgbToHsl(r, g, b) }
         val hue: Float get() = hsl[0]
         val saturation: Float get() = hsl[1]
@@ -221,13 +214,11 @@ object SvgDarkModeRewriter {
         val isLightGray: Boolean get() = isNeutral && lightness in 0.78f..0.94f
         val isVibrantColor: Boolean get() = saturation >= 0.30f && lightness in 0.22f..0.78f
 
-        fun toHexOrRgba(): String {
-            return if (alpha < 0.999f) {
-                val aStr = String.format(Locale.US, "%.3f", alpha).trimEnd('0').trimEnd('.')
-                "rgba($r,$g,$b,$aStr)"
-            } else {
-                String.format(Locale.US, "#%02X%02X%02X", r, g, b)
-            }
+        fun toHexOrRgba(): String = if (alpha < 0.999f) {
+            val aStr = String.format(Locale.US, "%.3f", alpha).trimEnd('0').trimEnd('.')
+            "rgba($r,$g,$b,$aStr)"
+        } else {
+            String.format(Locale.US, "#%02X%02X%02X", r, g, b)
         }
     }
 
@@ -254,7 +245,8 @@ object SvgDarkModeRewriter {
     private val HTML_INNER_TAG_STRIP_REGEX = Regex("""<[^>]+>""")
     private val CSS_FONT_SIZE_REGEX = Regex("""\bfont-size\s*:\s*([\d.]+)\s*(?:px|pt)?""", RegexOption.IGNORE_CASE)
     private val CSS_FONT_WEIGHT_REGEX = Regex("""\bfont-weight\s*:\s*([\w]+)""", RegexOption.IGNORE_CASE)
-    private val CSS_TEXT_ALIGN_REGEX = Regex("""\btext-align\s*:\s*(left|center|right|start|end)""", RegexOption.IGNORE_CASE)
+    private val CSS_TEXT_ALIGN_REGEX =
+        Regex("""\btext-align\s*:\s*(left|center|right|start|end)""", RegexOption.IGNORE_CASE)
     private val CSS_FONT_FAMILY_REGEX = Regex("""\bfont-family\s*:\s*([^;}"']+)""", RegexOption.IGNORE_CASE)
     private val CSS_TEXT_COLOR_REGEX = Regex("""(?<![\w-])color\s*:\s*([^;}"']+)""", RegexOption.IGNORE_CASE)
 
@@ -293,7 +285,9 @@ object SvgDarkModeRewriter {
                 .replace("&", "&amp;")
                 .replace("<", "&lt;")
                 .replace(">", "&gt;")
-            """<text x="${formatSvgNumber(textX)}" y="${formatSvgNumber(textY)}" font-size="${formatSvgNumber(fontSize)}" font-weight="$fontWeight" font-family="$fontFamily" text-anchor="$anchor" fill="$fillHex">$escapedText</text>"""
+            """<text x="${formatSvgNumber(textX)}" y="${formatSvgNumber(textY)}" """ +
+                """font-size="${formatSvgNumber(fontSize)}" font-weight="$fontWeight" """ +
+                """font-family="$fontFamily" text-anchor="$anchor" fill="$fillHex">$escapedText</text>"""
         }
     }
 
@@ -353,11 +347,7 @@ object SvgDarkModeRewriter {
      *   `width="100%" viewBox="0 0 180 80"`) decode at full display resolution instead of tiny stamps.
      * - Shields.io / compact badges and small icons (`<= 48dp`) keep their crisp natural size.
      */
-    internal fun resolveDecodePlan(
-        svgXml: String,
-        density: Float,
-        isOriginalSizeRequest: Boolean,
-    ): SvgDecodePlan {
+    internal fun resolveDecodePlan(svgXml: String, density: Float, isOriginalSizeRequest: Boolean): SvgDecodePlan {
         val safeDensity = density.coerceIn(1f, 4.5f)
         val svgAttrs = SVG_OPEN_TAG_REGEX.find(svgXml)?.groupValues?.get(1).orEmpty()
         val viewBoxMatch = VIEWBOX_REGEX.find(svgAttrs)
@@ -469,11 +459,7 @@ object SvgDarkModeRewriter {
      * Adapts [svgXml] for dark theme according to [mode]. Returns [svgXml] unchanged when
      * [isDarkTheme] is false, [mode] is [SvgAdaptationMode.OFF], or the SVG is already dark-aware.
      */
-    fun adapt(
-        svgXml: String,
-        isDarkTheme: Boolean,
-        mode: SvgAdaptationMode,
-    ): String {
+    fun adapt(svgXml: String, isDarkTheme: Boolean, mode: SvgAdaptationMode): String {
         if (!isDarkTheme || mode == SvgAdaptationMode.OFF) return svgXml
         if (!svgXml.contains("<svg", ignoreCase = true)) return svgXml
 
@@ -490,7 +476,11 @@ object SvgDarkModeRewriter {
             if (!looksForcedLight) return svgXml
             // If it has white/light text on vibrant shapes with no white canvas and no dark ink,
             // it's already dark-mode friendly (e.g. custom badges/banners).
-            if (profile.hasLightText && profile.hasVibrantFill && !profile.hasLightCanvasBackground && !profile.hasDarkInk) {
+            if (profile.hasLightText &&
+                profile.hasVibrantFill &&
+                !profile.hasLightCanvasBackground &&
+                !profile.hasDarkInk
+            ) {
                 return svgXml
             }
         } else if (mode == SvgAdaptationMode.SMART_INVERT) {
@@ -616,17 +606,34 @@ object SvgDarkModeRewriter {
         // 2. Compact horizontal badge geometry (height <= 44, width >= height * 1.4) with
         //    white/light text, NO white canvas background, and either a vibrant fill, gradient,
         //    or shields.io-style flat badge structure (e.g. for-the-badge dark gray badges).
-        val isCompactHorizontal = svgHeight != null && svgWidth != null &&
-            svgHeight <= 44f && svgWidth >= svgHeight * 1.4f
+        val isCompactHorizontal = svgHeight != null &&
+            svgWidth != null &&
+            svgHeight <= 44f &&
+            svgWidth >= svgHeight * 1.4f
         val hasFlatBadgeStructure = svgXml.contains("shape-rendering=\"crispEdges\"", ignoreCase = true) ||
             (svgXml.contains("role=\"img\"", ignoreCase = true) && svgXml.contains("aria-label=", ignoreCase = true))
-        val isLikelyBadge = !hasLightCanvasBackground && (
-            BADGE_SIGNATURE_REGEX.containsMatchIn(svgXml) ||
-                (isCompactHorizontal && (
-                    (hasLightText && (hasVibrantFill || svgXml.contains("linearGradient", ignoreCase = true) || hasFlatBadgeStructure)) ||
-                        (hasFlatBadgeStructure && hasVibrantFill && svgXml.contains("<text", ignoreCase = true))
-                    ))
-            )
+        val isLikelyBadge = !hasLightCanvasBackground &&
+            (
+                BADGE_SIGNATURE_REGEX.containsMatchIn(svgXml) ||
+                    (
+                        isCompactHorizontal &&
+                            (
+                                (
+                                    hasLightText &&
+                                        (
+                                            hasVibrantFill ||
+                                                svgXml.contains("linearGradient", ignoreCase = true) ||
+                                                hasFlatBadgeStructure
+                                            )
+                                    ) ||
+                                    (
+                                        hasFlatBadgeStructure &&
+                                            hasVibrantFill &&
+                                            svgXml.contains("<text", ignoreCase = true)
+                                        )
+                                )
+                        )
+                )
 
         // Implicit black elements: root <svg> has no explicit fill/color, and at least one
         // drawable element has no fill attribute and no fill in style, and no <style> fill rule.
@@ -662,11 +669,7 @@ object SvgDarkModeRewriter {
         )
     }
 
-    private fun rewriteCanvasBackgroundRects(
-        svgXml: String,
-        svgWidth: Float?,
-        svgHeight: Float?,
-    ): String {
+    private fun rewriteCanvasBackgroundRects(svgXml: String, svgWidth: Float?, svgHeight: Float?): String {
         var seenRects = 0
         val nonRenderedRanges = if (
             svgXml.contains("<clipPath", ignoreCase = true) ||
@@ -711,11 +714,7 @@ object SvgDarkModeRewriter {
         }
     }
 
-    private fun rewriteElementAttributes(
-        svgXml: String,
-        mode: SvgAdaptationMode,
-        profile: SvgProfile,
-    ): String {
+    private fun rewriteElementAttributes(svgXml: String, mode: SvgAdaptationMode, profile: SvgProfile): String {
         // Rewrite tags one by one so we know whether we're inside <text>/<tspan> or <svg>.
         return SVG_TAG_REGEX.replace(svgXml) { tagMatch ->
             val tagName = tagMatch.groupValues[1].lowercase(Locale.US)
@@ -872,11 +871,7 @@ object SvgDarkModeRewriter {
         }
     }
 
-    private fun mapColorSmartInvert(
-        color: ParsedColor,
-        property: String,
-        isCanvasBackground: Boolean,
-    ): String? {
+    private fun mapColorSmartInvert(color: ParsedColor, property: String, isCanvasBackground: Boolean): String? {
         if (isCanvasBackground && color.isNearWhite) return "transparent"
         if (color.isNeutral) {
             return mapColorAuto(color, property, allowNearWhiteSurfaceRemap = true)
@@ -914,11 +909,7 @@ object SvgDarkModeRewriter {
         )
     }
 
-    private fun isCanvasBackgroundRect(
-        attrs: String,
-        svgWidth: Float?,
-        svgHeight: Float?,
-    ): Boolean {
+    private fun isCanvasBackgroundRect(attrs: String, svgWidth: Float?, svgHeight: Float?): Boolean {
         val wStr = ATTR_WIDTH_REGEX.find(attrs)?.groupValues?.get(1)?.trim() ?: return false
         val hStr = ATTR_HEIGHT_REGEX.find(attrs)?.groupValues?.get(1)?.trim() ?: return false
         val xVal = parseNumericDimension(ATTR_X_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
@@ -952,14 +943,15 @@ object SvgDarkModeRewriter {
     }
 
     private val COLOR_TOKEN_REGEX = Regex(
-        """#[0-9a-fA-F]{3,8}\b|rgba?\([^)]+\)|\b(?:black|white|gray|grey|darkgray|darkgrey|dimgray|dimgrey|darkslategray|darkslategrey|lightgray|lightgrey|silver|gainsboro|whitesmoke|snow|ghostwhite|aliceblue|ivory|seashell|beige|linen|mintcream|azure|floralwhite|oldlace)\b""",
+        """#[0-9a-fA-F]{3,8}\b|rgba?\([^)]+\)|\b(?:black|white|gray|grey|darkgray|darkgrey|dimgray|dimgrey|""" +
+            """darkslategray|darkslategrey|lightgray|lightgrey|silver|gainsboro|whitesmoke|snow|ghostwhite|""" +
+            """aliceblue|ivory|seashell|beige|linen|mintcream|azure|floralwhite|oldlace)\b""",
         RegexOption.IGNORE_CASE,
     )
 
     private fun findFirstColorToken(value: String): MatchResult? = COLOR_TOKEN_REGEX.find(value)
 
-    private fun extractFirstColor(value: String): ParsedColor? =
-        findFirstColorToken(value)?.value?.let(::parseColor)
+    private fun extractFirstColor(value: String): ParsedColor? = findFirstColorToken(value)?.value?.let(::parseColor)
 
     internal fun parseColor(raw: String): ParsedColor? {
         val s = raw.trim().lowercase(Locale.US)

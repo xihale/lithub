@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,7 +82,6 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.AmoledBlack
@@ -100,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import coil3.size.Size as CoilSize
 
 /**
  * Request payload for the in-app fullscreen zoomable image/media previewer.
@@ -117,27 +116,44 @@ data class MediaPreviewRequest(
  */
 val LocalImagePreviewer = staticCompositionLocalOf<((MediaPreviewRequest) -> Unit)?> { null }
 
-private val IMAGE_FILE_EXTENSIONS = setOf(
-    "png", "jpg", "jpeg", "webp", "gif", "svg", "bmp", "ico", "avif", "heic", "heif",
-)
+private val IMAGE_FILE_EXTENSIONS =
+    setOf(
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "svg",
+        "bmp",
+        "ico",
+        "avif",
+        "heic",
+        "heif",
+    )
 
-private val MARKDOWN_FILE_EXTENSIONS = setOf(
-    "md", "markdown", "mdown", "mkd",
-)
+private val MARKDOWN_FILE_EXTENSIONS =
+    setOf(
+        "md",
+        "markdown",
+        "mdown",
+        "mkd",
+    )
 
-private val KNOWN_IMAGE_HOSTS = setOf(
-    "avatars.githubusercontent.com",
-    "camo.githubusercontent.com",
-    "user-images.githubusercontent.com",
-    "private-user-images.githubusercontent.com",
-    "repository-images.githubusercontent.com",
-    "opengraph.githubassets.com",
-)
+private val KNOWN_IMAGE_HOSTS =
+    setOf(
+        "avatars.githubusercontent.com",
+        "camo.githubusercontent.com",
+        "user-images.githubusercontent.com",
+        "private-user-images.githubusercontent.com",
+        "repository-images.githubusercontent.com",
+        "opengraph.githubassets.com",
+    )
 
-private val GITHUB_BLOB_URL_REGEX = Regex(
-    """^https?://(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)/blob/([^/?#]+)/(.+?)(?:\?[^#]*)?(?:#.*)?$""",
-    RegexOption.IGNORE_CASE,
-)
+private val GITHUB_BLOB_URL_REGEX =
+    Regex(
+        """^https?://(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)/blob/([^/?#]+)/(.+?)(?:\?[^#]*)?(?:#.*)?$""",
+        RegexOption.IGNORE_CASE,
+    )
 
 private val AVATAR_SIZE_PARAM_REGEX = Regex("""([?&])(size|s)=\d+""", RegexOption.IGNORE_CASE)
 
@@ -179,10 +195,17 @@ fun isLikelyImageUrl(url: String): Boolean {
         return false
     }
     val withoutScheme = trimmed.substringAfter("://")
-    val host = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
-    val path = withoutScheme.substringAfter('/', missingDelimiterValue = "")
-        .substringBefore('?')
-        .substringBefore('#')
+    val host =
+        withoutScheme
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .lowercase()
+    val path =
+        withoutScheme
+            .substringAfter('/', missingDelimiterValue = "")
+            .substringBefore('?')
+            .substringBefore('#')
     if (isImageFilePath(path)) return true
     if (host in KNOWN_IMAGE_HOSTS) return true
     return false
@@ -206,10 +229,12 @@ fun resolveGitHubBlobToRawImageUrl(url: String): String? {
  * Extracts a clean display title (filename) from an image URL when no explicit alt text is present.
  */
 fun extractMediaTitleFromUrl(url: String): String? {
-    val path = url.trim()
-        .substringBefore('?')
-        .substringBefore('#')
-        .trimEnd('/')
+    val path =
+        url
+            .trim()
+            .substringBefore('?')
+            .substringBefore('#')
+            .trimEnd('/')
     val segment = path.substringAfterLast('/', missingDelimiterValue = "").trim()
     if (segment.isEmpty() || segment.contains("://")) return null
     return runCatching { java.net.URLDecoder.decode(segment, "UTF-8") }
@@ -266,10 +291,7 @@ internal fun clampPanOffset(offset: Offset, scale: Float, containerSize: IntSize
  * free 2D pan, swipe-down to dismiss, light/dark backdrop toggle, copy/share/open actions.
  */
 @Composable
-fun LitHubImageViewerDialog(
-    request: MediaPreviewRequest,
-    onDismiss: () -> Unit,
-) {
+fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val uriHandler = LocalUriHandler.current
@@ -289,26 +311,30 @@ fun LitHubImageViewerDialog(
     }
 
     val fallbackPreviewTitle = stringResource(R.string.designsystem_image_preview_title)
-    val displayTitle = remember(request.title, request.imageUrl, fallbackPreviewTitle) {
-        request.title?.trim()?.takeIf { it.isNotEmpty() }
-            ?: extractMediaTitleFromUrl(request.imageUrl)
-            ?: fallbackPreviewTitle
-    }
+    val displayTitle =
+        remember(request.title, request.imageUrl, fallbackPreviewTitle) {
+            request.title?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extractMediaTitleFromUrl(request.imageUrl)
+                ?: fallbackPreviewTitle
+        }
     val openableUrl = request.sourceUrl?.takeIf { it.isNotBlank() } ?: request.imageUrl
-    val hasDistinctSourceLink = !request.sourceUrl.isNullOrBlank() &&
-        request.sourceUrl != request.imageUrl
+    val hasDistinctSourceLink =
+        !request.sourceUrl.isNullOrBlank() &&
+            request.sourceUrl != request.imageUrl
 
     val extended = LitHubTheme.extendedColors
     val isPureBlack = LitHubTheme.isPureBlack
-    val baseBgColor = when (backdrop) {
-        ViewerBackdrop.DARK -> if (isPureBlack) AmoledBlack else ThingsDarkCanvas
-        ViewerBackdrop.LIGHT -> ThingsLightCodeWell
-    }
+    val baseBgColor =
+        when (backdrop) {
+            ViewerBackdrop.DARK -> if (isPureBlack) AmoledBlack else ThingsDarkCanvas
+            ViewerBackdrop.LIGHT -> ThingsLightCodeWell
+        }
     val scrimAlpha = (1f - dismissProgress * 0.75f).coerceIn(0.2f, 1f)
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
+        properties =
+        DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             dismissOnBackPress = true,
@@ -317,7 +343,8 @@ fun LitHubImageViewerDialog(
     ) {
         SyncOverlayZenStatusBar()
         Box(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .then(
                     if (LocalZenStatusBarHidden.current) {
@@ -327,8 +354,7 @@ fun LitHubImageViewerDialog(
                     } else {
                         Modifier
                     },
-                )
-                .background(baseBgColor.copy(alpha = scrimAlpha)),
+                ).background(baseBgColor.copy(alpha = scrimAlpha)),
         ) {
             ZoomableImageCanvas(
                 imageUrl = request.imageUrl,
@@ -358,7 +384,8 @@ fun LitHubImageViewerDialog(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Row(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.62f))
                         .statusBarsPadding()
@@ -398,11 +425,12 @@ fun LitHubImageViewerDialog(
                     // Light / Dark backdrop toggle (helpful for transparent PNGs & SVGs)
                     Surface(
                         onClick = {
-                            backdrop = if (backdrop == ViewerBackdrop.DARK) {
-                                ViewerBackdrop.LIGHT
-                            } else {
-                                ViewerBackdrop.DARK
-                            }
+                            backdrop =
+                                if (backdrop == ViewerBackdrop.DARK) {
+                                    ViewerBackdrop.LIGHT
+                                } else {
+                                    ViewerBackdrop.DARK
+                                }
                         },
                         shape = RoundedCornerShape(0.dp),
                         color = Color.White.copy(alpha = 0.14f),
@@ -433,11 +461,12 @@ fun LitHubImageViewerDialog(
 
                     IconButton(
                         onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, openableUrl)
-                                putExtra(Intent.EXTRA_SUBJECT, displayTitle)
-                            }
+                            val shareIntent =
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, openableUrl)
+                                    putExtra(Intent.EXTRA_SUBJECT, displayTitle)
+                                }
                             runCatching {
                                 context.startActivity(Intent.createChooser(shareIntent, shareLinkLabel))
                             }
@@ -475,7 +504,8 @@ fun LitHubImageViewerDialog(
                 visible = showChrome && currentScale > 1.02f && dismissProgress < 0.05f,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
+                modifier =
+                Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp),
@@ -575,20 +605,22 @@ fun ZoomableImageCanvas(
         }
     }
 
-    val request = remember(imageUrl, retryKey, context, applySvgDarkModeAdaptation, svgAdaptationMode) {
-        ImageRequest.Builder(context)
-            .data(imageUrl)
-            .size(CoilSize.ORIGINAL)
-            .svgDarkModeAdaptation(
-                isDarkTheme = applySvgDarkModeAdaptation,
-                mode = svgAdaptationMode,
-            )
-            .crossfade(180)
-            .build()
-    }
+    val request =
+        remember(imageUrl, retryKey, context, applySvgDarkModeAdaptation, svgAdaptationMode) {
+            ImageRequest
+                .Builder(context)
+                .data(imageUrl)
+                .size(CoilSize.ORIGINAL)
+                .svgDarkModeAdaptation(
+                    isDarkTheme = applySvgDarkModeAdaptation,
+                    mode = svgAdaptationMode,
+                ).crossfade(180)
+                .build()
+        }
 
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .onSizeChanged { containerSize = it }
             .pointerInput(imageUrl, containerSize) {
                 detectTapGestures(
@@ -611,10 +643,11 @@ fun ZoomableImageCanvas(
                                 }
                             } else {
                                 val targetScale = DOUBLE_TAP_ZOOM_SCALE
-                                val center = Offset(
-                                    containerSize.width / 2f,
-                                    containerSize.height / 2f,
-                                )
+                                val center =
+                                    Offset(
+                                        containerSize.width / 2f,
+                                        containerSize.height / 2f,
+                                    )
                                 val centroidFromCenter = tapOffset - center
                                 val rawTargetOffset = -centroidFromCenter * (targetScale - 1f)
                                 val clamped = clampPanOffset(rawTargetOffset, targetScale, containerSize)
@@ -634,8 +667,7 @@ fun ZoomableImageCanvas(
                         }
                     },
                 )
-            }
-            .pointerInput(imageUrl, containerSize, onDismiss) {
+            }.pointerInput(imageUrl, containerSize, onDismiss) {
                 val velocityTracker = VelocityTracker()
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -680,17 +712,20 @@ fun ZoomableImageCanvas(
 
                             val newScale = (gestureScale * zoomChange).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
                             val scaleRatio = if (gestureScale > 0f) newScale / gestureScale else 1f
-                            val center = Offset(
-                                containerSize.width / 2f,
-                                containerSize.height / 2f,
-                            )
-                            val centroidFromCenter = if (centroid != Offset.Unspecified) {
-                                centroid - center
-                            } else {
-                                Offset.Zero
-                            }
-                            val rawOffset = (gestureOffset - centroidFromCenter) * scaleRatio +
-                                centroidFromCenter + panChange
+                            val center =
+                                Offset(
+                                    containerSize.width / 2f,
+                                    containerSize.height / 2f,
+                                )
+                            val centroidFromCenter =
+                                if (centroid != Offset.Unspecified) {
+                                    centroid - center
+                                } else {
+                                    Offset.Zero
+                                }
+                            val rawOffset =
+                                (gestureOffset - centroidFromCenter) * scaleRatio +
+                                    centroidFromCenter + panChange
                             val clampedOffset = clampPanOffset(rawOffset, newScale, containerSize)
 
                             // Track locally in awaitEachGesture so subsequent pointer events
@@ -714,7 +749,10 @@ fun ZoomableImageCanvas(
                             }
                         } else if (onDismiss != null && pressedCount == 1 && panChange != Offset.Zero) {
                             totalDrag += panChange
-                            if (!isDraggingToDismiss && !isDismissDirectionRejected && totalDrag.getDistance() > touchSlopPx) {
+                            if (!isDraggingToDismiss &&
+                                !isDismissDirectionRejected &&
+                                totalDrag.getDistance() > touchSlopPx
+                            ) {
                                 if (abs(totalDrag.y) > abs(totalDrag.x) * 1.25f) {
                                     isDraggingToDismiss = true
                                 } else {
@@ -748,21 +786,22 @@ fun ZoomableImageCanvas(
                         val initialVelocity = Offset(velocity.x, velocity.y)
                         if (initialVelocity.getDistance() > 100f) {
                             val bounds = computePanBounds(gestureScale, containerSize)
-                            activeFlingJob = scope.launch {
-                                offsetAnim.snapTo(gestureOffset)
-                                offsetAnim.updateBounds(
-                                    lowerBound = Offset(-bounds.x, -bounds.y),
-                                    upperBound = Offset(bounds.x, bounds.y),
-                                )
-                                try {
-                                    offsetAnim.animateDecay(
-                                        initialVelocity = initialVelocity,
-                                        animationSpec = decay,
+                            activeFlingJob =
+                                scope.launch {
+                                    offsetAnim.snapTo(gestureOffset)
+                                    offsetAnim.updateBounds(
+                                        lowerBound = Offset(-bounds.x, -bounds.y),
+                                        upperBound = Offset(bounds.x, bounds.y),
                                     )
-                                } finally {
-                                    offsetAnim.updateBounds(lowerBound = null, upperBound = null)
+                                    try {
+                                        offsetAnim.animateDecay(
+                                            initialVelocity = initialVelocity,
+                                            animationSpec = decay,
+                                        )
+                                    } finally {
+                                        offsetAnim.updateBounds(lowerBound = null, upperBound = null)
+                                    }
                                 }
-                            }
                         }
                     }
                 }
@@ -773,7 +812,8 @@ fun ZoomableImageCanvas(
             model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     scaleX = scaleAnim.value
@@ -794,7 +834,8 @@ fun ZoomableImageCanvas(
             },
             error = {
                 Box(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxSize()
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,

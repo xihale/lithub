@@ -50,7 +50,6 @@ sealed interface GitHubError {
 }
 
 object GitHubErrorFormatter {
-
     private val rawHttpRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
     private val oauthOrgNameRegex = Regex("""the\s+`([^`]+)`\s+organization""", RegexOption.IGNORE_CASE)
 
@@ -71,9 +70,10 @@ object GitHubErrorFormatter {
 
         val httpInfo = extractHttpInfo(error)
         if (httpInfo != null) {
-            val combinedMessage = listOfNotNull(error.message, httpInfo.errorBody)
-                .joinToString("\n")
-                .ifBlank { null }
+            val combinedMessage =
+                listOfNotNull(error.message, httpInfo.errorBody)
+                    .joinToString("\n")
+                    .ifBlank { null }
             return classifyHttpCode(httpInfo, combinedMessage)
         }
 
@@ -123,8 +123,7 @@ object GitHubErrorFormatter {
         return false
     }
 
-    fun isOAuthAppRestrictionError(error: Throwable?): Boolean =
-        extractOAuthAppRestrictionMessage(error) != null
+    fun isOAuthAppRestrictionError(error: Throwable?): Boolean = extractOAuthAppRestrictionMessage(error) != null
 
     private fun extractOAuthAppRestrictionMessage(error: Throwable?): String? {
         var current: Throwable? = error
@@ -150,17 +149,24 @@ object GitHubErrorFormatter {
         message.orEmpty().contains("OAuth App access restrictions", ignoreCase = true)
 
     private fun classifyOAuthAppRestriction(message: String): GitHubError.OAuthOrgRestricted {
-        val orgName = oauthOrgNameRegex.find(message)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        val orgName =
+            oauthOrgNameRegex
+                .find(message)
+                ?.groupValues
+                ?.get(1)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         return GitHubError.OAuthOrgRestricted(orgName = orgName)
     }
 
     private fun classifyHttpCode(info: HttpErrorInfo, message: String?): GitHubError = when (info.code) {
         401 -> GitHubError.SessionExpired
         403 -> {
-            val isRateLimit = info.rateLimitRemaining == "0" ||
-                !info.retryAfter.isNullOrBlank() ||
-                message.orEmpty().contains("rate limit", ignoreCase = true) ||
-                message.orEmpty().contains("abuse", ignoreCase = true)
+            val isRateLimit =
+                info.rateLimitRemaining == "0" ||
+                    !info.retryAfter.isNullOrBlank() ||
+                    message.orEmpty().contains("rate limit", ignoreCase = true) ||
+                    message.orEmpty().contains("abuse", ignoreCase = true)
             if (isRateLimit) {
                 GitHubError.RateLimited
             } else {
@@ -193,11 +199,12 @@ object GitHubErrorFormatter {
         GitHubError.NotFound -> "Not found on GitHub."
         GitHubError.ValidationFailed -> "GitHub rejected this request. Please check your input."
         GitHubError.ServerUnavailable -> "GitHub is temporarily unavailable. Try again shortly."
-        is GitHubError.OAuthOrgRestricted -> if (!orgName.isNullOrBlank()) {
-            "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
-        } else {
-            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
-        }
+        is GitHubError.OAuthOrgRestricted ->
+            if (!orgName.isNullOrBlank()) {
+                "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
+            } else {
+                "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
+            }
         is GitHubError.CustomMessage -> message
         GitHubError.Unknown -> "Something went wrong. Please try again."
     }
@@ -209,28 +216,35 @@ object GitHubErrorFormatter {
         var depth = 0
         while (current != null && depth < 4) {
             if (isRetrofitHttpException(current.javaClass)) {
-                val code = runCatching {
-                    current.javaClass.getMethod("code").invoke(current) as? Int
-                }.getOrNull()
-                if (code != null) {
-                    val response = runCatching {
-                        current.javaClass.getMethod("response").invoke(current)
+                val code =
+                    runCatching {
+                        current.javaClass.getMethod("code").invoke(current) as? Int
                     }.getOrNull()
-                    val headers = response?.let { resp ->
-                        runCatching { resp.javaClass.getMethod("headers").invoke(resp) }.getOrNull()
-                    }
-                    val rateLimitRemaining = headers?.let { h ->
+                if (code != null) {
+                    val response =
                         runCatching {
-                            h.javaClass.getMethod("get", String::class.java)
-                                .invoke(h, "X-RateLimit-Remaining") as? String
+                            current.javaClass.getMethod("response").invoke(current)
                         }.getOrNull()
-                    }
-                    val retryAfter = headers?.let { h ->
-                        runCatching {
-                            h.javaClass.getMethod("get", String::class.java)
-                                .invoke(h, "Retry-After") as? String
-                        }.getOrNull()
-                    }
+                    val headers =
+                        response?.let { resp ->
+                            runCatching { resp.javaClass.getMethod("headers").invoke(resp) }.getOrNull()
+                        }
+                    val rateLimitRemaining =
+                        headers?.let { h ->
+                            runCatching {
+                                h.javaClass
+                                    .getMethod("get", String::class.java)
+                                    .invoke(h, "X-RateLimit-Remaining") as? String
+                            }.getOrNull()
+                        }
+                    val retryAfter =
+                        headers?.let { h ->
+                            runCatching {
+                                h.javaClass
+                                    .getMethod("get", String::class.java)
+                                    .invoke(h, "Retry-After") as? String
+                            }.getOrNull()
+                        }
                     val errorBody = extractRetrofitErrorBody(current, response)
                     return HttpErrorInfo(
                         code = code,
@@ -246,22 +260,22 @@ object GitHubErrorFormatter {
         return null
     }
 
-    private fun extractRetrofitErrorBody(
-        httpException: Throwable,
-        existingResponse: Any? = null,
-    ): String? {
-        val response = existingResponse ?: runCatching {
-            httpException.javaClass.getMethod("response").invoke(httpException)
-        }.getOrNull() ?: return null
-        val errorBody = runCatching {
-            response.javaClass.getMethod("errorBody").invoke(response)
-        }.getOrNull() ?: return null
+    private fun extractRetrofitErrorBody(httpException: Throwable, existingResponse: Any? = null): String? {
+        val response =
+            existingResponse ?: runCatching {
+                httpException.javaClass.getMethod("response").invoke(httpException)
+            }.getOrNull() ?: return null
+        val errorBody =
+            runCatching {
+                response.javaClass.getMethod("errorBody").invoke(response)
+            }.getOrNull() ?: return null
 
-        val peeked = runCatching {
-            val source = errorBody.javaClass.getMethod("source").invoke(errorBody) ?: return@runCatching null
-            val peekSource = source.javaClass.getMethod("peek").invoke(source) ?: return@runCatching null
-            peekSource.javaClass.getMethod("readUtf8").invoke(peekSource) as? String
-        }.getOrNull()
+        val peeked =
+            runCatching {
+                val source = errorBody.javaClass.getMethod("source").invoke(errorBody) ?: return@runCatching null
+                val peekSource = source.javaClass.getMethod("peek").invoke(source) ?: return@runCatching null
+                peekSource.javaClass.getMethod("readUtf8").invoke(peekSource) as? String
+            }.getOrNull()
         if (!peeked.isNullOrBlank()) return peeked
 
         return runCatching {

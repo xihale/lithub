@@ -18,7 +18,6 @@ import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -38,23 +37,14 @@ data class DownloadProgressSnapshot(
 )
 
 fun interface DownloadFileExporter {
-    suspend fun export(
-        partFile: File,
-        fileName: String,
-        mimeType: String?,
-        overwriteExisting: Boolean,
-    ): String
+    suspend fun export(partFile: File, fileName: String, mimeType: String?, overwriteExisting: Boolean): String
 }
 
-class ChecksumMismatchException(
-    val expectedSha256: String,
-    val actualSha256: String,
-) : IOException("SHA-256 verification failed")
+class ChecksumMismatchException(val expectedSha256: String, val actualSha256: String) :
+    IOException("SHA-256 verification failed")
 
 object DownloadHashUtils {
-    fun computeSha256Hex(file: File): String {
-        return file.inputStream().use(::computeSha256Hex)
-    }
+    fun computeSha256Hex(file: File): String = file.inputStream().use(::computeSha256Hex)
 
     fun computeSha256Hex(inputStream: InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -81,7 +71,6 @@ class MultiThreadDownloadEngine(
     private val defaultMaxThreads: Int = DEFAULT_MAX_THREADS,
     private val requireHttps: Boolean = true,
 ) {
-
     data class ProbeResult(
         val resolvedUrl: String,
         val totalBytes: Long,
@@ -93,196 +82,204 @@ class MultiThreadDownloadEngine(
 
     private class RangeNotHonoredException : IOException("Server ignored Range header and returned 200 OK")
 
-    suspend fun download(
-        taskId: String,
-        onProgress: (DownloadProgressSnapshot) -> Unit,
-    ): DownloadTaskEntity = withContext(Dispatchers.IO) {
-        val initialTask = downloadDao.getTask(taskId)
-            ?: throw IllegalStateException("Download task $taskId not found")
+    suspend fun download(taskId: String, onProgress: (DownloadProgressSnapshot) -> Unit): DownloadTaskEntity =
+        withContext(Dispatchers.IO) {
+            val initialTask =
+                downloadDao.getTask(taskId)
+                    ?: throw IllegalStateException("Download task $taskId not found")
 
-        val partFile = File(initialTask.partFilePath)
-        partFile.parentFile?.mkdirs()
+            val partFile = File(initialTask.partFilePath)
+            partFile.parentFile?.mkdirs()
 
-        val probe = probeRemoteFile(initialTask.url)
-        val existingChunks = downloadDao.getChunks(taskId)
-        val canResumeExisting = canReuseExistingChunks(
-            task = initialTask,
-            probe = probe,
-            partFile = partFile,
-            chunks = existingChunks,
-        )
-
-        val chunks: List<DownloadChunkEntity>
-        val effectiveSupportsRange: Boolean
-        val effectiveTotalBytes: Long
-
-        if (canResumeExisting) {
-            chunks = existingChunks
-            effectiveSupportsRange = initialTask.supportsRange
-            effectiveTotalBytes = initialTask.totalBytes
-        } else {
-            if (partFile.exists()) {
-                partFile.delete()
-            }
-            downloadDao.deleteChunksForTask(taskId)
-            effectiveSupportsRange = probe.supportsRange
-            effectiveTotalBytes = probe.totalBytes
-            chunks = planChunks(
-                taskId = taskId,
-                totalBytes = effectiveTotalBytes,
-                supportsRange = effectiveSupportsRange,
-                maxThreads = defaultMaxThreads,
-            )
-            if (effectiveTotalBytes > 0L) {
-                RandomAccessFile(partFile, "rw").use { raf ->
-                    raf.setLength(effectiveTotalBytes)
-                }
-            }
-            downloadDao.upsertChunks(chunks)
-        }
-
-        val alreadyDownloaded = chunks.sumOf { it.downloadedBytes }
-        val updatedTask = initialTask.copy(
-            resolvedUrl = probe.resolvedUrl,
-            mimeType = probe.mimeType ?: initialTask.mimeType,
-            etag = probe.etag,
-            lastModified = probe.lastModified,
-            totalBytes = effectiveTotalBytes,
-            downloadedBytes = alreadyDownloaded,
-            threadCount = chunks.size,
-            supportsRange = effectiveSupportsRange,
-            status = DownloadStatus.RUNNING.name,
-            errorMessage = null,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-        downloadDao.upsertTask(updatedTask)
-
-        onProgress(
-            DownloadProgressSnapshot(
-                taskId = taskId,
-                downloadedBytes = alreadyDownloaded,
-                totalBytes = effectiveTotalBytes,
-                speedBytesPerSec = 0L,
-                threadCount = chunks.size,
-                supportsRange = effectiveSupportsRange,
-            ),
-        )
-
-        try {
-            if (effectiveSupportsRange && effectiveTotalBytes > 0L) {
-                try {
-                    runChunkedDownload(
-                        task = updatedTask,
-                        chunks = chunks,
-                        partFile = partFile,
-                        onProgress = onProgress,
-                    )
-                } catch (_: RangeNotHonoredException) {
-                    Timber.w("Server did not honor Range for %s; falling back to single-thread stream", taskId)
-                    if (partFile.exists()) partFile.delete()
-                    downloadDao.deleteChunksForTask(taskId)
-                    val fallbackChunk = DownloadChunkEntity(
-                        taskId = taskId,
-                        chunkIndex = 0,
-                        startByte = 0L,
-                        endByte = if (effectiveTotalBytes > 0L) effectiveTotalBytes - 1L else -1L,
-                        downloadedBytes = 0L,
-                    )
-                    downloadDao.upsertChunks(listOf(fallbackChunk))
-                    downloadDao.upsertTask(
-                        updatedTask.copy(
-                            threadCount = 1,
-                            supportsRange = false,
-                            downloadedBytes = 0L,
-                            updatedAtMs = System.currentTimeMillis(),
-                        ),
-                    )
-                    runSingleStreamDownload(
-                        task = updatedTask.copy(threadCount = 1, supportsRange = false),
-                        partFile = partFile,
-                        onProgress = onProgress,
-                    )
-                }
-            } else {
-                runSingleStreamDownload(
-                    task = updatedTask,
+            val probe = probeRemoteFile(initialTask.url)
+            val existingChunks = downloadDao.getChunks(taskId)
+            val canResumeExisting =
+                canReuseExistingChunks(
+                    task = initialTask,
+                    probe = probe,
                     partFile = partFile,
-                    onProgress = onProgress,
+                    chunks = existingChunks,
                 )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        }
 
-        val expectedSha256 = updatedTask.expectedSha256?.takeIf { it.isNotBlank() }
-        if (expectedSha256 != null) {
-            val actualSha256 = DownloadHashUtils.computeSha256Hex(partFile)
-            if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
-                Timber.w(
-                    "SHA-256 mismatch for %s (expected=%s, actual=%s); clearing corrupted partial file",
-                    taskId,
-                    expectedSha256,
-                    actualSha256,
-                )
-                partFile.delete()
+            val chunks: List<DownloadChunkEntity>
+            val effectiveSupportsRange: Boolean
+            val effectiveTotalBytes: Long
+
+            if (canResumeExisting) {
+                chunks = existingChunks
+                effectiveSupportsRange = initialTask.supportsRange
+                effectiveTotalBytes = initialTask.totalBytes
+            } else {
+                if (partFile.exists()) {
+                    partFile.delete()
+                }
                 downloadDao.deleteChunksForTask(taskId)
-                downloadDao.updateTaskProgress(taskId, 0L, System.currentTimeMillis())
-                throw ChecksumMismatchException(
-                    expectedSha256 = expectedSha256,
-                    actualSha256 = actualSha256,
-                )
+                effectiveSupportsRange = probe.supportsRange
+                effectiveTotalBytes = probe.totalBytes
+                chunks =
+                    planChunks(
+                        taskId = taskId,
+                        totalBytes = effectiveTotalBytes,
+                        supportsRange = effectiveSupportsRange,
+                        maxThreads = defaultMaxThreads,
+                    )
+                if (effectiveTotalBytes > 0L) {
+                    RandomAccessFile(partFile, "rw").use { raf ->
+                        raf.setLength(effectiveTotalBytes)
+                    }
+                }
+                downloadDao.upsertChunks(chunks)
             }
+
+            val alreadyDownloaded = chunks.sumOf { it.downloadedBytes }
+            val updatedTask =
+                initialTask.copy(
+                    resolvedUrl = probe.resolvedUrl,
+                    mimeType = probe.mimeType ?: initialTask.mimeType,
+                    etag = probe.etag,
+                    lastModified = probe.lastModified,
+                    totalBytes = effectiveTotalBytes,
+                    downloadedBytes = alreadyDownloaded,
+                    threadCount = chunks.size,
+                    supportsRange = effectiveSupportsRange,
+                    status = DownloadStatus.RUNNING.name,
+                    errorMessage = null,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+            downloadDao.upsertTask(updatedTask)
+
+            onProgress(
+                DownloadProgressSnapshot(
+                    taskId = taskId,
+                    downloadedBytes = alreadyDownloaded,
+                    totalBytes = effectiveTotalBytes,
+                    speedBytesPerSec = 0L,
+                    threadCount = chunks.size,
+                    supportsRange = effectiveSupportsRange,
+                ),
+            )
+
+            try {
+                if (effectiveSupportsRange && effectiveTotalBytes > 0L) {
+                    try {
+                        runChunkedDownload(
+                            task = updatedTask,
+                            chunks = chunks,
+                            partFile = partFile,
+                            onProgress = onProgress,
+                        )
+                    } catch (_: RangeNotHonoredException) {
+                        Timber.w("Server did not honor Range for %s; falling back to single-thread stream", taskId)
+                        if (partFile.exists()) partFile.delete()
+                        downloadDao.deleteChunksForTask(taskId)
+                        val fallbackChunk =
+                            DownloadChunkEntity(
+                                taskId = taskId,
+                                chunkIndex = 0,
+                                startByte = 0L,
+                                endByte = if (effectiveTotalBytes > 0L) effectiveTotalBytes - 1L else -1L,
+                                downloadedBytes = 0L,
+                            )
+                        downloadDao.upsertChunks(listOf(fallbackChunk))
+                        downloadDao.upsertTask(
+                            updatedTask.copy(
+                                threadCount = 1,
+                                supportsRange = false,
+                                downloadedBytes = 0L,
+                                updatedAtMs = System.currentTimeMillis(),
+                            ),
+                        )
+                        runSingleStreamDownload(
+                            task = updatedTask.copy(threadCount = 1, supportsRange = false),
+                            partFile = partFile,
+                            onProgress = onProgress,
+                        )
+                    }
+                } else {
+                    runSingleStreamDownload(
+                        task = updatedTask,
+                        partFile = partFile,
+                        onProgress = onProgress,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+
+            val expectedSha256 = updatedTask.expectedSha256?.takeIf { it.isNotBlank() }
+            if (expectedSha256 != null) {
+                val actualSha256 = DownloadHashUtils.computeSha256Hex(partFile)
+                if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                    Timber.w(
+                        "SHA-256 mismatch for %s (expected=%s, actual=%s); clearing corrupted partial file",
+                        taskId,
+                        expectedSha256,
+                        actualSha256,
+                    )
+                    partFile.delete()
+                    downloadDao.deleteChunksForTask(taskId)
+                    downloadDao.updateTaskProgress(taskId, 0L, System.currentTimeMillis())
+                    throw ChecksumMismatchException(
+                        expectedSha256 = expectedSha256,
+                        actualSha256 = actualSha256,
+                    )
+                }
+            }
+
+            val finalSize = partFile.length()
+            val exportedUri =
+                exporter.export(
+                    partFile = partFile,
+                    fileName = updatedTask.fileName,
+                    mimeType = updatedTask.mimeType,
+                    overwriteExisting = updatedTask.overwriteExisting,
+                )
+            partFile.delete()
+            downloadDao.deleteChunksForTask(taskId)
+
+            val completedAt = System.currentTimeMillis()
+            val finalTotal = if (effectiveTotalBytes > 0L) effectiveTotalBytes else finalSize
+            downloadDao.markTaskCompleted(
+                taskId = taskId,
+                downloadedBytes = finalTotal,
+                totalBytes = finalTotal,
+                savedUri = exportedUri,
+                updatedAtMs = completedAt,
+            )
+
+            updatedTask.copy(
+                downloadedBytes = finalTotal,
+                totalBytes = finalTotal,
+                savedUri = exportedUri,
+                status = DownloadStatus.COMPLETED.name,
+                errorMessage = null,
+                updatedAtMs = completedAt,
+            )
         }
-
-        val finalSize = partFile.length()
-        val exportedUri = exporter.export(
-            partFile = partFile,
-            fileName = updatedTask.fileName,
-            mimeType = updatedTask.mimeType,
-            overwriteExisting = updatedTask.overwriteExisting,
-        )
-        partFile.delete()
-        downloadDao.deleteChunksForTask(taskId)
-
-        val completedAt = System.currentTimeMillis()
-        val finalTotal = if (effectiveTotalBytes > 0L) effectiveTotalBytes else finalSize
-        downloadDao.markTaskCompleted(
-            taskId = taskId,
-            downloadedBytes = finalTotal,
-            totalBytes = finalTotal,
-            savedUri = exportedUri,
-            updatedAtMs = completedAt,
-        )
-
-        updatedTask.copy(
-            downloadedBytes = finalTotal,
-            totalBytes = finalTotal,
-            savedUri = exportedUri,
-            status = DownloadStatus.COMPLETED.name,
-            errorMessage = null,
-            updatedAtMs = completedAt,
-        )
-    }
 
     internal suspend fun probeRemoteFile(url: String): ProbeResult {
-        val requestUrl = url.toHttpUrlOrNull()
-            ?: throw IOException("Invalid download URL")
+        val requestUrl =
+            url.toHttpUrlOrNull()
+                ?: throw IOException("Invalid download URL")
         if (requireHttps && !requestUrl.isHttps) {
             throw IOException("Only HTTPS download URLs are supported")
         }
 
-        val request = Request.Builder()
-            .url(requestUrl)
-            .header("Range", "bytes=0-0")
-            .header("Accept-Encoding", "identity")
-            .header("User-Agent", USER_AGENT)
-            .get()
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(requestUrl)
+                .header("Range", "bytes=0-0")
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
 
         val call = okHttpClient.newCall(request)
-        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion {
-            call.cancel()
-        }
+        val cancelHandle =
+            currentCoroutineContext().job.invokeOnCompletion {
+                call.cancel()
+            }
 
         try {
             call.execute().use { response ->
@@ -336,29 +333,31 @@ class MultiThreadDownloadEngine(
         onProgress: (DownloadProgressSnapshot) -> Unit,
     ) {
         val totalDownloaded = AtomicLong(chunks.sumOf { it.downloadedBytes })
-        val progressReporter = ProgressReporter(
-            taskId = task.id,
-            totalBytes = task.totalBytes,
-            threadCount = chunks.size,
-            supportsRange = true,
-            initialDownloaded = totalDownloaded.get(),
-            onProgress = onProgress,
-        )
+        val progressReporter =
+            ProgressReporter(
+                taskId = task.id,
+                totalBytes = task.totalBytes,
+                threadCount = chunks.size,
+                supportsRange = true,
+                initialDownloaded = totalDownloaded.get(),
+                onProgress = onProgress,
+            )
         val downloadUrl = task.resolvedUrl ?: task.url
 
         coroutineScope {
-            chunks.map { chunk ->
-                async(Dispatchers.IO) {
-                    downloadChunk(
-                        task = task,
-                        downloadUrl = downloadUrl,
-                        chunk = chunk,
-                        partFile = partFile,
-                        totalDownloaded = totalDownloaded,
-                        progressReporter = progressReporter,
-                    )
-                }
-            }.awaitAll()
+            chunks
+                .map { chunk ->
+                    async(Dispatchers.IO) {
+                        downloadChunk(
+                            task = task,
+                            downloadUrl = downloadUrl,
+                            chunk = chunk,
+                            partFile = partFile,
+                            totalDownloaded = totalDownloaded,
+                            progressReporter = progressReporter,
+                        )
+                    }
+                }.awaitAll()
         }
 
         val finalDownloaded = totalDownloaded.get()
@@ -381,12 +380,14 @@ class MultiThreadDownloadEngine(
         }
 
         val rangeStart = chunk.startByte + chunkWritten
-        val requestBuilder = Request.Builder()
-            .url(downloadUrl)
-            .header("Accept-Encoding", "identity")
-            .header("User-Agent", USER_AGENT)
-            .header("Range", "bytes=$rangeStart-${chunk.endByte}")
-            .get()
+        val requestBuilder =
+            Request
+                .Builder()
+                .url(downloadUrl)
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", USER_AGENT)
+                .header("Range", "bytes=$rangeStart-${chunk.endByte}")
+                .get()
 
         val ifRange = task.etag ?: task.lastModified
         if (!ifRange.isNullOrBlank()) {
@@ -394,9 +395,10 @@ class MultiThreadDownloadEngine(
         }
 
         val call = okHttpClient.newCall(requestBuilder.build())
-        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion {
-            call.cancel()
-        }
+        val cancelHandle =
+            currentCoroutineContext().job.invokeOnCompletion {
+                call.cancel()
+            }
 
         var lastCheckpointMs = System.currentTimeMillis()
 
@@ -481,26 +483,30 @@ class MultiThreadDownloadEngine(
         onProgress: (DownloadProgressSnapshot) -> Unit,
     ) {
         val downloadUrl = task.resolvedUrl ?: task.url
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("Accept-Encoding", "identity")
-            .header("User-Agent", USER_AGENT)
-            .get()
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(downloadUrl)
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
 
         val call = okHttpClient.newCall(request)
-        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion {
-            call.cancel()
-        }
+        val cancelHandle =
+            currentCoroutineContext().job.invokeOnCompletion {
+                call.cancel()
+            }
 
-        val progressReporter = ProgressReporter(
-            taskId = task.id,
-            totalBytes = task.totalBytes,
-            threadCount = 1,
-            supportsRange = false,
-            initialDownloaded = 0L,
-            onProgress = onProgress,
-        )
+        val progressReporter =
+            ProgressReporter(
+                taskId = task.id,
+                totalBytes = task.totalBytes,
+                threadCount = 1,
+                supportsRange = false,
+                initialDownloaded = 0L,
+                onProgress = onProgress,
+            )
 
         var written = 0L
         var lastCheckpointMs = System.currentTimeMillis()
@@ -579,8 +585,10 @@ class MultiThreadDownloadEngine(
         if (!task.etag.isNullOrBlank() && !probe.etag.isNullOrBlank() && task.etag != probe.etag) {
             return false
         }
-        if (task.etag.isNullOrBlank() && !task.lastModified.isNullOrBlank() &&
-            !probe.lastModified.isNullOrBlank() && task.lastModified != probe.lastModified
+        if (task.etag.isNullOrBlank() &&
+            !task.lastModified.isNullOrBlank() &&
+            !probe.lastModified.isNullOrBlank() &&
+            task.lastModified != probe.lastModified
         ) {
             return false
         }
@@ -609,30 +617,32 @@ class MultiThreadDownloadEngine(
         }
 
         fun emitNow(downloadedBytes: Long, force: Boolean) {
-            val snapshot = synchronized(lock) {
-                val now = System.currentTimeMillis()
-                val elapsedMs = now - lastEmitMs
-                if (!force && elapsedMs < PROGRESS_EMIT_INTERVAL_MS) {
-                    return
+            val snapshot =
+                synchronized(lock) {
+                    val now = System.currentTimeMillis()
+                    val elapsedMs = now - lastEmitMs
+                    if (!force && elapsedMs < PROGRESS_EMIT_INTERVAL_MS) {
+                        return
+                    }
+                    val deltaBytes = (downloadedBytes - lastEmitBytes).coerceAtLeast(0L)
+                    val instantSpeed = if (elapsedMs > 0L) (deltaBytes * 1000L) / elapsedMs else 0L
+                    smoothedSpeed =
+                        if (smoothedSpeed == 0L) {
+                            instantSpeed
+                        } else {
+                            ((smoothedSpeed * 7L) + (instantSpeed * 3L)) / 10L
+                        }
+                    lastEmitMs = now
+                    lastEmitBytes = downloadedBytes
+                    DownloadProgressSnapshot(
+                        taskId = taskId,
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                        speedBytesPerSec = smoothedSpeed,
+                        threadCount = threadCount,
+                        supportsRange = supportsRange,
+                    )
                 }
-                val deltaBytes = (downloadedBytes - lastEmitBytes).coerceAtLeast(0L)
-                val instantSpeed = if (elapsedMs > 0L) (deltaBytes * 1000L) / elapsedMs else 0L
-                smoothedSpeed = if (smoothedSpeed == 0L) {
-                    instantSpeed
-                } else {
-                    ((smoothedSpeed * 7L) + (instantSpeed * 3L)) / 10L
-                }
-                lastEmitMs = now
-                lastEmitBytes = downloadedBytes
-                DownloadProgressSnapshot(
-                    taskId = taskId,
-                    downloadedBytes = downloadedBytes,
-                    totalBytes = totalBytes,
-                    speedBytesPerSec = smoothedSpeed,
-                    threadCount = threadCount,
-                    supportsRange = supportsRange,
-                )
-            }
             onProgress(snapshot)
         }
     }
@@ -646,19 +656,18 @@ class MultiThreadDownloadEngine(
         private const val PROGRESS_EMIT_INTERVAL_MS = 350L
         private const val USER_AGENT = "LitHub-Android/1.0"
 
-        fun createDownloadOkHttpClient(baseClient: OkHttpClient): OkHttpClient {
-            return baseClient.newBuilder()
-                .cache(null)
-                .apply { interceptors().clear() }
-                .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
-                .connectTimeout(20, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .callTimeout(0, TimeUnit.SECONDS)
-                .followRedirects(true)
-                .followSslRedirects(false)
-                .build()
-        }
+        fun createDownloadOkHttpClient(baseClient: OkHttpClient): OkHttpClient = baseClient
+            .newBuilder()
+            .cache(null)
+            .apply { interceptors().clear() }
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(false)
+            .build()
 
         internal fun parseTotalLengthFromContentRange(header: String?): Long? {
             if (header.isNullOrBlank()) return null

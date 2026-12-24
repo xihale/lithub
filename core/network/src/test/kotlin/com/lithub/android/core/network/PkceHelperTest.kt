@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PkceHelperTest {
-
     @Test
     fun `generateCodeVerifier produces RFC 7636 url-safe verifier`() {
         val verifier1 = PkceHelper.generateCodeVerifier()
@@ -42,13 +41,14 @@ class PkceHelperTest {
 
     @Test
     fun `buildAuthorizeUrl encodes all required PKCE query parameters`() {
-        val url = PkceHelper.buildAuthorizeUrl(
-            clientId = "Iv1.testClientId",
-            redirectUri = "lithub://oauth/callback",
-            codeChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-            state = "random_state_123",
-            scope = "repo read:user notifications",
-        )
+        val url =
+            PkceHelper.buildAuthorizeUrl(
+                clientId = "Iv1.testClientId",
+                redirectUri = "lithub://oauth/callback",
+                codeChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                state = "random_state_123",
+                scope = "repo read:user notifications",
+            )
 
         val parsed = url.toHttpUrl()
         assertEquals("https", parsed.scheme)

@@ -21,7 +21,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SignInViewModelTest {
-
     private class FakeAuthRepository(
         initialState: AuthState = AuthState.SignedOut,
         private val pkceUriResult: String? = null,
@@ -36,26 +35,33 @@ class SignInViewModelTest {
         override val secondaryAuthErrors: Flow<String> = secondaryErrorsFlow
 
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? {
             onBuildPkceAuthUri?.invoke()
             return pkceUriResult
         }
+
         override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
+
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun signOut() = Unit
     }
 
     @Test
     fun `launchPkceAuth sets statusMessage when buildPkceAuthUri returns null and authState is not Error`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val repo = FakeAuthRepository(
-            initialState = AuthState.SignedOut,
-            pkceUriResult = null,
-        )
+        val repo =
+            FakeAuthRepository(
+                initialState = AuthState.SignedOut,
+                pkceUriResult = null,
+            )
         try {
             val vm = SignInViewModel(authRepository = repo, customScope = scope)
             val collector = scope.launch { vm.uiState.collect {} }
@@ -77,13 +83,14 @@ class SignInViewModelTest {
     fun `launchPkceAuth does not duplicate statusMessage when authState is already AuthState Error`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         lateinit var repo: FakeAuthRepository
-        repo = FakeAuthRepository(
-            initialState = AuthState.SignedOut,
-            pkceUriResult = null,
-            onBuildPkceAuthUri = {
-                repo.stateFlow.value = AuthState.Error("GitHub OAuth Client ID is not configured.")
-            },
-        )
+        repo =
+            FakeAuthRepository(
+                initialState = AuthState.SignedOut,
+                pkceUriResult = null,
+                onBuildPkceAuthUri = {
+                    repo.stateFlow.value = AuthState.Error("GitHub OAuth Client ID is not configured.")
+                },
+            )
         try {
             val vm = SignInViewModel(authRepository = repo, customScope = scope)
             val collector = scope.launch { vm.uiState.collect {} }

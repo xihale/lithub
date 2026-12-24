@@ -50,14 +50,14 @@ private data class WidgetSummarySnapshot(
 )
 
 class LitHubSummaryWidget : GlanceAppWidget() {
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(140.dp, 110.dp),
-            DpSize(250.dp, 110.dp),
-            DpSize(250.dp, 190.dp),
-        ),
-    )
+    override val sizeMode: SizeMode =
+        SizeMode.Responsive(
+            setOf(
+                DpSize(140.dp, 110.dp),
+                DpSize(250.dp, 110.dp),
+                DpSize(250.dp, 190.dp),
+            ),
+        )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadSnapshot(context)
@@ -70,10 +70,11 @@ class LitHubSummaryWidget : GlanceAppWidget() {
         var resolvedThemeMode = ThemeMode.SYSTEM
         var resolvedSignedIn = false
         return try {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
             resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
@@ -90,30 +91,35 @@ class LitHubSummaryWidget : GlanceAppWidget() {
             val unread = notifications.filter { it.isUnread && !it.isDone }
             val prs = repo.observeActivePullRequests().firstOrNull().orEmpty()
 
-            val isChinese = context.resources.configuration.locales[0]?.language.equals("zh", ignoreCase = true)
+            val isChinese =
+                context.resources.configuration.locales[0]
+                    ?.language
+                    .equals("zh", ignoreCase = true)
             val items = ArrayList<SummaryFocusItem>(4)
             val seenPrKeys = HashSet<String>()
 
             for (notif in unread) {
                 val isPr = notif.subjectType.equals("PullRequest", ignoreCase = true)
                 val isIssue = notif.subjectType.equals("Issue", ignoreCase = true)
-                val url = when {
-                    notif.subjectNumber != null && isPr -> {
-                        seenPrKeys.add("${notif.repoFullName.lowercase()}#${notif.subjectNumber}")
-                        "https://github.com/${notif.repoFullName}/pull/${notif.subjectNumber}"
+                val url =
+                    when {
+                        notif.subjectNumber != null && isPr -> {
+                            seenPrKeys.add("${notif.repoFullName.lowercase()}#${notif.subjectNumber}")
+                            "https://github.com/${notif.repoFullName}/pull/${notif.subjectNumber}"
+                        }
+                        notif.subjectNumber != null && isIssue -> {
+                            "https://github.com/${notif.repoFullName}/issues/${notif.subjectNumber}"
+                        }
+                        else -> null
                     }
-                    notif.subjectNumber != null && isIssue -> {
-                        "https://github.com/${notif.repoFullName}/issues/${notif.subjectNumber}"
-                    }
-                    else -> null
-                }
                 if (items.size < 4) {
                     val timeText = LitHubWidgetLogic.formatRelativeTime(notif.updatedAtRelative, isChinese)
-                    val subtitle = if (timeText.isNotBlank()) {
-                        "${notif.repoFullName} · $timeText"
-                    } else {
-                        notif.repoFullName
-                    }
+                    val subtitle =
+                        if (timeText.isNotBlank()) {
+                            "${notif.repoFullName} · $timeText"
+                        } else {
+                            notif.repoFullName
+                        }
                     items.add(
                         SummaryFocusItem(
                             title = notif.title,
@@ -133,16 +139,18 @@ class LitHubSummaryWidget : GlanceAppWidget() {
                 extraPrCount += 1
                 if (items.size < 4) {
                     val timeText = LitHubWidgetLogic.formatRelativeTime(pr.createdAtRelative, isChinese)
-                    val subtitle = if (timeText.isNotBlank()) {
-                        "${pr.repoFullName} · $timeText"
-                    } else {
-                        pr.repoFullName
-                    }
-                    val dotKind = if (pr.state == PrState.MERGED) {
-                        FocusDotKind.MERGED_PR
-                    } else {
-                        FocusDotKind.OPEN_PR
-                    }
+                    val subtitle =
+                        if (timeText.isNotBlank()) {
+                            "${pr.repoFullName} · $timeText"
+                        } else {
+                            pr.repoFullName
+                        }
+                    val dotKind =
+                        if (pr.state == PrState.MERGED) {
+                            FocusDotKind.MERGED_PR
+                        } else {
+                            FocusDotKind.OPEN_PR
+                        }
                     items.add(
                         SummaryFocusItem(
                             title = pr.title,
@@ -175,10 +183,7 @@ class LitHubSummaryWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun LitHubSummaryContent(
-    context: Context,
-    snapshot: WidgetSummarySnapshot,
-) {
+private fun LitHubSummaryContent(context: Context, snapshot: WidgetSummarySnapshot) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
@@ -215,11 +220,12 @@ private fun LitHubSummaryContent(
 
         Spacer(modifier = GlanceModifier.height(12.dp))
 
-        val maxItems = when {
-            isCompact -> 2
-            isTall -> 4
-            else -> 3
-        }
+        val maxItems =
+            when {
+                isCompact -> 2
+                isTall -> 4
+                else -> 3
+            }
         val visibleItems = snapshot.focusItems.take(maxItems)
 
         if (visibleItems.isEmpty()) {
@@ -232,7 +238,8 @@ private fun LitHubSummaryContent(
             )
         } else {
             Column(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .fillMaxWidth()
                     .defaultWeight(),
                 verticalAlignment = Alignment.Top,
@@ -260,16 +267,18 @@ private fun SummaryFocusRow(
     palette: LitHubWidgetPalette,
     showSubtitle: Boolean,
 ) {
-    val openAction = if (!item.targetUrl.isNullOrBlank()) {
-        actionStartActivity(githubUrlIntent(context, item.targetUrl))
-    } else {
-        actionStartActivity(tabIntent(context, item.targetTab))
-    }
-    val dotColor = when (item.dotKind) {
-        FocusDotKind.UNREAD -> palette.accent
-        FocusDotKind.OPEN_PR -> palette.emerald
-        FocusDotKind.MERGED_PR -> palette.purple
-    }
+    val openAction =
+        if (!item.targetUrl.isNullOrBlank()) {
+            actionStartActivity(githubUrlIntent(context, item.targetUrl))
+        } else {
+            actionStartActivity(tabIntent(context, item.targetTab))
+        }
+    val dotColor =
+        when (item.dotKind) {
+            FocusDotKind.UNREAD -> palette.accent
+            FocusDotKind.OPEN_PR -> palette.emerald
+            FocusDotKind.MERGED_PR -> palette.purple
+        }
 
     EditorialStatusDotRow(
         title = item.title,

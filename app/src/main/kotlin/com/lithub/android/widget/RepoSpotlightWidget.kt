@@ -57,13 +57,13 @@ private data class RepoSpotlightSnapshot(
 )
 
 class RepoSpotlightWidget : GlanceAppWidget() {
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(130.dp, 110.dp),
-            DpSize(250.dp, 110.dp),
-        ),
-    )
+    override val sizeMode: SizeMode =
+        SizeMode.Responsive(
+            setOf(
+                DpSize(130.dp, 110.dp),
+                DpSize(250.dp, 110.dp),
+            ),
+        )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadSnapshot(context, id)
@@ -76,25 +76,24 @@ class RepoSpotlightWidget : GlanceAppWidget() {
         super.onDelete(context, glanceId)
         runCatching {
             val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
-            val entryPoint = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             entryPoint.preferences().clearWidgetRepo(appWidgetId)
         }
     }
 
-    private suspend fun loadSnapshot(
-        context: Context,
-        id: GlanceId,
-    ): RepoSpotlightSnapshot {
+    private suspend fun loadSnapshot(context: Context, id: GlanceId): RepoSpotlightSnapshot {
         var resolvedThemeMode = ThemeMode.SYSTEM
         var resolvedSignedIn = false
         return try {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
             resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
@@ -111,45 +110,55 @@ class RepoSpotlightWidget : GlanceAppWidget() {
             val pinnedIds = repo.observePinnedRepoIds().firstOrNull().orEmpty()
             val pinned = LitHubWidgetLogic.resolvePinnedRepos(all = all, pinnedIds = pinnedIds)
 
-            val appWidgetId = runCatching {
-                GlanceAppWidgetManager(context).getAppWidgetId(id)
-            }.getOrNull()
+            val appWidgetId =
+                runCatching {
+                    GlanceAppWidgetManager(context).getAppWidgetId(id)
+                }.getOrNull()
             val rawConfigured = appWidgetId?.let { prefs.getWidgetRepo(it) }
             val normalizedConfigured = rawConfigured?.let(LitHubWidgetLogic::normalizeOwnerRepo)
 
             if (!normalizedConfigured.isNullOrBlank()) {
                 val accountKey = resolveWidgetAccountKey(prefs, user.login)
-                val cachedSpotlight = prefs.getWidgetSpotlightCache(appWidgetId, accountKey)
-                    ?.takeIf {
-                        it.repo.fullName.equals(normalizedConfigured, ignoreCase = true)
-                    }
-                val cachedFromRoom = LitHubWidgetLogic.resolveConfiguredRepo(
-                    configuredRepoFullName = normalizedConfigured,
-                    pinned = pinned,
-                    all = all,
-                )
-                val primary = if (cachedSpotlight != null && cachedSpotlight.isFresh(WidgetSpotlightCacheEntry.DEFAULT_TTL_MS)) {
-                    cachedSpotlight.repo
-                } else {
-                    val fetched = runCatching {
-                        val parts = normalizedConfigured.split('/')
-                        repo.getRepoOverview(parts[0], parts[1])
-                    }.getOrNull()
-                    if (fetched != null) {
-                        runCatching { prefs.saveWidgetSpotlightCache(appWidgetId, accountKey, fetched) }
-                        fetched
+                val cachedSpotlight =
+                    prefs
+                        .getWidgetSpotlightCache(appWidgetId, accountKey)
+                        ?.takeIf {
+                            it.repo.fullName.equals(normalizedConfigured, ignoreCase = true)
+                        }
+                val cachedFromRoom =
+                    LitHubWidgetLogic.resolveConfiguredRepo(
+                        configuredRepoFullName = normalizedConfigured,
+                        pinned = pinned,
+                        all = all,
+                    )
+                val primary =
+                    if (cachedSpotlight != null &&
+                        cachedSpotlight.isFresh(WidgetSpotlightCacheEntry.DEFAULT_TTL_MS)
+                    ) {
+                        cachedSpotlight.repo
                     } else {
-                        cachedSpotlight?.repo ?: cachedFromRoom
+                        val fetched =
+                            runCatching {
+                                val parts = normalizedConfigured.split('/')
+                                repo.getRepoOverview(parts[0], parts[1])
+                            }.getOrNull()
+                        if (fetched != null) {
+                            runCatching { prefs.saveWidgetSpotlightCache(appWidgetId, accountKey, fetched) }
+                            fetched
+                        } else {
+                            cachedSpotlight?.repo ?: cachedFromRoom
+                        }
                     }
-                }
 
-                val runnerUps = LitHubWidgetLogic.selectDisplayRepos(
-                    pinned = pinned,
-                    all = all,
-                    limit = pinned.size + all.size,
-                ).filterNot {
-                    it.fullName.equals(normalizedConfigured, ignoreCase = true)
-                }.take(2)
+                val runnerUps =
+                    LitHubWidgetLogic
+                        .selectDisplayRepos(
+                            pinned = pinned,
+                            all = all,
+                            limit = pinned.size + all.size,
+                        ).filterNot {
+                            it.fullName.equals(normalizedConfigured, ignoreCase = true)
+                        }.take(2)
 
                 return RepoSpotlightSnapshot(
                     isSignedIn = true,
@@ -162,11 +171,12 @@ class RepoSpotlightWidget : GlanceAppWidget() {
             }
 
             val selectedIndex = prefs.spotlightRepoIndex.firstOrNull() ?: 0
-            val (primary, runnerUps) = LitHubWidgetLogic.pickSpotlightRepos(
-                pinned = pinned,
-                all = all,
-                selectedIndex = selectedIndex,
-            )
+            val (primary, runnerUps) =
+                LitHubWidgetLogic.pickSpotlightRepos(
+                    pinned = pinned,
+                    all = all,
+                    selectedIndex = selectedIndex,
+                )
 
             RepoSpotlightSnapshot(
                 isSignedIn = true,
@@ -188,10 +198,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun RepoSpotlightContent(
-    context: Context,
-    snapshot: RepoSpotlightSnapshot,
-) {
+private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapshot) {
     val size = LocalSize.current
     val isWide = size.width >= 200.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
@@ -222,11 +229,13 @@ private fun RepoSpotlightContent(
             val parts = unresolvedFullName.split('/')
             val owner = parts.getOrElse(0) { "" }
             val name = parts.getOrElse(1) { unresolvedFullName }
-            val openRepo = actionStartActivity(
-                githubUrlIntent(context, "https://github.com/$unresolvedFullName"),
-            )
+            val openRepo =
+                actionStartActivity(
+                    githubUrlIntent(context, "https://github.com/$unresolvedFullName"),
+                )
             Column(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .fillMaxSize()
                     .clickable(openRepo),
                 verticalAlignment = Alignment.Top,
@@ -236,7 +245,8 @@ private fun RepoSpotlightContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        modifier = GlanceModifier
+                        modifier =
+                        GlanceModifier
                             .size(8.dp)
                             .cornerRadius(4.dp)
                             .background(palette.mutedInk),
@@ -246,7 +256,8 @@ private fun RepoSpotlightContent(
                         text = owner,
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(
+                        style =
+                        TextStyle(
                             color = palette.mutedInk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -254,7 +265,8 @@ private fun RepoSpotlightContent(
                     )
                 }
                 Box(
-                    modifier = GlanceModifier
+                    modifier =
+                    GlanceModifier
                         .fillMaxWidth()
                         .defaultWeight(),
                     contentAlignment = Alignment.CenterStart,
@@ -263,7 +275,8 @@ private fun RepoSpotlightContent(
                         Text(
                             text = "—",
                             maxLines = 1,
-                            style = TextStyle(
+                            style =
+                            TextStyle(
                                 color = palette.primaryInk,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Bold,
@@ -281,7 +294,8 @@ private fun RepoSpotlightContent(
                 Text(
                     text = name,
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.primaryInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -291,7 +305,8 @@ private fun RepoSpotlightContent(
                 Text(
                     text = context.getString(R.string.widget_repo_unavailable),
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.mutedInk,
                         fontSize = 11.sp,
                     ),
@@ -302,7 +317,8 @@ private fun RepoSpotlightContent(
 
         if (primary == null) {
             Box(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .fillMaxSize()
                     .clickable(openExplore),
                 contentAlignment = Alignment.Center,
@@ -310,7 +326,8 @@ private fun RepoSpotlightContent(
                 Text(
                     text = context.getString(R.string.widget_no_repos),
                     maxLines = 2,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.mutedInk,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -330,12 +347,14 @@ private fun RepoSpotlightContent(
                     repo = primary,
                     palette = palette,
                     canCycle = snapshot.canCycle,
-                    modifier = GlanceModifier
+                    modifier =
+                    GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight(),
                 )
                 Column(
-                    modifier = GlanceModifier
+                    modifier =
+                    GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight()
                         .padding(start = 14.dp),
@@ -373,15 +392,17 @@ private fun PrimaryRepoSpotlightColumn(
     canCycle: Boolean,
     modifier: GlanceModifier = GlanceModifier,
 ) {
-    val openRepo = actionStartActivity(
-        githubUrlIntent(context, "https://github.com/${repo.fullName}"),
-    )
+    val openRepo =
+        actionStartActivity(
+            githubUrlIntent(context, "https://github.com/${repo.fullName}"),
+        )
     val langColor = languageDotColor(repo, palette)
     val langLabel = repo.primaryLanguage.ifBlank { repo.owner }
-    val forksText = context.getString(
-        R.string.widget_forks_short,
-        LitHubWidgetLogic.formatCompactCount(repo.forksCount),
-    )
+    val forksText =
+        context.getString(
+            R.string.widget_forks_short,
+            LitHubWidgetLogic.formatCompactCount(repo.forksCount),
+        )
 
     Column(
         modifier = modifier.clickable(openRepo),
@@ -393,7 +414,8 @@ private fun PrimaryRepoSpotlightColumn(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .size(8.dp)
                     .cornerRadius(4.dp)
                     .background(langColor),
@@ -403,7 +425,8 @@ private fun PrimaryRepoSpotlightColumn(
                 text = langLabel,
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
+                style =
+                TextStyle(
                     color = palette.mutedInk,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -411,7 +434,8 @@ private fun PrimaryRepoSpotlightColumn(
             )
             if (canCycle) {
                 Box(
-                    modifier = GlanceModifier
+                    modifier =
+                    GlanceModifier
                         .size(34.dp)
                         .clickable(actionRunCallback<CycleSpotlightRepoAction>()),
                     contentAlignment = Alignment.Center,
@@ -428,7 +452,8 @@ private fun PrimaryRepoSpotlightColumn(
 
         // Center Hero: massive star count + amber star icon
         Box(
-            modifier = GlanceModifier
+            modifier =
+            GlanceModifier
                 .fillMaxWidth()
                 .defaultWeight(),
             contentAlignment = Alignment.CenterStart,
@@ -437,7 +462,8 @@ private fun PrimaryRepoSpotlightColumn(
                 Text(
                     text = LitHubWidgetLogic.formatCompactCount(repo.starsCount),
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.primaryInk,
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Bold,
@@ -457,7 +483,8 @@ private fun PrimaryRepoSpotlightColumn(
         Text(
             text = repo.name,
             maxLines = 1,
-            style = TextStyle(
+            style =
+            TextStyle(
                 color = palette.primaryInk,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -467,7 +494,8 @@ private fun PrimaryRepoSpotlightColumn(
         Text(
             text = "${repo.owner} · $forksText",
             maxLines = 1,
-            style = TextStyle(
+            style =
+            TextStyle(
                 color = palette.mutedInk,
                 fontSize = 11.sp,
             ),
@@ -476,18 +504,16 @@ private fun PrimaryRepoSpotlightColumn(
 }
 
 @Composable
-private fun RunnerUpRepoRow(
-    context: Context,
-    repo: RepoSummary,
-    palette: LitHubWidgetPalette,
-) {
-    val openRepo = actionStartActivity(
-        githubUrlIntent(context, "https://github.com/${repo.fullName}"),
-    )
+private fun RunnerUpRepoRow(context: Context, repo: RepoSummary, palette: LitHubWidgetPalette) {
+    val openRepo =
+        actionStartActivity(
+            githubUrlIntent(context, "https://github.com/${repo.fullName}"),
+        )
     val langColor = languageDotColor(repo, palette)
 
     Column(
-        modifier = GlanceModifier
+        modifier =
+        GlanceModifier
             .fillMaxWidth()
             .clickable(openRepo),
         verticalAlignment = Alignment.Top,
@@ -495,7 +521,8 @@ private fun RunnerUpRepoRow(
         Text(
             text = repo.name,
             maxLines = 1,
-            style = TextStyle(
+            style =
+            TextStyle(
                 color = palette.primaryInk,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -504,7 +531,8 @@ private fun RunnerUpRepoRow(
         Spacer(modifier = GlanceModifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .size(7.dp)
                     .cornerRadius(3.5.dp)
                     .background(langColor),
@@ -514,7 +542,8 @@ private fun RunnerUpRepoRow(
                 Text(
                     text = repo.primaryLanguage,
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.mutedInk,
                         fontSize = 11.sp,
                     ),
@@ -531,7 +560,8 @@ private fun RunnerUpRepoRow(
             Text(
                 text = LitHubWidgetLogic.formatCompactCount(repo.starsCount),
                 maxLines = 1,
-                style = TextStyle(
+                style =
+                TextStyle(
                     color = palette.mutedInk,
                     fontSize = 11.sp,
                 ),
@@ -540,13 +570,14 @@ private fun RunnerUpRepoRow(
     }
 }
 
-private fun languageDotColor(repo: RepoSummary, palette: LitHubWidgetPalette): ColorProvider {
-    return if (repo.languageColorHex != 0L) {
+private fun languageDotColor(repo: RepoSummary, palette: LitHubWidgetPalette): ColorProvider =
+    if (repo.languageColorHex !=
+        0L
+    ) {
         ColorProvider(Color(repo.languageColorHex))
     } else {
         palette.mutedInk
     }
-}
 
 class RepoSpotlightWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = RepoSpotlightWidget()

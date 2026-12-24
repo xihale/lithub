@@ -24,7 +24,9 @@ import javax.inject.Singleton
  */
 sealed interface AppLockState {
     data object Loading : AppLockState
+
     data object Locked : AppLockState
+
     data object Unlocked : AppLockState
 }
 
@@ -39,7 +41,6 @@ class AppLockManager private constructor(
     private val userPreferencesDataStore: UserPreferencesDataStore?,
     private val elapsedRealtimeProvider: () -> Long,
 ) : DefaultLifecycleObserver {
-
     @Inject
     constructor(
         userPreferencesDataStore: UserPreferencesDataStore,

@@ -1,12 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.designsystem.component.resolve
-
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,17 +9,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,19 +63,19 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -97,6 +87,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @Immutable
 data class RepoSettingsUiState(
@@ -114,9 +105,7 @@ data class RepoSettingsUiState(
 }
 
 @HiltViewModel
-class RepoSettingsViewModel @Inject constructor(
-    private val repository: LitHubRepository,
-) : ViewModel() {
+class RepoSettingsViewModel @Inject constructor(private val repository: LitHubRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RepoSettingsUiState())
     val uiState: StateFlow<RepoSettingsUiState> = _uiState.asStateFlow()
@@ -230,10 +219,7 @@ class RepoSettingsViewModel @Inject constructor(
         }
     }
 
-    fun updateTopics(
-        rawTopics: String,
-        onComplete: (Boolean, GitHubError?, List<String>?) -> Unit,
-    ) {
+    fun updateTopics(rawTopics: String, onComplete: (Boolean, GitHubError?, List<String>?) -> Unit) {
         val state = _uiState.value
         val owner = state.owner
         val repo = state.repo
@@ -315,11 +301,7 @@ fun RepoSettingsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val settingsUrl = "https://github.com/$owner/$repo/settings"
 
-    fun applySetting(
-        fieldKey: String,
-        request: UpdateRepoSettingsRequest,
-        successMessage: String,
-    ) {
+    fun applySetting(fieldKey: String, request: UpdateRepoSettingsRequest, successMessage: String) {
         viewModel.updateSetting(
             fieldKey = fieldKey,
             request = request,
@@ -328,7 +310,8 @@ fun RepoSettingsScreen(
             onShowMessage(message ?: error?.resolve(context).orEmpty())
             if (success) {
                 onRepoSettingsUpdated(
-                    request.defaultBranch?.takeIf { it.isNotBlank() } ?: updated?.defaultBranch?.takeIf { request.defaultBranch != null },
+                    request.defaultBranch?.takeIf { it.isNotBlank() }
+                        ?: updated?.defaultBranch?.takeIf { request.defaultBranch != null },
                     null,
                 )
             }
@@ -417,7 +400,8 @@ fun RepoSettingsScreen(
                                     ) {
                                         Text(
                                             text = "This repository is archived",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            style = MaterialTheme.typography.titleSmall
+                                                .copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
                                         Text(
@@ -542,7 +526,11 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_TEMPLATE,
                                         request = UpdateRepoSettingsRequest(isTemplate = checked),
-                                        successMessage = if (checked) "Marked as template repository" else "Template repository disabled",
+                                        successMessage = if (checked) {
+                                            "Marked as template repository"
+                                        } else {
+                                            "Template repository disabled"
+                                        },
                                     )
                                 },
                             )
@@ -572,7 +560,8 @@ fun RepoSettingsScreen(
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_MERGE_COMMIT,
                                             request = UpdateRepoSettingsRequest(allowMergeCommit = checked),
-                                            successMessage = if (checked) "Merge commits enabled" else "Merge commits disabled",
+                                            successMessage =
+                                            if (checked) "Merge commits enabled" else "Merge commits disabled",
                                         )
                                     }
                                 },
@@ -590,7 +579,8 @@ fun RepoSettingsScreen(
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_SQUASH_MERGE,
                                             request = UpdateRepoSettingsRequest(allowSquashMerge = checked),
-                                            successMessage = if (checked) "Squash merging enabled" else "Squash merging disabled",
+                                            successMessage =
+                                            if (checked) "Squash merging enabled" else "Squash merging disabled",
                                         )
                                     }
                                 },
@@ -608,7 +598,8 @@ fun RepoSettingsScreen(
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_REBASE_MERGE,
                                             request = UpdateRepoSettingsRequest(allowRebaseMerge = checked),
-                                            successMessage = if (checked) "Rebase merging enabled" else "Rebase merging disabled",
+                                            successMessage =
+                                            if (checked) "Rebase merging enabled" else "Rebase merging disabled",
                                         )
                                     }
                                 },
@@ -623,7 +614,11 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_DELETE_BRANCH,
                                         request = UpdateRepoSettingsRequest(deleteBranchOnMerge = checked),
-                                        successMessage = if (checked) "Auto-delete head branches enabled" else "Auto-delete head branches disabled",
+                                        successMessage = if (checked) {
+                                            "Auto-delete head branches enabled"
+                                        } else {
+                                            "Auto-delete head branches disabled"
+                                        },
                                     )
                                 },
                             )
@@ -654,7 +649,8 @@ fun RepoSettingsScreen(
                             )
                             RepoSettingsDangerRow(
                                 icon = LitHubIcons.ErrorOutline,
-                                title = if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
+                                title =
+                                if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
                                 subtitle = if (settings.isArchived) {
                                     "Restore write access to code, issues, and pull requests"
                                 } else {
@@ -685,7 +681,8 @@ fun RepoSettingsScreen(
                                 ) {
                                     Text(
                                         text = "More settings on GitHub",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                        style = MaterialTheme.typography.titleSmall
+                                            .copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
@@ -757,8 +754,11 @@ fun RepoSettingsScreen(
                 showTopicsDialog = false
                 viewModel.updateTopics(rawTopics) { success, error, updatedTopics ->
                     onShowMessage(
-                        if (success) topicsUpdatedMessage
-                        else error?.resolve(context).orEmpty(),
+                        if (success) {
+                            topicsUpdatedMessage
+                        } else {
+                            error?.resolve(context).orEmpty()
+                        },
                     )
                     if (success) {
                         onRepoSettingsUpdated(null, updatedTopics)
@@ -837,7 +837,8 @@ fun RepoSettingsScreen(
             title = { Text("Switch default branch?") },
             text = {
                 Text(
-                    "Set \"$targetBranch\" as the default branch for $owner/$repo? Open pull requests and CI workflows targeting the old default branch may be affected.",
+                    "Set \"$targetBranch\" as the default branch for $owner/$repo? Open pull requests and CI " +
+                        "workflows targeting the old default branch may be affected.",
                 )
             },
             confirmButton = {
@@ -872,7 +873,8 @@ fun RepoSettingsScreen(
             text = {
                 Text(
                     if (nextPrivate) {
-                        "$owner/$repo will only be visible to you and collaborators with access. Existing stars and watchers may be affected."
+                        "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
+                            "and watchers may be affected."
                     } else {
                         "$owner/$repo will become visible to anyone on the internet."
                     },
@@ -889,7 +891,8 @@ fun RepoSettingsScreen(
                         applySetting(
                             fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
                             request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
-                            successMessage = if (nextPrivate) "Repository is now private" else "Repository is now public",
+                            successMessage =
+                            if (nextPrivate) "Repository is now private" else "Repository is now public",
                         )
                     },
                 ) {
@@ -929,10 +932,7 @@ fun RepoSettingsScreen(
 }
 
 @Composable
-private fun RepoSettingsSectionLabel(
-    title: String,
-    color: Color? = null,
-) {
+private fun RepoSettingsSectionLabel(title: String, color: Color? = null) {
     if (color == null) {
         LitHubSectionHeader(title = title)
     } else {
@@ -947,10 +947,7 @@ private fun RepoSettingsSectionLabel(
 }
 
 @Composable
-private fun RepoSettingsGroupCard(
-    borderColor: Color? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun RepoSettingsGroupCard(borderColor: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         content = content,
@@ -1030,12 +1027,7 @@ private fun RepoSettingsValueRow(
 }
 
 @Composable
-private fun RepoSettingsTopicsRow(
-    topics: List<String>,
-    isSaving: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
+private fun RepoSettingsTopicsRow(topics: List<String>, isSaving: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier

@@ -6,11 +6,7 @@ import kotlinx.serialization.Serializable
  * Filter presets for tracking GitHub pull requests and issues.
  */
 @Serializable
-enum class TrackedFilter(
-    val storageKey: String,
-    val label: String,
-    val queryQualifier: String?,
-) {
+enum class TrackedFilter(val storageKey: String, val label: String, val queryQualifier: String?) {
     ASSIGNED(
         storageKey = "assigned",
         label = "Assigned",
@@ -40,7 +36,8 @@ enum class TrackedFilter(
         storageKey = "maintained",
         label = "Maintained",
         queryQualifier = null,
-    );
+    ),
+    ;
 
     companion object {
         fun fromStorageKey(key: String?): TrackedFilter =
@@ -53,14 +50,11 @@ enum class TrackedFilter(
  * Optional item type narrowing for tracked GitHub queries.
  */
 @Serializable
-enum class TrackedItemKind(
-    val storageKey: String,
-    val label: String,
-    val queryQualifier: String?,
-) {
+enum class TrackedItemKind(val storageKey: String, val label: String, val queryQualifier: String?) {
     ALL("all", "All", null),
     PR("pr", "PRs", "is:pr"),
-    ISSUE("issue", "Issues", "is:issue");
+    ISSUE("issue", "Issues", "is:issue"),
+    ;
 
     companion object {
         fun fromStorageKey(key: String?): TrackedItemKind =
@@ -73,12 +67,7 @@ enum class TrackedItemKind(
  * Persistent identifier for a manually tracked (pinned) PR or issue.
  */
 @Serializable
-data class TrackedItemKey(
-    val owner: String,
-    val repo: String,
-    val number: Int,
-    val isPullRequest: Boolean,
-) {
+data class TrackedItemKey(val owner: String, val repo: String, val number: Int, val isPullRequest: Boolean) {
     val repoFullName: String
         get() = "$owner/$repo"
 
@@ -86,11 +75,12 @@ data class TrackedItemKey(
         get() = "${owner.lowercase()}/${repo.lowercase()}#$number"
 
     val githubUrl: String
-        get() = if (isPullRequest) {
-            "https://github.com/$owner/$repo/pull/$number"
-        } else {
-            "https://github.com/$owner/$repo/issues/$number"
-        }
+        get() =
+            if (isPullRequest) {
+                "https://github.com/$owner/$repo/pull/$number"
+            } else {
+                "https://github.com/$owner/$repo/issues/$number"
+            }
 }
 
 /**
@@ -117,11 +107,12 @@ data class TrackedItemSummary(
         get() = "${owner.lowercase()}/${repo.lowercase()}#$number"
 
     val githubUrl: String
-        get() = if (isPullRequest) {
-            "https://github.com/$owner/$repo/pull/$number"
-        } else {
-            "https://github.com/$owner/$repo/issues/$number"
-        }
+        get() =
+            if (isPullRequest) {
+                "https://github.com/$owner/$repo/pull/$number"
+            } else {
+                "https://github.com/$owner/$repo/issues/$number"
+            }
 
     fun toKey(): TrackedItemKey = TrackedItemKey(
         owner = owner,
@@ -131,20 +122,19 @@ data class TrackedItemSummary(
     )
 }
 
-fun IssueSummary.toTrackedItemSummary(isPinnedManual: Boolean = false): TrackedItemSummary =
-    TrackedItemSummary(
-        owner = owner,
-        repo = repo,
-        number = number,
-        title = title,
-        state = state.uppercase(),
-        isPullRequest = isPullRequest,
-        author = author,
-        updatedAt = updatedAt,
-        labels = labels,
-        commentsCount = commentsCount,
-        isPinnedManual = isPinnedManual,
-    )
+fun IssueSummary.toTrackedItemSummary(isPinnedManual: Boolean = false): TrackedItemSummary = TrackedItemSummary(
+    owner = owner,
+    repo = repo,
+    number = number,
+    title = title,
+    state = state.uppercase(),
+    isPullRequest = isPullRequest,
+    author = author,
+    updatedAt = updatedAt,
+    labels = labels,
+    commentsCount = commentsCount,
+    isPinnedManual = isPinnedManual,
+)
 
 /**
  * Builds the GitHub `/search/issues` query string for a [TrackedFilter] and [TrackedItemKind].
@@ -184,11 +174,13 @@ fun buildTrackedRepoSearchQueries(
     maxQueryLength: Int = 200,
 ): List<String> {
     val effectiveMaxLength = maxQueryLength.coerceAtMost(GITHUB_SEARCH_MAX_QUERY_LENGTH)
-    val validRepos = repos.asSequence()
-        .map { it.trim() }
-        .filter { REPO_FULL_NAME_REGEX.matches(it) }
-        .distinctBy { it.lowercase() }
-        .toList()
+    val validRepos =
+        repos
+            .asSequence()
+            .map { it.trim() }
+            .filter { REPO_FULL_NAME_REGEX.matches(it) }
+            .distinctBy { it.lowercase() }
+            .toList()
     if (validRepos.isEmpty()) return emptyList()
 
     val prefixParts = mutableListOf("is:open")

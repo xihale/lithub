@@ -32,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -82,40 +82,61 @@ import kotlinx.coroutines.launch
  * Rounded 2x2 widget grid icon matching LitHub's icon stroke/corner conventions.
  */
 internal val WidgetsGridIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "WidgetsGrid",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            // Top-left card
-            moveTo(5f, 3f); lineTo(9f, 3f)
-            quadTo(11f, 3f, 11f, 5f); lineTo(11f, 9f)
-            quadTo(11f, 11f, 9f, 11f); lineTo(5f, 11f)
-            quadTo(3f, 11f, 3f, 9f); lineTo(3f, 5f)
-            quadTo(3f, 3f, 5f, 3f); close()
-            // Top-right card
-            moveTo(15f, 3f); lineTo(19f, 3f)
-            quadTo(21f, 3f, 21f, 5f); lineTo(21f, 9f)
-            quadTo(21f, 11f, 19f, 11f); lineTo(15f, 11f)
-            quadTo(13f, 11f, 13f, 9f); lineTo(13f, 5f)
-            quadTo(13f, 3f, 15f, 3f); close()
-            // Bottom-left card
-            moveTo(5f, 13f); lineTo(9f, 13f)
-            quadTo(11f, 13f, 11f, 15f); lineTo(11f, 19f)
-            quadTo(11f, 21f, 9f, 21f); lineTo(5f, 21f)
-            quadTo(3f, 21f, 3f, 19f); lineTo(3f, 15f)
-            quadTo(3f, 13f, 5f, 13f); close()
-            // Bottom-right card (offset diamond feel -> rounded plus/accent tile)
-            moveTo(15f, 13f); lineTo(19f, 13f)
-            quadTo(21f, 13f, 21f, 15f); lineTo(21f, 19f)
-            quadTo(21f, 21f, 19f, 21f); lineTo(15f, 21f)
-            quadTo(13f, 21f, 13f, 19f); lineTo(13f, 15f)
-            quadTo(13f, 13f, 15f, 13f); close()
-        }
-    }.build()
+    ImageVector
+        .Builder(
+            name = "WidgetsGrid",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                // Top-left card
+                moveTo(5f, 3f)
+                lineTo(9f, 3f)
+                quadTo(11f, 3f, 11f, 5f)
+                lineTo(11f, 9f)
+                quadTo(11f, 11f, 9f, 11f)
+                lineTo(5f, 11f)
+                quadTo(3f, 11f, 3f, 9f)
+                lineTo(3f, 5f)
+                quadTo(3f, 3f, 5f, 3f)
+                close()
+                // Top-right card
+                moveTo(15f, 3f)
+                lineTo(19f, 3f)
+                quadTo(21f, 3f, 21f, 5f)
+                lineTo(21f, 9f)
+                quadTo(21f, 11f, 19f, 11f)
+                lineTo(15f, 11f)
+                quadTo(13f, 11f, 13f, 9f)
+                lineTo(13f, 5f)
+                quadTo(13f, 3f, 15f, 3f)
+                close()
+                // Bottom-left card
+                moveTo(5f, 13f)
+                lineTo(9f, 13f)
+                quadTo(11f, 13f, 11f, 15f)
+                lineTo(11f, 19f)
+                quadTo(11f, 21f, 9f, 21f)
+                lineTo(5f, 21f)
+                quadTo(3f, 21f, 3f, 19f)
+                lineTo(3f, 15f)
+                quadTo(3f, 13f, 5f, 13f)
+                close()
+                // Bottom-right card (offset diamond feel -> rounded plus/accent tile)
+                moveTo(15f, 13f)
+                lineTo(19f, 13f)
+                quadTo(21f, 13f, 21f, 15f)
+                lineTo(21f, 19f)
+                quadTo(21f, 21f, 19f, 21f)
+                lineTo(15f, 21f)
+                quadTo(13f, 21f, 13f, 19f)
+                lineTo(13f, 15f)
+                quadTo(13f, 13f, 15f, 13f)
+                close()
+            }
+        }.build()
 }
 
 private enum class WidgetCatalogItem(
@@ -162,59 +183,55 @@ private enum class WidgetCatalogItem(
     ),
 }
 
-private val PreviewTrackedFilters = listOf(
-    TrackedFilter.MAINTAINED to R.string.widget_tracked_filter_maintained,
-    TrackedFilter.ASSIGNED to R.string.widget_tracked_filter_assigned,
-    TrackedFilter.REVIEW_REQUESTED to R.string.widget_tracked_filter_review,
-    TrackedFilter.PINNED to R.string.widget_tracked_filter_pinned,
-)
+private val PreviewTrackedFilters =
+    listOf(
+        TrackedFilter.MAINTAINED to R.string.widget_tracked_filter_maintained,
+        TrackedFilter.ASSIGNED to R.string.widget_tracked_filter_assigned,
+        TrackedFilter.REVIEW_REQUESTED to R.string.widget_tracked_filter_review,
+        TrackedFilter.PINNED to R.string.widget_tracked_filter_pinned,
+    )
 
-private val PreviewTrackedKinds = listOf(
-    TrackedItemKind.ALL to R.string.widget_tracked_kind_all,
-    TrackedItemKind.PR to R.string.widget_tracked_kind_pr,
-    TrackedItemKind.ISSUE to R.string.widget_tracked_kind_issue,
-)
+private val PreviewTrackedKinds =
+    listOf(
+        TrackedItemKind.ALL to R.string.widget_tracked_kind_all,
+        TrackedItemKind.PR to R.string.widget_tracked_kind_pr,
+        TrackedItemKind.ISSUE to R.string.widget_tracked_kind_issue,
+    )
 
 internal fun queryActiveWidgetCounts(context: Context): Map<String, Int> {
-    val manager = runCatching { AppWidgetManager.getInstance(context.applicationContext) }.getOrNull()
-        ?: return emptyMap()
+    val manager =
+        runCatching { AppWidgetManager.getInstance(context.applicationContext) }.getOrNull()
+            ?: return emptyMap()
     return WidgetCatalogItem.entries.associate { item ->
-        val count = runCatching {
-            manager.getAppWidgetIds(ComponentName(context.applicationContext, item.receiverClass)).size
-        }.getOrDefault(0)
+        val count =
+            runCatching {
+                manager.getAppWidgetIds(ComponentName(context.applicationContext, item.receiverClass)).size
+            }.getOrDefault(0)
         item.name to count
     }
 }
 
-internal fun queryTotalActiveWidgets(context: Context): Int =
-    queryActiveWidgetCounts(context).values.sum()
+internal fun queryTotalActiveWidgets(context: Context): Int = queryActiveWidgetCounts(context).values.sum()
 
-private fun isPinAppWidgetSupported(context: Context): Boolean {
-    return runCatching {
-        AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
-    }.getOrDefault(false)
-}
+private fun isPinAppWidgetSupported(context: Context): Boolean = runCatching {
+    AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
+}.getOrDefault(false)
 
-private fun requestPinLitHubWidget(context: Context, receiverClass: Class<*>): Boolean {
-    return runCatching {
-        val manager = AppWidgetManager.getInstance(context.applicationContext)
-        if (!manager.isRequestPinAppWidgetSupported) {
-            false
-        } else {
-            manager.requestPinAppWidget(ComponentName(context.applicationContext, receiverClass), null, null)
-        }
-    }.getOrDefault(false)
-}
+private fun requestPinLitHubWidget(context: Context, receiverClass: Class<*>): Boolean = runCatching {
+    val manager = AppWidgetManager.getInstance(context.applicationContext)
+    if (!manager.isRequestPinAppWidgetSupported) {
+        false
+    } else {
+        manager.requestPinAppWidget(ComponentName(context.applicationContext, receiverClass), null, null)
+    }
+}.getOrDefault(false)
 
 /**
  * In-app gallery for previewing, refreshing, and pinning all 5 LitHub home screen widgets.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WidgetsHubScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun WidgetsHubScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val haptics = rememberLitHubHaptics()
     val scope = rememberCoroutineScope()
@@ -301,7 +318,8 @@ fun WidgetsHubScreen(
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
@@ -341,7 +359,7 @@ fun WidgetsHubScreen(
                         val requested = requestPinLitHubWidget(context, trackedItem.receiverClass)
                         scope.launch {
                             snackbarHostState.showSnackbar(
-                                if (requested) pinRequestedMessage else pinUnsupportedMessage
+                                if (requested) pinRequestedMessage else pinUnsupportedMessage,
                             )
                         }
                     },
@@ -395,7 +413,7 @@ fun WidgetsHubScreen(
                         val requested = requestPinLitHubWidget(context, item.receiverClass)
                         scope.launch {
                             snackbarHostState.showSnackbar(
-                                if (requested) pinRequestedMessage else pinUnsupportedMessage
+                                if (requested) pinRequestedMessage else pinUnsupportedMessage,
                             )
                         }
                     },
@@ -443,7 +461,8 @@ private fun WidgetsOverviewHeader(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(0.dp))
                             .background(extended.emeraldContainer),
@@ -461,7 +480,8 @@ private fun WidgetsOverviewHeader(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = if (totalActive > 0) {
+                            text =
+                            if (totalActive > 0) {
                                 stringResource(R.string.settings_widgets_overview_active, totalActive)
                             } else {
                                 stringResource(R.string.settings_widgets_title)
@@ -484,7 +504,8 @@ private fun WidgetsOverviewHeader(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     SettingsSegmentedRow(
-                        options = listOf(
+                        options =
+                        listOf(
                             false to lightLabel,
                             true to darkLabel,
                         ),
@@ -601,13 +622,15 @@ private fun WidgetGalleryCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = if (isCompactSquare) {
+                        modifier =
+                        if (isCompactSquare) {
                             Modifier.width(188.dp)
                         } else {
                             Modifier.fillMaxWidth()
@@ -624,7 +647,8 @@ private fun WidgetGalleryCard(
 
             Button(
                 onClick = onAddToHomeScreen,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .height(44.dp),
                 shape = RoundedCornerShape(0.dp),
@@ -662,7 +686,8 @@ private fun TrackedPreviewControls(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -672,12 +697,14 @@ private fun TrackedPreviewControls(
                 Surface(
                     onClick = { onSelectFilter(filter) },
                     shape = RoundedCornerShape(0.dp),
-                    color = if (selected) {
+                    color =
+                    if (selected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         extended.segmentedTrack
                     },
-                    border = if (selected) {
+                    border =
+                    if (selected) {
                         BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                     } else {
                         null
@@ -686,10 +713,12 @@ private fun TrackedPreviewControls(
                 ) {
                     Text(
                         text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style =
+                        MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
-                        color = if (selected) {
+                        color =
+                        if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -700,9 +729,10 @@ private fun TrackedPreviewControls(
                 }
             }
         }
-        val kindOptions = PreviewTrackedKinds.map { (kind, labelRes) ->
-            kind to stringResource(labelRes)
-        }
+        val kindOptions =
+            PreviewTrackedKinds.map { (kind, labelRes) ->
+                kind to stringResource(labelRes)
+            }
         SettingsSegmentedRow(
             options = kindOptions,
             selected = effectiveKind,

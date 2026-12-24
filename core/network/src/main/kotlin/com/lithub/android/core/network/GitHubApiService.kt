@@ -132,9 +132,7 @@ data class GitHubNotificationDto(
 )
 
 @Serializable
-data class GitHubPullRequestBranchRepoDto(
-    @SerialName("full_name") val fullName: String = "",
-)
+data class GitHubPullRequestBranchRepoDto(@SerialName("full_name") val fullName: String = "")
 
 @Serializable
 data class GitHubPullRequestBranchDto(
@@ -144,11 +142,7 @@ data class GitHubPullRequestBranchDto(
 )
 
 @Serializable
-data class GitHubLabelDto(
-    val name: String = "",
-    val color: String = "",
-    val description: String? = null,
-)
+data class GitHubLabelDto(val name: String = "", val color: String = "", val description: String? = null)
 
 @Serializable
 data class GitHubPullRequestDto(
@@ -208,9 +202,7 @@ data class GitHubSearchReposResponseDto(
 )
 
 @Serializable
-data class GitHubTextMatchDto(
-    val fragment: String = "",
-)
+data class GitHubTextMatchDto(val fragment: String = "")
 
 @Serializable
 data class GitHubCodeSearchItemDto(
@@ -247,21 +239,13 @@ data class GitHubIssueCommentDto(
 )
 
 @Serializable
-data class GitHubCreateCommentRequestDto(
-    val body: String,
-)
+data class GitHubCreateCommentRequestDto(val body: String)
 
 @Serializable
-data class GitHubCheckRunAppDto(
-    val slug: String? = null,
-    val name: String? = null,
-)
+data class GitHubCheckRunAppDto(val slug: String? = null, val name: String? = null)
 
 @Serializable
-data class GitHubCheckRunOutputDto(
-    val title: String? = null,
-    val summary: String? = null,
-)
+data class GitHubCheckRunOutputDto(val title: String? = null, val summary: String? = null)
 
 @Serializable
 data class GitHubCheckRunDto(
@@ -315,9 +299,7 @@ data class GitHubSearchIssuesResponseDto(
 )
 
 @Serializable
-data class GitHubEventNumberRefDto(
-    val number: Int? = null,
-)
+data class GitHubEventNumberRefDto(val number: Int? = null)
 
 @Serializable
 data class GitHubEventPayloadDto(
@@ -329,10 +311,7 @@ data class GitHubEventPayloadDto(
 )
 
 @Serializable
-data class GitHubEventRepoDto(
-    val id: Long = 0,
-    val name: String = "",
-)
+data class GitHubEventRepoDto(val id: Long = 0, val name: String = "")
 
 @Serializable
 data class GitHubEventDto(
@@ -345,15 +324,10 @@ data class GitHubEventDto(
 )
 
 @Serializable
-data class GraphQlRequestDto(
-    val query: String,
-    val variables: JsonObject? = null,
-)
+data class GraphQlRequestDto(val query: String, val variables: JsonObject? = null)
 
 @Serializable
-data class GitHubMarkNotificationsReadRequestDto(
-    val read: Boolean,
-)
+data class GitHubMarkNotificationsReadRequestDto(val read: Boolean)
 
 @Serializable
 data class GitHubCreateReviewRequestDto(
@@ -385,10 +359,7 @@ data class GitHubMergePullRequestResponseDto(
 )
 
 @Serializable
-data class GitHubCreateIssueRequestDto(
-    val title: String,
-    val body: String = "",
-)
+data class GitHubCreateIssueRequestDto(val title: String, val body: String = "")
 
 @Serializable
 data class GitHubCreatedIssueDto(
@@ -437,9 +408,7 @@ data class GitHubGistDto(
 )
 
 @Serializable
-data class GitHubBranchCommitRefDto(
-    val sha: String = "",
-)
+data class GitHubBranchCommitRefDto(val sha: String = "")
 
 @Serializable
 data class GitHubBranchDto(
@@ -449,17 +418,10 @@ data class GitHubBranchDto(
 )
 
 @Serializable
-data class GitHubTagDto(
-    val name: String = "",
-    val commit: GitHubBranchCommitRefDto = GitHubBranchCommitRefDto(),
-)
+data class GitHubTagDto(val name: String = "", val commit: GitHubBranchCommitRefDto = GitHubBranchCommitRefDto())
 
 @Serializable
-data class GitHubCommitAuthorDto(
-    val name: String = "",
-    val email: String = "",
-    val date: String = "",
-)
+data class GitHubCommitAuthorDto(val name: String = "", val email: String = "", val date: String = "")
 
 @Serializable
 data class GitHubCommitInnerDto(
@@ -502,11 +464,7 @@ data class GitHubSearchTopicsResponseDto(
 )
 
 @Serializable
-data class GitHubCommitStatsDto(
-    val total: Int = 0,
-    val additions: Int = 0,
-    val deletions: Int = 0,
-)
+data class GitHubCommitStatsDto(val total: Int = 0, val additions: Int = 0, val deletions: Int = 0)
 
 @Serializable
 data class GitHubCommitDto(
@@ -594,21 +552,13 @@ data class GitHubReleaseDto(
 )
 
 @Serializable
-data class GitHubRepoSubscriptionDto(
-    val subscribed: Boolean = false,
-    val ignored: Boolean = false,
-)
+data class GitHubRepoSubscriptionDto(val subscribed: Boolean = false, val ignored: Boolean = false)
 
 @Serializable
-data class GitHubRepoSubscriptionRequestDto(
-    val subscribed: Boolean,
-    val ignored: Boolean,
-)
+data class GitHubRepoSubscriptionRequestDto(val subscribed: Boolean, val ignored: Boolean)
 
 @Serializable
-data class GitHubThreadSubscriptionRequestDto(
-    val ignored: Boolean,
-)
+data class GitHubThreadSubscriptionRequestDto(val ignored: Boolean)
 
 @Serializable
 data class GitHubMilestoneDto(
@@ -632,10 +582,7 @@ data class GitHubReactionsDto(
 )
 
 @Serializable
-data class GitHubIssueTypeDto(
-    val name: String = "",
-    val color: String = "",
-)
+data class GitHubIssueTypeDto(val name: String = "", val color: String = "")
 
 @Serializable
 data class GitHubIssueDto(
@@ -664,9 +611,7 @@ data class GitHubIssueDto(
 )
 
 @Serializable
-data class LockIssueRequestDto(
-    @SerialName("lock_reason") val lockReason: String? = null,
-)
+data class LockIssueRequestDto(@SerialName("lock_reason") val lockReason: String? = null)
 
 @Serializable
 data class GitHubUpdateIssueRequestDto(
@@ -679,29 +624,19 @@ data class GitHubUpdateIssueRequestDto(
 )
 
 @Serializable
-data class GitHubSetLabelsRequestDto(
-    val labels: List<String>,
-)
+data class GitHubSetLabelsRequestDto(val labels: List<String>)
 
 @Serializable
-data class GitHubUpdateIssueAssigneesRequestDto(
-    val assignees: List<String>,
-)
+data class GitHubUpdateIssueAssigneesRequestDto(val assignees: List<String>)
 
 @Serializable
-data class GitHubUpdateIssueMilestoneRequestDto(
-    val milestone: Int?,
-)
+data class GitHubUpdateIssueMilestoneRequestDto(val milestone: Int?)
 
 @Serializable
-data class GitHubRequestedReviewersRequestDto(
-    val reviewers: List<String>,
-)
+data class GitHubRequestedReviewersRequestDto(val reviewers: List<String>)
 
 @Serializable
-data class GitHubUpdateCommentRequestDto(
-    val body: String,
-)
+data class GitHubUpdateCommentRequestDto(val body: String)
 
 @Serializable
 data class GitHubReactionItemDto(
@@ -734,14 +669,10 @@ data class GitHubWorkflowsResponseDto(
 )
 
 @Serializable
-data class GitHubWorkflowDispatchRequestDto(
-    val ref: String,
-)
+data class GitHubWorkflowDispatchRequestDto(val ref: String)
 
 @Serializable
-data class GitHubCreateReactionRequestDto(
-    val content: String,
-)
+data class GitHubCreateReactionRequestDto(val content: String)
 
 @Serializable
 data class GitHubUpdatePullRequestRequestDto(
@@ -785,23 +716,13 @@ data class GitHubUpsertFileRequestDto(
 )
 
 @Serializable
-data class GitHubDeleteFileRequestDto(
-    val message: String,
-    val sha: String,
-    val branch: String,
-)
+data class GitHubDeleteFileRequestDto(val message: String, val sha: String, val branch: String)
 
 @Serializable
-data class GitHubFileCommitResultDto(
-    val content: GitHubContentItemDto? = null,
-    val commit: GitHubCommitDto? = null,
-)
+data class GitHubFileCommitResultDto(val content: GitHubContentItemDto? = null, val commit: GitHubCommitDto? = null)
 
 @Serializable
-data class GitHubGitRefObjectDto(
-    val sha: String = "",
-    val type: String = "",
-)
+data class GitHubGitRefObjectDto(val sha: String = "", val type: String = "")
 
 @Serializable
 data class GitHubGitRefDto(
@@ -810,10 +731,7 @@ data class GitHubGitRefDto(
 )
 
 @Serializable
-data class GitHubCreateGitRefRequestDto(
-    val ref: String,
-    val sha: String,
-)
+data class GitHubCreateGitRefRequestDto(val ref: String, val sha: String)
 
 @Serializable
 data class GitHubCommitCommentDto(
@@ -827,16 +745,10 @@ data class GitHubCommitCommentDto(
 )
 
 @Serializable
-data class GitHubCreateCommitCommentRequestDto(
-    val body: String,
-    val path: String? = null,
-    val line: Int? = null,
-)
+data class GitHubCreateCommitCommentRequestDto(val body: String, val path: String? = null, val line: Int? = null)
 
 @Serializable
-data class GitHubGistFileContentDto(
-    val content: String,
-)
+data class GitHubGistFileContentDto(val content: String)
 
 @Serializable
 data class GitHubCreateGistRequestDto(
@@ -879,14 +791,10 @@ data class GitHubContributorDto(
 )
 
 @Serializable
-data class GitHubReplaceTopicsRequestDto(
-    val names: List<String>,
-)
+data class GitHubReplaceTopicsRequestDto(val names: List<String>)
 
 @Serializable
-data class GitHubTopicsResponseDto(
-    val names: List<String> = emptyList(),
-)
+data class GitHubTopicsResponseDto(val names: List<String> = emptyList())
 
 @Serializable
 data class GitHubCreateReleaseRequestDto(
@@ -907,15 +815,10 @@ data class GitHubUpdateReleaseRequestDto(
 )
 
 @Serializable
-data class GitHubGenerateReleaseNotesRequestDto(
-    @SerialName("tag_name") val tagName: String,
-)
+data class GitHubGenerateReleaseNotesRequestDto(@SerialName("tag_name") val tagName: String)
 
 @Serializable
-data class GitHubGeneratedReleaseNotesDto(
-    val name: String = "",
-    val body: String = "",
-)
+data class GitHubGeneratedReleaseNotesDto(val name: String = "", val body: String = "")
 
 @Serializable
 data class GitHubWorkflowArtifactDto(
@@ -934,20 +837,13 @@ data class GitHubWorkflowArtifactsResponseDto(
 )
 
 @Serializable
-data class GitHubDependabotPackageDto(
-    val ecosystem: String = "",
-    val name: String = "",
-)
+data class GitHubDependabotPackageDto(val ecosystem: String = "", val name: String = "")
 
 @Serializable
-data class GitHubDependabotDependencyDto(
-    @SerialName("package") val pkg: GitHubDependabotPackageDto? = null,
-)
+data class GitHubDependabotDependencyDto(@SerialName("package") val pkg: GitHubDependabotPackageDto? = null)
 
 @Serializable
-data class GitHubDependabotFirstPatchedVersionDto(
-    val identifier: String = "",
-)
+data class GitHubDependabotFirstPatchedVersionDto(val identifier: String = "")
 
 @Serializable
 data class GitHubDependabotVulnerabilityDto(
@@ -957,10 +853,7 @@ data class GitHubDependabotVulnerabilityDto(
 )
 
 @Serializable
-data class GitHubDependabotAdvisoryDto(
-    val summary: String = "",
-    val severity: String = "",
-)
+data class GitHubDependabotAdvisoryDto(val summary: String = "", val severity: String = "")
 
 @Serializable
 data class GitHubDependabotAlertDto(
@@ -999,10 +892,7 @@ interface GitHubApiService {
     ): List<GitHubRepoDto>
 
     @GET("repos/{owner}/{repo}")
-    suspend fun getRepo(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): GitHubRepoDto
+    suspend fun getRepo(@Path("owner") owner: String, @Path("repo") repo: String): GitHubRepoDto
 
     @PATCH("repos/{owner}/{repo}")
     suspend fun updateRepo(
@@ -1012,10 +902,7 @@ interface GitHubApiService {
     ): GitHubRepoDto
 
     @GET("repos/{owner}/{repo}/readme")
-    suspend fun getRepoReadme(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): GitHubReadmeDto
+    suspend fun getRepoReadme(@Path("owner") owner: String, @Path("repo") repo: String): GitHubReadmeDto
 
     @GET("repos/{owner}/{repo}/pulls")
     suspend fun getPullRequestsPaged(
@@ -1173,37 +1060,22 @@ interface GitHubApiService {
     ): List<GitHubEventDto>
 
     @GET("user/starred/{owner}/{repo}")
-    suspend fun isRepoStarred(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): Response<Unit>
+    suspend fun isRepoStarred(@Path("owner") owner: String, @Path("repo") repo: String): Response<Unit>
 
     @PUT("user/starred/{owner}/{repo}")
-    suspend fun starRepository(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    )
+    suspend fun starRepository(@Path("owner") owner: String, @Path("repo") repo: String)
 
     @DELETE("user/starred/{owner}/{repo}")
-    suspend fun unstarRepository(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    )
+    suspend fun unstarRepository(@Path("owner") owner: String, @Path("repo") repo: String)
 
     @PATCH("notifications/threads/{thread_id}")
-    suspend fun markNotificationThreadRead(
-        @Path("thread_id") threadId: String,
-    )
+    suspend fun markNotificationThreadRead(@Path("thread_id") threadId: String)
 
     @DELETE("notifications/threads/{thread_id}")
-    suspend fun markNotificationThreadDone(
-        @Path("thread_id") threadId: String,
-    ): Response<Unit>
+    suspend fun markNotificationThreadDone(@Path("thread_id") threadId: String): Response<Unit>
 
     @DELETE("notifications/threads/{thread_id}/subscription")
-    suspend fun unsubscribeNotificationThread(
-        @Path("thread_id") threadId: String,
-    ): Response<Unit>
+    suspend fun unsubscribeNotificationThread(@Path("thread_id") threadId: String): Response<Unit>
 
     @PUT("notifications")
     suspend fun markAllNotificationsRead(
@@ -1257,16 +1129,12 @@ interface GitHubApiService {
     ): GitHubContentItemDto
 
     @POST("graphql")
-    suspend fun executeGraphQl(
-        @Body request: GraphQlRequestDto,
-    ): JsonObject
+    suspend fun executeGraphQl(@Body request: GraphQlRequestDto): JsonObject
 
     // --- Users & Social ---
 
     @GET("users/{username}")
-    suspend fun getUser(
-        @Path("username") username: String,
-    ): GitHubUserDto
+    suspend fun getUser(@Path("username") username: String): GitHubUserDto
 
     @GET("users/{username}/repos")
     suspend fun getPublicUserRepos(
@@ -1352,9 +1220,7 @@ interface GitHubApiService {
     ): Response<List<GitHubEventDto>>
 
     @GET("gists")
-    suspend fun getAuthenticatedUserGists(
-        @Query("per_page") perPage: Int = 30,
-    ): List<GitHubGistDto>
+    suspend fun getAuthenticatedUserGists(@Query("per_page") perPage: Int = 30): List<GitHubGistDto>
 
     @GET("users/{username}/gists")
     suspend fun getUserGists(
@@ -1363,24 +1229,16 @@ interface GitHubApiService {
     ): List<GitHubGistDto>
 
     @GET("gists/{gist_id}")
-    suspend fun getGist(
-        @Path("gist_id") gistId: String,
-    ): GitHubGistDto
+    suspend fun getGist(@Path("gist_id") gistId: String): GitHubGistDto
 
     @GET("user/following/{username}")
-    suspend fun checkFollowingUser(
-        @Path("username") username: String,
-    ): Response<Unit>
+    suspend fun checkFollowingUser(@Path("username") username: String): Response<Unit>
 
     @PUT("user/following/{username}")
-    suspend fun followUser(
-        @Path("username") username: String,
-    ): Response<Unit>
+    suspend fun followUser(@Path("username") username: String): Response<Unit>
 
     @DELETE("user/following/{username}")
-    suspend fun unfollowUser(
-        @Path("username") username: String,
-    ): Response<Unit>
+    suspend fun unfollowUser(@Path("username") username: String): Response<Unit>
 
     @GET("user/starred")
     suspend fun getAuthenticatedUserStarredRepos(
@@ -1395,9 +1253,7 @@ interface GitHubApiService {
     ): Response<List<GitHubRepoDto>>
 
     @POST("user/repos")
-    suspend fun createRepository(
-        @Body request: GitHubCreateRepoRequestDto,
-    ): GitHubRepoDto
+    suspend fun createRepository(@Body request: GitHubCreateRepoRequestDto): GitHubRepoDto
 
     // --- Repository Deep Dive ---
 
@@ -1531,23 +1387,18 @@ interface GitHubApiService {
     suspend fun setRepoSubscription(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Body request: GitHubRepoSubscriptionRequestDto = GitHubRepoSubscriptionRequestDto(
-            subscribed = true,
-            ignored = false,
-        ),
+        @Body request: GitHubRepoSubscriptionRequestDto =
+            GitHubRepoSubscriptionRequestDto(
+                subscribed = true,
+                ignored = false,
+            ),
     ): GitHubRepoSubscriptionDto
 
     @DELETE("repos/{owner}/{repo}/subscription")
-    suspend fun deleteRepoSubscription(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): Response<Unit>
+    suspend fun deleteRepoSubscription(@Path("owner") owner: String, @Path("repo") repo: String): Response<Unit>
 
     @POST("repos/{owner}/{repo}/forks")
-    suspend fun forkRepository(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): GitHubRepoDto
+    suspend fun forkRepository(@Path("owner") owner: String, @Path("repo") repo: String): GitHubRepoDto
 
     @GET("repos/{owner}/{repo}/forks")
     suspend fun getRepoForks(
@@ -1906,20 +1757,13 @@ interface GitHubApiService {
     ): GitHubCommitCommentDto
 
     @POST("gists")
-    suspend fun createGist(
-        @Body request: GitHubCreateGistRequestDto,
-    ): GitHubGistDto
+    suspend fun createGist(@Body request: GitHubCreateGistRequestDto): GitHubGistDto
 
     @PATCH("gists/{gist_id}")
-    suspend fun updateGist(
-        @Path("gist_id") gistId: String,
-        @Body request: GitHubUpdateGistRequestDto,
-    ): GitHubGistDto
+    suspend fun updateGist(@Path("gist_id") gistId: String, @Body request: GitHubUpdateGistRequestDto): GitHubGistDto
 
     @DELETE("gists/{gist_id}")
-    suspend fun deleteGist(
-        @Path("gist_id") gistId: String,
-    ): Response<Unit>
+    suspend fun deleteGist(@Path("gist_id") gistId: String): Response<Unit>
 
     @GET("gists/{gist_id}/comments")
     suspend fun getGistComments(
@@ -1941,10 +1785,7 @@ interface GitHubApiService {
     ): Response<List<GitHubOwnerDto>>
 
     @GET("orgs/{org}/teams")
-    suspend fun getOrgTeams(
-        @Path("org") org: String,
-        @Query("per_page") perPage: Int = 100,
-    ): List<GitHubOrgTeamDto>
+    suspend fun getOrgTeams(@Path("org") org: String, @Query("per_page") perPage: Int = 100): List<GitHubOrgTeamDto>
 
     @GET("repos/{owner}/{repo}/contributors")
     suspend fun getRepoContributorStats(

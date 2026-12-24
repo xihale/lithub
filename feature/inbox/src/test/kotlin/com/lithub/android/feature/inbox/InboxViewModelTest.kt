@@ -2,13 +2,11 @@ package com.lithub.android.feature.inbox
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.NotificationBatchResult
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PagedResult
-
-import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.model.LoadState
-import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +23,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.net.UnknownHostException
 
 class InboxViewModelTest {
-
     private fun sampleNotifications(): List<NotificationItem> = listOf(
         NotificationItem(
             id = "1",
@@ -90,13 +88,14 @@ class InboxViewModelTest {
     ): TestHarness {
         val repo = FakeInboxRepository(initialItems)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = InboxViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-            undoTimeoutMs = undoTimeoutMs,
-            clockMs = clockMs,
-        )
+        val vm =
+            InboxViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+                undoTimeoutMs = undoTimeoutMs,
+                clockMs = clockMs,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         return TestHarness(repo = repo, viewModel = vm, scope = scope, collector = collector)
     }
@@ -108,8 +107,16 @@ class InboxViewModelTest {
             val vm = harness.viewModel
 
             // ALL: active (non-done) items -> 1, 2, 3
-            assertEquals(listOf("1", "3"), vm.uiState.value.newNotifications.map { it.id })
-            assertEquals(listOf("2"), vm.uiState.value.earlierNotifications.map { it.id })
+            assertEquals(
+                listOf("1", "3"),
+                vm.uiState.value.newNotifications
+                    .map { it.id },
+            )
+            assertEquals(
+                listOf("2"),
+                vm.uiState.value.earlierNotifications
+                    .map { it.id },
+            )
             assertEquals(listOf("acme/mobile", "octocat/hello-world"), vm.uiState.value.availableRepos)
 
             // REVIEW -> 1
@@ -160,8 +167,16 @@ class InboxViewModelTest {
 
             // Stage Done -> hidden optimistically
             vm.requestMarkDone(item1)
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(1, vm.uiState.value.pendingBatch?.count)
+            assertEquals(
+                PendingInboxActionType.DONE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                1,
+                vm.uiState.value.pendingBatch
+                    ?.count,
+            )
             assertFalse("1" in vm.uiState.value.allVisibleIds())
 
             // Undo -> restored, no remote call
@@ -191,7 +206,9 @@ class InboxViewModelTest {
 
             // Rapidly mark 3 items done
             vm.requestMarkDone(items[0])
-            val firstBatchId = vm.uiState.value.pendingBatch?.batchId
+            val firstBatchId =
+                vm.uiState.value.pendingBatch
+                    ?.batchId
             nowMs = 400L
             vm.requestMarkDone(items[1])
             nowMs = 800L
@@ -270,12 +287,20 @@ class InboxViewModelTest {
             val items = sampleNotifications()
 
             vm.requestMarkDone(items[0])
-            assertEquals(5_000L, vm.uiState.value.pendingBatch?.deadlineMs)
+            assertEquals(
+                5_000L,
+                vm.uiState.value.pendingBatch
+                    ?.deadlineMs,
+            )
 
             // Action near expiry (< 1500ms remaining) extends deadline by grace window
             nowMs = 4_200L
             vm.requestMarkDone(items[1])
-            assertEquals(5_700L, vm.uiState.value.pendingBatch?.deadlineMs)
+            assertEquals(
+                5_700L,
+                vm.uiState.value.pendingBatch
+                    ?.deadlineMs,
+            )
 
             // Entering selection mode commits pending batch cleanly
             vm.enterSelectionMode("3")
@@ -295,7 +320,11 @@ class InboxViewModelTest {
             val item3 = sampleNotifications()[2]
 
             vm.requestUnsubscribe(item3)
-            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(
+                PendingInboxActionType.UNSUBSCRIBE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
             assertFalse("3" in vm.uiState.value.allVisibleIds())
 
             vm.commitPendingBatch()
@@ -356,10 +385,26 @@ class InboxViewModelTest {
             vm.toggleSelection("2")
             vm.batchMarkDone()
             assertFalse(vm.uiState.value.isSelectionMode)
-            assertTrue(vm.uiState.value.selectedIds.isEmpty())
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(2, vm.uiState.value.pendingBatch?.count)
-            assertEquals(listOf("1", "2"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertTrue(
+                vm.uiState.value.selectedIds
+                    .isEmpty(),
+            )
+            assertEquals(
+                PendingInboxActionType.DONE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                2,
+                vm.uiState.value.pendingBatch
+                    ?.count,
+            )
+            assertEquals(
+                listOf("1", "2"),
+                vm.uiState.value.pendingBatch
+                    ?.items
+                    ?.map { it.id },
+            )
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
             assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
 
@@ -373,8 +418,16 @@ class InboxViewModelTest {
             // Re-stage single-selected Batch Done and commit
             vm.enterSelectionMode("1")
             vm.batchMarkDone()
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(1, vm.uiState.value.pendingBatch?.count)
+            assertEquals(
+                PendingInboxActionType.DONE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                1,
+                vm.uiState.value.pendingBatch
+                    ?.count,
+            )
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
             vm.commitPendingBatch()
             assertNull(vm.uiState.value.pendingBatch)
@@ -385,10 +438,22 @@ class InboxViewModelTest {
             assertEquals(setOf("2", "3"), vm.uiState.value.selectedIds)
             vm.batchUnsubscribe()
             assertFalse(vm.uiState.value.isSelectionMode)
-            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertEquals(
+                PendingInboxActionType.UNSUBSCRIBE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                2,
+                vm.uiState.value.pendingBatch
+                    ?.count,
+            )
             assertTrue(harness.repo.unsubscribeCalls.isEmpty())
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
 
             vm.commitPendingBatch()
             assertNull(vm.uiState.value.pendingBatch)
@@ -408,8 +473,16 @@ class InboxViewModelTest {
             vm.enterSelectionMode("1")
             vm.toggleSelection("2")
             vm.batchMarkDone()
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertEquals(
+                PendingInboxActionType.DONE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                2,
+                vm.uiState.value.pendingBatch
+                    ?.count,
+            )
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
 
             delay(120L)
@@ -429,7 +502,11 @@ class InboxViewModelTest {
 
             // Stage single Done, then switch to selection mode and bulk unsubscribe
             vm.requestMarkDone(items[0])
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(
+                PendingInboxActionType.DONE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
 
             vm.enterSelectionMode("2")
@@ -437,8 +514,17 @@ class InboxViewModelTest {
             assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
 
             vm.batchUnsubscribe()
-            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
-            assertEquals(listOf("2", "3"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertEquals(
+                PendingInboxActionType.UNSUBSCRIBE,
+                vm.uiState.value.pendingBatch
+                    ?.type,
+            )
+            assertEquals(
+                listOf("2", "3"),
+                vm.uiState.value.pendingBatch
+                    ?.items
+                    ?.map { it.id },
+            )
             assertTrue(harness.repo.unsubscribeCalls.isEmpty())
 
             // Undo restores both unsubscribed items
@@ -465,7 +551,11 @@ class InboxViewModelTest {
             vm.moveToInbox("4")
             assertEquals(listOf("4"), harness.repo.unmarkDoneCalls)
             assertEquals(0, vm.uiState.value.doneCount)
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
             assertEquals("Moved to inbox (this device)", vm.uiState.value.snackbarMessage)
 
             // Item 4 is now back in ALL inbox
@@ -506,151 +596,152 @@ class InboxViewModelTest {
 
     @Test
     fun partitionFocusNotifications_splitsHighSignalDirectFromOtherUpdates_andPreservesOrder() {
-        val items = listOf(
-            NotificationItem(
-                id = "c1",
-                repoFullName = "acme/app",
-                title = "CI passed",
-                subjectType = "CheckSuite",
-                subjectNumber = null,
-                reason = NotificationReason.CI_ACTIVITY,
-                authorLogin = "ci",
-                updatedAtRelative = "1m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "r1",
-                repoFullName = "acme/app",
-                title = "Review PR #1",
-                subjectType = "PullRequest",
-                subjectNumber = 1,
-                reason = NotificationReason.REVIEW_REQUESTED,
-                authorLogin = "alice",
-                updatedAtRelative = "2m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "s1",
-                repoFullName = "acme/app",
-                title = "PR merged",
-                subjectType = "PullRequest",
-                subjectNumber = 2,
-                reason = NotificationReason.STATE_CHANGE,
-                authorLogin = "bob",
-                updatedAtRelative = "3m ago",
-                isUnread = false,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "a1",
-                repoFullName = "acme/app",
-                title = "Assigned #3",
-                subjectType = "Issue",
-                subjectNumber = 3,
-                reason = NotificationReason.ASSIGN,
-                authorLogin = "carol",
-                updatedAtRelative = "4m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "m1",
-                repoFullName = "acme/app",
-                title = "Mentioned in #4",
-                subjectType = "Issue",
-                subjectNumber = 4,
-                reason = NotificationReason.MENTION,
-                authorLogin = "dave",
-                updatedAtRelative = "5m ago",
-                isUnread = false,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "cm1",
-                repoFullName = "acme/app",
-                title = "Comment on #5",
-                subjectType = "Issue",
-                subjectNumber = 5,
-                reason = NotificationReason.COMMENT,
-                authorLogin = "eve",
-                updatedAtRelative = "6m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "sub1",
-                repoFullName = "acme/app",
-                title = "Watched repo update #6",
-                subjectType = "Issue",
-                subjectNumber = 6,
-                reason = NotificationReason.SUBSCRIBED,
-                authorLogin = "frank",
-                updatedAtRelative = "7m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "tm1",
-                repoFullName = "acme/app",
-                title = "Team mentioned in #7",
-                subjectType = "PullRequest",
-                subjectNumber = 7,
-                reason = NotificationReason.TEAM_MENTION,
-                authorLogin = "grace",
-                updatedAtRelative = "8m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "sec1",
-                repoFullName = "acme/app",
-                title = "Dependabot alert",
-                subjectType = "RepositoryVulnerabilityAlert",
-                subjectNumber = null,
-                reason = NotificationReason.SECURITY_ALERT,
-                authorLogin = "dependabot",
-                updatedAtRelative = "9m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "app1",
-                repoFullName = "acme/app",
-                title = "Deployment approval requested",
-                subjectType = "WorkflowRun",
-                subjectNumber = null,
-                reason = NotificationReason.APPROVAL_REQUESTED,
-                authorLogin = "heidi",
-                updatedAtRelative = "10m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "oth1",
-                repoFullName = "acme/app",
-                title = "Unknown reason update",
-                subjectType = "Issue",
-                subjectNumber = 8,
-                reason = NotificationReason.OTHER,
-                authorLogin = "ivan",
-                updatedAtRelative = "11m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-        )
+        val items =
+            listOf(
+                NotificationItem(
+                    id = "c1",
+                    repoFullName = "acme/app",
+                    title = "CI passed",
+                    subjectType = "CheckSuite",
+                    subjectNumber = null,
+                    reason = NotificationReason.CI_ACTIVITY,
+                    authorLogin = "ci",
+                    updatedAtRelative = "1m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "r1",
+                    repoFullName = "acme/app",
+                    title = "Review PR #1",
+                    subjectType = "PullRequest",
+                    subjectNumber = 1,
+                    reason = NotificationReason.REVIEW_REQUESTED,
+                    authorLogin = "alice",
+                    updatedAtRelative = "2m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "s1",
+                    repoFullName = "acme/app",
+                    title = "PR merged",
+                    subjectType = "PullRequest",
+                    subjectNumber = 2,
+                    reason = NotificationReason.STATE_CHANGE,
+                    authorLogin = "bob",
+                    updatedAtRelative = "3m ago",
+                    isUnread = false,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "a1",
+                    repoFullName = "acme/app",
+                    title = "Assigned #3",
+                    subjectType = "Issue",
+                    subjectNumber = 3,
+                    reason = NotificationReason.ASSIGN,
+                    authorLogin = "carol",
+                    updatedAtRelative = "4m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "m1",
+                    repoFullName = "acme/app",
+                    title = "Mentioned in #4",
+                    subjectType = "Issue",
+                    subjectNumber = 4,
+                    reason = NotificationReason.MENTION,
+                    authorLogin = "dave",
+                    updatedAtRelative = "5m ago",
+                    isUnread = false,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "cm1",
+                    repoFullName = "acme/app",
+                    title = "Comment on #5",
+                    subjectType = "Issue",
+                    subjectNumber = 5,
+                    reason = NotificationReason.COMMENT,
+                    authorLogin = "eve",
+                    updatedAtRelative = "6m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "sub1",
+                    repoFullName = "acme/app",
+                    title = "Watched repo update #6",
+                    subjectType = "Issue",
+                    subjectNumber = 6,
+                    reason = NotificationReason.SUBSCRIBED,
+                    authorLogin = "frank",
+                    updatedAtRelative = "7m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "tm1",
+                    repoFullName = "acme/app",
+                    title = "Team mentioned in #7",
+                    subjectType = "PullRequest",
+                    subjectNumber = 7,
+                    reason = NotificationReason.TEAM_MENTION,
+                    authorLogin = "grace",
+                    updatedAtRelative = "8m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "sec1",
+                    repoFullName = "acme/app",
+                    title = "Dependabot alert",
+                    subjectType = "RepositoryVulnerabilityAlert",
+                    subjectNumber = null,
+                    reason = NotificationReason.SECURITY_ALERT,
+                    authorLogin = "dependabot",
+                    updatedAtRelative = "9m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "app1",
+                    repoFullName = "acme/app",
+                    title = "Deployment approval requested",
+                    subjectType = "WorkflowRun",
+                    subjectNumber = null,
+                    reason = NotificationReason.APPROVAL_REQUESTED,
+                    authorLogin = "heidi",
+                    updatedAtRelative = "10m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "oth1",
+                    repoFullName = "acme/app",
+                    title = "Unknown reason update",
+                    subjectType = "Issue",
+                    subjectNumber = 8,
+                    reason = NotificationReason.OTHER,
+                    authorLogin = "ivan",
+                    updatedAtRelative = "11m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+            )
 
         val (direct, other) = partitionFocusNotifications(items)
         assertEquals(listOf("r1", "a1", "m1", "tm1", "sec1", "app1"), direct.map { it.id })
@@ -659,86 +750,87 @@ class InboxViewModelTest {
 
     @Test
     fun mentionsFilter_includesMentionTeamMentionAndComment_andExcludesSubscribedSecurityAlertAndOther() {
-        val items = listOf(
-            NotificationItem(
-                id = "m1",
-                repoFullName = "acme/app",
-                title = "Direct mention",
-                subjectType = "Issue",
-                subjectNumber = 1,
-                reason = NotificationReason.MENTION,
-                authorLogin = "alice",
-                updatedAtRelative = "1m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "tm1",
-                repoFullName = "acme/app",
-                title = "Team mention",
-                subjectType = "PullRequest",
-                subjectNumber = 2,
-                reason = NotificationReason.TEAM_MENTION,
-                authorLogin = "bob",
-                updatedAtRelative = "2m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "cm1",
-                repoFullName = "acme/app",
-                title = "Comment on thread",
-                subjectType = "Issue",
-                subjectNumber = 3,
-                reason = NotificationReason.COMMENT,
-                authorLogin = "carol",
-                updatedAtRelative = "3m ago",
-                isUnread = false,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "sub1",
-                repoFullName = "acme/app",
-                title = "Passive subscribed update",
-                subjectType = "Issue",
-                subjectNumber = 4,
-                reason = NotificationReason.SUBSCRIBED,
-                authorLogin = "dave",
-                updatedAtRelative = "4m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "sec1",
-                repoFullName = "acme/app",
-                title = "Security alert",
-                subjectType = "RepositoryVulnerabilityAlert",
-                subjectNumber = null,
-                reason = NotificationReason.SECURITY_ALERT,
-                authorLogin = "dependabot",
-                updatedAtRelative = "5m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-            NotificationItem(
-                id = "oth1",
-                repoFullName = "acme/app",
-                title = "Unknown reason",
-                subjectType = "Issue",
-                subjectNumber = 5,
-                reason = NotificationReason.OTHER,
-                authorLogin = "eve",
-                updatedAtRelative = "6m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            ),
-        )
+        val items =
+            listOf(
+                NotificationItem(
+                    id = "m1",
+                    repoFullName = "acme/app",
+                    title = "Direct mention",
+                    subjectType = "Issue",
+                    subjectNumber = 1,
+                    reason = NotificationReason.MENTION,
+                    authorLogin = "alice",
+                    updatedAtRelative = "1m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "tm1",
+                    repoFullName = "acme/app",
+                    title = "Team mention",
+                    subjectType = "PullRequest",
+                    subjectNumber = 2,
+                    reason = NotificationReason.TEAM_MENTION,
+                    authorLogin = "bob",
+                    updatedAtRelative = "2m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "cm1",
+                    repoFullName = "acme/app",
+                    title = "Comment on thread",
+                    subjectType = "Issue",
+                    subjectNumber = 3,
+                    reason = NotificationReason.COMMENT,
+                    authorLogin = "carol",
+                    updatedAtRelative = "3m ago",
+                    isUnread = false,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "sub1",
+                    repoFullName = "acme/app",
+                    title = "Passive subscribed update",
+                    subjectType = "Issue",
+                    subjectNumber = 4,
+                    reason = NotificationReason.SUBSCRIBED,
+                    authorLogin = "dave",
+                    updatedAtRelative = "4m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "sec1",
+                    repoFullName = "acme/app",
+                    title = "Security alert",
+                    subjectType = "RepositoryVulnerabilityAlert",
+                    subjectNumber = null,
+                    reason = NotificationReason.SECURITY_ALERT,
+                    authorLogin = "dependabot",
+                    updatedAtRelative = "5m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+                NotificationItem(
+                    id = "oth1",
+                    repoFullName = "acme/app",
+                    title = "Unknown reason",
+                    subjectType = "Issue",
+                    subjectNumber = 5,
+                    reason = NotificationReason.OTHER,
+                    authorLogin = "eve",
+                    updatedAtRelative = "6m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                ),
+            )
 
         val harness = createHarness(initialItems = items)
         try {
@@ -752,21 +844,22 @@ class InboxViewModelTest {
 
     @Test
     fun commitBatchInternal_partialFailure_clearsHiddenIdsOnceAndRestoresFailedItems() {
-        val fiveItems = (1..5).map { idx ->
-            NotificationItem(
-                id = "$idx",
-                repoFullName = "octocat/hello-world",
-                title = "Notification #$idx",
-                subjectType = "Issue",
-                subjectNumber = idx,
-                reason = NotificationReason.MENTION,
-                authorLogin = "alice",
-                updatedAtRelative = "5m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            )
-        }
+        val fiveItems =
+            (1..5).map { idx ->
+                NotificationItem(
+                    id = "$idx",
+                    repoFullName = "octocat/hello-world",
+                    title = "Notification #$idx",
+                    subjectType = "Issue",
+                    subjectNumber = idx,
+                    reason = NotificationReason.MENTION,
+                    authorLogin = "alice",
+                    updatedAtRelative = "5m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                )
+            }
         val harness = createHarness(initialItems = fiveItems)
         try {
             harness.repo.failingIds = setOf("2", "4")
@@ -793,9 +886,10 @@ class InboxViewModelTest {
         try {
             val vm = harness.viewModel
             var emissions = 0
-            val emissionCollector = harness.scope.launch {
-                harness.repo.observeNotifications().collect { emissions++ }
-            }
+            val emissionCollector =
+                harness.scope.launch {
+                    harness.repo.observeNotifications().collect { emissions++ }
+                }
 
             // Select items 1 and 3 (both unsaved) -> batchToggleSaved should emit once
             vm.enterSelectionMode("1")
@@ -863,13 +957,20 @@ class InboxViewModelTest {
 
             vm.selectFilter(InboxFilter.UNREAD)
             assertEquals(listOf("1", "3"), vm.uiState.value.allVisibleIds())
-            assertTrue(vm.uiState.value.earlierNotifications.isEmpty())
+            assertTrue(
+                vm.uiState.value.earlierNotifications
+                    .isEmpty(),
+            )
             assertFalse(vm.uiState.value.isEmpty)
 
             // Marking both unread items read leaves UNREAD empty
             vm.markRead("1")
             vm.markRead("3")
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
             assertTrue(vm.uiState.value.isEmpty)
             assertEquals(0, vm.uiState.value.unreadCount)
         } finally {
@@ -932,32 +1033,34 @@ class InboxViewModelTest {
         val harness = createHarness()
         try {
             val vm = harness.viewModel
-            val page2Item = NotificationItem(
-                id = "5",
-                repoFullName = "acme/backend",
-                title = "Older unread review #50",
-                subjectType = "PullRequest",
-                subjectNumber = 50,
-                reason = NotificationReason.REVIEW_REQUESTED,
-                authorLogin = "erin",
-                updatedAtRelative = "2d ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            )
-            val page3Item = NotificationItem(
-                id = "6",
-                repoFullName = "acme/backend",
-                title = "Oldest mention #60",
-                subjectType = "Issue",
-                subjectNumber = 60,
-                reason = NotificationReason.MENTION,
-                authorLogin = "frank",
-                updatedAtRelative = "5d ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-            )
+            val page2Item =
+                NotificationItem(
+                    id = "5",
+                    repoFullName = "acme/backend",
+                    title = "Older unread review #50",
+                    subjectType = "PullRequest",
+                    subjectNumber = 50,
+                    reason = NotificationReason.REVIEW_REQUESTED,
+                    authorLogin = "erin",
+                    updatedAtRelative = "2d ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                )
+            val page3Item =
+                NotificationItem(
+                    id = "6",
+                    repoFullName = "acme/backend",
+                    title = "Oldest mention #60",
+                    subjectType = "Issue",
+                    subjectNumber = 60,
+                    reason = NotificationReason.MENTION,
+                    authorLogin = "frank",
+                    updatedAtRelative = "5d ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                )
 
             // First attempt for page 2 fails -> cached rows remain visible, loadMoreError is set
             harness.repo.nextLoadMoreResult = { Result.failure(java.io.IOException("Offline")) }
@@ -1101,8 +1204,7 @@ class InboxViewModelTest {
         }
     }
 
-    private fun InboxUiState.allVisibleIds(): List<String> =
-        (newNotifications + earlierNotifications).map { it.id }
+    private fun InboxUiState.allVisibleIds(): List<String> = (newNotifications + earlierNotifications).map { it.id }
 
     private class TestHarness(
         val repo: FakeInboxRepository,
@@ -1116,9 +1218,7 @@ class InboxViewModelTest {
         }
     }
 
-    private class FakeInboxRepository(
-        initialItems: List<NotificationItem>,
-    ) : LitHubRepository by unimplementedRepo {
+    private class FakeInboxRepository(initialItems: List<NotificationItem>) : LitHubRepository by unimplementedRepo {
         private val itemsFlow = MutableStateFlow(initialItems)
         private val promptDismissedFlow = MutableStateFlow(false)
         var failNextPromptDismissal: Boolean = false
@@ -1282,25 +1382,25 @@ class InboxViewModelTest {
 
         override suspend fun refreshAll(): Result<Unit> = nextRefreshResult
 
-        override suspend fun loadMoreNotifications(
-            page: Int,
-            perPage: Int,
-        ): Result<PagedResult<NotificationItem>> {
+        override suspend fun loadMoreNotifications(page: Int, perPage: Int): Result<PagedResult<NotificationItem>> {
             loadMorePagesRequested += page
             return nextLoadMoreResult(page)
         }
 
         var refreshResult: Result<Unit>
             get() = nextRefreshResult
-            set(value) { nextRefreshResult = value }
+            set(value) {
+                nextRefreshResult = value
+            }
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

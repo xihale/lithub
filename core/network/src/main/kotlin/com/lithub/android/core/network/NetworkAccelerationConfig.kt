@@ -29,22 +29,23 @@ sealed interface SniStrategy {
  * and never interfere with private/LAN GitHub Enterprise Server (GHES) instances.
  */
 object GitHubAccelerationPolicy {
+    private val EXACT_GITHUB_HOSTS =
+        setOf(
+            "github.com",
+            "api.github.com",
+            "uploads.github.com",
+            "codeload.github.com",
+            "gist.github.com",
+            "collector.github.com",
+            "github.githubassets.com",
+        )
 
-    private val EXACT_GITHUB_HOSTS = setOf(
-        "github.com",
-        "api.github.com",
-        "uploads.github.com",
-        "codeload.github.com",
-        "gist.github.com",
-        "collector.github.com",
-        "github.githubassets.com",
-    )
-
-    private val EMPTY_SNI_EXACT_HOSTS = setOf(
-        "github.com",
-        "api.github.com",
-        "codeload.github.com",
-    )
+    private val EMPTY_SNI_EXACT_HOSTS =
+        setOf(
+            "github.com",
+            "api.github.com",
+            "codeload.github.com",
+        )
 
     // gist.github.com is SNI-reset on China networks, while EmptySNI returns a cert covering only
     // github.com/www.github.com; sending api.github.com as SNI yields the *.github.com wildcard
@@ -53,18 +54,20 @@ object GitHubAccelerationPolicy {
 
     private const val GITHUB_USER_CONTENT_SUFFIX = ".githubusercontent.com"
 
-    fun normalizeHost(host: String): String =
-        host.trim().trimEnd('.').lowercase(Locale.ROOT)
+    fun normalizeHost(host: String): String = host.trim().trimEnd('.').lowercase(Locale.ROOT)
 
     fun isIpLiteral(host: String): Boolean {
         val h = normalizeHost(host)
         if (h.isEmpty()) return false
         if (h.contains(':')) return true // IPv6 literal
         val parts = h.split('.')
-        return parts.size == 4 && parts.all { part ->
-            part.isNotEmpty() && part.length <= 3 && part.all { it.isDigit() } &&
-                (part.toIntOrNull() in 0..255)
-        }
+        return parts.size == 4 &&
+            parts.all { part ->
+                part.isNotEmpty() &&
+                    part.length <= 3 &&
+                    part.all { it.isDigit() } &&
+                    (part.toIntOrNull() in 0..255)
+            }
     }
 
     /**
@@ -90,8 +93,7 @@ object GitHubAccelerationPolicy {
     /**
      * Returns true only when [ip] is a routable public IPv4 literal (non-IPv6, non-bogon).
      */
-    fun isPublicIpv4Literal(ip: String): Boolean =
-        isIpLiteral(ip) && !ip.contains(':') && !isBogonIpv4(ip)
+    fun isPublicIpv4Literal(ip: String): Boolean = isIpLiteral(ip) && !ip.contains(':') && !isBogonIpv4(ip)
 
     /**
      * Returns true if [host] is a public GitHub domain eligible for DoH acceleration.

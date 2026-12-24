@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CodeLineSelectionTest {
-
     @Test
     fun `toggleCodeLineSelection selects single line, expands forward and backward, and clears`() {
         val first = toggleCodeLineSelection(current = null, clickedIndex = 9, totalLines = 50)

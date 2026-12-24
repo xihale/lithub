@@ -13,7 +13,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class TokenCryptoTest {
-
     private class InMemoryKeyProvider(
         private var key: SecretKey? = generateAesKey(),
         var onGetExisting: (() -> SecretKey?)? = null,
@@ -93,9 +92,10 @@ class TokenCryptoTest {
 
     @Test
     fun `encrypt wraps ProviderException and IOException in TokenCryptoException`() {
-        val provider = InMemoryKeyProvider(
-            onGetOrCreate = { throw ProviderException("OEM Keystore failure") },
-        )
+        val provider =
+            InMemoryKeyProvider(
+                onGetOrCreate = { throw ProviderException("OEM Keystore failure") },
+            )
         val crypto = TokenCrypto(provider)
 
         try {
@@ -118,16 +118,17 @@ class TokenCryptoTest {
     fun `encrypt resets key and retries once on UnrecoverableKeyException`() {
         var attempts = 0
         val freshKey = InMemoryKeyProvider.generateAesKey()
-        val provider = InMemoryKeyProvider(
-            key = freshKey,
-            onGetOrCreate = {
-                attempts++
-                if (attempts == 1) {
-                    throw UnrecoverableKeyException("Key invalidated")
-                }
-                freshKey
-            },
-        )
+        val provider =
+            InMemoryKeyProvider(
+                key = freshKey,
+                onGetOrCreate = {
+                    attempts++
+                    if (attempts == 1) {
+                        throw UnrecoverableKeyException("Key invalidated")
+                    }
+                    freshKey
+                },
+            )
         val crypto = TokenCrypto(provider)
 
         val encrypted = crypto.encrypt("ghp_recovered", purpose = "access_token")

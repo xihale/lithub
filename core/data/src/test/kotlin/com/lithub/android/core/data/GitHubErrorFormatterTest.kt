@@ -20,20 +20,21 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 class GitHubErrorFormatterTest {
-
     private fun httpException(
         code: Int,
         headers: Map<String, String> = emptyMap(),
         body: String = "{}",
     ): HttpException {
-        val rawResponse = okhttp3.Response.Builder()
-            .request(Request.Builder().url("https://api.github.com/user").build())
-            .protocol(Protocol.HTTP_1_1)
-            .code(code)
-            .message("Error $code")
-            .headers(Headers.Builder().apply { headers.forEach { (k, v) -> add(k, v) } }.build())
-            .body(body.toResponseBody("application/json".toMediaType()))
-            .build()
+        val rawResponse =
+            okhttp3.Response
+                .Builder()
+                .request(Request.Builder().url("https://api.github.com/user").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("Error $code")
+                .headers(Headers.Builder().apply { headers.forEach { (k, v) -> add(k, v) } }.build())
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
         return HttpException(Response.error<Any>(body.toResponseBody("application/json".toMediaType()), rawResponse))
     }
 
@@ -68,7 +69,10 @@ class GitHubErrorFormatterTest {
     fun `classifies raw HTTP status strings without leaking raw text`() {
         assertEquals(GitHubError.SessionExpired, GitHubErrorFormatter.classify(RuntimeException("HTTP 401 ")))
         assertEquals(GitHubError.Forbidden, GitHubErrorFormatter.classify(RuntimeException("HTTP 403 Forbidden")))
-        assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException("Unable to resolve host api.github.com")))
+        assertEquals(
+            GitHubError.Unknown,
+            GitHubErrorFormatter.classify(RuntimeException("Unable to resolve host api.github.com")),
+        )
     }
 
     @Test
@@ -77,7 +81,8 @@ class GitHubErrorFormatterTest {
             "Although you appear to have the correct authorization credentials, the `MeloX-Third` " +
                 "organization has enabled OAuth App access restrictions, meaning that data access to " +
                 "third-parties is limited. For more information on these restrictions, including how to " +
-                "enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/"
+                "enable this app, visit https://docs.github.com/articles/" +
+                "restricting-access-to-your-organization-s-data/"
         val error = IllegalStateException(rawMessage)
         assertTrue(GitHubErrorFormatter.isOAuthAppRestrictionError(error))
         assertEquals(
@@ -107,7 +112,8 @@ class GitHubErrorFormatterTest {
     @Test
     fun `formats Retrofit HTTP 403 OAuth App org restriction from error body and cause chain`() {
         val orgBody =
-            """{"message":"Although you appear to have the correct authorization credentials, the `MeloX-Third` organization has enabled OAuth App access restrictions."}"""
+            """{"message":"Although you appear to have the correct authorization credentials, the """ +
+                """`MeloX-Third` organization has enabled OAuth App access restrictions."}"""
         val http403 = httpException(code = 403, body = orgBody)
 
         assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(http403))
@@ -123,10 +129,11 @@ class GitHubErrorFormatterTest {
             GitHubErrorFormatter.format(wrapped),
         )
 
-        val generic403 = httpException(
-            code = 403,
-            body = """{"message":"Organization has enabled OAuth App access restrictions."}""",
-        )
+        val generic403 =
+            httpException(
+                code = 403,
+                body = """{"message":"Organization has enabled OAuth App access restrictions."}""",
+            )
         assertEquals(
             "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT.",
             GitHubErrorFormatter.format(generic403),
@@ -147,12 +154,13 @@ class GitHubErrorFormatterTest {
 
     @Test
     fun `filters raw serialization error messages`() {
-        val cases = listOf(
-            "kotlinx.serialization.json.internal.JsonDecodingException: Unexpected JSON token at offset 12",
-            "Fields [id, login] are required for type with serial name 'UserDto', but they were missing",
-            "com.google.gson.JsonSyntaxException: Expected BEGIN_OBJECT but was STRING",
-            "Illegal input: Unexpected EOF",
-        )
+        val cases =
+            listOf(
+                "kotlinx.serialization.json.internal.JsonDecodingException: Unexpected JSON token at offset 12",
+                "Fields [id, login] are required for type with serial name 'UserDto', but they were missing",
+                "com.google.gson.JsonSyntaxException: Expected BEGIN_OBJECT but was STRING",
+                "Illegal input: Unexpected EOF",
+            )
         cases.forEach { raw ->
             assertEquals(
                 "Something went wrong. Please try again.",

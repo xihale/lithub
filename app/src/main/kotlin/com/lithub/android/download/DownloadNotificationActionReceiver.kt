@@ -13,7 +13,6 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class DownloadNotificationActionReceiver : BroadcastReceiver() {
-
     @Inject
     lateinit var downloadController: AndroidFileDownloadController
 

@@ -29,11 +29,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
  * category sub-screens so predictive back reveals the hub instead of a blank canvas.
  */
 @Composable
-fun SettingsNavigationHost(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    modifier: Modifier = Modifier,
-) {
+fun SettingsNavigationHost(state: SettingsDisplayState, callbacks: SettingsCallbacks, modifier: Modifier = Modifier) {
     var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var lastDisplayedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     SideEffect {
@@ -48,12 +44,13 @@ fun SettingsNavigationHost(
     val containerShadowPx = with(density) { LitHubMotion.ContainerTransformShadowElevation.toPx() }
 
     val popToHub = remember { { activeCategory = null } }
-    val onOpenCategory = remember(originTracker) {
-        { selected: SettingsCategory ->
-            originTracker?.captureFor(selected)
-            activeCategory = selected
+    val onOpenCategory =
+        remember(originTracker) {
+            { selected: SettingsCategory ->
+                originTracker?.captureFor(selected)
+                activeCategory = selected
+            }
         }
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         SettingsHubScreen(
@@ -77,9 +74,10 @@ fun SettingsNavigationHost(
             ) {
                 val category = activeCategory ?: lastDisplayedCategory
                 if (category != null) {
-                    val origin = remember(category, originTracker) {
-                        originTracker?.getOrigin(category) ?: LitHubTransitionOrigin()
-                    }
+                    val origin =
+                        remember(category, originTracker) {
+                            originTracker?.getOrigin(category) ?: LitHubTransitionOrigin()
+                        }
                     val progress by transition.animateFloat(
                         transitionSpec = {
                             if (targetState == androidx.compose.animation.EnterExitState.Visible) {
@@ -93,7 +91,8 @@ fun SettingsNavigationHost(
                         if (state == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
                     }
                     Surface(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxSize()
                             .litHubContainerTransformLayer(
                                 progress = { progress },
@@ -106,44 +105,52 @@ fun SettingsNavigationHost(
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         when (category) {
-                            SettingsCategory.ZEN -> ZenModeSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.APPEARANCE_READING -> AppearanceAndReadingSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.WIDGETS -> WidgetsHubScreen(
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.ACCOUNTS -> AccountsSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.PRIVACY -> PrivacySettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.SYNC_STORAGE -> SyncAndStorageSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.NETWORK -> NetworkSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
-                            SettingsCategory.ABOUT -> AboutSettingsScreen(
-                                state = state,
-                                callbacks = callbacks,
-                                onBack = popToHub,
-                            )
+                            SettingsCategory.ZEN ->
+                                ZenModeSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.APPEARANCE_READING ->
+                                AppearanceAndReadingSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.WIDGETS ->
+                                WidgetsHubScreen(
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.ACCOUNTS ->
+                                AccountsSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.PRIVACY ->
+                                PrivacySettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.SYNC_STORAGE ->
+                                SyncAndStorageSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.NETWORK ->
+                                NetworkSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
+                            SettingsCategory.ABOUT ->
+                                AboutSettingsScreen(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    onBack = popToHub,
+                                )
                         }
                     }
                 }

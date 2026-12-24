@@ -57,23 +57,26 @@ fun LitHubTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val baseColorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val baseColorScheme =
+        when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            darkTheme -> LitHubDarkColorScheme
+            else -> LitHubLightColorScheme
         }
-        darkTheme -> LitHubDarkColorScheme
-        else -> LitHubLightColorScheme
-    }
     val effectivePureBlack = darkTheme && pureBlackDarkMode
-    val colorScheme = baseColorScheme
-        .let { if (effectivePureBlack) it.toPureBlackDarkScheme() else it }
-        .withContrast(contrast = themeContrast, darkTheme = darkTheme)
+    val colorScheme =
+        baseColorScheme
+            .let { if (effectivePureBlack) it.toPureBlackDarkScheme() else it }
+            .withContrast(contrast = themeContrast, darkTheme = darkTheme)
 
-    val baseExtendedColors = when {
-        effectivePureBlack -> PureBlackLitHubExtendedColors
-        darkTheme -> DarkLitHubExtendedColors
-        else -> LightLitHubExtendedColors
-    }
+    val baseExtendedColors =
+        when {
+            effectivePureBlack -> PureBlackLitHubExtendedColors
+            darkTheme -> DarkLitHubExtendedColors
+            else -> LightLitHubExtendedColors
+        }
     val extendedColors = baseExtendedColors.withContrast(themeContrast)
 
     val currentHaptics = LocalHapticFeedback.current

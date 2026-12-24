@@ -29,7 +29,7 @@ class AppLockOverlayTest {
     }
 
     @Test
-    fun `transient hardware, security update, unsupported, and unknown errors fail closed when device credential is unavailable`() {
+    fun `transient hardware, security update, unsupported, and unknown errors fail closed without device credential`() {
         val failClosedStatuses = listOf(
             BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
             BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
@@ -62,7 +62,11 @@ class AppLockOverlayTest {
                     onError = { errorMessage = it },
                 )
 
-                assertNull("Status $status should not launch auth when device credential returns $deviceCredentialStatus", authenticatedWith)
+                assertNull(
+                    "Status $status should not launch auth when device credential returns " +
+                        "$deviceCredentialStatus",
+                    authenticatedWith,
+                )
                 assertFalse("Status $status must fail closed and never call onSuccess()", succeeded)
                 assertNotNull("Status $status must report a retryable error message", errorMessage)
                 assertTrue("Error message for status $status must be non-blank", errorMessage!!.isNotBlank())
@@ -137,7 +141,7 @@ class AppLockOverlayTest {
     }
 
     @Test
-    fun `NONE_ENROLLED and NO_HARDWARE fall back to device credential when enrolled and fail closed on device credential error`() {
+    fun `NONE_ENROLLED and NO_HARDWARE fall back to device credential when enrolled and fail closed on error`() {
         for (status in listOf(
             BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
             BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,

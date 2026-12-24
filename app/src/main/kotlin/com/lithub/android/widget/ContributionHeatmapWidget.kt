@@ -36,23 +36,24 @@ private data class HeatmapWidgetSnapshot(
     val loadError: Boolean = false,
     val userLogin: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val stats: ContributionStats = ContributionStats(
-        totalContributions = 0,
-        currentStreak = 0,
-        todayCount = 0,
-        recentWeeks = emptyList(),
-    ),
+    val stats: ContributionStats =
+        ContributionStats(
+            totalContributions = 0,
+            currentStreak = 0,
+            todayCount = 0,
+            recentWeeks = emptyList(),
+        ),
 )
 
 class ContributionHeatmapWidget : GlanceAppWidget() {
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(140.dp, 110.dp),
-            DpSize(250.dp, 110.dp),
-            DpSize(320.dp, 110.dp),
-        ),
-    )
+    override val sizeMode: SizeMode =
+        SizeMode.Responsive(
+            setOf(
+                DpSize(140.dp, 110.dp),
+                DpSize(250.dp, 110.dp),
+                DpSize(320.dp, 110.dp),
+            ),
+        )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadSnapshot(context)
@@ -74,18 +75,16 @@ class ContributionHeatmapWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ContributionHeatmapContent(
-    context: Context,
-    snapshot: HeatmapWidgetSnapshot,
-) {
+private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidgetSnapshot) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isWide = size.width >= 300.dp
-    val columns = when {
-        isCompact -> 7
-        isWide -> 19
-        else -> 15
-    }
+    val columns =
+        when {
+            isCompact -> 7
+            isWide -> 19
+            else -> 15
+        }
 
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
     val isDark = LitHubWidgetColors.isDarkModeActive(context, snapshot.themeMode)
@@ -101,9 +100,10 @@ private fun ContributionHeatmapContent(
         return
     }
 
-    val openProfile = actionStartActivity(
-        githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
-    )
+    val openProfile =
+        actionStartActivity(
+            githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
+        )
 
     EditorialWidgetCard(
         themeMode = snapshot.themeMode,
@@ -121,7 +121,8 @@ private fun ContributionHeatmapContent(
                 Text(
                     text = LitHubWidgetLogic.formatNumberWithCommas(snapshot.stats.totalContributions),
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.primaryInk,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
@@ -132,7 +133,8 @@ private fun ContributionHeatmapContent(
                     Text(
                         text = context.getString(R.string.widget_contributions_suffix),
                         maxLines = 1,
-                        style = TextStyle(
+                        style =
+                        TextStyle(
                             color = palette.mutedInk,
                             fontSize = 12.sp,
                         ),
@@ -144,7 +146,8 @@ private fun ContributionHeatmapContent(
                 Text(
                     text = context.getString(R.string.widget_today_plus, snapshot.stats.todayCount),
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.emerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -154,7 +157,8 @@ private fun ContributionHeatmapContent(
                 Text(
                     text = "@${snapshot.userLogin}",
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.mutedInk,
                         fontSize = 11.sp,
                     ),
@@ -169,16 +173,18 @@ private fun ContributionHeatmapContent(
         val gapRatio = 0.24f
         val bitmapWidthPx = ((columns + gapRatio * (columns - 1)) * tileUnitPx).toInt()
         val bitmapHeightPx = ((7 + gapRatio * 6) * tileUnitPx).toInt()
-        val bitmap = LitHubWidgetLogic.renderHeatmapBitmap(
-            weeks = snapshot.stats.recentWeeks,
-            columns = columns,
-            isDark = isDark,
-            widthPx = bitmapWidthPx,
-            heightPx = bitmapHeightPx,
-        )
+        val bitmap =
+            LitHubWidgetLogic.renderHeatmapBitmap(
+                weeks = snapshot.stats.recentWeeks,
+                columns = columns,
+                isDark = isDark,
+                widthPx = bitmapWidthPx,
+                heightPx = bitmapHeightPx,
+            )
 
         Box(
-            modifier = GlanceModifier
+            modifier =
+            GlanceModifier
                 .fillMaxWidth()
                 .defaultWeight(),
             contentAlignment = Alignment.Center,

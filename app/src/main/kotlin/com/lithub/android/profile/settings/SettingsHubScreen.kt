@@ -1,9 +1,7 @@
 package com.lithub.android.profile.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,12 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -233,7 +228,9 @@ private fun SettingsAccountBanner(
         ) {
             LitHubAvatar(
                 avatarUrl = avatarUrl,
-                fallbackName = displayName?.takeIf { it.isNotBlank() } ?: login ?: stringResource(R.string.settings_account_fallback),
+                fallbackName =
+                displayName?.takeIf { it.isNotBlank() } ?: login
+                    ?: stringResource(R.string.settings_account_fallback),
                 size = 44.dp,
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -289,11 +286,7 @@ private fun SettingsAccountBanner(
     }
 }
 
-private data class CategoryVisual(
-    val icon: ImageVector,
-    val containerColor: Color,
-    val iconTint: Color,
-)
+private data class CategoryVisual(val icon: ImageVector, val containerColor: Color, val iconTint: Color)
 
 @Composable
 private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
@@ -344,90 +337,112 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
 }
 
 @Composable
-private fun categorySummary(
-    category: SettingsCategory,
-    state: SettingsDisplayState,
-    activeWidgetCount: Int,
-): String = when (category) {
-    SettingsCategory.ZEN -> when {
-        !state.zenMode.enabled -> stringResource(R.string.common_off)
-        state.zenMode.activePillarCount == 4 -> stringResource(R.string.settings_zen_summary_all)
-        state.zenMode.activePillarCount == 0 -> stringResource(R.string.settings_zen_summary_none)
-        else -> stringResource(R.string.settings_zen_summary_count, state.zenMode.activePillarCount)
-    }
-    SettingsCategory.APPEARANCE_READING -> buildList {
-        add(
-            when (state.themeMode) {
-                com.lithub.android.core.model.ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-                com.lithub.android.core.model.ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-                com.lithub.android.core.model.ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-            },
-        )
-        if (state.pureBlackDarkMode && state.themeMode != com.lithub.android.core.model.ThemeMode.LIGHT) {
-            add(stringResource(R.string.settings_summary_pure_black))
+private fun categorySummary(category: SettingsCategory, state: SettingsDisplayState, activeWidgetCount: Int): String =
+    when (category) {
+        SettingsCategory.ZEN -> when {
+            !state.zenMode.enabled -> stringResource(R.string.common_off)
+            state.zenMode.activePillarCount == 4 -> stringResource(R.string.settings_zen_summary_all)
+            state.zenMode.activePillarCount == 0 -> stringResource(R.string.settings_zen_summary_none)
+            else -> stringResource(R.string.settings_zen_summary_count, state.zenMode.activePillarCount)
         }
-        add(state.codeTheme.label)
-        add(SettingsFormatters.codeFontSizeLabel(state.codeFontSizeSp))
-        if (state.appLanguageTag.isNotBlank()) {
-            add(SettingsFormatters.languageLabel(state.appLanguageTag))
-        }
-    }.joinToString(" · ")
-    SettingsCategory.WIDGETS -> if (activeWidgetCount > 0) {
-        stringResource(R.string.settings_widgets_hub_summary_active, activeWidgetCount)
-    } else {
-        stringResource(R.string.settings_widgets_hub_summary_none)
-    }
-    SettingsCategory.SYNC_STORAGE -> buildList {
-        if (state.backgroundSyncEnabled) {
-            add(stringResource(R.string.settings_summary_sync_every, SettingsFormatters.syncIntervalLabel(state.backgroundSyncIntervalMinutes)))
+        SettingsCategory.APPEARANCE_READING -> buildList {
+            add(
+                when (state.themeMode) {
+                    com.lithub.android.core.model.ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                    com.lithub.android.core.model.ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                    com.lithub.android.core.model.ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+                },
+            )
+            if (state.pureBlackDarkMode && state.themeMode != com.lithub.android.core.model.ThemeMode.LIGHT) {
+                add(stringResource(R.string.settings_summary_pure_black))
+            }
+            add(state.codeTheme.label)
+            add(SettingsFormatters.codeFontSizeLabel(state.codeFontSizeSp))
+            if (state.appLanguageTag.isNotBlank()) {
+                add(SettingsFormatters.languageLabel(state.appLanguageTag))
+            }
+        }.joinToString(" · ")
+        SettingsCategory.WIDGETS -> if (activeWidgetCount > 0) {
+            stringResource(R.string.settings_widgets_hub_summary_active, activeWidgetCount)
         } else {
-            add(stringResource(R.string.settings_summary_background_off))
+            stringResource(R.string.settings_widgets_hub_summary_none)
         }
-        if (state.pendingActionsCount > 0) {
-            add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
-        }
-        add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
-        if (state.cachedRepoCount > 0) {
-            add(stringResource(R.string.settings_summary_cached_repos, state.cachedRepoCount))
-        }
-        if (state.cacheStorageStats.memoryEntryCount > 0) {
-            add(stringResource(R.string.settings_summary_in_memory, state.cacheStorageStats.memoryEntryCount))
-        }
-    }.joinToString(" · ")
-    SettingsCategory.NETWORK -> buildList {
-        add(stringResource(if (state.dohEnabled) R.string.settings_summary_doh_on else R.string.settings_summary_doh_off))
-        add(stringResource(if (state.sniDisguiseEnabled) R.string.settings_summary_sni_on else R.string.settings_summary_sni_off))
-        add(state.activeHost.ifBlank { "github.com" })
-    }.joinToString(" · ")
-    SettingsCategory.PRIVACY -> buildList {
-        if (state.biometricLockEnabled) {
-            add(stringResource(R.string.settings_summary_biometric_on, SettingsFormatters.biometricTimeoutLabel(state.biometricLockTimeoutSeconds)))
-        } else {
-            add(stringResource(R.string.settings_summary_biometric_off))
-        }
-        if (state.privacyScreenEnabled) add(stringResource(R.string.settings_summary_privacy_screen_on))
-    }.joinToString(" · ")
-    SettingsCategory.ACCOUNTS -> buildList {
-        if (!state.activeAccountLogin.isNullOrBlank()) {
-            add("@${state.activeAccountLogin}")
-        }
-        if (state.accountCount > 1) {
-            add(stringResource(R.string.settings_summary_accounts_count, state.accountCount))
-        }
-        if (state.savedRepliesCount == 1) {
-            add(stringResource(R.string.settings_summary_saved_replies_one))
-        } else if (state.savedRepliesCount > 1) {
-            add(stringResource(R.string.settings_summary_saved_replies_other, state.savedRepliesCount))
-        }
-    }.joinToString(" · ").ifBlank { stringResource(R.string.settings_summary_accounts_fallback) }
-    SettingsCategory.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
-}
+        SettingsCategory.SYNC_STORAGE -> buildList {
+            if (state.backgroundSyncEnabled) {
+                add(
+                    stringResource(
+                        R.string.settings_summary_sync_every,
+                        SettingsFormatters
+                            .syncIntervalLabel(state.backgroundSyncIntervalMinutes),
+                    ),
+                )
+            } else {
+                add(stringResource(R.string.settings_summary_background_off))
+            }
+            if (state.pendingActionsCount > 0) {
+                add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
+            }
+            add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
+            if (state.cachedRepoCount > 0) {
+                add(stringResource(R.string.settings_summary_cached_repos, state.cachedRepoCount))
+            }
+            if (state.cacheStorageStats.memoryEntryCount > 0) {
+                add(stringResource(R.string.settings_summary_in_memory, state.cacheStorageStats.memoryEntryCount))
+            }
+        }.joinToString(" · ")
+        SettingsCategory.NETWORK -> buildList {
+            add(
+                stringResource(
+                    if (state.dohEnabled) {
+                        R.string.settings_summary_doh_on
+                    } else {
+                        R.string.settings_summary_doh_off
+                    },
+                ),
+            )
+            add(
+                stringResource(
+                    if (state.sniDisguiseEnabled) {
+                        R.string.settings_summary_sni_on
+                    } else {
+                        R.string.settings_summary_sni_off
+                    },
+                ),
+            )
+            add(state.activeHost.ifBlank { "github.com" })
+        }.joinToString(" · ")
+        SettingsCategory.PRIVACY -> buildList {
+            if (state.biometricLockEnabled) {
+                add(
+                    stringResource(
+                        R.string.settings_summary_biometric_on,
+                        SettingsFormatters
+                            .biometricTimeoutLabel(state.biometricLockTimeoutSeconds),
+                    ),
+                )
+            } else {
+                add(stringResource(R.string.settings_summary_biometric_off))
+            }
+            if (state.privacyScreenEnabled) add(stringResource(R.string.settings_summary_privacy_screen_on))
+        }.joinToString(" · ")
+        SettingsCategory.ACCOUNTS -> buildList {
+            if (!state.activeAccountLogin.isNullOrBlank()) {
+                add("@${state.activeAccountLogin}")
+            }
+            if (state.accountCount > 1) {
+                add(stringResource(R.string.settings_summary_accounts_count, state.accountCount))
+            }
+            if (state.savedRepliesCount == 1) {
+                add(stringResource(R.string.settings_summary_saved_replies_one))
+            } else if (state.savedRepliesCount > 1) {
+                add(stringResource(R.string.settings_summary_saved_replies_other, state.savedRepliesCount))
+            }
+        }.joinToString(" · ").ifBlank { stringResource(R.string.settings_summary_accounts_fallback) }
+        SettingsCategory.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
+    }
 
 @Composable
-private fun categoryBadge(
-    category: SettingsCategory,
-    state: SettingsDisplayState,
-): String? = when (category) {
+private fun categoryBadge(category: SettingsCategory, state: SettingsDisplayState): String? = when (category) {
     SettingsCategory.ZEN -> if (state.zenMode.enabled) stringResource(R.string.common_on) else null
     SettingsCategory.SYNC_STORAGE -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null

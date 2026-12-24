@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class UserProfileTouchTargetTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -38,7 +37,8 @@ class UserProfileTouchTargetTest {
             }
         }
 
-        composeRule.onNodeWithText("Follow")
+        composeRule
+            .onNodeWithText("Follow")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()

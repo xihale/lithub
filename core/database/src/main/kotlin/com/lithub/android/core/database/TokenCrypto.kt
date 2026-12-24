@@ -21,13 +21,17 @@ class TokenCryptoException(message: String, cause: Throwable? = null) : Exceptio
 
 sealed interface TokenDecryptResult {
     data class Success(val plaintext: String) : TokenDecryptResult
+
     data object PermanentFailure : TokenDecryptResult
+
     data class TransientFailure(val cause: Throwable) : TokenDecryptResult
 }
 
 internal interface TokenKeyProvider {
     fun getExistingKey(): SecretKey?
+
     fun getOrCreateKey(): SecretKey
+
     fun deleteKey()
 }
 
@@ -57,19 +61,21 @@ private class AndroidKeyStoreKeyProvider : TokenKeyProvider {
                 cachedKey = existing
                 return existing
             }
-            val keyGenerator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES,
-                ANDROID_KEYSTORE,
-            )
-            val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(AES_KEY_SIZE_BITS)
-                .setRandomizedEncryptionRequired(true)
-                .build()
+            val keyGenerator =
+                KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    ANDROID_KEYSTORE,
+                )
+            val spec =
+                KeyGenParameterSpec
+                    .Builder(
+                        KEY_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(AES_KEY_SIZE_BITS)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
             keyGenerator.init(spec)
             keyGenerator.generateKey().also { cachedKey = it }
         }
@@ -95,27 +101,22 @@ private class AndroidKeyStoreKeyProvider : TokenKeyProvider {
 }
 
 @Singleton
-class TokenCrypto internal constructor(
-    private val keyProvider: TokenKeyProvider,
-) {
-
+class TokenCrypto internal constructor(private val keyProvider: TokenKeyProvider) {
     @Inject
     constructor() : this(AndroidKeyStoreKeyProvider())
 
-    fun encrypt(plaintext: String, purpose: String? = null): String {
-        return try {
-            encryptInternal(plaintext, purpose)
-        } catch (_: KeyPermanentlyInvalidatedException) {
-            retryEncryptAfterKeyReset(plaintext, purpose)
-        } catch (_: UnrecoverableKeyException) {
-            retryEncryptAfterKeyReset(plaintext, purpose)
-        } catch (error: ProviderException) {
-            throw TokenCryptoException("Keystore provider error during encryption", error)
-        } catch (error: IOException) {
-            throw TokenCryptoException("Keystore I/O error during encryption", error)
-        } catch (error: GeneralSecurityException) {
-            throw TokenCryptoException("Security error during encryption", error)
-        }
+    fun encrypt(plaintext: String, purpose: String? = null): String = try {
+        encryptInternal(plaintext, purpose)
+    } catch (_: KeyPermanentlyInvalidatedException) {
+        retryEncryptAfterKeyReset(plaintext, purpose)
+    } catch (_: UnrecoverableKeyException) {
+        retryEncryptAfterKeyReset(plaintext, purpose)
+    } catch (error: ProviderException) {
+        throw TokenCryptoException("Keystore provider error during encryption", error)
+    } catch (error: IOException) {
+        throw TokenCryptoException("Keystore I/O error during encryption", error)
+    } catch (error: GeneralSecurityException) {
+        throw TokenCryptoException("Security error during encryption", error)
     }
 
     private fun retryEncryptAfterKeyReset(plaintext: String, purpose: String?): String {
@@ -144,16 +145,17 @@ class TokenCrypto internal constructor(
             val ciphertext = combined.copyOfRange(GCM_IV_LENGTH_BYTES, combined.size)
 
             val secretKey = keyProvider.getExistingKey() ?: return TokenDecryptResult.PermanentFailure
-            val plaintext = if (!purpose.isNullOrEmpty()) {
-                try {
-                    decryptWithOptionalAad(secretKey, iv, ciphertext, purpose)
-                } catch (_: AEADBadTagException) {
-                    // Graceful fallback for pre-AAD ciphertexts stored before upgrade
+            val plaintext =
+                if (!purpose.isNullOrEmpty()) {
+                    try {
+                        decryptWithOptionalAad(secretKey, iv, ciphertext, purpose)
+                    } catch (_: AEADBadTagException) {
+                        // Graceful fallback for pre-AAD ciphertexts stored before upgrade
+                        decryptWithOptionalAad(secretKey, iv, ciphertext, purpose = null)
+                    }
+                } else {
                     decryptWithOptionalAad(secretKey, iv, ciphertext, purpose = null)
                 }
-            } else {
-                decryptWithOptionalAad(secretKey, iv, ciphertext, purpose = null)
-            }
             TokenDecryptResult.Success(plaintext)
         } catch (_: KeyPermanentlyInvalidatedException) {
             deleteKey()

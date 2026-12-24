@@ -21,8 +21,10 @@ internal fun isAllowedGitHubAuthTarget(
 ): Boolean {
     if (!scheme.equals("https", ignoreCase = true)) return false
     val normalizedHost = host.lowercase(Locale.ROOT)
-    val configuredHttpsHost = GitHubEndpointProvider.extractAllowedHttpsHost(endpointProvider.apiBaseUrl)
-        ?.takeIf { it == endpointProvider.allowedApiHost.trim().lowercase(Locale.ROOT) }
+    val configuredHttpsHost =
+        GitHubEndpointProvider
+            .extractAllowedHttpsHost(endpointProvider.apiBaseUrl)
+            ?.takeIf { it == endpointProvider.allowedApiHost.trim().lowercase(Locale.ROOT) }
     return normalizedHost in GitHubAuthInterceptor.ALLOWED_AUTH_HOSTS ||
         (configuredHttpsHost != null && normalizedHost == configuredHttpsHost)
 }
@@ -34,15 +36,15 @@ internal fun sanitizeBearerToken(rawToken: String?): String? {
     }
 }
 
-internal fun formatBearerHeader(rawToken: String?): String? =
-    sanitizeBearerToken(rawToken)?.let { "Bearer $it" }
+internal fun formatBearerHeader(rawToken: String?): String? = sanitizeBearerToken(rawToken)?.let { "Bearer $it" }
 
 @Singleton
-class GitHubAuthInterceptor @Inject constructor(
+class GitHubAuthInterceptor
+@Inject
+constructor(
     private val tokenProvider: TokenProvider,
     private val endpointProvider: GitHubEndpointProvider,
 ) : Interceptor {
-
     constructor(
         tokenProvider: TokenProvider,
     ) : this(
@@ -67,11 +69,13 @@ class GitHubAuthInterceptor @Inject constructor(
         val originalRequest = chain.request()
         val isCredentialProbe = originalRequest.header(HEADER_CREDENTIAL_PROBE) == "true"
         if (isCredentialProbe) {
-            val probeBuilder = originalRequest.newBuilder()
-                .removeHeader(HEADER_CREDENTIAL_PROBE)
-                .tag(CredentialProbeTag::class.java, CredentialProbeTag)
-                .header("User-Agent", "LitHub-Android/1.0")
-                .header("X-GitHub-Api-Version", "2022-11-28")
+            val probeBuilder =
+                originalRequest
+                    .newBuilder()
+                    .removeHeader(HEADER_CREDENTIAL_PROBE)
+                    .tag(CredentialProbeTag::class.java, CredentialProbeTag)
+                    .header("User-Agent", "LitHub-Android/1.0")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
             if (originalRequest.header("Accept") == null) {
                 probeBuilder.header("Accept", "application/vnd.github+json")
             }
@@ -81,26 +85,30 @@ class GitHubAuthInterceptor @Inject constructor(
             return chain.proceed(probeBuilder.build())
         }
 
-        val isAllowedAuthTarget = isAllowedGitHubAuthTarget(
-            endpointProvider = endpointProvider,
-            scheme = originalRequest.url.scheme,
-            host = originalRequest.url.host,
-        )
+        val isAllowedAuthTarget =
+            isAllowedGitHubAuthTarget(
+                endpointProvider = endpointProvider,
+                scheme = originalRequest.url.scheme,
+                host = originalRequest.url.host,
+            )
 
-        val requestBuilder = originalRequest.newBuilder()
-            .header("User-Agent", "LitHub-Android/1.0")
+        val requestBuilder =
+            originalRequest
+                .newBuilder()
+                .header("User-Agent", "LitHub-Android/1.0")
 
-        val authHeader = if (isAllowedAuthTarget) {
-            requestBuilder.header("X-GitHub-Api-Version", "2022-11-28")
-            if (originalRequest.header("Accept") == null) {
-                requestBuilder.header("Accept", "application/vnd.github+json")
+        val authHeader =
+            if (isAllowedAuthTarget) {
+                requestBuilder.header("X-GitHub-Api-Version", "2022-11-28")
+                if (originalRequest.header("Accept") == null) {
+                    requestBuilder.header("Accept", "application/vnd.github+json")
+                }
+                val token = resolveToken()
+                resolveAuthHeader(token)
+            } else {
+                requestBuilder.removeHeader("Authorization")
+                null
             }
-            val token = resolveToken()
-            resolveAuthHeader(token)
-        } else {
-            requestBuilder.removeHeader("Authorization")
-            null
-        }
         if (authHeader != null) {
             requestBuilder.header("Authorization", authHeader)
         }
@@ -134,11 +142,12 @@ class GitHubAuthInterceptor @Inject constructor(
             val candidate = CompletableFuture<String?>()
             if (inFlightTokenLoad.compareAndSet(null, candidate)) {
                 return try {
-                    val resolved = if (tokenProvider.isTokenCacheReady()) {
-                        tokenProvider.getCachedAccessToken()
-                    } else {
-                        runBlocking { tokenProvider.getAccessToken() }
-                    }
+                    val resolved =
+                        if (tokenProvider.isTokenCacheReady()) {
+                            tokenProvider.getCachedAccessToken()
+                        } else {
+                            runBlocking { tokenProvider.getAccessToken() }
+                        }
                     if (resolved != null || tokenProvider.isTokenCacheReady()) {
                         cachedToken = resolved
                         hasCachedToken = true

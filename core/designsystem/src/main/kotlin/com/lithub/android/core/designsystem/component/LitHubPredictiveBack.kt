@@ -26,10 +26,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Standardized system-back interceptor for in-screen transient modes (e.g., active search mode,
@@ -40,10 +40,7 @@ import kotlinx.coroutines.launch
  * gestures, use [LitHubPredictiveBackContainer] instead.
  */
 @Composable
-fun LitHubBackHandler(
-    enabled: Boolean = true,
-    onBack: () -> Unit,
-) {
+fun LitHubBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled = enabled, onBack = onBack)
 }
 
@@ -157,7 +154,7 @@ fun LitHubPredictiveBackContainer(
         } else if (heldForExit) {
             // Keep transform intact while parent/child AnimatedVisibility/AnimatedContent exits,
             // then reset quietly once the exit animation has completed.
-            delay(ExitHoldResetDelayMs)
+            delay(EXIT_HOLD_RESET_DELAY_MS)
             heldForExit = false
             progress.snapTo(0f)
             commitAlpha.snapTo(1f)
@@ -217,7 +214,7 @@ fun LitHubPredictiveBackContainer(
             }
             latestOnBack()
         } else if (currentProgress > 0.001f) {
-            val remainingMs = (CommitExitDurationMs * (1f - currentProgress).coerceIn(0.45f, 1f))
+            val remainingMs = (COMMIT_EXIT_DURATION_MS * (1f - currentProgress).coerceIn(0.45f, 1f))
                 .roundToInt()
                 .coerceAtLeast(64)
             val exitSpec = tween<Float>(
@@ -287,5 +284,5 @@ fun LitHubPredictiveBackContainer(
     }
 }
 
-private const val CommitExitDurationMs = 130
-private const val ExitHoldResetDelayMs = 180L
+private const val COMMIT_EXIT_DURATION_MS = 130
+private const val EXIT_HOLD_RESET_DELAY_MS = 180L

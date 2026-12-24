@@ -40,14 +40,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class AndroidFileDownloadController @Inject constructor(
+class AndroidFileDownloadController
+@Inject
+constructor(
     @param:ApplicationContext private val context: Context,
     private val downloadDao: DownloadDao,
     okHttpClient: OkHttpClient,
     private val exporter: DownloadStorageExporter,
     private val notificationManager: DownloadNotificationManager,
 ) : FileDownloadController {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadOkHttpClient: OkHttpClient by lazy {
         MultiThreadDownloadEngine.createDownloadOkHttpClient(okHttpClient)
@@ -87,8 +88,7 @@ class AndroidFileDownloadController @Inject constructor(
         recoverInterruptedTasks()
     }
 
-    private fun controlFor(taskId: String): TaskControl =
-        taskControls.computeIfAbsent(taskId) { TaskControl() }
+    private fun controlFor(taskId: String): TaskControl = taskControls.computeIfAbsent(taskId) { TaskControl() }
 
     internal fun bindServiceCallbacks(
         onTaskNotificationUpdated: (DownloadTask, DownloadTask?) -> Unit,
@@ -105,15 +105,13 @@ class AndroidFileDownloadController @Inject constructor(
 
     internal fun hasActiveJobs(): Boolean = activeTasks.isNotEmpty()
 
-    override fun observeDownloads(): Flow<List<DownloadTask>> {
-        return combine(
-            downloadDao.observeAllTasks(),
-            liveProgress,
-        ) { entities, progressMap ->
-            entities.map { entity ->
-                val snapshot = progressMap[entity.id]
-                entity.toModel(snapshot)
-            }
+    override fun observeDownloads(): Flow<List<DownloadTask>> = combine(
+        downloadDao.observeAllTasks(),
+        liveProgress,
+    ) { entities, progressMap ->
+        entities.map { entity ->
+            val snapshot = progressMap[entity.id]
+            entity.toModel(snapshot)
         }
     }
 
@@ -130,21 +128,24 @@ class AndroidFileDownloadController @Inject constructor(
         if (rawUrl.isBlank()) {
             return DownloadEnqueueResult.Failed("Download URL is unavailable.")
         }
-        val trimmedUrl = validateHttpsDownloadUrl(rawUrl)
-            ?: return DownloadEnqueueResult.Failed("Only HTTPS download URLs are supported.")
+        val trimmedUrl =
+            validateHttpsDownloadUrl(rawUrl)
+                ?: return DownloadEnqueueResult.Failed("Only HTTPS download URLs are supported.")
 
         val normalizedSha256 = DownloadDigestParser.normalizeSha256(expectedSha256)
         val sanitizedName = DownloadFileNameSanitizer.sanitize(fileName)
 
         val existing = downloadDao.findReusableTaskByUrl(trimmedUrl)
         if (existing != null) {
-            val existingStatus = runCatching { DownloadStatus.valueOf(existing.status) }
-                .getOrDefault(DownloadStatus.FAILED)
+            val existingStatus =
+                runCatching { DownloadStatus.valueOf(existing.status) }
+                    .getOrDefault(DownloadStatus.FAILED)
             if (existingStatus == DownloadStatus.RUNNING || existingStatus == DownloadStatus.QUEUED) {
                 val control = controlFor(existing.id)
-                val isAlreadyRunning = control.mutex.withLock {
-                    control.job?.isActive == true
-                }
+                val isAlreadyRunning =
+                    control.mutex.withLock {
+                        control.job?.isActive == true
+                    }
                 if (isAlreadyRunning) {
                     return DownloadEnqueueResult.AlreadyRunning(existing.toModel(liveProgress.value[existing.id]))
                 }
@@ -156,10 +157,11 @@ class AndroidFileDownloadController @Inject constructor(
         }
 
         if (conflictStrategy == DownloadConflictStrategy.ASK) {
-            val conflict = exporter.inspectExistingFile(
-                fileName = sanitizedName,
-                expectedSha256 = normalizedSha256,
-            )
+            val conflict =
+                exporter.inspectExistingFile(
+                    fileName = sanitizedName,
+                    expectedSha256 = normalizedSha256,
+                )
             if (conflict != null) {
                 return DownloadEnqueueResult.Conflict(conflict)
             }
@@ -169,37 +171,40 @@ class AndroidFileDownloadController @Inject constructor(
         val stagingDir = File(context.filesDir, STAGING_DIR_NAME).apply { mkdirs() }
         val partFile = File(stagingDir, "$taskId.part")
         val now = System.currentTimeMillis()
-        val notificationId = DownloadNotificationManager.NOTIFICATION_ID_BASE +
-            ((taskId.hashCode() and 0x7FFFFFFF) % DownloadNotificationManager.NOTIFICATION_ID_RANGE)
+        val notificationId =
+            DownloadNotificationManager.NOTIFICATION_ID_BASE +
+                ((taskId.hashCode() and 0x7FFFFFFF) % DownloadNotificationManager.NOTIFICATION_ID_RANGE)
 
-        val entity = DownloadTaskEntity(
-            id = taskId,
-            url = trimmedUrl,
-            resolvedUrl = null,
-            fileName = sanitizedName,
-            partFilePath = partFile.absolutePath,
-            savedUri = null,
-            mimeType = null,
-            etag = null,
-            lastModified = null,
-            totalBytes = expectedSizeBytes,
-            downloadedBytes = 0L,
-            threadCount = 1,
-            supportsRange = false,
-            expectedSha256 = normalizedSha256,
-            overwriteExisting = conflictStrategy == DownloadConflictStrategy.OVERWRITE,
-            status = DownloadStatus.QUEUED.name,
-            errorMessage = null,
-            notificationId = notificationId,
-            createdAtMs = now,
-            updatedAtMs = now,
-        )
+        val entity =
+            DownloadTaskEntity(
+                id = taskId,
+                url = trimmedUrl,
+                resolvedUrl = null,
+                fileName = sanitizedName,
+                partFilePath = partFile.absolutePath,
+                savedUri = null,
+                mimeType = null,
+                etag = null,
+                lastModified = null,
+                totalBytes = expectedSizeBytes,
+                downloadedBytes = 0L,
+                threadCount = 1,
+                supportsRange = false,
+                expectedSha256 = normalizedSha256,
+                overwriteExisting = conflictStrategy == DownloadConflictStrategy.OVERWRITE,
+                status = DownloadStatus.QUEUED.name,
+                errorMessage = null,
+                notificationId = notificationId,
+                createdAtMs = now,
+                updatedAtMs = now,
+            )
         val control = controlFor(taskId)
-        val model = control.mutex.withLock {
-            control.pendingCommand = PendingCommand.NONE
-            downloadDao.upsertTask(entity)
-            entity.toModel(null)
-        }
+        val model =
+            control.mutex.withLock {
+                control.pendingCommand = PendingCommand.NONE
+                downloadDao.upsertTask(entity)
+                entity.toModel(null)
+            }
         startForegroundServiceFor(model)
         return DownloadEnqueueResult.Started(model)
     }
@@ -226,17 +231,20 @@ class AndroidFileDownloadController @Inject constructor(
                 activeTasks.remove(taskId)
                 val entity = downloadDao.getTask(taskId)
                 if (entity != null) {
-                    val status = runCatching { DownloadStatus.valueOf(entity.status) }
-                        .getOrDefault(DownloadStatus.FAILED)
+                    val status =
+                        runCatching { DownloadStatus.valueOf(entity.status) }
+                            .getOrDefault(DownloadStatus.FAILED)
                     if (status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING) {
                         val now = System.currentTimeMillis()
                         downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
                         clearLiveProgress(taskId)
-                        val pausedTask = entity.copy(
-                            status = DownloadStatus.PAUSED.name,
-                            errorMessage = null,
-                            updatedAtMs = now,
-                        ).toModel(null)
+                        val pausedTask =
+                            entity
+                                .copy(
+                                    status = DownloadStatus.PAUSED.name,
+                                    errorMessage = null,
+                                    updatedAtMs = now,
+                                ).toModel(null)
                         dispatchNotificationUpdate(pausedTask)
                     }
                 }
@@ -254,18 +262,20 @@ class AndroidFileDownloadController @Inject constructor(
     internal suspend fun resumeAndWait(taskId: String) {
         recoveryReady.await()
         val control = controlFor(taskId)
-        val queuedTask = control.mutex.withLock {
-            if (control.job?.isActive == true) return
-            val entity = downloadDao.getTask(taskId) ?: return
-            control.pendingCommand = PendingCommand.NONE
-            val now = System.currentTimeMillis()
-            downloadDao.updateTaskStatus(taskId, DownloadStatus.QUEUED.name, null, now)
-            entity.copy(
-                status = DownloadStatus.QUEUED.name,
-                errorMessage = null,
-                updatedAtMs = now,
-            ).toModel(null)
-        }
+        val queuedTask =
+            control.mutex.withLock {
+                if (control.job?.isActive == true) return
+                val entity = downloadDao.getTask(taskId) ?: return
+                control.pendingCommand = PendingCommand.NONE
+                val now = System.currentTimeMillis()
+                downloadDao.updateTaskStatus(taskId, DownloadStatus.QUEUED.name, null, now)
+                entity
+                    .copy(
+                        status = DownloadStatus.QUEUED.name,
+                        errorMessage = null,
+                        updatedAtMs = now,
+                    ).toModel(null)
+            }
         startForegroundServiceFor(queuedTask)
     }
 
@@ -330,17 +340,21 @@ class AndroidFileDownloadController @Inject constructor(
                         activeTasks.remove(taskId)
                         val current = downloadDao.getTask(taskId)
                         if (current != null &&
-                            (current.status == DownloadStatus.QUEUED.name || current.status == DownloadStatus.RUNNING.name)
+                            (
+                                current.status == DownloadStatus.QUEUED.name ||
+                                    current.status == DownloadStatus.RUNNING.name
+                                )
                         ) {
                             val now = System.currentTimeMillis()
                             downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
                             clearLiveProgress(taskId)
                             dispatchNotificationUpdate(
-                                current.copy(
-                                    status = DownloadStatus.PAUSED.name,
-                                    errorMessage = null,
-                                    updatedAtMs = now,
-                                ).toModel(null),
+                                current
+                                    .copy(
+                                        status = DownloadStatus.PAUSED.name,
+                                        errorMessage = null,
+                                        updatedAtMs = now,
+                                    ).toModel(null),
                             )
                         } else if (activeTasks.isEmpty()) {
                             onAllActiveFinished?.invoke(false)
@@ -362,41 +376,40 @@ class AndroidFileDownloadController @Inject constructor(
 
                 val runningTask = initial.copy(status = DownloadStatus.RUNNING.name).toModel(null)
                 activeTasks[taskId] = runningTask
-                val job = scope.launch(start = CoroutineStart.LAZY) {
-                    runDownloadJob(taskId = taskId, control = control, initialRunningTask = runningTask)
-                }
+                val job =
+                    scope.launch(start = CoroutineStart.LAZY) {
+                        runDownloadJob(taskId = taskId, control = control, initialRunningTask = runningTask)
+                    }
                 control.job = job
                 job.start()
             }
         }
     }
 
-    private suspend fun runDownloadJob(
-        taskId: String,
-        control: TaskControl,
-        initialRunningTask: DownloadTask,
-    ) {
+    private suspend fun runDownloadJob(taskId: String, control: TaskControl, initialRunningTask: DownloadTask) {
         val currentJob = currentCoroutineContext()[Job]
         var latestTask = initialRunningTask
         dispatchNotificationUpdate(latestTask)
 
         try {
-            val completedEntity = engine.download(taskId) { snapshot ->
-                if (!activeTasks.containsKey(taskId)) return@download
-                liveProgress.update { it + (taskId to snapshot) }
-                val updatedTask = latestTask.copy(
-                    totalBytes = snapshot.totalBytes,
-                    downloadedBytes = snapshot.downloadedBytes,
-                    speedBytesPerSec = snapshot.speedBytesPerSec,
-                    threadCount = snapshot.threadCount,
-                    supportsRange = snapshot.supportsRange,
-                    status = DownloadStatus.RUNNING,
-                    updatedAtMs = System.currentTimeMillis(),
-                )
-                latestTask = updatedTask
-                activeTasks[taskId] = updatedTask
-                dispatchNotificationUpdate(updatedTask)
-            }
+            val completedEntity =
+                engine.download(taskId) { snapshot ->
+                    if (!activeTasks.containsKey(taskId)) return@download
+                    liveProgress.update { it + (taskId to snapshot) }
+                    val updatedTask =
+                        latestTask.copy(
+                            totalBytes = snapshot.totalBytes,
+                            downloadedBytes = snapshot.downloadedBytes,
+                            speedBytesPerSec = snapshot.speedBytesPerSec,
+                            threadCount = snapshot.threadCount,
+                            supportsRange = snapshot.supportsRange,
+                            status = DownloadStatus.RUNNING,
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                    latestTask = updatedTask
+                    activeTasks[taskId] = updatedTask
+                    dispatchNotificationUpdate(updatedTask)
+                }
             withContext(NonCancellable) {
                 clearLiveProgress(taskId)
                 activeTasks.remove(taskId)
@@ -412,14 +425,15 @@ class AndroidFileDownloadController @Inject constructor(
             withContext(NonCancellable) {
                 clearLiveProgress(taskId)
                 activeTasks.remove(taskId)
-                val command = control.mutex.withLock {
-                    if (control.job === currentJob) {
-                        control.job = null
+                val command =
+                    control.mutex.withLock {
+                        if (control.job === currentJob) {
+                            control.job = null
+                        }
+                        val cmd = control.pendingCommand
+                        control.pendingCommand = PendingCommand.NONE
+                        cmd
                     }
-                    val cmd = control.pendingCommand
-                    control.pendingCommand = PendingCommand.NONE
-                    cmd
-                }
                 when (command) {
                     PendingCommand.CANCEL -> {
                         cleanupCancelledTask(taskId)
@@ -431,11 +445,13 @@ class AndroidFileDownloadController @Inject constructor(
                         ) {
                             val now = System.currentTimeMillis()
                             downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
-                            val paused = current.copy(
-                                status = DownloadStatus.PAUSED.name,
-                                errorMessage = null,
-                                updatedAtMs = now,
-                            ).toModel(null)
+                            val paused =
+                                current
+                                    .copy(
+                                        status = DownloadStatus.PAUSED.name,
+                                        errorMessage = null,
+                                        updatedAtMs = now,
+                                    ).toModel(null)
                             dispatchNotificationUpdate(paused)
                         }
                     }
@@ -477,17 +493,20 @@ class AndroidFileDownloadController @Inject constructor(
     private fun recoverInterruptedTasks() {
         scope.launch {
             try {
-                val stale = downloadDao.getTasksByStatuses(
-                    listOf(DownloadStatus.RUNNING.name, DownloadStatus.QUEUED.name),
-                )
+                val stale =
+                    downloadDao.getTasksByStatuses(
+                        listOf(DownloadStatus.RUNNING.name, DownloadStatus.QUEUED.name),
+                    )
                 val now = System.currentTimeMillis()
                 stale.forEach { entity ->
                     downloadDao.updateTaskStatus(entity.id, DownloadStatus.PAUSED.name, null, now)
-                    val paused = entity.copy(
-                        status = DownloadStatus.PAUSED.name,
-                        errorMessage = null,
-                        updatedAtMs = now,
-                    ).toModel(null)
+                    val paused =
+                        entity
+                            .copy(
+                                status = DownloadStatus.PAUSED.name,
+                                errorMessage = null,
+                                updatedAtMs = now,
+                            ).toModel(null)
                     notificationManager.notifyTask(paused)
                 }
             } catch (error: Throwable) {
@@ -526,8 +545,8 @@ class AndroidFileDownloadController @Inject constructor(
         }
     }
 
-    private fun findAnotherActiveTask(excludingTaskId: String): DownloadTask? {
-        return activeTasks.values.firstOrNull { it.id != excludingTaskId && it.isActive }
+    private fun findAnotherActiveTask(excludingTaskId: String): DownloadTask? = activeTasks.values.firstOrNull {
+        it.id != excludingTaskId && it.isActive
     }
 
     private fun clearLiveProgress(taskId: String) {
@@ -535,8 +554,9 @@ class AndroidFileDownloadController @Inject constructor(
     }
 
     private fun DownloadTaskEntity.toModel(snapshot: DownloadProgressSnapshot?): DownloadTask {
-        val parsedStatus = runCatching { DownloadStatus.valueOf(status) }
-            .getOrDefault(DownloadStatus.FAILED)
+        val parsedStatus =
+            runCatching { DownloadStatus.valueOf(status) }
+                .getOrDefault(DownloadStatus.FAILED)
         return DownloadTask(
             id = id,
             url = url,

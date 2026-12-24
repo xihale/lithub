@@ -88,10 +88,7 @@ internal fun pendingReviewCommentCountLabel(count: Int): String = when (count) {
 }
 
 @Composable
-internal fun PendingReviewCountBadge(
-    count: Int,
-    modifier: Modifier = Modifier,
-) {
+internal fun PendingReviewCountBadge(count: Int, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     Box(
         modifier = modifier
@@ -270,7 +267,8 @@ internal fun UnifiedReviewComposerBottomSheet(
                     )
                     Text(
                         text = pendingReviewCommentCountLabel(effectivePendingCount),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+                            .tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -375,7 +373,11 @@ internal fun UnifiedReviewComposerBottomSheet(
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                             Text(
                                 text = subtitle,
@@ -491,7 +493,8 @@ internal fun UnifiedReviewComposerBottomSheet(
             text = {
                 Text(
                     text = if (effectivePendingCount > 0) {
-                        "This will permanently delete your pending review and its $effectivePendingCount pending ${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
+                        "This will permanently delete your pending review and its $effectivePendingCount pending " +
+                            "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
                     } else {
                         "This will permanently delete your pending review on GitHub."
                     },

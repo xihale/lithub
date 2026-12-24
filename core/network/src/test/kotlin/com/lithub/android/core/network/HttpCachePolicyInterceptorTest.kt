@@ -1,8 +1,6 @@
 package com.lithub.android.core.network
 
 import kotlinx.coroutines.runBlocking
-import okhttp3.Call
-import okhttp3.Connection
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -16,22 +14,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 class HttpCachePolicyInterceptorTest {
-
     @Test
     fun `normal GET request leaves Cache-Control untouched`() {
         val controller = HttpCacheController()
         val interceptor = HttpCachePolicyInterceptor(controller)
         val seenRequests = mutableListOf<Request>()
 
-        val response = interceptor.intercept(
-            fakeChain(Request.Builder().url("https://api.github.com/user/repos").build()) { req ->
-                seenRequests += req
-                okResponse(req)
-            },
-        )
+        val response =
+            interceptor.intercept(
+                fakeChain(Request.Builder().url("https://api.github.com/user/repos").build()) { req ->
+                    seenRequests += req
+                    okResponse(req)
+                },
+            )
 
         assertEquals(200, response.code)
         assertEquals(1, seenRequests.size)
@@ -72,15 +69,16 @@ class HttpCachePolicyInterceptorTest {
         val interceptor = HttpCachePolicyInterceptor(controller)
         val seenRequests = mutableListOf<Request>()
 
-        val response = interceptor.intercept(
-            fakeChain(Request.Builder().url("https://api.github.com/repos/square/okhttp").build()) { req ->
-                seenRequests += req
-                if (seenRequests.size == 1) {
-                    throw IOException("Network unreachable")
-                }
-                okResponse(req, body = """{"cached":true}""")
-            },
-        )
+        val response =
+            interceptor.intercept(
+                fakeChain(Request.Builder().url("https://api.github.com/repos/square/okhttp").build()) { req ->
+                    seenRequests += req
+                    if (seenRequests.size == 1) {
+                        throw IOException("Network unreachable")
+                    }
+                    okResponse(req, body = """{"cached":true}""")
+                },
+            )
 
         assertEquals(200, response.code)
         assertEquals(2, seenRequests.size)
@@ -99,7 +97,8 @@ class HttpCachePolicyInterceptorTest {
                     if (!req.cacheControl.onlyIfCached) {
                         throw IOException("Offline")
                     }
-                    Response.Builder()
+                    Response
+                        .Builder()
                         .request(req)
                         .protocol(Protocol.HTTP_1_1)
                         .code(504)
@@ -114,20 +113,19 @@ class HttpCachePolicyInterceptorTest {
         }
     }
 
-    private fun okResponse(request: Request, body: String = "{}"): Response =
-        Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .body(body.toResponseBody("application/json".toMediaType()))
-            .build()
+    private fun okResponse(request: Request, body: String = "{}"): Response = Response
+        .Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(body.toResponseBody("application/json".toMediaType()))
+        .build()
 
-    private fun fakeChain(
-        request: Request,
-        onProceed: (Request) -> Response,
-    ): Interceptor.Chain = object : StubInterceptorChain() {
-        override fun request(): Request = request
-        override fun proceed(request: Request): Response = onProceed(request)
-    }
+    private fun fakeChain(request: Request, onProceed: (Request) -> Response): Interceptor.Chain =
+        object : StubInterceptorChain() {
+            override fun request(): Request = request
+
+            override fun proceed(request: Request): Response = onProceed(request)
+        }
 }

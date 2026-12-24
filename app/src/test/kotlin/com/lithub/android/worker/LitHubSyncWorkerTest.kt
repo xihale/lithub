@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubSyncWorkerTest {
-
     @Test
     fun `isHighPriorityReason includes urgent reasons and excludes passive and fallback reasons`() {
         assertTrue(LitHubSyncWorker.isHighPriorityReason(NotificationReason.MENTION))

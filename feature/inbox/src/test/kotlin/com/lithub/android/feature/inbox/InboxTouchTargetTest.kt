@@ -21,7 +21,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class InboxTouchTargetTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -30,18 +29,19 @@ class InboxTouchTargetTest {
         var bookmarkClicks = 0
         var rowClicks = 0
 
-        val item = NotificationItem(
-            id = "n-1",
-            repoFullName = "xihale/lithub",
-            title = "Introduce shared 48dp touch-target primitives",
-            subjectType = "PullRequest",
-            subjectNumber = 42,
-            reason = NotificationReason.REVIEW_REQUESTED,
-            authorLogin = "octocat",
-            updatedAtRelative = "5m",
-            isUnread = true,
-            isSaved = false,
-        )
+        val item =
+            NotificationItem(
+                id = "n-1",
+                repoFullName = "xihale/lithub",
+                title = "Introduce shared 48dp touch-target primitives",
+                subjectType = "PullRequest",
+                subjectNumber = 42,
+                reason = NotificationReason.REVIEW_REQUESTED,
+                authorLogin = "octocat",
+                updatedAtRelative = "5m",
+                isUnread = true,
+                isSaved = false,
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -71,7 +71,9 @@ class InboxTouchTargetTest {
 
         assertFalse(
             "Bookmark and overflow buttons must have non-overlapping touch bounds",
-            bookmarkNode.fetchSemanticsNode().touchBoundsInRoot
+            bookmarkNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(overflowNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 

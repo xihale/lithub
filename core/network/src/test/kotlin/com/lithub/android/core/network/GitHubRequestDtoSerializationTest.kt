@@ -14,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequestDtoSerializationTest {
-
     private val json = NetworkModule.provideJson()
 
     @Test
@@ -60,13 +59,14 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create repository always encodes private and auto_init booleans`() {
-        val raw = json.encodeToString(
-            GitHubCreateRepoRequestDto(
-                name = "lithub",
-                private = false,
-                autoInit = true,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreateRepoRequestDto(
+                    name = "lithub",
+                    private = false,
+                    autoInit = true,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
 
         assertEquals("lithub", obj.getValue("name").jsonPrimitive.content)
@@ -101,7 +101,10 @@ class GitHubRequestDtoSerializationTest {
     fun `update issue milestone explicitly encodes null when clearing and integer when setting`() {
         val clearRaw = json.encodeToString(GitHubUpdateIssueMilestoneRequestDto(milestone = null))
         val clearObj = json.decodeFromString<JsonObject>(clearRaw)
-        assertTrue("Expected 'milestone' key to be serialized as null, got: $clearRaw", clearObj.containsKey("milestone"))
+        assertTrue(
+            "Expected 'milestone' key to be serialized as null, got: $clearRaw",
+            clearObj.containsKey("milestone"),
+        )
         assertEquals(JsonNull, clearObj.getValue("milestone"))
 
         val setRaw = json.encodeToString(GitHubUpdateIssueMilestoneRequestDto(milestone = 7))
@@ -111,12 +114,13 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `update issue request encodes non-null assignees and milestone while omitting defaults`() {
-        val raw = json.encodeToString(
-            GitHubUpdateIssueRequestDto(
-                assignees = emptyList(),
-                milestone = 4,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubUpdateIssueRequestDto(
+                    assignees = emptyList(),
+                    milestone = 4,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
         assertTrue(obj.containsKey("assignees"))
         assertTrue(obj.getValue("assignees").jsonArray.isEmpty())
@@ -126,12 +130,13 @@ class GitHubRequestDtoSerializationTest {
         assertFalse(obj.containsKey("state"))
         assertFalse(obj.containsKey("state_reason"))
 
-        val closeRaw = json.encodeToString(
-            GitHubUpdateIssueRequestDto(
-                state = "closed",
-                stateReason = "not_planned",
-            ),
-        )
+        val closeRaw =
+            json.encodeToString(
+                GitHubUpdateIssueRequestDto(
+                    state = "closed",
+                    stateReason = "not_planned",
+                ),
+            )
         val closeObj = json.decodeFromString<JsonObject>(closeRaw)
         assertEquals("closed", closeObj.getValue("state").jsonPrimitive.content)
         assertEquals("not_planned", closeObj.getValue("state_reason").jsonPrimitive.content)
@@ -156,15 +161,16 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create pull request always encodes draft false and required fields`() {
-        val raw = json.encodeToString(
-            GitHubCreatePullRequestRequestDto(
-                title = "Add triage controls",
-                body = null,
-                head = "feat/triage",
-                base = "main",
-                draft = false,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreatePullRequestRequestDto(
+                    title = "Add triage controls",
+                    body = null,
+                    head = "feat/triage",
+                    base = "main",
+                    draft = false,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
         assertEquals("Add triage controls", obj.getValue("title").jsonPrimitive.content)
         assertEquals("feat/triage", obj.getValue("head").jsonPrimitive.content)
@@ -173,15 +179,16 @@ class GitHubRequestDtoSerializationTest {
         assertEquals(false, obj.getValue("draft").jsonPrimitive.boolean)
         assertFalse("Expected null body to remain omitted, got: $raw", obj.containsKey("body"))
 
-        val draftRaw = json.encodeToString(
-            GitHubCreatePullRequestRequestDto(
-                title = "WIP",
-                body = "Details",
-                head = "wip",
-                base = "main",
-                draft = true,
-            ),
-        )
+        val draftRaw =
+            json.encodeToString(
+                GitHubCreatePullRequestRequestDto(
+                    title = "WIP",
+                    body = "Details",
+                    head = "wip",
+                    base = "main",
+                    draft = true,
+                ),
+            )
         val draftObj = json.decodeFromString<JsonObject>(draftRaw)
         assertEquals("Details", draftObj.getValue("body").jsonPrimitive.content)
         assertEquals(true, draftObj.getValue("draft").jsonPrimitive.boolean)
@@ -197,26 +204,29 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `lock issue request encodes lock_reason when provided and omits when null`() {
-        val withReason = json.decodeFromString<JsonObject>(
-            json.encodeToString(LockIssueRequestDto(lockReason = "resolved")),
-        )
+        val withReason =
+            json.decodeFromString<JsonObject>(
+                json.encodeToString(LockIssueRequestDto(lockReason = "resolved")),
+            )
         assertEquals("resolved", withReason.getValue("lock_reason").jsonPrimitive.content)
 
-        val withoutReason = json.decodeFromString<JsonObject>(
-            json.encodeToString(LockIssueRequestDto(lockReason = null)),
-        )
+        val withoutReason =
+            json.decodeFromString<JsonObject>(
+                json.encodeToString(LockIssueRequestDto(lockReason = null)),
+            )
         assertFalse(withoutReason.containsKey("lock_reason"))
     }
 
     @Test
     fun `update repo request encodes only non-null fields including empty strings`() {
-        val raw = json.encodeToString(
-            GitHubUpdateRepoRequestDto(
-                description = "",
-                hasWiki = false,
-                deleteBranchOnMerge = true,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubUpdateRepoRequestDto(
+                    description = "",
+                    hasWiki = false,
+                    deleteBranchOnMerge = true,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
         assertEquals("", obj.getValue("description").jsonPrimitive.content)
         assertEquals(false, obj.getValue("has_wiki").jsonPrimitive.boolean)
@@ -229,13 +239,14 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `merge pull request encodes commit_title and commit_message when provided and omits when null`() {
-        val withFieldsRaw = json.encodeToString(
-            GitHubMergePullRequestRequestDto(
-                mergeMethod = "squash",
-                commitTitle = "feat: add merge fields (#42)",
-                commitMessage = "Includes policy filtering and branch cleanup.",
-            ),
-        )
+        val withFieldsRaw =
+            json.encodeToString(
+                GitHubMergePullRequestRequestDto(
+                    mergeMethod = "squash",
+                    commitTitle = "feat: add merge fields (#42)",
+                    commitMessage = "Includes policy filtering and branch cleanup.",
+                ),
+            )
         val withFieldsObj = json.decodeFromString<JsonObject>(withFieldsRaw)
         assertEquals("squash", withFieldsObj.getValue("merge_method").jsonPrimitive.content)
         assertEquals("feat: add merge fields (#42)", withFieldsObj.getValue("commit_title").jsonPrimitive.content)
@@ -244,13 +255,14 @@ class GitHubRequestDtoSerializationTest {
             withFieldsObj.getValue("commit_message").jsonPrimitive.content,
         )
 
-        val withoutFieldsRaw = json.encodeToString(
-            GitHubMergePullRequestRequestDto(
-                mergeMethod = "rebase",
-                commitTitle = null,
-                commitMessage = null,
-            ),
-        )
+        val withoutFieldsRaw =
+            json.encodeToString(
+                GitHubMergePullRequestRequestDto(
+                    mergeMethod = "rebase",
+                    commitTitle = null,
+                    commitMessage = null,
+                ),
+            )
         val withoutFieldsObj = json.decodeFromString<JsonObject>(withoutFieldsRaw)
         assertEquals("rebase", withoutFieldsObj.getValue("merge_method").jsonPrimitive.content)
         assertFalse(withoutFieldsObj.containsKey("commit_title"))
@@ -259,16 +271,18 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `pull request branch deserializes optional head repo full_name`() {
-        val withRepo = json.decodeFromString<GitHubPullRequestBranchDto>(
-            """{"ref":"feat/merge","sha":"abc123","repo":{"full_name":"xihale/lithub","private":false}}""",
-        )
+        val withRepo =
+            json.decodeFromString<GitHubPullRequestBranchDto>(
+                """{"ref":"feat/merge","sha":"abc123","repo":{"full_name":"xihale/lithub","private":false}}""",
+            )
         assertEquals("feat/merge", withRepo.ref)
         assertEquals("abc123", withRepo.sha)
         assertEquals("xihale/lithub", withRepo.repo?.fullName)
 
-        val withoutRepo = json.decodeFromString<GitHubPullRequestBranchDto>(
-            """{"ref":"feat/deleted-fork","sha":"def456","repo":null}""",
-        )
+        val withoutRepo =
+            json.decodeFromString<GitHubPullRequestBranchDto>(
+                """{"ref":"feat/deleted-fork","sha":"def456","repo":null}""",
+            )
         assertEquals("feat/deleted-fork", withoutRepo.ref)
         assertEquals(null, withoutRepo.repo)
     }

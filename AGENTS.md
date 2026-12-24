@@ -82,7 +82,36 @@ When adding a new module:
 - Always apply `alias(libs.plugins.lithub.android.lint)` to every Android application or library module.
 - Do not duplicate `lint { ... }` blocks or disable existing lint/compiler checks.
 
-## 5. Local Verification Commands
+## 5. Code Style & Static Analysis
+
+- Kotlin formatting is enforced via **Spotless** with **ktlint**, backed by the root `.editorconfig` (`kotlin.code.style=official`, 120-character maximum line length, PascalCase allowed on `@Composable` functions).
+- Static analysis is enforced via **Detekt** using `config/detekt/detekt.yml` and pre-existing findings tracked in `config/detekt/baseline.xml`.
+
+### Formatting (Spotless + ktlint)
+- Auto-format all Kotlin sources and `.gradle.kts` scripts:
+  ```bash
+  ./gradlew spotlessApply
+  ```
+- Verify formatting strictly (fails with non-zero exit code on drift):
+  ```bash
+  ./gradlew spotlessCheck
+  ```
+
+### Static Analysis (Detekt)
+- Run Detekt across all 12 modules against `config/detekt/baseline.xml`:
+  ```bash
+  ./gradlew detekt
+  ```
+- Run both formatting and static analysis checks together:
+  ```bash
+  ./gradlew spotlessCheck detekt
+  ```
+- Regenerate Detekt baseline (only when intentionally updating pre-existing findings, never to hide new regressions):
+  ```bash
+  ./gradlew detektBaseline
+  ```
+
+## 6. Local Verification Commands
 
 Run these exact commands before opening or updating a pull request. They match the parallel jobs in `.github/workflows/ci.yml`:
 
@@ -153,7 +182,7 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
   ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
   ```
 
-## 6. CI Workflow
+## 7. CI Workflow
 
 `.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via `gradle/actions/setup-gradle@v4`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`:
 
@@ -168,9 +197,10 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 
 `.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
 
-## 7. Mandatory Rules for Contributors & Coding Agents
+## 8. Mandatory Rules for Contributors & Coding Agents
 
 1. **Never bypass Git hooks**: Do not pass `--no-verify` (or `-n`) to `git commit` or `git push`.
 2. **Never disable or weaken checks**: Do not disable Android Lint rules, suppress lint errors without justification, or skip/weaken unit tests to make builds or hooks pass.
 3. **Never commit secrets or conflict markers**: Keep `local.properties`, `*.jks`, and `*.keystore` untracked, and resolve all merge conflict markers before staging.
 4. **Keep `AGENTS.md` up to date**: Whenever CI workflows, Gradle tasks, module definitions, or local verification checks change, update `AGENTS.md` in the same pull request.
+5. **Do not bypass Detekt/Spotless**: Do not disable Detekt rules broadly, add blanket `@Suppress` annotations to bypass checks, or weaken `MissingTranslation`/`checkDependencies`.

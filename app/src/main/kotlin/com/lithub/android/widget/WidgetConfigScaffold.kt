@@ -30,12 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,9 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,10 +93,11 @@ internal fun AppCompatActivity.setWidgetConfigContent(
 ) {
     setResult(Activity.RESULT_CANCELED)
 
-    val appWidgetId = intent?.extras?.getInt(
-        AppWidgetManager.EXTRA_APPWIDGET_ID,
-        AppWidgetManager.INVALID_APPWIDGET_ID,
-    ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    val appWidgetId =
+        intent?.extras?.getInt(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
     if (!isOwnedAppWidgetId(AppWidgetManager.getInstance(this), appWidgetId, expectedProvider)) {
         finish()
@@ -129,11 +130,12 @@ internal fun AppCompatActivity.setWidgetConfigContent(
             .collectAsStateWithLifecycle(initialValue = true)
         val lockState by appLockManager.lockState.collectAsStateWithLifecycle()
 
-        val darkTheme = when (themeMode) {
-            ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
-            ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        }
+        val darkTheme =
+            when (themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
 
         LitHubTheme(
             darkTheme = darkTheme,
@@ -172,15 +174,17 @@ internal fun isOwnedAppWidgetId(
     expectedProvider: ComponentName,
 ): Boolean {
     if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return false
-    val activeIds = runCatching {
-        appWidgetManager.getAppWidgetIds(expectedProvider)
-    }.getOrNull()
+    val activeIds =
+        runCatching {
+            appWidgetManager.getAppWidgetIds(expectedProvider)
+        }.getOrNull()
     if (activeIds != null && appWidgetId in activeIds) {
         return true
     }
-    val provider = runCatching {
-        appWidgetManager.getAppWidgetInfo(appWidgetId)?.provider
-    }.getOrNull()
+    val provider =
+        runCatching {
+            appWidgetManager.getAppWidgetInfo(appWidgetId)?.provider
+        }.getOrNull()
     return provider == expectedProvider
 }
 
@@ -220,7 +224,8 @@ internal fun WidgetConfigScaffold(
         label = "widgetConfigPreviewBackdrop",
     )
     val glowColor by animateColorAsState(
-        targetValue = if (previewDark) {
+        targetValue =
+        if (previewDark) {
             Color(0xFF58A6FF).copy(alpha = 0.10f)
         } else {
             Color(0xFF2574E8).copy(alpha = 0.09f)
@@ -229,7 +234,8 @@ internal fun WidgetConfigScaffold(
         label = "widgetConfigPreviewGlow",
     )
     val dotColor by animateColorAsState(
-        targetValue = if (previewDark) {
+        targetValue =
+        if (previewDark) {
             Color.White.copy(alpha = 0.07f)
         } else {
             Color(0xFF0F172A).copy(alpha = 0.08f)
@@ -261,7 +267,8 @@ internal fun WidgetConfigScaffold(
                 actions = {
                     if (isSaving) {
                         CircularProgressIndicator(
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .padding(end = 16.dp)
                                 .size(18.dp),
                             strokeWidth = 2.dp,
@@ -287,12 +294,14 @@ internal fun WidgetConfigScaffold(
                         },
                         enabled = saveEnabled && !isSaving,
                         shape = LitHubControlShape,
-                        elevation = ButtonDefaults.buttonElevation(
+                        elevation =
+                        ButtonDefaults.buttonElevation(
                             defaultElevation = 0.dp,
                             pressedElevation = 0.dp,
                             disabledElevation = 0.dp,
                         ),
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -300,7 +309,8 @@ internal fun WidgetConfigScaffold(
                     ) {
                         Text(
                             text = saveLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style =
+                            MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
                         )
@@ -310,14 +320,16 @@ internal fun WidgetConfigScaffold(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(scrollState),
         ) {
             // Editorial preview header with unified segmented Light/Dark switch
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -325,7 +337,8 @@ internal fun WidgetConfigScaffold(
             ) {
                 Text(
                     text = stringResource(R.string.widget_config_preview),
-                    style = MaterialTheme.typography.labelSmall.copy(
+                    style =
+                    MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.2.sp,
                     ),
@@ -333,7 +346,8 @@ internal fun WidgetConfigScaffold(
                     modifier = Modifier.weight(1f),
                 )
                 SettingsSegmentedRow(
-                    options = listOf(
+                    options =
+                    listOf(
                         false to stringResource(R.string.widget_config_preview_light),
                         true to stringResource(R.string.widget_config_preview_dark),
                     ),
@@ -351,14 +365,16 @@ internal fun WidgetConfigScaffold(
             // Full-width dot-grid atmospheric preview stage bounded by whisper-quiet hairlines
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             Box(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .background(previewBackdropColor)
                     .drawBehind {
                         val center = Offset(size.width * 0.5f, size.height * 0.36f)
                         val radius = maxOf(size.width, size.height) * 0.65f
                         drawRect(
-                            brush = Brush.radialGradient(
+                            brush =
+                            Brush.radialGradient(
                                 colors = listOf(glowColor, Color.Transparent),
                                 center = center,
                                 radius = radius,
@@ -379,12 +395,12 @@ internal fun WidgetConfigScaffold(
                             }
                             y += step
                         }
-                    }
-                    .padding(horizontal = 20.dp, vertical = 26.dp),
+                    }.padding(horizontal = 20.dp, vertical = 26.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier.shadow(
+                    modifier =
+                    Modifier.shadow(
                         elevation = if (previewDark) 8.dp else 12.dp,
                         shape = RoundedCornerShape(24.dp),
                         ambientColor = Color.Black.copy(alpha = if (previewDark) 0.45f else 0.14f),
@@ -402,7 +418,8 @@ internal fun WidgetConfigScaffold(
                     style = MaterialTheme.typography.labelSmall,
                     color = extended.textTertiary,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -416,21 +433,19 @@ internal fun WidgetConfigScaffold(
 }
 
 @Composable
-internal fun WidgetConfigSectionLabel(
-    text: String,
-    trailing: String? = null,
-    modifier: Modifier = Modifier,
-) {
+internal fun WidgetConfigSectionLabel(text: String, trailing: String? = null, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style =
+            MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.2.sp,
             ),
@@ -443,7 +458,8 @@ internal fun WidgetConfigSectionLabel(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = trailing,
-                style = MaterialTheme.typography.labelSmall
+                style =
+                MaterialTheme.typography.labelSmall
                     .copy(fontWeight = FontWeight.SemiBold)
                     .tabularNumbers(),
                 color = MaterialTheme.colorScheme.primary,
@@ -454,9 +470,7 @@ internal fun WidgetConfigSectionLabel(
 }
 
 @Composable
-internal fun WidgetConfigHairline(
-    modifier: Modifier = Modifier,
-) {
+internal fun WidgetConfigHairline(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier.padding(start = 16.dp),
         thickness = 0.5.dp,
@@ -465,9 +479,7 @@ internal fun WidgetConfigHairline(
 }
 
 @Composable
-internal fun WidgetConfigEdgeHairline(
-    modifier: Modifier = Modifier,
-) {
+internal fun WidgetConfigEdgeHairline(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier,
         thickness = 0.5.dp,
@@ -488,7 +500,8 @@ internal fun WidgetConfigOptionRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) {
+        targetValue =
+        if (isSelected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
             Color.Transparent
@@ -498,7 +511,8 @@ internal fun WidgetConfigOptionRow(
     )
 
     Row(
-        modifier = Modifier
+        modifier =
+        Modifier
             .fillMaxWidth()
             .background(containerColor)
             .clickable(enabled = enabled, onClick = onClick)
@@ -513,11 +527,13 @@ internal fun WidgetConfigOptionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
+                style =
+                MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     fontFamily = titleFontFamily ?: MaterialTheme.typography.titleSmall.fontFamily,
                 ),
-                color = if (isSelected) {
+                color =
+                if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -562,7 +578,8 @@ internal fun <T> WidgetConfigSegmentedControl(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .clip(LitHubControlShape)
             .background(extended.segmentedTrack)
@@ -578,7 +595,8 @@ internal fun <T> WidgetConfigSegmentedControl(
                 label = "widgetSegmentBg_$label",
             )
             val textColor by animateColorAsState(
-                targetValue = when {
+                targetValue =
+                when {
                     isSelected -> MaterialTheme.colorScheme.onSurface
                     !isOptionEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -589,7 +607,8 @@ internal fun <T> WidgetConfigSegmentedControl(
             Surface(
                 onClick = { onSelect(value) },
                 enabled = isOptionEnabled,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .weight(1f)
                     .height(36.dp),
                 shape = LitHubControlShape,
@@ -600,7 +619,8 @@ internal fun <T> WidgetConfigSegmentedControl(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style =
+                        MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = textColor,

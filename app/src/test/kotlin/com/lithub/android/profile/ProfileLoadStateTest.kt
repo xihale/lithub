@@ -3,8 +3,8 @@ package com.lithub.android.profile
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
-import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
@@ -22,7 +22,6 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class ProfileLoadStateTest {
-
     private fun sampleProfile() = UserProfileDetail(
         login = "octocat",
         name = "The Octocat",
@@ -34,7 +33,8 @@ class ProfileLoadStateTest {
 
     private fun sampleCalendar() = ContributionCalendar(
         totalContributions = 12,
-        weeks = listOf(
+        weeks =
+        listOf(
             listOf(
                 ContributionDay(date = "2026-12-20", count = 12, level = 3),
             ),
@@ -69,10 +69,11 @@ class ProfileLoadStateTest {
     fun initialSnapshot_startsInLoadingStateForAllSections() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val loader = ProfileRemoteSectionLoader(
-                repository = FakeProfileRepository(),
-                scope = scope,
-            )
+            val loader =
+                ProfileRemoteSectionLoader(
+                    repository = FakeProfileRepository(),
+                    scope = scope,
+                )
             val initial = loader.state.value
             assertEquals(LoadState.Loading, initial.profileDetailState)
             assertEquals(LoadState.Loading, initial.contributionCalendarState)
@@ -85,12 +86,13 @@ class ProfileLoadStateTest {
 
     @Test
     fun partialFailure_preservesSuccessfulSectionsAndMarksFailedSectionsWithFormattedErrors() = runBlocking {
-        val repo = FakeProfileRepository(
-            profileResult = Result.success(sampleProfile()),
-            calendarResult = Result.failure(SocketTimeoutException("timeout")),
-            pinnedReposResult = Result.failure(UnknownHostException("api.github.com")),
-            eventsResult = Result.success(listOf(sampleEvent())),
-        )
+        val repo =
+            FakeProfileRepository(
+                profileResult = Result.success(sampleProfile()),
+                calendarResult = Result.failure(SocketTimeoutException("timeout")),
+                pinnedReposResult = Result.failure(UnknownHostException("api.github.com")),
+                eventsResult = Result.success(listOf(sampleEvent())),
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
@@ -99,7 +101,10 @@ class ProfileLoadStateTest {
             val state = loader.state.value
             assertFalse(state.isLoadingActivity)
             assertEquals(LoadState.Content(sampleProfile()), state.profileDetailState)
-            assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), state.contributionCalendarState)
+            assertEquals(
+                LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
+                state.contributionCalendarState,
+            )
             assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.pinnedReposState)
             assertEquals(LoadState.Content(listOf(sampleEvent())), state.recentEventsState)
 
@@ -107,7 +112,10 @@ class ProfileLoadStateTest {
             repo.calendarResult = Result.success(sampleCalendar())
             loader.retryContributionCalendar("octocat")
             assertEquals(LoadState.Content(sampleCalendar()), loader.state.value.contributionCalendarState)
-            assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), loader.state.value.pinnedReposState)
+            assertEquals(
+                LoadState.Error("No internet connection.", GitHubError.NoInternet),
+                loader.state.value.pinnedReposState,
+            )
 
             repo.pinnedReposResult = Result.success(listOf(sampleRepo()))
             loader.retryPinnedRepos("octocat")
@@ -119,12 +127,13 @@ class ProfileLoadStateTest {
 
     @Test
     fun refreshFailureAfterCachedLoad_transitionsSectionsToStaleContent() = runBlocking {
-        val repo = FakeProfileRepository(
-            profileResult = Result.success(sampleProfile()),
-            calendarResult = Result.success(sampleCalendar()),
-            pinnedReposResult = Result.success(listOf(sampleRepo())),
-            eventsResult = Result.success(listOf(sampleEvent())),
-        )
+        val repo =
+            FakeProfileRepository(
+                profileResult = Result.success(sampleProfile()),
+                calendarResult = Result.success(sampleCalendar()),
+                pinnedReposResult = Result.success(listOf(sampleRepo())),
+                eventsResult = Result.success(listOf(sampleEvent())),
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
@@ -151,20 +160,25 @@ class ProfileLoadStateTest {
     }
 
     private class FakeProfileRepository(
-        var profileResult: Result<UserProfileDetail> = Result.success(
-            UserProfileDetail(
-                login = "octocat",
-                name = "The Octocat",
-                avatarUrl = "",
+        var profileResult: Result<UserProfileDetail> =
+            Result.success(
+                UserProfileDetail(
+                    login = "octocat",
+                    name = "The Octocat",
+                    avatarUrl = "",
+                ),
             ),
-        ),
         var calendarResult: Result<ContributionCalendar> = Result.success(ContributionCalendar()),
         var pinnedReposResult: Result<List<RepoSummary>> = Result.success(emptyList()),
         var eventsResult: Result<List<GitHubEventItem>> = Result.success(emptyList()),
     ) : LitHubRepository by unimplementedRepo {
         override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = profileResult
-        override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> = calendarResult
+
+        override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> =
+            calendarResult
+
         override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = pinnedReposResult
+
         override suspend fun getUserPublicEvents(
             username: String,
             isOrganization: Boolean,
@@ -172,11 +186,12 @@ class ProfileLoadStateTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

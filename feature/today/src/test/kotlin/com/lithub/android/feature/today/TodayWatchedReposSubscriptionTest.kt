@@ -70,6 +70,7 @@ class TodayWatchedReposSubscriptionTest {
                         saveGate.await()
                         onSavedWatchedRepos(repos)
                     }
+
                     @Suppress("UNCHECKED_CAST")
                     val suspendFn = block as Function1<kotlin.coroutines.Continuation<Unit>, Any?>
                     suspendFn.invoke(continuation)
@@ -83,7 +84,7 @@ class TodayWatchedReposSubscriptionTest {
     }
 
     @Test
-    fun `observeTrackedWatchedRepos is collected once and currentTrackedWatchedRepos stays in sync with local override`() = runBlocking {
+    fun `observeTrackedWatchedRepos is collected once and stays in sync with local override`() = runBlocking {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "today-vm-test") }
         val mainDispatcher = executor.asCoroutineDispatcher()
         val vmScope = CoroutineScope(SupervisorJob() + mainDispatcher)

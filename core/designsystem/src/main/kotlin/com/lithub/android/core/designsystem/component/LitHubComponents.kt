@@ -3,7 +3,6 @@ package com.lithub.android.core.designsystem.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,17 +22,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Snackbar
@@ -44,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -54,12 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -71,8 +63,8 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -84,7 +76,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -110,15 +101,11 @@ enum class LitHubStatusTone {
  * Lightweight [ModifierNodeElement] press scale without deprecated `composed {}` overhead,
  * preserving Compose skipping inside `LazyColumn`s.
  */
-fun Modifier.lithubPressScale(
-    interactionSource: InteractionSource,
-    pressedScale: Float = 0.985f,
-): Modifier = this then PressScaleElement(interactionSource, pressedScale)
+fun Modifier.lithubPressScale(interactionSource: InteractionSource, pressedScale: Float = 0.985f): Modifier =
+    this then PressScaleElement(interactionSource, pressedScale)
 
-private data class PressScaleElement(
-    val interactionSource: InteractionSource,
-    val pressedScale: Float,
-) : ModifierNodeElement<PressScaleNode>() {
+private data class PressScaleElement(val interactionSource: InteractionSource, val pressedScale: Float) :
+    ModifierNodeElement<PressScaleNode>() {
     override fun create(): PressScaleNode = PressScaleNode(interactionSource, pressedScale)
 
     override fun update(node: PressScaleNode) {
@@ -131,10 +118,10 @@ private data class PressScaleElement(
     }
 }
 
-private class PressScaleNode(
-    private var interactionSource: InteractionSource,
-    private var pressedScale: Float,
-) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
+private class PressScaleNode(private var interactionSource: InteractionSource, private var pressedScale: Float) :
+    Modifier.Node(),
+    LayoutModifierNode,
+    CompositionLocalConsumerModifierNode {
     private val scale = Animatable(1f)
     private var collectJob: Job? = null
 
@@ -159,40 +146,38 @@ private class PressScaleNode(
 
     private fun startCollecting() {
         collectJob?.cancel()
-        collectJob = coroutineScope.launch {
-            if (scale.value != 1f) {
-                scale.snapTo(1f)
-            }
-            interactionSource.interactions.collect { interaction ->
-                val reducedMotion = isAttached && currentValueOf(LocalReducedMotion)
-                when (interaction) {
-                    is PressInteraction.Press -> {
-                        if (reducedMotion) {
-                            if (scale.value != 1f) {
-                                launch { scale.snapTo(1f) }
+        collectJob =
+            coroutineScope.launch {
+                if (scale.value != 1f) {
+                    scale.snapTo(1f)
+                }
+                interactionSource.interactions.collect { interaction ->
+                    val reducedMotion = isAttached && currentValueOf(LocalReducedMotion)
+                    when (interaction) {
+                        is PressInteraction.Press -> {
+                            if (reducedMotion) {
+                                if (scale.value != 1f) {
+                                    launch { scale.snapTo(1f) }
+                                }
+                            } else {
+                                launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
                             }
-                        } else {
-                            launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
                         }
-                    }
-                    is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        if (reducedMotion) {
-                            if (scale.value != 1f) {
-                                launch { scale.snapTo(1f) }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> {
+                            if (reducedMotion) {
+                                if (scale.value != 1f) {
+                                    launch { scale.snapTo(1f) }
+                                }
+                            } else {
+                                launch { scale.animateTo(1f, LitHubMotion.PressScaleSpec) }
                             }
-                        } else {
-                            launch { scale.animateTo(1f, LitHubMotion.PressScaleSpec) }
                         }
                     }
                 }
             }
-        }
     }
 
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val reducedMotion = currentValueOf(LocalReducedMotion)
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
@@ -217,12 +202,9 @@ fun Modifier.litHubMinTouchTarget(
     minHeight: Dp = LitHubMinTouchTargetSize,
 ): Modifier = this then LitHubMinTouchTargetElement(minWidth, minHeight)
 
-private data class LitHubMinTouchTargetElement(
-    val minWidth: Dp,
-    val minHeight: Dp,
-) : ModifierNodeElement<LitHubMinTouchTargetNode>() {
-    override fun create(): LitHubMinTouchTargetNode =
-        LitHubMinTouchTargetNode(minWidth, minHeight)
+private data class LitHubMinTouchTargetElement(val minWidth: Dp, val minHeight: Dp) :
+    ModifierNodeElement<LitHubMinTouchTargetNode>() {
+    override fun create(): LitHubMinTouchTargetNode = LitHubMinTouchTargetNode(minWidth, minHeight)
 
     override fun update(node: LitHubMinTouchTargetNode) {
         node.minWidth = minWidth
@@ -236,22 +218,19 @@ private data class LitHubMinTouchTargetElement(
     }
 }
 
-private class LitHubMinTouchTargetNode(
-    var minWidth: Dp,
-    var minHeight: Dp,
-) : Modifier.Node(), LayoutModifierNode {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+private class LitHubMinTouchTargetNode(var minWidth: Dp, var minHeight: Dp) :
+    Modifier.Node(),
+    LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val targetMinWidth = minWidth.roundToPx()
         val targetMinHeight = minHeight.roundToPx()
-        val wrappedConstraints = Constraints(
-            minWidth = targetMinWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
-            maxWidth = constraints.maxWidth,
-            minHeight = targetMinHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
-            maxHeight = constraints.maxHeight,
-        )
+        val wrappedConstraints =
+            Constraints(
+                minWidth = targetMinWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
+                maxWidth = constraints.maxWidth,
+                minHeight = targetMinHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
+                maxHeight = constraints.maxHeight,
+            )
         val placeable = measurable.measure(wrappedConstraints)
         val width = maxOf(placeable.width, targetMinWidth.coerceAtMost(constraints.maxWidth))
         val height = maxOf(placeable.height, targetMinHeight.coerceAtMost(constraints.maxHeight))
@@ -262,25 +241,17 @@ private class LitHubMinTouchTargetNode(
         }
     }
 
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(
-        measurable: IntrinsicMeasurable,
-        height: Int,
-    ): Int = maxOf(measurable.minIntrinsicWidth(height), minWidth.roundToPx())
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        maxOf(measurable.minIntrinsicWidth(height), minWidth.roundToPx())
 
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
-        measurable: IntrinsicMeasurable,
-        height: Int,
-    ): Int = maxOf(measurable.maxIntrinsicWidth(height), minWidth.roundToPx())
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        maxOf(measurable.maxIntrinsicWidth(height), minWidth.roundToPx())
 
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(
-        measurable: IntrinsicMeasurable,
-        width: Int,
-    ): Int = maxOf(measurable.minIntrinsicHeight(width), minHeight.roundToPx())
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        maxOf(measurable.minIntrinsicHeight(width), minHeight.roundToPx())
 
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
-        measurable: IntrinsicMeasurable,
-        width: Int,
-    ): Int = maxOf(measurable.maxIntrinsicHeight(width), minHeight.roundToPx())
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        maxOf(measurable.maxIntrinsicHeight(width), minHeight.roundToPx())
 }
 
 /**
@@ -302,7 +273,8 @@ fun LitHubIconActionButton(
 ) {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .litHubMinTouchTarget()
             .clip(LitHubControlShape)
             .clickable(
@@ -343,7 +315,8 @@ fun LitHubInlineAction(
 ) {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .litHubMinTouchTarget()
             .clip(shape)
             .clickable(
@@ -353,8 +326,7 @@ fun LitHubInlineAction(
                 onClickLabel = onClickLabel,
                 role = role,
                 onClick = onClick,
-            )
-            .padding(contentPadding),
+            ).padding(contentPadding),
         contentAlignment = contentAlignment,
         content = content,
     )
@@ -367,9 +339,10 @@ fun LitHubGroupedCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val contentModifier = Modifier
-        .fillMaxWidth()
-        .padding(contentPadding)
+    val contentModifier =
+        Modifier
+            .fillMaxWidth()
+            .padding(contentPadding)
     val surfaceColor = MaterialTheme.colorScheme.background
 
     if (onClick != null) {
@@ -413,7 +386,8 @@ fun LitHubScreenHeader(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,59 +454,63 @@ fun LitHubRepoRow(
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val textTertiary = extended.textTertiary
     val showLanguage = !language.isNullOrBlank() && !language.equals("Unknown", ignoreCase = true)
-    val formattedUpdatedAt = remember(updatedAt) {
-        updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
-    }
+    val formattedUpdatedAt =
+        remember(updatedAt) {
+            updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
+        }
     val formattedStars = remember(starsCount) { formatCompactCount(starsCount) }
     val formattedForks = remember(forksCount) { if (forksCount > 0) formatCompactCount(forksCount) else "" }
     val baseTitleStyle = MaterialTheme.typography.titleMedium
-    val standaloneRepoTitleStyle = remember(baseTitleStyle) {
-        baseTitleStyle.copy(
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-    val titleText = remember(owner, name, showOwner, onSurface, onSurfaceVariant, textTertiary) {
-        if (!showOwner) {
-            null
-        } else {
-            buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = onSurfaceVariant,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                ) {
-                    append(owner)
-                }
-                withStyle(
-                    SpanStyle(
-                        color = textTertiary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                ) {
-                    append("/")
-                }
-                withStyle(
-                    SpanStyle(
-                        color = onSurface,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                ) {
-                    append(name)
+    val standaloneRepoTitleStyle =
+        remember(baseTitleStyle) {
+            baseTitleStyle.copy(
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    val titleText =
+        remember(owner, name, showOwner, onSurface, onSurfaceVariant, textTertiary) {
+            if (!showOwner) {
+                null
+            } else {
+                buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = onSurfaceVariant,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ) {
+                        append(owner)
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = textTertiary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ) {
+                        append("/")
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ) {
+                        append(name)
+                    }
                 }
             }
         }
-    }
 
     val hasClickableOwner = showOwner && titleText != null && onOwnerClick != null
 
     val rowContent: @Composable (Modifier) -> Unit = { columnModifier ->
         Column(
-            modifier = columnModifier
+            modifier =
+            columnModifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -584,7 +562,8 @@ fun LitHubRepoRow(
             }
 
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -614,58 +593,58 @@ fun LitHubRepoRow(
 
                     if (!hideSocialMetrics) {
                         Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.StarBorder,
-                            contentDescription = null,
-                            tint = onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = formattedStars,
-                            style = LitHubMetaTextStyle,
-                            color = onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-
-                    if (forksCount > 0) {
-                        Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Icon(
-                                imageVector = LitHubIcons.CallSplit,
+                                imageVector = LitHubIcons.StarBorder,
                                 contentDescription = null,
                                 tint = onSurfaceVariant,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = formattedForks,
+                                text = formattedStars,
                                 style = LitHubMetaTextStyle,
                                 color = onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
                             )
                         }
+
+                        if (forksCount > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.CallSplit,
+                                    contentDescription = null,
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = formattedForks,
+                                    style = LitHubMetaTextStyle,
+                                    color = onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            if (formattedUpdatedAt.isNotEmpty()) {
-                Text(
-                    text = formattedUpdatedAt,
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (formattedUpdatedAt.isNotEmpty()) {
+                    Text(
+                        text = formattedUpdatedAt,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
         }
     }
 
@@ -677,7 +656,8 @@ fun LitHubRepoRow(
                 fallbackName = owner,
                 size = 18.dp,
                 onClick = onOwnerClick,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .align(Alignment.TopStart)
                     .padding(start = 1.dp),
             )
@@ -688,11 +668,7 @@ fun LitHubRepoRow(
 }
 
 @Composable
-fun LitHubHairlineDivider(
-    modifier: Modifier = Modifier,
-    startIndent: Dp = 16.dp,
-    endIndent: Dp = 16.dp,
-) {
+fun LitHubHairlineDivider(modifier: Modifier = Modifier, startIndent: Dp = 16.dp, endIndent: Dp = 16.dp) {
     HorizontalDivider(
         modifier = modifier.padding(start = startIndent, end = endIndent),
         thickness = 0.5.dp,
@@ -701,13 +677,10 @@ fun LitHubHairlineDivider(
 }
 
 @Composable
-fun LitHubSectionHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-) {
+fun LitHubSectionHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -715,7 +688,8 @@ fun LitHubSectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style =
+            MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.2.sp,
             ),
@@ -737,19 +711,21 @@ fun LitHubStatusPill(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val content = when (tone) {
-        LitHubStatusTone.OPEN -> extended.emerald
-        LitHubStatusTone.MERGED -> extended.purple
-        LitHubStatusTone.CLOSED -> extended.coral
-        LitHubStatusTone.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
-        LitHubStatusTone.WARNING -> extended.amber
-        LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primary
-        LitHubStatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val content =
+        when (tone) {
+            LitHubStatusTone.OPEN -> extended.emerald
+            LitHubStatusTone.MERGED -> extended.purple
+            LitHubStatusTone.CLOSED -> extended.coral
+            LitHubStatusTone.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
+            LitHubStatusTone.WARNING -> extended.amber
+            LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primary
+            LitHubStatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
     val container = content.copy(alpha = 0.12f)
 
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .background(container, StatusPillShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -769,16 +745,14 @@ fun LitHubStatusPill(
 }
 
 @Composable
-fun LitHubSnackbar(
-    snackbarData: SnackbarData,
-    modifier: Modifier = Modifier,
-) {
+fun LitHubSnackbar(snackbarData: SnackbarData, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val colorScheme = MaterialTheme.colorScheme
     key(snackbarData) {
-        val dismissState = rememberSwipeToDismissBoxState(
-            positionalThreshold = { totalDistance -> totalDistance * 0.3f },
-        )
+        val dismissState =
+            rememberSwipeToDismissBoxState(
+                positionalThreshold = { totalDistance -> totalDistance * 0.3f },
+            )
         SwipeToDismissBox(
             state = dismissState,
             onDismiss = { direction ->
@@ -820,7 +794,8 @@ fun LitHubSnackbarHost(
 ) {
     SnackbarHost(
         hostState = hostState,
-        modifier = modifier
+        modifier =
+        modifier
             .windowInsetsPadding(windowInsets)
             .padding(
                 start = 16.dp,
@@ -856,18 +831,21 @@ fun LitHubZenDisclosureRow(
         animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatEffectsSpec,
         label = "zenDisclosureChevron",
     )
-    val shouldShowCount = !countText.isNullOrBlank() &&
-        (showCountInZen || !zenMode.isHideSocialMetricsActive)
+    val shouldShowCount =
+        !countText.isNullOrBlank() &&
+            (showCountInZen || !zenMode.isHideSocialMetricsActive)
 
     val rowShape = if (pillContainer) LitHubControlShape else RectangleShape
-    val containerColor = if (pillContainer) {
-        extended.subtlePill.copy(alpha = 0.72f)
-    } else {
-        Color.Transparent
-    }
+    val containerColor =
+        if (pillContainer) {
+            extended.subtlePill.copy(alpha = 0.72f)
+        } else {
+            Color.Transparent
+        }
 
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(rowShape)
@@ -883,11 +861,13 @@ fun LitHubZenDisclosureRow(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style =
+                MaterialTheme.typography.bodyMedium.copy(
                     fontSize = if (subtitle.isNullOrBlank()) 13.sp else 14.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                color = if (subtitle.isNullOrBlank()) {
+                color =
+                if (subtitle.isNullOrBlank()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -916,7 +896,8 @@ fun LitHubZenDisclosureRow(
         }
         Icon(
             imageVector = LitHubIcons.ChevronRight,
-            contentDescription = stringResource(
+            contentDescription =
+            stringResource(
                 if (expanded) {
                     com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
                 } else {
@@ -924,7 +905,8 @@ fun LitHubZenDisclosureRow(
                 },
             ),
             tint = extended.textTertiary,
-            modifier = Modifier
+            modifier =
+            Modifier
                 .size(18.dp)
                 .graphicsLayer { rotationZ = chevronRotation },
         )
@@ -941,7 +923,8 @@ fun LitHubPaginationLoadingFooter(
     indicatorColor: Color = ProgressIndicatorDefaults.circularColor,
 ) {
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = verticalPadding),
         contentAlignment = Alignment.Center,

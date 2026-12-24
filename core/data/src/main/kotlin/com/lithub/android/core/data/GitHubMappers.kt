@@ -46,10 +46,10 @@ import com.lithub.android.core.model.ReleaseAsset
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
-import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.SearchHistoryEntry
@@ -77,27 +77,27 @@ import com.lithub.android.core.network.GitHubEventDto
 import com.lithub.android.core.network.GitHubGistCommentDto
 import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
+import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubLabelDto
 import com.lithub.android.core.network.GitHubMilestoneDto
 import com.lithub.android.core.network.GitHubOrgTeamDto
 import com.lithub.android.core.network.GitHubOwnerDto
-import com.lithub.android.core.network.GitHubRepoSubscriptionDto
-import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubPullRequestReviewDto
 import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubRepoDto
+import com.lithub.android.core.network.GitHubRepoSubscriptionDto
+import com.lithub.android.core.network.GitHubSearchIssueItemDto
+import com.lithub.android.core.network.GitHubTagDto
+import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.GitHubWorkflowArtifactDto
 import com.lithub.android.core.network.GitHubWorkflowDto
 import com.lithub.android.core.network.GitHubWorkflowJobDto
 import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubWorkflowStepDto
-import com.lithub.android.core.network.GitHubRepoDto
-import com.lithub.android.core.network.GitHubSearchIssueItemDto
-import com.lithub.android.core.network.GitHubTagDto
-import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
@@ -391,17 +391,20 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         state.equals("closed", ignoreCase = true) -> PrState.CLOSED
         else -> PrState.OPEN
     }
-    val hasWriteAccess = repoPermissions != null && (
-        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push
-    )
-    val hasReviewAccess = repoPermissions != null && (
-        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
-    )
+    val hasWriteAccess = repoPermissions != null &&
+        (
+            repoPermissions.admin || repoPermissions.maintain || repoPermissions.push
+            )
+    val hasReviewAccess = repoPermissions != null &&
+        (
+            repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
+            )
     val isSignedIn = !viewerLogin.isNullOrBlank()
     val isAuthor = isSignedIn && user.login.equals(viewerLogin, ignoreCase = true)
-    val isRequestedReviewer = isSignedIn && requestedReviewers.any {
-        it.login.equals(viewerLogin, ignoreCase = true)
-    }
+    val isRequestedReviewer = isSignedIn &&
+        requestedReviewers.any {
+            it.login.equals(viewerLogin, ignoreCase = true)
+        }
     val isOpen = prState == PrState.OPEN
     return PullRequestDetail(
         id = id.toString(),
@@ -475,7 +478,8 @@ internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
     for (dto in this) {
         val runStatus = when {
             dto.status != "completed" -> if (dto.status == "in_progress") CheckStatus.RUNNING else CheckStatus.PENDING
-            dto.conclusion == "success" || dto.conclusion == "neutral" || dto.conclusion == "skipped" -> CheckStatus.PASSING
+            dto.conclusion == "success" || dto.conclusion == "neutral" || dto.conclusion == "skipped" ->
+                CheckStatus.PASSING
             else -> CheckStatus.FAILING
         }
         when (runStatus) {
@@ -855,7 +859,8 @@ internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
 
     val summary = when (type) {
         "PushEvent" -> "pushed to ${ref ?: "main"} in ${repo.name}"
-        "PullRequestEvent" -> "${action ?: "updated"} pull request ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "PullRequestEvent" ->
+            "${action ?: "updated"} pull request ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
         "IssuesEvent" -> "${action ?: "updated"} issue ${issueNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
         "IssueCommentEvent" -> "commented on ${issueNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
         "PullRequestReviewEvent" -> "reviewed PR ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
@@ -1018,10 +1023,7 @@ private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[0-9;]*[A-Za-z]")
 internal fun stripAnsiEscapeSequences(raw: String): String =
     if (raw.indexOf('\u001B') < 0) raw else ANSI_ESCAPE_REGEX.replace(raw, "")
 
-internal fun readWorkflowJobLogs(
-    input: InputStream,
-    maxBytes: Int = MAX_WORKFLOW_LOG_BYTES,
-): String {
+internal fun readWorkflowJobLogs(input: InputStream, maxBytes: Int = MAX_WORKFLOW_LOG_BYTES): String {
     require(maxBytes > 0) { "maxBytes must be positive" }
     val ring = ByteArray(maxBytes)
     var writePos = 0
@@ -1099,9 +1101,10 @@ internal fun GitHubIssueDto.toIssueDetail(
     viewerCanEditOverride: Boolean? = null,
 ): IssueDetail {
     val isAuthor = !viewerLogin.isNullOrBlank() && user.login.equals(viewerLogin, ignoreCase = true)
-    val canTriageOrWrite = repoPermissions != null && (
-        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
-    )
+    val canTriageOrWrite = repoPermissions != null &&
+        (
+            repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
+            )
     val viewerCanEdit = viewerCanEditOverride ?: (isAuthor || canTriageOrWrite)
     return IssueDetail(
         owner = owner,
@@ -1263,7 +1266,10 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
     )
 }
 
-internal fun JsonObject.parsePendingPullRequestReview(viewerLogin: String? = null): com.lithub.android.core.model.PendingPullRequestReview? {
+internal fun JsonObject.parsePendingPullRequestReview(
+    viewerLogin: String? =
+        null,
+): com.lithub.android.core.model.PendingPullRequestReview? {
     val nodes = runCatching {
         this["data"]?.jsonObject
             ?.get("repository")?.jsonObject
@@ -1358,9 +1364,11 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
     val labelName = labelObj?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     val labelColor = labelObj?.get("color")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     val reviewState = this["state"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-    val targetLogin = runCatching { this["assignee"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }.getOrNull()
-        ?: runCatching { this["requested_reviewer"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }.getOrNull()
-        ?: runCatching { this["requested_team"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }.getOrNull()
+    val targetLogin =
+        runCatching { this["assignee"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }.getOrNull()
+            ?: runCatching { this["requested_reviewer"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }
+                .getOrNull()
+            ?: runCatching { this["requested_team"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }.getOrNull()
     val renameObj = runCatching { this["rename"]?.jsonObject }.getOrNull()
     val renameFrom = renameObj?.get("from")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     val renameTo = renameObj?.get("to")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }

@@ -57,10 +57,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -110,7 +110,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -125,10 +124,9 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
@@ -136,19 +134,18 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.RelativeTimeStyle
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.RelativeTimeStyle
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
-import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.litHubFloatingBarContainerColor
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -163,6 +160,7 @@ import com.lithub.android.core.model.NotificationReason
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,9 +181,10 @@ fun InboxScreen(
     },
     onOpenUrl: (url: String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
-    onIssueCommentClick: (owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit = { owner, repo, num, _ ->
-        onIssueClick(owner, repo, num)
-    },
+    onIssueCommentClick: (owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit =
+        { owner, repo, num, _ ->
+            onIssueClick(owner, repo, num)
+        },
     modifier: Modifier = Modifier,
     viewModel: InboxViewModel = hiltViewModel(),
 ) {
@@ -390,7 +389,8 @@ fun InboxScreen(
             stringResource(R.string.inbox_subtitle_done_count, uiState.doneCount)
         }
         else -> when {
-            uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive -> stringResource(R.string.inbox_subtitle_new_items)
+            uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive ->
+                stringResource(R.string.inbox_subtitle_new_items)
             uiState.unreadCount > 0 -> stringResource(R.string.inbox_subtitle_unread_count, uiState.unreadCount)
             else -> stringResource(R.string.inbox_subtitle_all_caught_up)
         }
@@ -478,8 +478,10 @@ fun InboxScreen(
                                             },
                                         ) {
                                             Icon(
-                                                imageVector = if (showSearchBar) LitHubIcons.Close else LitHubIcons.Search,
-                                                contentDescription = if (showSearchBar) "Close search" else "Search notifications",
+                                                imageVector =
+                                                if (showSearchBar) LitHubIcons.Close else LitHubIcons.Search,
+                                                contentDescription =
+                                                if (showSearchBar) "Close search" else "Search notifications",
                                                 tint = if (showSearchBar || uiState.hasSearchQuery) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
@@ -572,7 +574,11 @@ fun InboxScreen(
                 val directSectionTitle = stringResource(R.string.inbox_section_direct)
                 val otherUpdatesSectionTitle = stringResource(R.string.inbox_section_other_updates)
                 val newSectionTitle = stringResource(
-                    if (uiState.selectedFilter == InboxFilter.SAVED) R.string.inbox_section_saved_unread else R.string.inbox_section_new,
+                    if (uiState.selectedFilter == InboxFilter.SAVED) {
+                        R.string.inbox_section_saved_unread
+                    } else {
+                        R.string.inbox_section_new
+                    },
                 )
                 val earlierSectionTitle = when (uiState.selectedFilter) {
                     InboxFilter.DONE -> stringResource(R.string.inbox_section_done)
@@ -587,311 +593,310 @@ fun InboxScreen(
                         bottom = listBottomPadding,
                     ),
                 ) {
-
-                if (!hasNotificationPermission &&
-                    !uiState.notificationPromptDismissed &&
-                    !uiState.isSelectionMode
-                ) {
-                    item(key = "inbox-notification-prompt", contentType = "notification-prompt") {
-                        InboxNotificationPromptBanner(
-                            onEnable = onEnableNotifications,
-                            onDismiss = {
-                                if (hapticFeedbackEnabled) haptics.toggleOff()
-                                viewModel.dismissNotificationPrompt()
-                            },
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                        )
-                    }
-                }
-
-                if (uiState.selectedFilter == InboxFilter.SAVED) {
-                    item(key = "inbox-local-saved-notice", contentType = "notice") {
-                        LocalSavedNoticeBanner(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 8.dp),
-                        )
-                    }
-                }
-
-                val inboxSectionState = when (uiState.loadState) {
-                    is LoadState.Loading -> LitHubLoadableSectionState.LOADING
-                    is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
-                    LoadState.Empty -> LitHubLoadableSectionState.EMPTY
-                    is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
-                    is LoadState.Content -> LitHubLoadableSectionState.CONTENT
-                }
-                val inboxFullError = uiState.loadState as? LoadState.Error
-
-                if (uiState.error != null && inboxFullError == null) {
-                    item(key = "inbox-error-banner", contentType = "banner") {
-                        val localizedError = uiState.loadState.githubErrorOrNull?.asString()
-                            ?: uiState.error?.asString()
-                            ?: uiState.loadState.errorMessageOrNull.orEmpty()
-                        LitHubInlineStatusPill(
-                            message = "Could not refresh inbox · $localizedError",
-                            onRetry = viewModel::refresh,
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                        )
-                    }
-                }
-
-                when (inboxSectionState) {
-                    LitHubLoadableSectionState.LOADING -> {
-                        item(key = "inbox-loading-state", contentType = "loading") {
-                            LitHubListSkeleton(
-                                itemCount = 5,
-                                modifier = Modifier
-                                    .padding(top = 12.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                    }
-                    LitHubLoadableSectionState.ERROR_EMPTY -> {
-                        item(key = "inbox-error-state", contentType = "error") {
-                            LitHubErrorState(
-                                title = "Could not load inbox",
-                                message = inboxFullError?.let {
-                                    it.githubErrorOrNull?.asString() ?: it.message
-                                } ?: uiState.error?.asString().orEmpty(),
-                                retryLabel = stringResource(R.string.inbox_action_retry),
-                                onRetry = viewModel::refresh,
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 16.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                    }
-
-                    LitHubLoadableSectionState.EMPTY -> {
-                        item(key = "inbox-empty-state", contentType = "empty") {
-                            InboxAllClearState(
-                                selectedFilter = uiState.selectedFilter,
-                                searchQuery = uiState.searchQuery,
-                                hasSecondaryFilters = uiState.hasSecondaryFilters,
-                                hasActiveFilters = uiState.hasActiveFilters,
-                                hasOtherNotifications = uiState.totalActiveCount > 0,
-                                hasMorePages = uiState.hasMorePages,
-                                isLoadingMore = uiState.isLoadingMore,
-                                onClearAllFilters = {
-                                    viewModel.clearAllFilters()
-                                    isSearchExpanded = false
+                    if (!hasNotificationPermission &&
+                        !uiState.notificationPromptDismissed &&
+                        !uiState.isSelectionMode
+                    ) {
+                        item(key = "inbox-notification-prompt", contentType = "notification-prompt") {
+                            InboxNotificationPromptBanner(
+                                onEnable = onEnableNotifications,
+                                onDismiss = {
+                                    if (hapticFeedbackEnabled) haptics.toggleOff()
+                                    viewModel.dismissNotificationPrompt()
                                 },
-                                onLoadMore = viewModel::loadMoreNotifications,
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 16.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
                             )
                         }
                     }
 
-                    LitHubLoadableSectionState.CONTENT,
-                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-                    -> {
-                    if (isFocusPartitionActive && focusPartition != null) {
-                    val (directImmutable, otherImmutable) = focusPartition
-
-                    if (directImmutable.isNotEmpty()) {
-                        notificationGroupSection(
-                            sectionKey = "inbox-direct",
-                            title = directSectionTitle,
-                            notifications = directImmutable,
-                            hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                            isMinimalistUi = zenMode.isMinimalistUiActive,
-                            isSelectionMode = uiState.isSelectionMode,
-                            selectedIds = uiState.selectedIds,
-                            onClick = openNotification,
-                            onLongClick = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    haptics.gestureActivate()
-                                }
-                                viewModel.enterSelectionMode(item.id)
-                            },
-                            onMarkRead = { viewModel.markRead(it.id) },
-                            onMarkUnread = { viewModel.markUnread(it.id) },
-                            onMarkDone = viewModel::requestMarkDone,
-                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                            onMute = viewModel::muteThread,
-                            onUnsubscribe = viewModel::requestUnsubscribe,
-                            onToggleSaved = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                }
-                                viewModel.toggleSaved(item.id)
-                            },
-                            onEnterSelection = { viewModel.enterSelectionMode(it.id) },
-                        )
-                    } else if (otherImmutable.isNotEmpty()) {
-                        item(key = "inbox-direct-all-clear", contentType = "focus-all-clear") {
-                            LitHubGroupedCard(
+                    if (uiState.selectedFilter == InboxFilter.SAVED) {
+                        item(key = "inbox-local-saved-notice", contentType = "notice") {
+                            LocalSavedNoticeBanner(
                                 modifier = Modifier
-                                    .padding(top = 14.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.inbox_direct_all_clear),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 8.dp),
+                            )
+                        }
+                    }
+
+                    val inboxSectionState = when (uiState.loadState) {
+                        is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                        is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                        LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                        is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                        is LoadState.Content -> LitHubLoadableSectionState.CONTENT
+                    }
+                    val inboxFullError = uiState.loadState as? LoadState.Error
+
+                    if (uiState.error != null && inboxFullError == null) {
+                        item(key = "inbox-error-banner", contentType = "banner") {
+                            val localizedError = uiState.loadState.githubErrorOrNull?.asString()
+                                ?: uiState.error?.asString()
+                                ?: uiState.loadState.errorMessageOrNull.orEmpty()
+                            LitHubInlineStatusPill(
+                                message = "Could not refresh inbox · $localizedError",
+                                onRetry = viewModel::refresh,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
+                            )
+                        }
+                    }
+
+                    when (inboxSectionState) {
+                        LitHubLoadableSectionState.LOADING -> {
+                            item(key = "inbox-loading-state", contentType = "loading") {
+                                LitHubListSkeleton(
+                                    itemCount = 5,
+                                    modifier = Modifier
+                                        .padding(top = 12.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+                        LitHubLoadableSectionState.ERROR_EMPTY -> {
+                            item(key = "inbox-error-state", contentType = "error") {
+                                LitHubErrorState(
+                                    title = "Could not load inbox",
+                                    message = inboxFullError?.let {
+                                        it.githubErrorOrNull?.asString() ?: it.message
+                                    } ?: uiState.error?.asString().orEmpty(),
+                                    retryLabel = stringResource(R.string.inbox_action_retry),
+                                    onRetry = viewModel::refresh,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 16.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+
+                        LitHubLoadableSectionState.EMPTY -> {
+                            item(key = "inbox-empty-state", contentType = "empty") {
+                                InboxAllClearState(
+                                    selectedFilter = uiState.selectedFilter,
+                                    searchQuery = uiState.searchQuery,
+                                    hasSecondaryFilters = uiState.hasSecondaryFilters,
+                                    hasActiveFilters = uiState.hasActiveFilters,
+                                    hasOtherNotifications = uiState.totalActiveCount > 0,
+                                    hasMorePages = uiState.hasMorePages,
+                                    isLoadingMore = uiState.isLoadingMore,
+                                    onClearAllFilters = {
+                                        viewModel.clearAllFilters()
+                                        isSearchExpanded = false
+                                    },
+                                    onLoadMore = viewModel::loadMoreNotifications,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 16.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+
+                        LitHubLoadableSectionState.CONTENT,
+                        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                        -> {
+                            if (isFocusPartitionActive && focusPartition != null) {
+                                val (directImmutable, otherImmutable) = focusPartition
+
+                                if (directImmutable.isNotEmpty()) {
+                                    notificationGroupSection(
+                                        sectionKey = "inbox-direct",
+                                        title = directSectionTitle,
+                                        notifications = directImmutable,
+                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
+                                        isMinimalistUi = zenMode.isMinimalistUiActive,
+                                        isSelectionMode = uiState.isSelectionMode,
+                                        selectedIds = uiState.selectedIds,
+                                        onClick = openNotification,
+                                        onLongClick = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                haptics.gestureActivate()
+                                            }
+                                            viewModel.enterSelectionMode(item.id)
+                                        },
+                                        onMarkRead = { viewModel.markRead(it.id) },
+                                        onMarkUnread = { viewModel.markUnread(it.id) },
+                                        onMarkDone = viewModel::requestMarkDone,
+                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
+                                        onMute = viewModel::muteThread,
+                                        onUnsubscribe = viewModel::requestUnsubscribe,
+                                        onToggleSaved = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
+                                            }
+                                            viewModel.toggleSaved(item.id)
+                                        },
+                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                    )
+                                } else if (otherImmutable.isNotEmpty()) {
+                                    item(key = "inbox-direct-all-clear", contentType = "focus-all-clear") {
+                                        LitHubGroupedCard(
+                                            modifier = Modifier
+                                                .padding(top = 14.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.inbox_direct_all_clear),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (otherImmutable.isNotEmpty()) {
+                                    item(key = "inbox-other-updates-disclosure", contentType = "zen-disclosure") {
+                                        LitHubZenDisclosureRow(
+                                            label = stringResource(R.string.inbox_other_updates),
+                                            expanded = otherUpdatesExpanded,
+                                            onToggle = { otherUpdatesExpanded = !otherUpdatesExpanded },
+                                            countText = "${otherImmutable.size}",
+                                            modifier = Modifier
+                                                .padding(top = 8.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
+                                        )
+                                    }
+                                    if (otherUpdatesExpanded) {
+                                        notificationGroupSection(
+                                            sectionKey = "inbox-other",
+                                            title = otherUpdatesSectionTitle,
+                                            notifications = otherImmutable,
+                                            hideUnreadCount = zenMode.isHideSocialMetricsActive,
+                                            isMinimalistUi = zenMode.isMinimalistUiActive,
+                                            isSelectionMode = uiState.isSelectionMode,
+                                            selectedIds = uiState.selectedIds,
+                                            onClick = openNotification,
+                                            onLongClick = { item ->
+                                                if (hapticFeedbackEnabled) {
+                                                    haptics.gestureActivate()
+                                                }
+                                                viewModel.enterSelectionMode(item.id)
+                                            },
+                                            onMarkRead = { viewModel.markRead(it.id) },
+                                            onMarkUnread = { viewModel.markUnread(it.id) },
+                                            onMarkDone = viewModel::requestMarkDone,
+                                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
+                                            onMute = viewModel::muteThread,
+                                            onUnsubscribe = viewModel::requestUnsubscribe,
+                                            onToggleSaved = { item ->
+                                                if (hapticFeedbackEnabled) {
+                                                    if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
+                                                }
+                                                viewModel.toggleSaved(item.id)
+                                            },
+                                            onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                        )
+                                    }
+                                }
+                            } else {
+                                if (uiState.newNotifications.isNotEmpty()) {
+                                    notificationGroupSection(
+                                        sectionKey = "inbox-new",
+                                        title = newSectionTitle,
+                                        notifications = uiState.newNotifications,
+                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
+                                        isMinimalistUi = zenMode.isMinimalistUiActive,
+                                        isSelectionMode = uiState.isSelectionMode,
+                                        selectedIds = uiState.selectedIds,
+                                        onClick = openNotification,
+                                        onLongClick = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                haptics.gestureActivate()
+                                            }
+                                            viewModel.enterSelectionMode(item.id)
+                                        },
+                                        onMarkRead = { viewModel.markRead(it.id) },
+                                        onMarkUnread = { viewModel.markUnread(it.id) },
+                                        onMarkDone = viewModel::requestMarkDone,
+                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
+                                        onMute = viewModel::muteThread,
+                                        onUnsubscribe = viewModel::requestUnsubscribe,
+                                        onToggleSaved = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
+                                            }
+                                            viewModel.toggleSaved(item.id)
+                                        },
+                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                    )
+                                }
+
+                                if (uiState.earlierNotifications.isNotEmpty()) {
+                                    notificationGroupSection(
+                                        sectionKey = "inbox-earlier",
+                                        title = earlierSectionTitle,
+                                        notifications = uiState.earlierNotifications,
+                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
+                                        isMinimalistUi = zenMode.isMinimalistUiActive,
+                                        isSelectionMode = uiState.isSelectionMode,
+                                        selectedIds = uiState.selectedIds,
+                                        onClick = openNotification,
+                                        onLongClick = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                haptics.gestureActivate()
+                                            }
+                                            viewModel.enterSelectionMode(item.id)
+                                        },
+                                        onMarkRead = { viewModel.markRead(it.id) },
+                                        onMarkUnread = { viewModel.markUnread(it.id) },
+                                        onMarkDone = viewModel::requestMarkDone,
+                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
+                                        onMute = viewModel::muteThread,
+                                        onUnsubscribe = viewModel::requestUnsubscribe,
+                                        onToggleSaved = { item ->
+                                            if (hapticFeedbackEnabled) {
+                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
+                                            }
+                                            viewModel.toggleSaved(item.id)
+                                        },
+                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                    )
+                                }
+                            }
+
+                            if (!uiState.isLoading) {
+                                inboxPaginationFooter(
+                                    isLoadingMore = uiState.isLoadingMore,
+                                    hasMorePages = uiState.hasMorePages,
+                                    hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage,
+                                    hasVisibleItems = uiState.visibleCount > 0,
+                                    loadMoreError = uiState.loadMoreError,
+                                    onRetry = viewModel::retryLoadMore,
                                 )
                             }
                         }
                     }
-
-                    if (otherImmutable.isNotEmpty()) {
-                        item(key = "inbox-other-updates-disclosure", contentType = "zen-disclosure") {
-                            LitHubZenDisclosureRow(
-                                label = stringResource(R.string.inbox_other_updates),
-                                expanded = otherUpdatesExpanded,
-                                onToggle = { otherUpdatesExpanded = !otherUpdatesExpanded },
-                                countText = "${otherImmutable.size}",
-                                modifier = Modifier
-                                    .padding(top = 8.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
-                            )
-                        }
-                        if (otherUpdatesExpanded) {
-                            notificationGroupSection(
-                                sectionKey = "inbox-other",
-                                title = otherUpdatesSectionTitle,
-                                notifications = otherImmutable,
-                                hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                                isMinimalistUi = zenMode.isMinimalistUiActive,
-                                isSelectionMode = uiState.isSelectionMode,
-                                selectedIds = uiState.selectedIds,
-                                onClick = openNotification,
-                                onLongClick = { item ->
-                                    if (hapticFeedbackEnabled) {
-                                        haptics.gestureActivate()
-                                    }
-                                    viewModel.enterSelectionMode(item.id)
-                                },
-                                onMarkRead = { viewModel.markRead(it.id) },
-                                onMarkUnread = { viewModel.markUnread(it.id) },
-                                onMarkDone = viewModel::requestMarkDone,
-                                onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                                onMute = viewModel::muteThread,
-                                onUnsubscribe = viewModel::requestUnsubscribe,
-                                onToggleSaved = { item ->
-                                    if (hapticFeedbackEnabled) {
-                                        if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                    }
-                                    viewModel.toggleSaved(item.id)
-                                },
-                                onEnterSelection = { viewModel.enterSelectionMode(it.id) },
-                            )
-                        }
-                    }
-                } else {
-                    if (uiState.newNotifications.isNotEmpty()) {
-                        notificationGroupSection(
-                            sectionKey = "inbox-new",
-                            title = newSectionTitle,
-                            notifications = uiState.newNotifications,
-                            hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                            isMinimalistUi = zenMode.isMinimalistUiActive,
-                            isSelectionMode = uiState.isSelectionMode,
-                            selectedIds = uiState.selectedIds,
-                            onClick = openNotification,
-                            onLongClick = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    haptics.gestureActivate()
-                                }
-                                viewModel.enterSelectionMode(item.id)
-                            },
-                            onMarkRead = { viewModel.markRead(it.id) },
-                            onMarkUnread = { viewModel.markUnread(it.id) },
-                            onMarkDone = viewModel::requestMarkDone,
-                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                            onMute = viewModel::muteThread,
-                            onUnsubscribe = viewModel::requestUnsubscribe,
-                            onToggleSaved = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                }
-                                viewModel.toggleSaved(item.id)
-                            },
-                            onEnterSelection = { viewModel.enterSelectionMode(it.id) },
-                        )
-                    }
-
-                    if (uiState.earlierNotifications.isNotEmpty()) {
-                        notificationGroupSection(
-                            sectionKey = "inbox-earlier",
-                            title = earlierSectionTitle,
-                            notifications = uiState.earlierNotifications,
-                            hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                            isMinimalistUi = zenMode.isMinimalistUiActive,
-                            isSelectionMode = uiState.isSelectionMode,
-                            selectedIds = uiState.selectedIds,
-                            onClick = openNotification,
-                            onLongClick = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    haptics.gestureActivate()
-                                }
-                                viewModel.enterSelectionMode(item.id)
-                            },
-                            onMarkRead = { viewModel.markRead(it.id) },
-                            onMarkUnread = { viewModel.markUnread(it.id) },
-                            onMarkDone = viewModel::requestMarkDone,
-                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                            onMute = viewModel::muteThread,
-                            onUnsubscribe = viewModel::requestUnsubscribe,
-                            onToggleSaved = { item ->
-                                if (hapticFeedbackEnabled) {
-                                    if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                }
-                                viewModel.toggleSaved(item.id)
-                            },
-                            onEnterSelection = { viewModel.enterSelectionMode(it.id) },
-                        )
-                    }
-                }
-
-                if (!uiState.isLoading) {
-                    inboxPaginationFooter(
-                        isLoadingMore = uiState.isLoadingMore,
-                        hasMorePages = uiState.hasMorePages,
-                        hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage,
-                        hasVisibleItems = uiState.visibleCount > 0,
-                        loadMoreError = uiState.loadMoreError,
-                        onRetry = viewModel::retryLoadMore,
-                    )
-                }
-                }
                 }
             }
-        }
         }
 
         AnimatedVisibility(
@@ -1005,12 +1010,20 @@ private fun InboxUndoBar(
         PendingInboxActionType.DONE -> Triple(
             LitHubIcons.Check,
             extended.emerald,
-            if (batch.count == 1) stringResource(R.string.inbox_undo_marked_done_one) else stringResource(R.string.inbox_undo_marked_done_many, batch.count),
+            if (batch.count == 1) {
+                stringResource(R.string.inbox_undo_marked_done_one)
+            } else {
+                stringResource(R.string.inbox_undo_marked_done_many, batch.count)
+            },
         )
         PendingInboxActionType.MUTE -> Triple(
             LitHubIcons.NotificationsOff,
             extended.amber,
-            if (batch.count == 1) stringResource(R.string.inbox_undo_muted_one) else stringResource(R.string.inbox_undo_muted_many, batch.count),
+            if (batch.count == 1) {
+                stringResource(R.string.inbox_undo_muted_one)
+            } else {
+                stringResource(R.string.inbox_undo_muted_many, batch.count)
+            },
         )
         PendingInboxActionType.UNSUBSCRIBE -> Triple(
             LitHubIcons.VisibilityOff,
@@ -1183,7 +1196,11 @@ private fun InboxSelectionHeader(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (selectedCount == 0) stringResource(R.string.inbox_select_notifications) else stringResource(R.string.inbox_selected_count, selectedCount),
+                    text = if (selectedCount == 0) {
+                        stringResource(R.string.inbox_select_notifications)
+                    } else {
+                        stringResource(R.string.inbox_selected_count, selectedCount)
+                    },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1193,7 +1210,13 @@ private fun InboxSelectionHeader(
                     onClick = if (allSelected) onClearSelection else onSelectAll,
                 ) {
                     Text(
-                        text = stringResource(if (allSelected) R.string.inbox_action_clear else R.string.inbox_action_select_all),
+                        text = stringResource(
+                            if (allSelected) {
+                                R.string.inbox_action_clear
+                            } else {
+                                R.string.inbox_action_select_all
+                            },
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1331,7 +1354,8 @@ private fun InboxSecondaryFilterRow(
                     onClick = { repoMenuExpanded = true },
                     label = {
                         Text(
-                            text = selectedRepo?.substringAfter('/') ?: stringResource(R.string.inbox_filter_repository),
+                            text = selectedRepo?.substringAfter('/')
+                                ?: stringResource(R.string.inbox_filter_repository),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 160.dp),
@@ -1682,9 +1706,7 @@ private fun LazyListScope.inboxPaginationFooter(
 }
 
 @Composable
-private fun LocalSavedNoticeBanner(
-    modifier: Modifier = Modifier,
-) {
+private fun LocalSavedNoticeBanner(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(0.dp),
@@ -2024,7 +2046,8 @@ internal fun NotificationRowContent(
 
     val reasonLabel = reasonDisplayLabel(item.reason, item.subjectType)
     val subtitle = remember(item.repoFullName, item.subjectType, item.subjectNumber, reasonLabel, isMinimalistUi) {
-        val numberPart = if (!isMinimalistUi && !isRelease && item.subjectNumber != null) "#${item.subjectNumber}" else null
+        val numberPart =
+            if (!isMinimalistUi && !isRelease && item.subjectNumber != null) "#${item.subjectNumber}" else null
         listOfNotNull(
             item.repoFullName.takeIf { it.isNotBlank() },
             numberPart,
@@ -2052,7 +2075,8 @@ internal fun NotificationRowContent(
         if (isSelectionMode) {
             Icon(
                 imageVector = if (isSelected) LitHubIcons.CheckBox else LitHubIcons.CheckBoxOutlineBlank,
-                contentDescription = stringResource(if (isSelected) R.string.inbox_selected_cd else R.string.inbox_not_selected_cd),
+                contentDescription =
+                stringResource(if (isSelected) R.string.inbox_selected_cd else R.string.inbox_not_selected_cd),
                 tint = if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -2133,8 +2157,14 @@ internal fun NotificationRowContent(
 
                 AnimatedVisibility(
                     visible = item.isUnread,
-                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(animationSpec = LitHubMotion.FastFloatSpatialSpec),
-                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(animationSpec = LitHubMotion.FastFloatSpatialSpec),
+                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
+                        animationSpec = LitHubMotion
+                            .FastFloatSpatialSpec,
+                    ),
+                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
+                        animationSpec = LitHubMotion
+                            .FastFloatSpatialSpec,
+                    ),
                 ) {
                     Box(
                         modifier = Modifier
@@ -2217,7 +2247,13 @@ internal fun NotificationRowContent(
                                 )
                             }
                             LitHubDropdownMenuItem(
-                                text = stringResource(if (item.isSaved) R.string.inbox_menu_remove_save else R.string.inbox_menu_save),
+                                text = stringResource(
+                                    if (item.isSaved) {
+                                        R.string.inbox_menu_remove_save
+                                    } else {
+                                        R.string.inbox_menu_save
+                                    },
+                                ),
                                 leadingIcon = if (item.isSaved) {
                                     InboxBookmarkFilledIcon
                                 } else {
@@ -2303,7 +2339,8 @@ private fun InboxBatchActionBar(
             ) {
                 BatchActionItem(
                     icon = if (allSelectedRead) LitHubIcons.NotificationsNone else LitHubIcons.DoneAll,
-                    label = stringResource(if (allSelectedRead) R.string.inbox_batch_unread else R.string.inbox_batch_read),
+                    label =
+                    stringResource(if (allSelectedRead) R.string.inbox_batch_unread else R.string.inbox_batch_read),
                     enabled = actionsEnabled,
                     onClick = if (allSelectedRead) onMarkUnread else onMarkRead,
                 )
@@ -2331,12 +2368,7 @@ private fun InboxBatchActionBar(
 }
 
 @Composable
-private fun BatchActionItem(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
+private fun BatchActionItem(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val contentColor = if (enabled) {
         MaterialTheme.colorScheme.onSurface
     } else {
@@ -2388,8 +2420,9 @@ private fun InboxAllClearState(
             stringResource(R.string.inbox_empty_matching_subtitle)
         selectedFilter == InboxFilter.ALL -> stringResource(R.string.inbox_empty_all_clear_title) to
             stringResource(R.string.inbox_empty_all_subtitle)
-        selectedFilter == InboxFilter.UNREAD -> "All caught up" to
-            "No unread notifications right now."
+        selectedFilter == InboxFilter.UNREAD ->
+            "All caught up" to
+                "No unread notifications right now."
         selectedFilter == InboxFilter.REVIEW -> stringResource(R.string.inbox_empty_all_clear_title) to
             stringResource(R.string.inbox_empty_review_subtitle)
         selectedFilter == InboxFilter.MENTIONS -> stringResource(R.string.inbox_empty_all_clear_title) to
@@ -2444,7 +2477,11 @@ private fun InboxAllClearState(
             Spacer(modifier = Modifier.height(6.dp))
             TextButton(onClick = onClearAllFilters) {
                 Text(
-                    text = if (hasSearch) "Clear search & filters" else stringResource(R.string.inbox_action_clear_filters),
+                    text = if (hasSearch) {
+                        "Clear search & filters"
+                    } else {
+                        stringResource(R.string.inbox_action_clear_filters)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -2460,7 +2497,9 @@ private fun InboxAllClearState(
             }
         }
 
-        if (hasMorePages && !isLoadingMore && hasOtherNotifications && (hasActiveFilters || selectedFilter != InboxFilter.ALL)) {
+        if (hasMorePages && !isLoadingMore && hasOtherNotifications &&
+            (hasActiveFilters || selectedFilter != InboxFilter.ALL)
+        ) {
             TextButton(onClick = onLoadMore) {
                 Text(
                     text = "Load older notifications",
@@ -2555,11 +2594,7 @@ private val InboxBookmarkOutlineIcon: ImageVector by lazy {
 }
 
 @Composable
-private fun InboxNotificationPromptBanner(
-    onEnable: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun InboxNotificationPromptBanner(onEnable: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -2655,19 +2690,16 @@ private fun openInboxNotificationSettings(context: Context): Boolean {
     return launchInboxSettingsIntent(context, detailsIntent)
 }
 
-private fun launchInboxSettingsIntent(context: Context, intent: Intent): Boolean {
-    return try {
-        val targetIntent = if (context is Activity) {
-            intent
-        } else {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(targetIntent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+private fun launchInboxSettingsIntent(context: Context, intent: Intent): Boolean = try {
+    val targetIntent = if (context is Activity) {
+        intent
+    } else {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+    context.startActivity(targetIntent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
-

@@ -2,7 +2,6 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -18,10 +17,11 @@ private val ShortDateSameYearZhFormatter = DateTimeFormatter.ofPattern("M月d日
 private val ShortDateOtherYearZhFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.SIMPLIFIED_CHINESE)
 
 private const val INSTANT_CACHE_MAX_SIZE = 512
-private val parsedInstantCache = object : LinkedHashMap<String, Instant>(128, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Instant>?): Boolean =
-        size > INSTANT_CACHE_MAX_SIZE
-}
+private val parsedInstantCache =
+    object : LinkedHashMap<String, Instant>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Instant>?): Boolean =
+            size > INSTANT_CACHE_MAX_SIZE
+    }
 
 enum class RelativeTimeStyle {
     DEFAULT,
@@ -69,10 +69,7 @@ private fun formatOneDecimal(value: Double): String {
  * automatically updating when the user switches app language.
  */
 @Composable
-fun rememberFormattedRelativeTime(
-    raw: String,
-    style: RelativeTimeStyle = RelativeTimeStyle.DEFAULT,
-): String {
+fun rememberFormattedRelativeTime(raw: String, style: RelativeTimeStyle = RelativeTimeStyle.DEFAULT): String {
     val locale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     return remember(raw, style, locale) {
         formatRelativeTime(raw = raw, locale = locale, style = style)
@@ -145,12 +142,7 @@ fun formatRelativeTime(
     }
 }
 
-private fun formatShortDate(
-    instant: Instant,
-    now: Instant,
-    zoneId: ZoneId,
-    locale: Locale,
-): String {
+private fun formatShortDate(instant: Instant, now: Instant, zoneId: ZoneId, locale: Locale): String {
     val targetDate = instant.atZone(zoneId)
     val nowDate = now.atZone(zoneId)
     val isChinese = locale.language.equals("zh", ignoreCase = true)
@@ -175,28 +167,29 @@ private fun parseIsoInstantOrNull(text: String): Instant? {
     synchronized(parsedInstantCache) {
         parsedInstantCache[text]?.let { return it }
     }
-    val parsed = try {
-        val last = text[text.length - 1]
-        when {
-            last == 'Z' || last == 'z' -> Instant.parse(text)
-            text.indexOf('[') >= 0 -> ZonedDateTime.parse(text).toInstant()
-            else -> OffsetDateTime.parse(text).toInstant()
-        }
-    } catch (_: DateTimeParseException) {
+    val parsed =
         try {
-            Instant.parse(text)
+            val last = text[text.length - 1]
+            when {
+                last == 'Z' || last == 'z' -> Instant.parse(text)
+                text.indexOf('[') >= 0 -> ZonedDateTime.parse(text).toInstant()
+                else -> OffsetDateTime.parse(text).toInstant()
+            }
         } catch (_: DateTimeParseException) {
             try {
-                OffsetDateTime.parse(text).toInstant()
+                Instant.parse(text)
             } catch (_: DateTimeParseException) {
                 try {
-                    ZonedDateTime.parse(text).toInstant()
+                    OffsetDateTime.parse(text).toInstant()
                 } catch (_: DateTimeParseException) {
-                    null
+                    try {
+                        ZonedDateTime.parse(text).toInstant()
+                    } catch (_: DateTimeParseException) {
+                        null
+                    }
                 }
             }
         }
-    }
     if (parsed != null) {
         synchronized(parsedInstantCache) {
             parsedInstantCache[text] = parsed

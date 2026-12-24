@@ -35,7 +35,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LitHubTouchTargetPrimitivesTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -44,7 +43,8 @@ class LitHubTouchTargetPrimitivesTest {
         composeRule.setContent {
             LitHubTheme {
                 Box(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .testTag("compact-target")
                         .litHubMinTouchTarget(),
                 ) {
@@ -53,7 +53,8 @@ class LitHubTouchTargetPrimitivesTest {
             }
         }
 
-        composeRule.onNodeWithTag("compact-target")
+        composeRule
+            .onNodeWithTag("compact-target")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
     }
@@ -121,7 +122,8 @@ class LitHubTouchTargetPrimitivesTest {
                     modifier = Modifier.testTag("inline-action"),
                 ) {
                     Surface(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .testTag("visual-pill")
                             .height(34.dp),
                     ) {
@@ -131,17 +133,24 @@ class LitHubTouchTargetPrimitivesTest {
             }
         }
 
-        composeRule.onNodeWithTag("inline-action")
+        composeRule
+            .onNodeWithTag("inline-action")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
         assertEquals(1, clicks)
 
-        val visualPillHeightPx = composeRule.onNodeWithTag("visual-pill", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot.height
-        val actionHeightPx = composeRule.onNodeWithTag("inline-action")
-            .fetchSemanticsNode().boundsInRoot.height
+        val visualPillHeightPx =
+            composeRule
+                .onNodeWithTag("visual-pill", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot.height
+        val actionHeightPx =
+            composeRule
+                .onNodeWithTag("inline-action")
+                .fetchSemanticsNode()
+                .boundsInRoot.height
         assertTrue(
             "Visual pill ($visualPillHeightPx px) should remain shorter than 48dp touch target ($actionHeightPx px)",
             visualPillHeightPx < actionHeightPx,
@@ -178,12 +187,16 @@ class LitHubTouchTargetPrimitivesTest {
 
         assertFalse(
             "Write and Preview tabs must not overlap",
-            writeNode.fetchSemanticsNode().touchBoundsInRoot
+            writeNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(previewNode.fetchSemanticsNode().touchBoundsInRoot),
         )
         assertFalse(
             "Expand and Send buttons must not overlap",
-            expandNode.fetchSemanticsNode().touchBoundsInRoot
+            expandNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(sendNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 

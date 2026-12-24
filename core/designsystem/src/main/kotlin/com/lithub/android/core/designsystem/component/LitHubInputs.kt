@@ -37,8 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
@@ -71,21 +71,22 @@ fun LitHubFilterChip(
     val colorScheme = MaterialTheme.colorScheme
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
-    val chipBorder = if (contrast == ThemeContrast.STANDARD) {
-        null
-    } else {
-        val strokeWidth = if (contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
-        FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
-            selected = selected,
-            borderColor = extended.cardBorder,
-            selectedBorderColor = colorScheme.primary.copy(alpha = 0.35f),
-            disabledBorderColor = extended.cardBorder.copy(alpha = 0.5f),
-            disabledSelectedBorderColor = colorScheme.primary.copy(alpha = 0.20f),
-            borderWidth = strokeWidth,
-            selectedBorderWidth = strokeWidth,
-        )
-    }
+    val chipBorder =
+        if (contrast == ThemeContrast.STANDARD) {
+            null
+        } else {
+            val strokeWidth = if (contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
+            FilterChipDefaults.filterChipBorder(
+                enabled = enabled,
+                selected = selected,
+                borderColor = extended.cardBorder,
+                selectedBorderColor = colorScheme.primary.copy(alpha = 0.35f),
+                disabledBorderColor = extended.cardBorder.copy(alpha = 0.5f),
+                disabledSelectedBorderColor = colorScheme.primary.copy(alpha = 0.20f),
+                borderWidth = strokeWidth,
+                selectedBorderWidth = strokeWidth,
+            )
+        }
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -95,7 +96,8 @@ fun LitHubFilterChip(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         shape = shape,
-        colors = FilterChipDefaults.filterChipColors(
+        colors =
+        FilterChipDefaults.filterChipColors(
             containerColor = extended.subtlePill,
             labelColor = colorScheme.onSurfaceVariant,
             iconColor = colorScheme.onSurfaceVariant,
@@ -108,7 +110,8 @@ fun LitHubFilterChip(
             disabledLeadingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             disabledTrailingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
         ),
-        elevation = FilterChipDefaults.filterChipElevation(
+        elevation =
+        FilterChipDefaults.filterChipElevation(
             elevation = 0.dp,
             pressedElevation = 0.dp,
             focusedElevation = 0.dp,
@@ -141,7 +144,8 @@ fun LitHubSegmentedControl(
     val activeShadowElevation = if (extended.isDark) 0.dp else 1.dp
 
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .clip(LitHubControlShape)
             .background(extended.segmentedTrack)
@@ -152,7 +156,8 @@ fun LitHubSegmentedControl(
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             Box(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .then(
@@ -165,8 +170,7 @@ fun LitHubSegmentedControl(
                         } else {
                             Modifier
                         },
-                    )
-                    .clip(LitHubControlShape)
+                    ).clip(LitHubControlShape)
                     .then(
                         if (selected) {
                             Modifier
@@ -175,8 +179,7 @@ fun LitHubSegmentedControl(
                         } else {
                             Modifier
                         },
-                    )
-                    .selectable(
+                    ).selectable(
                         selected = selected,
                         role = Role.Tab,
                         onClick = {
@@ -185,16 +188,17 @@ fun LitHubSegmentedControl(
                                 onSelect(index)
                             }
                         },
-                    )
-                    .padding(vertical = 8.dp, horizontal = 10.dp),
+                    ).padding(vertical = 8.dp, horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    style =
+                    MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                    color = if (selected) {
+                    color =
+                    if (selected) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,11 +243,12 @@ fun LitHubOutlinedTextField(
     val colorScheme = MaterialTheme.colorScheme
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
-    val unfocusedBorder = if (contrast == ThemeContrast.STANDARD) {
-        Color.Transparent
-    } else {
-        extended.cardBorder
-    }
+    val unfocusedBorder =
+        if (contrast == ThemeContrast.STANDARD) {
+            Color.Transparent
+        } else {
+            extended.cardBorder
+        }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -267,7 +272,8 @@ fun LitHubOutlinedTextField(
         minLines = minLines,
         interactionSource = interactionSource,
         shape = shape,
-        colors = OutlinedTextFieldDefaults.colors(
+        colors =
+        OutlinedTextFieldDefaults.colors(
             focusedContainerColor = extended.codeWell,
             unfocusedContainerColor = extended.codeWell,
             disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
@@ -327,7 +333,8 @@ fun LitHubTopAppBar(
         navigationIcon = navigationIcon,
         actions = actions,
         windowInsets = windowInsets,
-        colors = TopAppBarDefaults.topAppBarColors(
+        colors =
+        TopAppBarDefaults.topAppBarColors(
             containerColor = colorScheme.background,
             scrolledContainerColor = colorScheme.background,
             navigationIconContentColor = colorScheme.onSurface,

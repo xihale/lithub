@@ -405,8 +405,7 @@ class UnsavedChangesGuardViewModelTest {
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
     ) : LitHubRepository by unimplementedRepo {
-        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> =
-            flowOf(diffFiles)
+        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(diffFiles)
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
@@ -417,10 +416,8 @@ class UnsavedChangesGuardViewModelTest {
             PagedResult(items = diffFiles, page = page, hasNextPage = false),
         )
 
-        override suspend fun getPullRequestCommits(
-            repoFullName: String,
-            prNumber: Int,
-        ): Result<List<CommitSummary>> = Result.success(emptyList())
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
+            Result.success(emptyList())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -441,11 +438,9 @@ class UnsavedChangesGuardViewModelTest {
         ): Result<PrReviewThread> = createThreadDeferred?.await()
             ?: Result.success(PullRequestReviewThread(threadId = "t1", isResolved = false, path = path, line = line))
 
-        override suspend fun replyToReviewThread(
-            threadId: String,
-            body: String,
-        ): Result<PrReviewThreadComment> = replyThreadDeferred?.await()
-            ?: Result.success(PrReviewThreadComment(id = "r1", body = body))
+        override suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> =
+            replyThreadDeferred?.await()
+                ?: Result.success(PrReviewThreadComment(id = "r1", body = body))
 
         override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
@@ -488,11 +483,9 @@ class UnsavedChangesGuardViewModelTest {
                 ),
             )
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(prDetail)
+        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
-            prDetail
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
 
         override suspend fun getPullRequestReviews(
             owner: String,

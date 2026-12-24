@@ -19,19 +19,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 internal fun isSystemAnimatorScaleDisabled(animatorDurationScale: Float): Boolean =
     animatorDurationScale.isFinite() && animatorDurationScale <= 0f
 
-internal fun resolveEffectiveReducedMotion(
-    inAppReducedMotion: Boolean,
-    systemAnimatorScaleZero: Boolean,
-): Boolean = inAppReducedMotion || systemAnimatorScaleZero
+internal fun resolveEffectiveReducedMotion(inAppReducedMotion: Boolean, systemAnimatorScaleZero: Boolean): Boolean =
+    inAppReducedMotion || systemAnimatorScaleZero
 
 internal fun readSystemAnimatorScaleZero(contentResolver: ContentResolver): Boolean {
-    val scale = runCatching {
-        Settings.Global.getFloat(
-            contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        )
-    }.getOrDefault(1f)
+    val scale =
+        runCatching {
+            Settings.Global.getFloat(
+                contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f)
     return isSystemAnimatorScaleDisabled(scale)
 }
 
@@ -48,22 +47,24 @@ internal fun rememberSystemAnimatorScaleZero(): Boolean {
         val refresh = {
             systemAnimatorScaleZero = readSystemAnimatorScaleZero(contentResolver)
         }
-        val contentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                refresh()
+        val contentObserver =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    refresh()
+                }
             }
-        }
         val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
         if (uri != null) {
             runCatching {
                 contentResolver.registerContentObserver(uri, false, contentObserver)
             }
         }
-        val lifecycleObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                refresh()
+        val lifecycleObserver =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    refresh()
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         refresh()
 

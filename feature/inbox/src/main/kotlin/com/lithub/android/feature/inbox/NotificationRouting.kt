@@ -3,44 +3,21 @@ package com.lithub.android.feature.inbox
 import com.lithub.android.core.model.NotificationItem
 
 sealed interface NotificationDestination {
-    data class PullRequest(
-        val repoFullName: String,
-        val number: Int,
-        val targetCommentId: Long? = null,
-    ) : NotificationDestination
+    data class PullRequest(val repoFullName: String, val number: Int, val targetCommentId: Long? = null) :
+        NotificationDestination
 
-    data class Issue(
-        val owner: String,
-        val repo: String,
-        val number: Int,
-        val targetCommentId: Long? = null,
-    ) : NotificationDestination
+    data class Issue(val owner: String, val repo: String, val number: Int, val targetCommentId: Long? = null) :
+        NotificationDestination
 
-    data class Release(
-        val owner: String,
-        val repo: String,
-        val releaseId: Long? = null,
-    ) : NotificationDestination
+    data class Release(val owner: String, val repo: String, val releaseId: Long? = null) : NotificationDestination
 
-    data class Commit(
-        val owner: String,
-        val repo: String,
-        val sha: String,
-    ) : NotificationDestination
+    data class Commit(val owner: String, val repo: String, val sha: String) : NotificationDestination
 
-    data class Actions(
-        val owner: String,
-        val repo: String,
-    ) : NotificationDestination
+    data class Actions(val owner: String, val repo: String) : NotificationDestination
 
-    data class ExternalUrl(
-        val url: String,
-    ) : NotificationDestination
+    data class ExternalUrl(val url: String) : NotificationDestination
 
-    data class Repository(
-        val owner: String,
-        val repo: String,
-    ) : NotificationDestination
+    data class Repository(val owner: String, val repo: String) : NotificationDestination
 }
 
 private val ISSUE_COMMENT_ID_REGEX = Regex("""/issues/comments/(\d+)(?:[/?#]|$)""")
@@ -60,7 +37,12 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
 
     return when {
         item.subjectType.equals("PullRequest", ignoreCase = true) -> {
-            val number = item.subjectNumber ?: PR_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()
+            val number =
+                item.subjectNumber ?: PR_NUMBER_REGEX
+                    .find(subjectUrl)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toIntOrNull()
             if (number != null && number > 0) {
                 NotificationDestination.PullRequest(
                     repoFullName = item.repoFullName,
@@ -73,7 +55,12 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
         }
 
         item.subjectType.equals("Issue", ignoreCase = true) -> {
-            val number = item.subjectNumber ?: ISSUE_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()
+            val number =
+                item.subjectNumber ?: ISSUE_NUMBER_REGEX
+                    .find(subjectUrl)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toIntOrNull()
             if (number != null && number > 0) {
                 NotificationDestination.Issue(
                     owner = owner,
@@ -87,8 +74,13 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
         }
 
         item.subjectType.equals("Release", ignoreCase = true) -> {
-            val releaseId = RELEASE_ID_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toLongOrNull()
-                ?: item.subjectNumber?.takeIf { it > 0 }?.toLong()
+            val releaseId =
+                RELEASE_ID_REGEX
+                    .find(subjectUrl)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toLongOrNull()
+                    ?: item.subjectNumber?.takeIf { it > 0 }?.toLong()
             NotificationDestination.Release(
                 owner = owner,
                 repo = repo,
@@ -110,7 +102,12 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
         }
 
         item.subjectType.equals("Discussion", ignoreCase = true) -> {
-            val number = item.subjectNumber ?: DISCUSSION_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()
+            val number =
+                item.subjectNumber ?: DISCUSSION_NUMBER_REGEX
+                    .find(subjectUrl)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toIntOrNull()
             if (number != null && number > 0) {
                 NotificationDestination.ExternalUrl(
                     url = "https://github.com/$owner/$repo/discussions/$number",
@@ -127,5 +124,10 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
 internal fun parseIssueCommentId(commentUrl: String?): Long? {
     val clean = commentUrl?.trim().orEmpty()
     if (clean.isEmpty()) return null
-    return ISSUE_COMMENT_ID_REGEX.find(clean)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+    return ISSUE_COMMENT_ID_REGEX
+        .find(clean)
+        ?.groupValues
+        ?.get(1)
+        ?.toLongOrNull()
+        ?.takeIf { it > 0L }
 }

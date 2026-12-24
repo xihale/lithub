@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DetailTimelineHelpersTest {
-
     private fun comment(
         id: String,
         databaseId: Long = id.toLongOrNull() ?: 0L,
@@ -22,11 +21,7 @@ class DetailTimelineHelpersTest {
         databaseId = databaseId,
     )
 
-    private fun event(
-        id: String,
-        type: String,
-        body: String = "",
-    ) = PrTimelineEvent(
+    private fun event(id: String, type: String, body: String = "") = PrTimelineEvent(
         id = id,
         eventType = type,
         actorLogin = "alice",
@@ -36,12 +31,13 @@ class DetailTimelineHelpersTest {
 
     @Test
     fun partitionDetailTimeline_emptyInputs_returnsEmptyCollections() {
-        val partition = partitionDetailTimeline(
-            timelineEvents = emptyList(),
-            comments = emptyList(),
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = false,
-        )
+        val partition =
+            partitionDetailTimeline(
+                timelineEvents = emptyList(),
+                comments = emptyList(),
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = false,
+            )
 
         assertTrue(partition.commentsById.isEmpty())
         assertTrue(partition.commentsByDbId.isEmpty())
@@ -54,62 +50,69 @@ class DetailTimelineHelpersTest {
 
     @Test
     fun partitionDetailTimeline_dedupeClosedAfterMerged_filtersOnlyWhenEnabled() {
-        val events = listOf(
-            event("1", "closed"),
-            event("2", "reopened"),
-            event("3", "merged"),
-            event("4", "closed"),
-            event("5", "unsupported_custom_event"),
-        )
+        val events =
+            listOf(
+                event("1", "closed"),
+                event("2", "reopened"),
+                event("3", "merged"),
+                event("4", "closed"),
+                event("5", "unsupported_custom_event"),
+            )
 
-        val prPartition = partitionDetailTimeline(
-            timelineEvents = events,
-            comments = emptyList(),
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = true,
-        )
+        val prPartition =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = emptyList(),
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = true,
+            )
         assertEquals(listOf("1", "2", "3"), prPartition.displayEvents.map { it.id })
 
-        val issuePartition = partitionDetailTimeline(
-            timelineEvents = events,
-            comments = emptyList(),
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = false,
-        )
+        val issuePartition =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = emptyList(),
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = false,
+            )
         assertEquals(listOf("1", "2", "3", "4"), issuePartition.displayEvents.map { it.id })
     }
 
     @Test
     fun partitionDetailTimeline_lowSignalAndUnmatchedComments_partitionedCorrectly() {
-        val comments = listOf(
-            comment(id = "node-1", databaseId = 101L),
-            comment(id = "node-2", databaseId = 202L),
-            comment(id = "node-3", databaseId = 303L),
-        )
-        val events = listOf(
-            event("node-1", "commented"),
-            event("ev-label", "labeled"),
-            event("202", "commented"),
-            event("ev-assign", "assigned"),
-        )
+        val comments =
+            listOf(
+                comment(id = "node-1", databaseId = 101L),
+                comment(id = "node-2", databaseId = 202L),
+                comment(id = "node-3", databaseId = 303L),
+            )
+        val events =
+            listOf(
+                event("node-1", "commented"),
+                event("ev-label", "labeled"),
+                event("202", "commented"),
+                event("ev-assign", "assigned"),
+            )
 
-        val collapsed = partitionDetailTimeline(
-            timelineEvents = events,
-            comments = comments,
-            collapseLowSignal = true,
-            dedupeClosedAfterMerged = true,
-        )
+        val collapsed =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = comments,
+                collapseLowSignal = true,
+                dedupeClosedAfterMerged = true,
+            )
         assertEquals(listOf("node-1", "202"), collapsed.primaryEvents.map { it.id })
         assertEquals(listOf("ev-label", "ev-assign"), collapsed.lowSignalEvents.map { it.id })
         assertEquals(setOf("node-1", "202"), collapsed.commentedEventIds)
         assertEquals(listOf("node-3"), collapsed.unmatchedComments.map { it.id })
 
-        val expanded = partitionDetailTimeline(
-            timelineEvents = events,
-            comments = comments,
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = false,
-        )
+        val expanded =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = comments,
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = false,
+            )
         assertEquals(4, expanded.primaryEvents.size)
         assertTrue(expanded.lowSignalEvents.isEmpty())
         assertEquals(listOf("node-3"), expanded.unmatchedComments.map { it.id })
@@ -118,33 +121,61 @@ class DetailTimelineHelpersTest {
     @Test
     fun calculateTargetCommentOffsetFromEnd_invalidTarget_returnsNull() {
         val comments = listOf(comment("100", 100L))
-        val partition = partitionDetailTimeline(emptyList(), comments, collapseLowSignal = false, dedupeClosedAfterMerged = false)
+        val partition =
+            partitionDetailTimeline(emptyList(), comments, collapseLowSignal = false, dedupeClosedAfterMerged = false)
 
-        assertNull(calculateTargetCommentOffsetFromEnd(null, partition, comments, useTimelineBranch = false, timelineEventsExpanded = false))
-        assertNull(calculateTargetCommentOffsetFromEnd(0L, partition, comments, useTimelineBranch = false, timelineEventsExpanded = false))
-        assertNull(calculateTargetCommentOffsetFromEnd(-5L, partition, comments, useTimelineBranch = false, timelineEventsExpanded = false))
+        assertNull(
+            calculateTargetCommentOffsetFromEnd(
+                null,
+                partition,
+                comments,
+                useTimelineBranch = false,
+                timelineEventsExpanded = false,
+            ),
+        )
+        assertNull(
+            calculateTargetCommentOffsetFromEnd(
+                0L,
+                partition,
+                comments,
+                useTimelineBranch = false,
+                timelineEventsExpanded = false,
+            ),
+        )
+        assertNull(
+            calculateTargetCommentOffsetFromEnd(
+                -5L,
+                partition,
+                comments,
+                useTimelineBranch = false,
+                timelineEventsExpanded = false,
+            ),
+        )
     }
 
     @Test
     fun calculateTargetCommentOffsetFromEnd_timelineBranch_accountsForLowSignalAndUnmatched() {
-        val comments = listOf(
-            comment(id = "node-1", databaseId = 101L),
-            comment(id = "node-2", databaseId = 202L),
-            comment(id = "node-3", databaseId = 303L),
-        )
-        val events = listOf(
-            event("ev-commit", "committed"),
-            event("node-1", "commented"),
-            event("ev-label", "labeled"),
-            event("ev-assign", "assigned"),
-            event("202", "commented"),
-        )
-        val partition = partitionDetailTimeline(
-            timelineEvents = events,
-            comments = comments,
-            collapseLowSignal = true,
-            dedupeClosedAfterMerged = true,
-        )
+        val comments =
+            listOf(
+                comment(id = "node-1", databaseId = 101L),
+                comment(id = "node-2", databaseId = 202L),
+                comment(id = "node-3", databaseId = 303L),
+            )
+        val events =
+            listOf(
+                event("ev-commit", "committed"),
+                event("node-1", "commented"),
+                event("ev-label", "labeled"),
+                event("ev-assign", "assigned"),
+                event("202", "commented"),
+            )
+        val partition =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = comments,
+                collapseLowSignal = true,
+                dedupeClosedAfterMerged = true,
+            )
         // primaryEvents = [ev-commit (0), node-1 (1), 202 (2)] (size 3)
         // lowSignalEvents = [ev-label, ev-assign] (size 2)
         // unmatchedComments = [node-3 (0)] (size 1)
@@ -202,18 +233,21 @@ class DetailTimelineHelpersTest {
     @Test
     fun calculateTargetCommentOffsetFromEnd_useTimelineBranchDivergence_preserved() {
         // Timeline contains only an unsupported event:
-        // raw timelineEvents.isNotEmpty() == true (PR branch), while displayEvents.isNotEmpty() == false (Issue branch).
+        // raw timelineEvents.isNotEmpty() == true (PR branch), while displayEvents.isNotEmpty() == false (Issue
+        // branch).
         val rawEvents = listOf(event("u1", "unsupported_event"))
-        val comments = listOf(
-            comment(id = "10", databaseId = 10L),
-            comment(id = "20", databaseId = 20L),
-        )
-        val partition = partitionDetailTimeline(
-            timelineEvents = rawEvents,
-            comments = comments,
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = true,
-        )
+        val comments =
+            listOf(
+                comment(id = "10", databaseId = 10L),
+                comment(id = "20", databaseId = 20L),
+            )
+        val partition =
+            partitionDetailTimeline(
+                timelineEvents = rawEvents,
+                comments = comments,
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = true,
+            )
         assertTrue(partition.displayEvents.isEmpty())
         assertEquals(2, partition.unmatchedComments.size)
 

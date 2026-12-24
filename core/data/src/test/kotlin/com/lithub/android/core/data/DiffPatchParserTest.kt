@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiffPatchParserTest {
-
     @Test
     fun `null empty and blank patches return empty hunks`() {
         assertTrue(parseUnifiedDiffPatch(null).isEmpty())
@@ -17,7 +16,8 @@ class DiffPatchParserTest {
 
     @Test
     fun `parses single hunk with context deletions additions and line numbers`() {
-        val patch = """
+        val patch =
+            """
             @@ -10,5 +10,6 @@ fun greet(name: String) {
              val prefix = "Hello"
             -println(prefix)
@@ -25,7 +25,7 @@ class DiffPatchParserTest {
             +println(message)
              return
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val hunks = parseUnifiedDiffPatch(patch)
         assertEquals(1, hunks.size)
@@ -67,7 +67,8 @@ class DiffPatchParserTest {
 
     @Test
     fun `parses multiple hunks and resets line numbers per hunk header`() {
-        val patch = """
+        val patch =
+            """
             @@ -1,3 +1,3 @@
              import kotlin.io
             -val a = 1
@@ -77,7 +78,7 @@ class DiffPatchParserTest {
              fun bar() {}
             +fun baz() {}
              // end
-        """.trimIndent()
+            """.trimIndent()
 
         val hunks = parseUnifiedDiffPatch(patch)
         assertEquals(2, hunks.size)
@@ -100,13 +101,14 @@ class DiffPatchParserTest {
 
     @Test
     fun `ignores no newline at end of file marker and handles single-line hunk headers`() {
-        val patch = """
+        val patch =
+            """
             @@ -1 +1 @@
             -old
             \ No newline at end of file
             +new
             \ No newline at end of file
-        """.trimIndent()
+            """.trimIndent()
 
         val hunks = parseUnifiedDiffPatch(patch)
         assertEquals(1, hunks.size)
@@ -126,11 +128,12 @@ class DiffPatchParserTest {
 
     @Test
     fun `handles newly added file patch with zero old lines`() {
-        val patch = """
+        val patch =
+            """
             @@ -0,0 +1,2 @@
             +line one
             +line two
-        """.trimIndent()
+            """.trimIndent()
 
         val hunks = parseUnifiedDiffPatch(patch)
         assertEquals(1, hunks.size)

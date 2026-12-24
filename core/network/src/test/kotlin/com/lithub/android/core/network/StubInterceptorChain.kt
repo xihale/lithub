@@ -20,12 +20,19 @@ import javax.net.ssl.X509TrustManager
 
 internal abstract class StubInterceptorChain : Interceptor.Chain {
     override fun connection(): Connection? = null
+
     override fun call(): Call = throw UnsupportedOperationException()
+
     override fun connectTimeoutMillis(): Int = 10_000
+
     override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+
     override fun readTimeoutMillis(): Int = 10_000
+
     override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+
     override fun writeTimeoutMillis(): Int = 10_000
+
     override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
 
     override val followSslRedirects: Boolean get() = true
@@ -47,19 +54,31 @@ internal abstract class StubInterceptorChain : Interceptor.Chain {
     override val eventListener: EventListener get() = EventListener.NONE
 
     override fun withDns(dns: Dns): Interceptor.Chain = this
+
     override fun withSocketFactory(socketFactory: SocketFactory): Interceptor.Chain = this
+
     override fun withRetryOnConnectionFailure(retryOnConnectionFailure: Boolean): Interceptor.Chain = this
+
     override fun withAuthenticator(authenticator: Authenticator): Interceptor.Chain = this
+
     override fun withCookieJar(cookieJar: CookieJar): Interceptor.Chain = this
+
     override fun withCache(cache: Cache?): Interceptor.Chain = this
+
     override fun withProxy(proxy: Proxy?): Interceptor.Chain = this
+
     override fun withProxySelector(proxySelector: ProxySelector): Interceptor.Chain = this
+
     override fun withProxyAuthenticator(proxyAuthenticator: Authenticator): Interceptor.Chain = this
+
     override fun withSslSocketFactory(
         sslSocketFactory: SSLSocketFactory?,
         x509TrustManager: X509TrustManager?,
     ): Interceptor.Chain = this
+
     override fun withHostnameVerifier(hostnameVerifier: HostnameVerifier): Interceptor.Chain = this
+
     override fun withCertificatePinner(certificatePinner: CertificatePinner): Interceptor.Chain = this
+
     override fun withConnectionPool(connectionPool: ConnectionPool): Interceptor.Chain = this
 }

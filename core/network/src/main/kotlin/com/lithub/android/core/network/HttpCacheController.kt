@@ -16,9 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Coordinates OkHttp disk cache lifecycle, explicit force-refresh scopes,
  * and targeted URL eviction after write mutations.
  */
-class HttpCacheController(
-    private val cacheProvider: () -> Cache?,
-) {
+class HttpCacheController(private val cacheProvider: () -> Cache?) {
     constructor(httpCache: Cache? = null) : this(cacheProvider = { httpCache })
 
     private val forceRefreshDepth = AtomicInteger(0)
@@ -79,44 +77,47 @@ class HttpCacheController(
  *    so OkHttp revalidates with GitHub via conditional `ETag`/`If-None-Match` (304 is free).
  * 2. Falls back to stale HTTP disk cache (up to 7 days) when offline or a network IOException occurs.
  */
-class HttpCachePolicyInterceptor(
-    private val controller: HttpCacheController,
-) : Interceptor {
-
+class HttpCachePolicyInterceptor(private val controller: HttpCacheController) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         if (!original.method.equals("GET", ignoreCase = true)) {
             return chain.proceed(original)
         }
 
-        val request = if (controller.isForceRefreshActive && original.header("Cache-Control") == null) {
-            original.newBuilder()
-                .cacheControl(REVALIDATE_CACHE_CONTROL)
-                .build()
-        } else {
-            original
-        }
+        val request =
+            if (controller.isForceRefreshActive && original.header("Cache-Control") == null) {
+                original
+                    .newBuilder()
+                    .cacheControl(REVALIDATE_CACHE_CONTROL)
+                    .build()
+            } else {
+                original
+            }
 
-        val response = try {
-            chain.proceed(request)
-        } catch (ioe: IOException) {
-            if (request.cacheControl.onlyIfCached) {
-                throw ioe
+        val response =
+            try {
+                chain.proceed(request)
+            } catch (ioe: IOException) {
+                if (request.cacheControl.onlyIfCached) {
+                    throw ioe
+                }
+                val offlineRequest =
+                    original
+                        .newBuilder()
+                        .cacheControl(OFFLINE_STALE_CACHE_CONTROL)
+                        .build()
+                val cachedResponse =
+                    try {
+                        chain.proceed(offlineRequest)
+                    } catch (_: IOException) {
+                        throw ioe
+                    }
+                if (cachedResponse.code == HTTP_GATEWAY_TIMEOUT) {
+                    cachedResponse.close()
+                    throw ioe
+                }
+                cachedResponse
             }
-            val offlineRequest = original.newBuilder()
-                .cacheControl(OFFLINE_STALE_CACHE_CONTROL)
-                .build()
-            val cachedResponse = try {
-                chain.proceed(offlineRequest)
-            } catch (_: IOException) {
-                throw ioe
-            }
-            if (cachedResponse.code == HTTP_GATEWAY_TIMEOUT) {
-                cachedResponse.close()
-                throw ioe
-            }
-            cachedResponse
-        }
         return rewriteImmutableAssetCacheControl(original, response)
     }
 
@@ -126,14 +127,17 @@ class HttpCachePolicyInterceptor(
         if (response.header("Cache-Control") == IMMUTABLE_CACHE_CONTROL) return response
         if (request.header("Authorization") != null) return response
 
-        val responseDirectives = response.headers("Cache-Control")
-            .flatMap { it.split(',') }
-            .map { it.trim().substringBefore('=').lowercase(Locale.ROOT) }
+        val responseDirectives =
+            response
+                .headers("Cache-Control")
+                .flatMap { it.split(',') }
+                .map { it.trim().substringBefore('=').lowercase(Locale.ROOT) }
         if ("private" in responseDirectives || "no-store" in responseDirectives) return response
 
         if (!isClearlyImmutableAssetUrl(request.url)) return response
 
-        return response.newBuilder()
+        return response
+            .newBuilder()
             .header("Cache-Control", IMMUTABLE_CACHE_CONTROL)
             .removeHeader("Pragma")
             .build()
@@ -141,9 +145,10 @@ class HttpCachePolicyInterceptor(
 
     private fun isClearlyImmutableAssetUrl(url: HttpUrl): Boolean {
         val host = url.host.lowercase(Locale.ROOT)
-        val hasSensitiveQuery = url.queryParameterNames.any { name ->
-            name.lowercase(Locale.ROOT) in SENSITIVE_QUERY_PARAMS
-        }
+        val hasSensitiveQuery =
+            url.queryParameterNames.any { name ->
+                name.lowercase(Locale.ROOT) in SENSITIVE_QUERY_PARAMS
+            }
         if (hasSensitiveQuery) return false
 
         return when (host) {
@@ -154,35 +159,41 @@ class HttpCachePolicyInterceptor(
             "codeload.github.com" -> url.pathSegments.any { isFullCommitSha(it) }
             "avatars.githubusercontent.com" -> {
                 val segments = url.pathSegments
-                segments.size >= 2 && segments[0] == "u" &&
-                    segments[1].isNotEmpty() && segments[1].all { it.isDigit() }
+                segments.size >= 2 &&
+                    segments[0] == "u" &&
+                    segments[1].isNotEmpty() &&
+                    segments[1].all { it.isDigit() }
             }
             else -> false
         }
     }
 
-    private fun isFullCommitSha(segment: String): Boolean =
-        (segment.length == 40 || segment.length == 64) &&
-            segment.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    private fun isFullCommitSha(segment: String): Boolean = (segment.length == 40 || segment.length == 64) &&
+        segment.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
     private companion object {
         private const val HTTP_OK = 200
         private const val HTTP_GATEWAY_TIMEOUT = 504
         private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
-        private val SENSITIVE_QUERY_PARAMS = setOf(
-            "token",
-            "access_token",
-            "sig",
-            "signature",
-            "x-amz-signature",
-            "x-amz-credential",
-        )
-        private val REVALIDATE_CACHE_CONTROL = CacheControl.Builder()
-            .noCache()
-            .build()
-        private val OFFLINE_STALE_CACHE_CONTROL = CacheControl.Builder()
-            .onlyIfCached()
-            .maxStale(7, TimeUnit.DAYS)
-            .build()
+        private val SENSITIVE_QUERY_PARAMS =
+            setOf(
+                "token",
+                "access_token",
+                "sig",
+                "signature",
+                "x-amz-signature",
+                "x-amz-credential",
+            )
+        private val REVALIDATE_CACHE_CONTROL =
+            CacheControl
+                .Builder()
+                .noCache()
+                .build()
+        private val OFFLINE_STALE_CACHE_CONTROL =
+            CacheControl
+                .Builder()
+                .onlyIfCached()
+                .maxStale(7, TimeUnit.DAYS)
+                .build()
     }
 }
