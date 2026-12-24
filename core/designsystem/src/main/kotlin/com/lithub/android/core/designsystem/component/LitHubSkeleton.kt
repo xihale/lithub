@@ -162,6 +162,7 @@ fun LitHubShimmerBox(
 fun LitHubListSkeleton(
     itemCount: Int = 5,
     modifier: Modifier = Modifier,
+    showDividers: Boolean = true,
 ) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
@@ -195,7 +196,7 @@ fun LitHubListSkeleton(
                         )
                     }
                 }
-                if (index < itemCount - 1) {
+                if (showDividers && index < itemCount - 1) {
                     LitHubHairlineDivider(startIndent = 62.dp, endIndent = 16.dp)
                 }
             }
@@ -748,58 +749,4 @@ fun resolveLoadableSectionState(
     !errorMessage.isNullOrBlank() -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
     isEmpty -> LitHubLoadableSectionState.EMPTY
     else -> LitHubLoadableSectionState.CONTENT
-}
-
-/**
- * Shared state container enforcing mutual exclusion between loading, empty-with-error
- * ([LitHubErrorState]), cached-with-error ([LitHubSyncErrorBanner] plus content),
- * genuine empty ([LitHubEmptyState]), and normal content.
- */
-@Composable
-fun LitHubLoadableSection(
-    isLoading: Boolean,
-    isEmpty: Boolean,
-    errorMessage: String?,
-    onRetry: (() -> Unit)? = null,
-    errorTitle: String = "Something went wrong",
-    bannerTitle: String = "Sync failed",
-    retryLabel: String = "Retry",
-    modifier: Modifier = Modifier,
-    loadingContent: @Composable () -> Unit,
-    emptyContent: @Composable () -> Unit,
-    errorContent: @Composable (message: String) -> Unit = { message ->
-        LitHubErrorState(
-            title = errorTitle,
-            message = message,
-            retryLabel = retryLabel,
-            onRetry = onRetry,
-        )
-    },
-    errorBannerContent: @Composable (message: String) -> Unit = { message ->
-        LitHubSyncErrorBanner(
-            title = bannerTitle,
-            message = message,
-            retryLabel = retryLabel,
-            onRetry = onRetry,
-        )
-    },
-    content: @Composable () -> Unit,
-) {
-    val state = resolveLoadableSectionState(
-        isLoading = isLoading,
-        isEmpty = isEmpty,
-        errorMessage = errorMessage,
-    )
-    Column(modifier = modifier) {
-        when (state) {
-            LitHubLoadableSectionState.LOADING -> loadingContent()
-            LitHubLoadableSectionState.ERROR_EMPTY -> errorContent(errorMessage.orEmpty())
-            LitHubLoadableSectionState.CONTENT_WITH_ERROR -> {
-                errorBannerContent(errorMessage.orEmpty())
-                content()
-            }
-            LitHubLoadableSectionState.EMPTY -> emptyContent()
-            LitHubLoadableSectionState.CONTENT -> content()
-        }
-    }
 }

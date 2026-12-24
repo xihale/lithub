@@ -46,6 +46,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -366,7 +367,7 @@ fun UserProfileScreen(
                             UserProfileHeroSkeleton()
                         }
                         item(key = "list_skeleton") {
-                            UserProfileListSkeleton(itemCount = 5)
+                            LitHubListSkeleton(itemCount = 5, showDividers = false)
                         }
                     }
                 }
