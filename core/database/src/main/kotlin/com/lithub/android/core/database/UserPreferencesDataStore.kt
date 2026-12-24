@@ -59,7 +59,6 @@ internal data class DecodeObservers(
     val onDecodeTrackedItemsMap: () -> Unit = {},
     val onDecodeManualTrackedItems: () -> Unit = {},
     val onDecodeWatchedRepos: () -> Unit = {},
-    val onDecodeContributionCalendar: () -> Unit = {},
 )
 
 @Singleton
@@ -719,18 +718,6 @@ class UserPreferencesDataStore internal constructor(
             prefs[Keys.ZEN_FOCUS_FILTERING] = enabled
         }
     }
-
-    val accessTokenFlow: Flow<String?> = dataStore.data
-        .map { prefs -> prefs[Keys.ENCRYPTED_ACCESS_TOKEN] }
-        .distinctUntilChanged()
-        .map { encrypted ->
-            if (!encrypted.isNullOrBlank()) {
-                tokenCrypto.decrypt(encrypted, PURPOSE_ACCESS_TOKEN)
-            } else {
-                null
-            }
-        }
-        .distinctUntilChanged()
 
     override val oauthClientIdFlow: Flow<String?> = dataStore.data.map { prefs ->
         prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }

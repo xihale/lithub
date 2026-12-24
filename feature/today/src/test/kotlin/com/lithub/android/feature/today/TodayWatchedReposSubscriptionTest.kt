@@ -51,7 +51,6 @@ class TodayWatchedReposSubscriptionTest {
         ) { _, method, args ->
             when (method.name) {
                 "observeActivePullRequests" -> emptyPrs
-                "observePinnedRepos" -> emptyRepos
                 "observeAllRepos" -> emptyRepos
                 "observePinnedRepoIds" -> flowOf(emptyList<String>())
                 "observeActivityEvents" -> emptyActivity

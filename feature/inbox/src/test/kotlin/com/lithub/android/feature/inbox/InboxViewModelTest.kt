@@ -170,7 +170,7 @@ class InboxViewModelTest {
             assertTrue("1" in vm.uiState.value.allVisibleIds())
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
 
-            // Stage & commit -> calls markNotificationDoneRemote
+            // Stage & commit -> calls markNotificationsDoneRemote
             vm.requestMarkDone(item1)
             vm.commitPendingBatch()
             assertNull(vm.uiState.value.pendingBatch)
@@ -1165,17 +1165,6 @@ class InboxViewModelTest {
             promptDismissedFlow.value = dismissed
         }
 
-        override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> {
-            doneRemoteCalls += threadId
-            if (threadId in failingIds) {
-                return Result.failure(IllegalStateException("Failed $threadId"))
-            }
-            itemsFlow.update { list ->
-                list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
-            }
-            return Result.success(Unit)
-        }
-
         override suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult {
             doneRemoteBatchCallCount++
             return runFakeBatch(threadIds, doneRemoteCalls) { item ->
@@ -1260,17 +1249,6 @@ class InboxViewModelTest {
             return runFakeBatch(notificationIds, markUnreadCalls) { item ->
                 item.copy(isUnread = true)
             }
-        }
-
-        override suspend fun muteNotificationThread(threadId: String): Result<Unit> {
-            muteCalls += threadId
-            if (threadId in failingIds) {
-                return Result.failure(IllegalStateException("Failed $threadId"))
-            }
-            itemsFlow.update { list ->
-                list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
-            }
-            return Result.success(Unit)
         }
 
         override suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult {

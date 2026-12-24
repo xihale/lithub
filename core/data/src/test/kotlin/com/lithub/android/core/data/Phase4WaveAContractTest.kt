@@ -102,7 +102,6 @@ class Phase4WaveAContractTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
-        override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -232,21 +231,39 @@ class Phase4WaveAContractTest {
             clock = { 1_700_000_000_000L },
         )
 
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
-            targetKey = "acme/app#42",
-            payloadJson = """{"body":"queued comment"}""",
-        ).getOrThrow()
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_STAR_REPO,
-            targetKey = "acme/app",
-            payloadJson = """{"starred":true}""",
-        ).getOrThrow()
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-            targetKey = "thread-777",
-            payloadJson = "{}",
-        ).getOrThrow()
+        pendingDao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/app#42",
+                payloadJson = """{"body":"queued comment"}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 1_700_000_000_000L,
+            ),
+        )
+        pendingDao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/app",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 1_700_000_000_001L,
+            ),
+        )
+        pendingDao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                targetKey = "thread-777",
+                payloadJson = "{}",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 1_700_000_000_002L,
+            ),
+        )
 
         assertEquals(3, repo.observePendingActions().first().size)
 

@@ -112,9 +112,6 @@ interface RepoDao {
     )
     fun observeAllSummaries(): Flow<List<RepoSummaryProjection>>
 
-    @Query("SELECT * FROM repos WHERE isPinned = 1 ORDER BY starsCount DESC")
-    fun observePinned(): Flow<List<RepoEntity>>
-
     @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
 
@@ -325,9 +322,6 @@ data class CacheMetadataEntity(
 
 @Dao
 interface HomeCacheDao {
-    @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
-    fun observeActivePrs(): Flow<List<ActivePrEntity>>
-
     @Query(
         """
         SELECT
