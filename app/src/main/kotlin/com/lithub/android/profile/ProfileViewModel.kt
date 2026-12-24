@@ -569,15 +569,6 @@ class ProfileViewModel @VisibleForTesting internal constructor(
         remoteLoader.retryRecentEvents(login)
     }
 
-    fun retryAllProfileSections() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
-            ?: uiState.value.activeAccountLogin?.takeIf { it.isNotBlank() }
-            ?: return
-        scope.launch {
-            fetchRemoteProfileData(login)
-        }
-    }
-
     private val metaBundleFlow = combine(
         repository.observeAllRepos(),
         repository.observeActivePullRequests(),
