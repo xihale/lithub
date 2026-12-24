@@ -39,6 +39,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import timber.log.Timber
+import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -268,8 +269,10 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
      * Collapses concurrent unauth GET image fetches for the same normalized URL into a single
      * network call. Only small successful (200, <=256KB) bodies are broadcast to followers.
      */
-    private class InFlightImageCoalescerInterceptor : Interceptor {
+    internal class InFlightImageCoalescerInterceptor : Interceptor {
         private val inFlight = ConcurrentHashMap<String, CompletableFuture<CoalescedImage?>>()
+
+        internal fun inFlightCount(): Int = inFlight.size
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -278,8 +281,8 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             }
             val key = request.url.toString()
             val promise = CompletableFuture<CoalescedImage?>()
-            val leader = inFlight.putIfAbsent(key, promise) == null
-            if (leader) {
+            val existing = inFlight.putIfAbsent(key, promise)
+            if (existing == null) {
                 try {
                     val response = chain.proceed(request)
                     if (response.code == 200) {
@@ -292,13 +295,28 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                     promise.complete(null)
                     throw t
                 } finally {
+                    promise.complete(null)
                     inFlight.remove(key, promise)
                 }
             }
+            if (chain.call().isCanceled()) {
+                throw IOException("Canceled")
+            }
             val shared = try {
-                promise.get()
+                val readTimeoutMs = chain.readTimeoutMillis().toLong()
+                if (readTimeoutMs > 0L) {
+                    existing.get(readTimeoutMs, TimeUnit.MILLISECONDS)
+                } else {
+                    existing.get()
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
             } catch (_: Throwable) {
                 null
+            }
+            if (chain.call().isCanceled()) {
+                throw IOException("Canceled")
             }
             return shared?.toResponse(request) ?: chain.proceed(request)
         }
@@ -404,7 +422,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             .also { imageLoaderInitialized = true }
     }
 
-    private companion object {
+    internal companion object {
         private const val MEMORY_CACHE_PERCENT = 0.15
         private const val MEMORY_CACHE_MAX_BYTES = 16L * 1024L * 1024L
         private const val DISK_CACHE_MAX_BYTES = 50L * 1024L * 1024L
@@ -417,7 +435,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         private const val PRECONNECT_TIMEOUT_SECONDS = 5L
         private const val AVATAR_HOST = "avatars.githubusercontent.com"
         private const val AVATAR_DEFAULT_SIZE = "160"
-        private const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
+        internal const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
         private const val FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS = 30_000L
         private val PRECONNECT_HOSTS = listOf(
             "https://api.github.com/",
