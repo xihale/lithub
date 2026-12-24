@@ -16,6 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
+private const val OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE = 500
 
 @Entity(
     tableName = "repos",
@@ -503,6 +504,12 @@ data class OfflinePendingActionEntity(
     val createdAtMs: Long,
 )
 
+data class OfflinePendingActionStatusUpdate(
+    val id: Long,
+    val status: String,
+    val retryCount: Int,
+)
+
 @Dao
 interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions ORDER BY createdAtMs ASC, id ASC")
@@ -511,14 +518,60 @@ interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions WHERE status = :status ORDER BY createdAtMs ASC, id ASC")
     suspend fun getByStatus(status: String = "PENDING"): List<OfflinePendingActionEntity>
 
+    @Query(
+        """
+        SELECT * FROM offline_pending_actions
+        WHERE accountLogin IN (:accountLogins) AND status = :status
+        ORDER BY createdAtMs ASC, id ASC
+        """,
+    )
+    suspend fun getByAccountLoginsAndStatus(
+        accountLogins: List<String>,
+        status: String = "PENDING",
+    ): List<OfflinePendingActionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: OfflinePendingActionEntity): Long
 
     @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, retryCount: Int)
 
+    @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id IN (:ids)")
+    suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int)
+
     @Query("DELETE FROM offline_pending_actions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM offline_pending_actions WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Transaction
+    suspend fun reconcileReplayResults(
+        deleteIds: List<Long>,
+        statusUpdates: List<OfflinePendingActionStatusUpdate>,
+    ) {
+        if (deleteIds.isNotEmpty()) {
+            deleteIds.chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+                deleteByIds(chunk)
+            }
+        }
+        if (statusUpdates.isNotEmpty()) {
+            statusUpdates
+                .groupBy { it.status to it.retryCount }
+                .forEach { (statusAndRetry, group) ->
+                    val (status, retryCount) = statusAndRetry
+                    group.map { it.id }
+                        .chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE)
+                        .forEach { chunk ->
+                            updateStatusByIds(
+                                ids = chunk,
+                                status = status,
+                                retryCount = retryCount,
+                            )
+                        }
+                }
+        }
+    }
 
     @Query("DELETE FROM offline_pending_actions")
     suspend fun deleteAll()
