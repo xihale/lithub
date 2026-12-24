@@ -373,6 +373,28 @@ fun SettingsActionRow(
 }
 
 @Composable
+internal fun SystemPermissionStatusTrailing(statusText: String, isEnabled: Boolean) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = statusText,
+            style = LitHubMetaTextStyle,
+            color = if (isEnabled) MaterialTheme.colorScheme.primary else extended.textTertiary,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = LitHubIcons.OpenInNew,
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
 fun SettingsInfoRow(
     icon: ImageVector,
     title: String,

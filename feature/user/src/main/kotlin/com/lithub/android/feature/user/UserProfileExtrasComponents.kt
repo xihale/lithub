@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 
-import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
@@ -208,11 +208,10 @@ internal fun DeleteGistConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
-    LitHubConfirmationDialog(
+    LitHubDestructiveConfirmDialog(
         title = stringResource(R.string.user_delete_gist_title),
         message = stringResource(R.string.user_delete_gist_message, label),
         confirmLabel = stringResource(R.string.user_action_delete),
-        isDestructive = true,
         isLoading = isDeleting,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
