@@ -925,6 +925,7 @@ class InboxViewModelTest {
             val state = harness.viewModel.uiState.value
             assertEquals(GitHubError.NoInternet, state.error)
             assertNull(state.snackbarMessage)
+            assertNull(state.snackbarError)
             assertFalse(state.isEmpty)
             assertFalse(state.isLoading)
         } finally {
@@ -942,6 +943,7 @@ class InboxViewModelTest {
             val state = harness.viewModel.uiState.value
             assertEquals(GitHubError.Timeout, state.error)
             assertNull(state.snackbarMessage)
+            assertNull(state.snackbarError)
             assertFalse(state.isEmpty)
             assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
         } finally {
@@ -1140,6 +1142,7 @@ class InboxViewModelTest {
                 state.loadState,
             )
             assertNull(state.snackbarMessage)
+            assertNull(state.snackbarError)
             assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
         } finally {
             harness.close()
@@ -1159,6 +1162,43 @@ class InboxViewModelTest {
             assertEquals(GitHubError.NoInternet, state.error)
             assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.loadState)
             assertNull(state.snackbarMessage)
+            assertNull(state.snackbarError)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun zeroMatchFilterOrSearch_withCachedNotifications_emitsEmptyLoadState_andKeepsRefreshError() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Non-empty cache with zero-match search emits LoadState.Empty
+            vm.updateSearchQuery("no-such-notification-match")
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertEquals(LoadState.Empty, vm.uiState.value.loadState)
+
+            // Refresh failure while filtered result is empty keeps LoadState.Empty + non-null error
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            vm.refresh()
+            val failedFilteredState = vm.uiState.value
+            assertEquals(LoadState.Empty, failedFilteredState.loadState)
+            assertEquals(GitHubError.NoInternet, failedFilteredState.error)
+            assertNull(failedFilteredState.snackbarError)
+            assertNull(failedFilteredState.snackbarMessage)
+
+            // Clearing search reveals cached items with StaleContent
+            vm.clearSearchQuery()
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.loadState is LoadState.StaleContent)
+
+            // Zero-match filter (mark all unread read, then filter UNREAD) emits LoadState.Empty
+            vm.markRead("1")
+            vm.markRead("3")
+            vm.selectFilter(InboxFilter.UNREAD)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertEquals(LoadState.Empty, vm.uiState.value.loadState)
         } finally {
             harness.close()
         }
