@@ -237,7 +237,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> =
         failureToThrow?.let { Result.failure(it) } ?: Result.success(milestones)
 
-    override fun observePinnedRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeAllRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> = flowOf(null)
     override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = flowOf(emptyList())
@@ -256,7 +255,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
     override suspend fun setCodeTheme(theme: CodeTheme) {}
     override suspend fun toggleStar(owner: String, name: String) {}
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun toggleNotificationSaved(notificationId: String) {}
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
@@ -304,7 +302,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
     override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int): Result<List<PrReviewSummary>> = TODO()
     override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int): Result<List<PrTimelineEvent>> = TODO()
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
     override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> = TODO()
     override suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail> = TODO()
     override suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail> = TODO()
@@ -321,7 +318,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
     override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
     override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> = TODO()
-    override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
     override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
     override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
     override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
