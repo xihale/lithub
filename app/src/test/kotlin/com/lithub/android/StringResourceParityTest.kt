@@ -8,29 +8,28 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class StringResourceParityTest {
+    private data class ModuleResourceSpec(val modulePath: String, val requiredPrefix: String?)
 
-    private data class ModuleResourceSpec(
-        val modulePath: String,
-        val requiredPrefix: String?,
-    )
-
-    private val uiModules = listOf(
-        ModuleResourceSpec(modulePath = "app", requiredPrefix = null),
-        ModuleResourceSpec(modulePath = "core/designsystem", requiredPrefix = "designsystem_"),
-        ModuleResourceSpec(modulePath = "feature/today", requiredPrefix = "today_"),
-        ModuleResourceSpec(modulePath = "feature/inbox", requiredPrefix = "inbox_"),
-        ModuleResourceSpec(modulePath = "feature/repo", requiredPrefix = "repo_"),
-        ModuleResourceSpec(modulePath = "feature/pr", requiredPrefix = "pr_"),
-        ModuleResourceSpec(modulePath = "feature/search", requiredPrefix = "search_"),
-        ModuleResourceSpec(modulePath = "feature/user", requiredPrefix = "user_"),
-    )
+    private val uiModules =
+        listOf(
+            ModuleResourceSpec(modulePath = "app", requiredPrefix = null),
+            ModuleResourceSpec(modulePath = "core/designsystem", requiredPrefix = "designsystem_"),
+            ModuleResourceSpec(modulePath = "feature/today", requiredPrefix = "today_"),
+            ModuleResourceSpec(modulePath = "feature/inbox", requiredPrefix = "inbox_"),
+            ModuleResourceSpec(modulePath = "feature/repo", requiredPrefix = "repo_"),
+            ModuleResourceSpec(modulePath = "feature/pr", requiredPrefix = "pr_"),
+            ModuleResourceSpec(modulePath = "feature/search", requiredPrefix = "search_"),
+            ModuleResourceSpec(modulePath = "feature/user", requiredPrefix = "user_"),
+        )
 
     private val formatSpecifierRegex = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[bBhHsScCdoxXeEfgGaAtT]""")
 
     private fun findRepoRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
-            if (File(dir, "settings.gradle.kts").exists() && File(dir, "app/src/main/res/values/strings.xml").exists()) {
+            if (File(dir, "settings.gradle.kts").exists() &&
+                File(dir, "app/src/main/res/values/strings.xml").exists()
+            ) {
                 return dir
             }
             dir = dir.parentFile
@@ -57,12 +56,11 @@ class StringResourceParityTest {
         return result to duplicates
     }
 
-    private fun extractFormatSpecifiers(value: String): List<String> {
-        return formatSpecifierRegex.findAll(value)
-            .map { it.value }
-            .sorted()
-            .toList()
-    }
+    private fun extractFormatSpecifiers(value: String): List<String> = formatSpecifierRegex
+        .findAll(value)
+        .map { it.value }
+        .sorted()
+        .toList()
 
     @Test
     fun allUiModules_haveExactEnAndZhKeyParity_andValidSpecifiers() {

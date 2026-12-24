@@ -46,7 +46,6 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class TrackedWidgetConfigActivity : AppCompatActivity() {
-
     @Inject
     lateinit var repository: LitHubRepository
 
@@ -107,26 +106,29 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                 onClearSelectedRepos = { selectedRepos = emptyList() },
                 onToggleRepo = { repoFullName ->
                     val exists = selectedRepos.any { it.equals(repoFullName, ignoreCase = true) }
-                    selectedRepos = if (exists) {
-                        selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
-                    } else {
-                        selectedRepos + repoFullName
-                    }
+                    selectedRepos =
+                        if (exists) {
+                            selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
+                        } else {
+                            selectedRepos + repoFullName
+                        }
                 },
                 onClose = { finish() },
                 onSave = {
                     if (!isSaving) {
                         isSaving = true
-                        val kindToSave = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
-                            TrackedItemKind.PR
-                        } else {
-                            selectedKind
-                        }
-                        val reposToSave = if (selectedFilter == TrackedFilter.MAINTAINED) {
-                            selectedRepos.takeIf { it.isNotEmpty() }
-                        } else {
-                            null
-                        }
+                        val kindToSave =
+                            if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
+                                TrackedItemKind.PR
+                            } else {
+                                selectedKind
+                            }
+                        val reposToSave =
+                            if (selectedFilter == TrackedFilter.MAINTAINED) {
+                                selectedRepos.takeIf { it.isNotEmpty() }
+                            } else {
+                                null
+                            }
                         saveAndFinish(appWidgetId, selectedFilter, kindToSave, reposToSave)
                     }
                 },
@@ -134,12 +136,11 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
         }
     }
 
-    private fun isOwnedTrackedWidgetId(appWidgetId: Int): Boolean =
-        isOwnedAppWidgetId(
-            appWidgetManager = AppWidgetManager.getInstance(this),
-            appWidgetId = appWidgetId,
-            expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
-        )
+    private fun isOwnedTrackedWidgetId(appWidgetId: Int): Boolean = isOwnedAppWidgetId(
+        appWidgetManager = AppWidgetManager.getInstance(this),
+        appWidgetId = appWidgetId,
+        expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
+    )
 
     internal fun saveAndFinish(
         appWidgetId: Int,
@@ -162,8 +163,9 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                 userPreferencesDataStore.setWidgetTrackedFilter(appWidgetId, filter)
                 userPreferencesDataStore.setWidgetTrackedKind(appWidgetId, kind)
                 userPreferencesDataStore.saveWidgetTrackedRepos(appWidgetId, watchedRepos)
-                val glanceId = GlanceAppWidgetManager(this@TrackedWidgetConfigActivity)
-                    .getGlanceIdBy(appWidgetId)
+                val glanceId =
+                    GlanceAppWidgetManager(this@TrackedWidgetConfigActivity)
+                        .getGlanceIdBy(appWidgetId)
                 TrackedItemsWidget().update(this@TrackedWidgetConfigActivity, glanceId)
             }
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -218,7 +220,8 @@ private fun TrackedWidgetConfigScreen(
             TrackedFilter.entries.forEachIndexed { index, filter ->
                 val selected = filter == selectedFilter
                 WidgetConfigOptionRow(
-                    title = when (filter) {
+                    title =
+                    when (filter) {
                         TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
                         TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
                         TrackedFilter.AUTHORED -> stringResource(R.string.widget_tracked_filter_created)
@@ -245,13 +248,15 @@ private fun TrackedWidgetConfigScreen(
         WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
 
         WidgetConfigSegmentedControl(
-            options = listOf(
+            options =
+            listOf(
                 TrackedItemKind.ALL to stringResource(R.string.widget_tracked_kind_all),
                 TrackedItemKind.PR to stringResource(R.string.widget_tracked_kind_pr),
                 TrackedItemKind.ISSUE to stringResource(R.string.widget_tracked_kind_issue),
             ),
             selected = effectiveKind,
-            disabledValues = if (isReviewOnly) {
+            disabledValues =
+            if (isReviewOnly) {
                 setOf(TrackedItemKind.ALL, TrackedItemKind.ISSUE)
             } else {
                 emptySet()
@@ -278,7 +283,8 @@ private fun TrackedWidgetConfigScreen(
         if (selectedFilter == TrackedFilter.MAINTAINED) {
             WidgetConfigSectionLabel(
                 text = stringResource(R.string.widget_tracked_config_repos),
-                trailing = if (selectedRepos.isNotEmpty()) {
+                trailing =
+                if (selectedRepos.isNotEmpty()) {
                     stringResource(R.string.widget_tracked_config_repos_selected, selectedRepos.size)
                 } else {
                     null
@@ -305,7 +311,8 @@ private fun TrackedWidgetConfigScreen(
             when {
                 isLoadingMaintained -> {
                     Row(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,

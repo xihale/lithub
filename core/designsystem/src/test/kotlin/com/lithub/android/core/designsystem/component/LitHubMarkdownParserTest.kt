@@ -53,19 +53,23 @@ class LitHubMarkdownParserTest {
             ![Light Logo](assets/logo-light.svg#gh-light-mode-only)
         """.trimIndent()
 
-        val darkContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = true,
-        ).single() as MarkdownSection.Content).markdown
+        val darkContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = true,
+            ).single() as MarkdownSection.Content
+            ).markdown
         assertTrue(darkContent.contains("https://raw.githubusercontent.com/org/repo/main/assets/logo-dark.svg"))
         assertFalse(darkContent.contains("logo-light.svg"))
 
-        val lightContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = false,
-        ).single() as MarkdownSection.Content).markdown
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
+            ).markdown
         assertTrue(lightContent.contains("https://raw.githubusercontent.com/org/repo/main/assets/logo-light.svg"))
         assertFalse(lightContent.contains("logo-dark.svg"))
     }
@@ -80,18 +84,22 @@ class LitHubMarkdownParserTest {
             </picture>
         """.trimIndent()
 
-        val darkContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = true,
-        ).single() as MarkdownSection.Content).markdown
+        val darkContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = true,
+            ).single() as MarkdownSection.Content
+            ).markdown
         assertEquals("![Banner](https://raw.githubusercontent.com/org/repo/main/dark.png)", darkContent)
 
-        val lightContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = false,
-        ).single() as MarkdownSection.Content).markdown
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
+            ).markdown
         assertEquals("![Banner](https://raw.githubusercontent.com/org/repo/main/light.png)", lightContent)
     }
 
@@ -182,7 +190,8 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `details summary extracts html img icons and strips residual markup`() {
-        val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"
+        val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/" +
+            "git-commit-horizontal-dark.svg"
         val parsed = parseDetailsSummary(
             """<img src="$iconUrl" alt="commit" width="16" height="16" /> <b>Commits</b>""",
         )
@@ -256,17 +265,25 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `nested details wrapped in h6 dl dd br parse cleanly with theme icons and no leading gap`() {
+        val iconBase = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1"
+        val infoImg = """<img src="$iconBase/info.svg" width="12" height="12" align="absmiddle" alt="">"""
+        val cogDark = """<source media="(prefers-color-scheme: dark)" srcset="$iconBase/cog-dark.svg">"""
+        val cogImg = """<img src="$iconBase/cog.svg" width="16" height="16" align="absmiddle" alt="">"""
+        val commitDark =
+            """<source media="(prefers-color-scheme: dark)" srcset="$iconBase/git-commit-horizontal-dark.svg">"""
+        val commitImg =
+            """<img src="$iconBase/git-commit-horizontal.svg" width="16" height="16" align="absmiddle" alt="">"""
         val md = """
             <h6>
             <details>
-            <summary><strong><picture><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg" width="12" height="12" align="absmiddle" alt=""></picture> Recent review info</strong></summary>
+            <summary><strong><picture>$infoImg</picture> Recent review info</strong></summary>
             <dl>
             <dd>
             <br>
 
             <!-- review_info_content -->
             <details>
-            <summary><strong><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog-dark.svg"><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog.svg" width="16" height="16" align="absmiddle" alt=""></picture> Run configuration</strong></summary>
+            <summary><strong><picture>$cogDark$cogImg</picture> Run configuration</strong></summary>
             <dl>
             <dd>
             <br>
@@ -279,7 +296,7 @@ class LitHubMarkdownParserTest {
             </details>
 
             <details>
-            <summary><strong><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal.svg" width="16" height="16" align="absmiddle" alt=""></picture> Commits</strong></summary>
+            <summary><strong><picture>$commitDark$commitImg</picture> Commits</strong></summary>
             <dl>
             <dd>
             <br>
@@ -319,7 +336,10 @@ class LitHubMarkdownParserTest {
         val commits = outer.bodySections[1] as MarkdownSection.Details
         assertEquals("Commits", commits.summary)
         assertEquals(
-            listOf("https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"),
+            listOf(
+                "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/" +
+                    "git-commit-horizontal-dark.svg",
+            ),
             commits.summaryIcons,
         )
         assertEquals("Reviewing files that changed.", commits.body)
@@ -359,10 +379,13 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `inline and layout html tags convert cleanly without breaking code fences or inline code`() {
+        val inlineHtmlLine =
+            """<p align="center">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> &mdash; """ +
+                """<del>old</del> <s>legacy</s> H<sub>2</sub>O x<sup>2</sup></p>"""
         val md = """
             <div align="center">
               <h1>LitHub</h1>
-              <p align="center">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> &mdash; <del>old</del> <s>legacy</s> H<sub>2</sub>O x<sup>2</sup></p>
+              $inlineHtmlLine
             </div>
             <hr />
             Inline code preserves `<kbd>Enter</kbd>` and `&nbsp;` and `@ignored`.
@@ -405,15 +428,18 @@ class LitHubMarkdownParserTest {
             </p>
         """.trimIndent()
 
-        val lightContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = false,
-        ).single() as MarkdownSection.Content).markdown
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
+            ).markdown
 
         assertTrue(
             lightContent.contains(
-                "[![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/org/repo/actions)",
+                "[![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/org/" +
+                    "repo/actions)",
             ),
         )
         assertTrue(lightContent.contains("[Read `guide`](https://github.com/org/repo/blob/main/docs/guide.md)"))
@@ -440,8 +466,10 @@ class LitHubMarkdownParserTest {
             </picture>
         """.trimIndent()
 
-        val darkContent = (preprocessGitHubMarkdownSections(md, isDark = true).single() as MarkdownSection.Content).markdown
-        val lightContent = (preprocessGitHubMarkdownSections(md, isDark = false).single() as MarkdownSection.Content).markdown
+        val darkContent =
+            (preprocessGitHubMarkdownSections(md, isDark = true).single() as MarkdownSection.Content).markdown
+        val lightContent =
+            (preprocessGitHubMarkdownSections(md, isDark = false).single() as MarkdownSection.Content).markdown
         assertEquals("![Logo](dark.svg)", darkContent)
         assertEquals("![Logo](light.svg)", lightContent)
     }
@@ -525,7 +553,7 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
-    fun `coderabbit warning alert parses both multiline and single-line forms without leaking tag or duplicate emoji`() {
+    fun `coderabbit warning alert parses multiline and single-line forms without leaking tag or duplicate emoji`() {
         val md = """
             <!-- autopilot:start -->
             - [ ] <!-- {"checkboxId":"1"} --> <strong>Autofix</strong> · Keep fixing
@@ -570,7 +598,8 @@ class LitHubMarkdownParserTest {
         assertEquals(null, statusCell.images[0].linkUrl)
 
         val badgeAndText = parseTableCell(
-            "[![Build](https://img.shields.io/badge/build-passing-green.svg)](https://example.com) **Linked** `check` a\\|b",
+            "[![Build](https://img.shields.io/badge/build-passing-green.svg)](https://example.com) **Linked** " +
+                "`check` a\\|b",
         )
         assertEquals(1, badgeAndText.images.size)
         assertEquals("https://example.com", badgeAndText.images[0].linkUrl)
@@ -679,7 +708,10 @@ class LitHubMarkdownParserTest {
     fun `parseCodeFenceNode and parseCodeBlockNode strip list item indentation while preserving relative indent`() {
         val parser = MarkdownParser(GFMFlavourDescriptor())
 
-        fun findFirstNode(node: org.intellij.markdown.ast.ASTNode, type: org.intellij.markdown.IElementType): org.intellij.markdown.ast.ASTNode? {
+        fun findFirstNode(
+            node: org.intellij.markdown.ast.ASTNode,
+            type: org.intellij.markdown.IElementType,
+        ): org.intellij.markdown.ast.ASTNode? {
             if (node.type == type) return node
             for (child in node.children) {
                 findFirstNode(child, type)?.let { return it }
@@ -855,6 +887,9 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `standalone non-badge image lines after prose are isolated into their own paragraph`() {
+        val badgesLine =
+            "![CI](https://img.shields.io/badge/ci-passing-green) " +
+                "![License](https://img.shields.io/badge/license-MIT-blue)"
         val md = """
             Here is the screenshot:
             ![Demo](https://raw.githubusercontent.com/org/repo/main/demo.png)
@@ -862,14 +897,15 @@ class LitHubMarkdownParserTest {
 
             Inline icon ![icon](https://raw.githubusercontent.com/org/repo/main/icon.png) stays inline.
 
-            ![CI](https://img.shields.io/badge/ci-passing-green) ![License](https://img.shields.io/badge/license-MIT-blue)
+            $badgesLine
             Next line after badges.
         """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertTrue(
             content.contains(
-                "Here is the screenshot:\n\n![Demo](https://raw.githubusercontent.com/org/repo/main/demo.png)\n\nCaption text below.",
+                "Here is the screenshot:\n\n![Demo](https://raw.githubusercontent.com/org/repo/main/" +
+                    "demo.png)\n\nCaption text below.",
             ),
         )
         assertTrue(
@@ -879,7 +915,8 @@ class LitHubMarkdownParserTest {
         )
         assertTrue(
             content.contains(
-                "![CI](https://img.shields.io/badge/ci-passing-green) ![License](https://img.shields.io/badge/license-MIT-blue)\nNext line after badges.",
+                "![CI](https://img.shields.io/badge/ci-passing-green) ![License](https://img.shields.io/badge/" +
+                    "license-MIT-blue)\nNext line after badges.",
             ),
         )
     }
@@ -993,7 +1030,10 @@ class LitHubMarkdownParserTest {
             listOf("DetailsHeader", "Content", "DetailsFooter"),
             flat.map { it.contentType },
         )
-        assertEquals("Raw body text", ((flat[1] as LazyMarkdownItem.Section).section as MarkdownSection.Content).markdown)
+        assertEquals(
+            "Raw body text",
+            ((flat[1] as LazyMarkdownItem.Section).section as MarkdownSection.Content).markdown,
+        )
     }
 
     @Test
@@ -1035,7 +1075,7 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
-    fun `oversized blockquote and nested bullet runs split at fallback threshold without breaking tables or ordered lists`() {
+    fun `oversized blockquote and nested bullet runs split at fallback threshold without breaking tables or lists`() {
         val longQuote = (1..120).joinToString("\n") {
             "> Quote line $it with plenty of descriptive commentary to exceed the fallback split threshold."
         }
@@ -1049,7 +1089,10 @@ class LitHubMarkdownParserTest {
             "  - Nested bullet item $it with plenty of descriptive commentary to exceed the fallback split threshold."
         }
         val bulletSections = preprocessGitHubMarkdownSections(longNestedBullets)
-        assertTrue("Expected oversized nested bullet run to split, got ${bulletSections.size}", bulletSections.size >= 2)
+        assertTrue(
+            "Expected oversized nested bullet run to split, got ${bulletSections.size}",
+            bulletSections.size >= 2,
+        )
 
         val longTable = buildString {
             appendLine("| Col A | Col B |")
@@ -1093,7 +1136,8 @@ class LitHubMarkdownParserTest {
     @Test
     fun `parseTableCell preserves ordered inline segments and strips image size hints`() {
         val workflowCell = parseTableCell(
-            "![grill-me](https://img.shields.io/badge/grill--me-ddf4ff) → ![to-spec](https://img.shields.io/badge/to--spec-ddf4ff)",
+            "![grill-me](https://img.shields.io/badge/grill--me-ddf4ff) → ![to-spec](https://img.shields.io/" +
+                "badge/to--spec-ddf4ff)",
         )
         assertEquals(3, workflowCell.segments.size)
         assertTrue(workflowCell.segments[0] is TableCellSegment.Image)
@@ -1101,7 +1145,8 @@ class LitHubMarkdownParserTest {
         assertTrue(workflowCell.segments[2] is TableCellSegment.Image)
 
         val hintedIconCell = parseTableCell(
-            "![A](https://raw.githubusercontent.com/o/r/main/!/tags/a.svg#lh-h=14) [**Subagents**](https://code.claude.com/docs/en/sub-agents)",
+            "![A](https://raw.githubusercontent.com/o/r/main/!/tags/a.svg#lh-h=14) [**Subagents**](https://" +
+                "code.claude.com/docs/en/sub-agents)",
         )
         assertEquals(2, hintedIconCell.segments.size)
         val iconImg = (hintedIconCell.segments[0] as TableCellSegment.Image).image
@@ -1113,7 +1158,8 @@ class LitHubMarkdownParserTest {
     @Test
     fun `buildSummaryAnnotatedString parses bold and inline code nested inside links`() {
         val annotated = buildSummaryAnnotatedString(
-            summaryMarkdown = "[**Subagents**](https://example.com/a) and [`.claude/commands/x.md`](https://example.com/b)",
+            summaryMarkdown = "[**Subagents**](https://example.com/a) and [`.claude/commands/x.md`](https://" +
+                "example.com/b)",
             linkColor = Color.Blue,
             codeBackground = Color.Gray,
         )
@@ -1127,24 +1173,28 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `single-row headerless html table emits empty header and preserves img size hints`() {
+        val r1Img = """<img src="!/claude-speaking.svg" alt="Hooks" width="64" height="64">"""
+        val r2Img = """<img src="!/codex-jumping.svg" alt="Codex" width="64" height="64">"""
         val md = """
             <table>
             <tr>
             <td align="center" width="140">
-              <a href="https://github.com/o/r1"><img src="!/claude-speaking.svg" alt="Hooks" width="64" height="64"></a><br>
+              <a href="https://github.com/o/r1">$r1Img</a><br>
               <a href="https://github.com/o/r1"><strong>Claude Code<br>Hooks</strong></a>
             </td>
             <td align="center" width="140">
-              <a href="https://github.com/o/r2"><img src="!/codex-jumping.svg" alt="Codex" width="64" height="64"></a><br>
+              <a href="https://github.com/o/r2">$r2Img</a><br>
               <a href="https://github.com/o/r2"><strong>Codex CLI</strong></a>
             </td>
             </tr>
             </table>
         """.trimIndent()
-        val content = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/o/main/",
-        ).single() as MarkdownSection.Content).markdown
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/o/main/",
+            ).single() as MarkdownSection.Content
+            ).markdown
         val lines = content.lines().filter { it.isNotBlank() }
         assertEquals("|  |  |", lines[0])
         assertEquals("| --- | --- |", lines[1])
@@ -1180,12 +1230,15 @@ class LitHubMarkdownParserTest {
             containerSize = container,
             intrinsicImageSize = androidx.compose.ui.geometry.Size(828f, 120f),
         )
-        assertTrue("Expected compact header badge height <= 44dp, got ${wideHeaderBadge.height}", wideHeaderBadge.height <= 44f)
+        assertTrue(
+            "Expected compact header badge height <= 44dp, got ${wideHeaderBadge.height}",
+            wideHeaderBadge.height <= 44f,
+        )
         assertTrue("Expected wide badge width <= 290dp, got ${wideHeaderBadge.width}", wideHeaderBadge.width <= 290f)
     }
 
     @Test
-    fun `computeCodeBlockPreviewInfo and selectCodeBlockSliceForHighlighting handle empty short exact and long blocks`() {
+    fun `computeCodeBlockPreviewInfo and selectCodeBlockSliceForHighlighting handle empty short exact and long`() {
         val emptyInfo = computeCodeBlockPreviewInfo("")
         assertEquals(CodeBlockPreviewInfo(totalLineCount = 0, previewEndOffset = -1, isTruncatable = false), emptyInfo)
         assertEquals("", selectCodeBlockSliceForHighlighting("", emptyInfo, showAllLines = false))
@@ -1327,7 +1380,8 @@ class LitHubMarkdownParserTest {
                 "fullMedian=${fullMedianNs / 1_000_000.0}ms, collapsedMedian=${collapsedMedianNs / 1_000_000.0}ms",
         )
         assertTrue(
-            "Expected collapsed 120-line highlighting (${collapsedMedianNs / 1_000_000.0}ms) to be at least 2x faster " +
+            "Expected collapsed 120-line highlighting (${collapsedMedianNs / 1_000_000.0}ms) to be at least 2x " +
+                "faster " +
                 "than full 1000-line highlighting (${fullMedianNs / 1_000_000.0}ms)",
             collapsedMedianNs * 2 < fullMedianNs,
         )

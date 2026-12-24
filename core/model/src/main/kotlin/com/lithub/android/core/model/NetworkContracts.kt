@@ -57,22 +57,23 @@ interface GitHubEndpointProvider {
             if (trimmed.isEmpty()) return null
             if (trimmed.startsWith("http://", ignoreCase = true)) return null
 
-            val withoutScheme = when {
-                trimmed.startsWith("https://", ignoreCase = true) -> trimmed.substring("https://".length)
-                trimmed.contains("://") -> return null
-                else -> trimmed
-            }
-
-            val withoutApiSuffix = withoutScheme
-                .trimEnd('/')
-                .let { candidate ->
-                    if (candidate.endsWith("/api/v3", ignoreCase = true)) {
-                        candidate.dropLast("/api/v3".length)
-                    } else {
-                        candidate
-                    }
+            val withoutScheme =
+                when {
+                    trimmed.startsWith("https://", ignoreCase = true) -> trimmed.substring("https://".length)
+                    trimmed.contains("://") -> return null
+                    else -> trimmed
                 }
-                .trimEnd('/')
+
+            val withoutApiSuffix =
+                withoutScheme
+                    .trimEnd('/')
+                    .let { candidate ->
+                        if (candidate.endsWith("/api/v3", ignoreCase = true)) {
+                            candidate.dropLast("/api/v3".length)
+                        } else {
+                            candidate
+                        }
+                    }.trimEnd('/')
 
             if (withoutApiSuffix.isEmpty()) return null
             if (withoutApiSuffix.any { it.isWhitespace() || it == '/' || it == '?' || it == '#' || it == '@' }) {
@@ -87,11 +88,12 @@ interface GitHubEndpointProvider {
             if (parsed.port != -1 && parsed.port !in 1..65535) return null
 
             val lowerHost = parsedHost.lowercase(Locale.ROOT)
-            val authority = if (parsed.port != -1 && parsed.port != 443) {
-                "$lowerHost:${parsed.port}"
-            } else {
-                lowerHost
-            }
+            val authority =
+                if (parsed.port != -1 && parsed.port != 443) {
+                    "$lowerHost:${parsed.port}"
+                } else {
+                    lowerHost
+                }
 
             if (authority == DEFAULT_HOST || authority == DEFAULT_API_HOST) {
                 return GitHubEndpoint()

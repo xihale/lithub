@@ -1,9 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +42,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -154,237 +152,238 @@ internal fun RepoCodeEditSheet(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                // Path input (editable for CREATE, read-only badge for EDIT/DELETE)
-                if (isCreate) {
-                    LitHubOutlinedTextField(
-                        value = state.path,
-                        onValueChange = onPathChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text("File path") },
-                        placeholder = { Text("path/to/file.kt") },
-                        textStyle = LitHubCodeTextStyle,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubCodeShape)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isDelete) LitHubIcons.DeleteOutline else LitHubIcons.Description,
-                            contentDescription = null,
-                            tint = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = state.path,
-                            style = LitHubMonoMetaTextStyle,
-                            color = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // Monospaced text editor (CREATE & EDIT) or Delete confirmation note
-                if (isDelete) {
-                    Text(
-                        text = "This will remove the file in a new commit. You can commit directly to $baseBranch or open a pull request from a new branch.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LitHubOutlinedTextField(
-                        value = state.content,
-                        onValueChange = onContentChange,
-                        enabled = !state.isSubmitting,
-                        label = { Text("File content") },
-                        placeholder = { Text("Enter file contents...") },
-                        textStyle = LitHubCodeTextStyle,
-                        minLines = 8,
-                        maxLines = 18,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 180.dp),
-                    )
-                }
-
-                // Commit message
-                LitHubOutlinedTextField(
-                    value = state.commitMessage,
-                    onValueChange = onCommitMessageChange,
-                    enabled = !state.isSubmitting,
-                    singleLine = true,
-                    label = { Text("Commit message") },
-                    placeholder = {
-                        Text(
-                            when (state.mode) {
-                                FileEditMode.CREATE -> "Create file"
-                                FileEditMode.EDIT -> "Update ${state.path.substringAfterLast('/')}"
-                                FileEditMode.DELETE -> "Delete ${state.path.substringAfterLast('/')}"
-                            },
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                // Target branch selector: direct commit vs new branch & PR
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Commit target",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LitHubFilterChip(
-                            selected = state.commitTarget == FileCommitTarget.DIRECT,
-                            onClick = {
-                                haptics.segmentTick()
-                                onCommitTargetChange(FileCommitTarget.DIRECT)
-                            },
+                    // Path input (editable for CREATE, read-only badge for EDIT/DELETE)
+                    if (isCreate) {
+                        LitHubOutlinedTextField(
+                            value = state.path,
+                            onValueChange = onPathChange,
                             enabled = !state.isSubmitting,
-                            label = {
-                                Text(
-                                    text = "Direct ($baseBranch)",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.Commit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
+                            singleLine = true,
+                            label = { Text("File path") },
+                            placeholder = { Text("path/to/file.kt") },
+                            textStyle = LitHubCodeTextStyle,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        LitHubFilterChip(
-                            selected = state.commitTarget == FileCommitTarget.NEW_BRANCH_PR,
-                            onClick = {
-                                haptics.segmentTick()
-                                onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR)
-                            },
-                            enabled = !state.isSubmitting,
-                            label = { Text("New branch & PR", maxLines = 1) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.GitPullRequest,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                        )
-                    }
-                }
-
-                if (state.commitTarget == FileCommitTarget.NEW_BRANCH_PR) {
-                    LitHubOutlinedTextField(
-                        value = state.newBranchName,
-                        onValueChange = onNewBranchNameChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text("New branch name") },
-                        placeholder = { Text("patch-1234") },
-                        textStyle = LitHubMonoMetaTextStyle,
-                        leadingIcon = {
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(LitHubCodeShape)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Icon(
-                                imageVector = LitHubIcons.AccountTree,
+                                imageVector = if (isDelete) LitHubIcons.DeleteOutline else LitHubIcons.Description,
                                 contentDescription = null,
+                                tint = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = state.path,
+                                style = LitHubMonoMetaTextStyle,
+                                color = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    // Monospaced text editor (CREATE & EDIT) or Delete confirmation note
+                    if (isDelete) {
+                        Text(
+                            text = "This will remove the file in a new commit. You can commit directly to " +
+                                "$baseBranch or open a pull request from a new branch.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LitHubOutlinedTextField(
+                            value = state.content,
+                            onValueChange = onContentChange,
+                            enabled = !state.isSubmitting,
+                            label = { Text("File content") },
+                            placeholder = { Text("Enter file contents...") },
+                            textStyle = LitHubCodeTextStyle,
+                            minLines = 8,
+                            maxLines = 18,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 180.dp),
+                        )
+                    }
+
+                    // Commit message
+                    LitHubOutlinedTextField(
+                        value = state.commitMessage,
+                        onValueChange = onCommitMessageChange,
+                        enabled = !state.isSubmitting,
+                        singleLine = true,
+                        label = { Text("Commit message") },
+                        placeholder = {
+                            Text(
+                                when (state.mode) {
+                                    FileEditMode.CREATE -> "Create file"
+                                    FileEditMode.EDIT -> "Update ${state.path.substringAfterLast('/')}"
+                                    FileEditMode.DELETE -> "Delete ${state.path.substringAfterLast('/')}"
+                                },
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    LitHubOutlinedTextField(
-                        value = state.prTitle,
-                        onValueChange = onPrTitleChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text("Pull request title") },
-                        placeholder = { Text("Defaults to commit message") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    LitHubOutlinedTextField(
-                        value = state.prBody,
-                        onValueChange = onPrBodyChange,
-                        enabled = !state.isSubmitting,
-                        minLines = 2,
-                        maxLines = 4,
-                        label = { Text("Pull request description (optional)") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
 
-                if (state.errorMessage != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .background(MaterialTheme.colorScheme.errorContainer)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
+                    // Target branch selector: direct commit vs new branch & PR
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = state.errorMessage.asString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            text = "Commit target",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LitHubFilterChip(
+                                selected = state.commitTarget == FileCommitTarget.DIRECT,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    onCommitTargetChange(FileCommitTarget.DIRECT)
+                                },
+                                enabled = !state.isSubmitting,
+                                label = {
+                                    Text(
+                                        text = "Direct ($baseBranch)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.Commit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
+                            LitHubFilterChip(
+                                selected = state.commitTarget == FileCommitTarget.NEW_BRANCH_PR,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR)
+                                },
+                                enabled = !state.isSubmitting,
+                                label = { Text("New branch & PR", maxLines = 1) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.GitPullRequest,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
+                        }
                     }
-                }
-            }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.cardSurface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    enabled = !state.isSubmitting,
-                    shape = LitHubControlShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-                Button(
-                    onClick = {
-                        haptics.confirm()
-                        onSubmit()
-                    },
-                    enabled = !state.isSubmitting,
-                    shape = LitHubControlShape,
-                    colors = if (isDelete) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = extended.coral,
-                            contentColor = MaterialTheme.colorScheme.onError,
+                    if (state.commitTarget == FileCommitTarget.NEW_BRANCH_PR) {
+                        LitHubOutlinedTextField(
+                            value = state.newBranchName,
+                            onValueChange = onNewBranchNameChange,
+                            enabled = !state.isSubmitting,
+                            singleLine = true,
+                            label = { Text("New branch name") },
+                            placeholder = { Text("patch-1234") },
+                            textStyle = LitHubMonoMetaTextStyle,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LitHubIcons.AccountTree,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
-                    modifier = Modifier.weight(1.4f),
-                ) {
-                    if (state.isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                        LitHubOutlinedTextField(
+                            value = state.prTitle,
+                            onValueChange = onPrTitleChange,
+                            enabled = !state.isSubmitting,
+                            singleLine = true,
+                            label = { Text("Pull request title") },
+                            placeholder = { Text("Defaults to commit message") },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        LitHubOutlinedTextField(
+                            value = state.prBody,
+                            onValueChange = onPrBodyChange,
+                            enabled = !state.isSubmitting,
+                            minLines = 2,
+                            maxLines = 4,
+                            label = { Text("Pull request description (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    Text(text = submitLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+                    if (state.errorMessage != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(LitHubControlShape)
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = state.errorMessage.asString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
                 }
-            }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(extended.cardSurface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !state.isSubmitting,
+                        shape = LitHubControlShape,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.repo_action_cancel))
+                    }
+                    Button(
+                        onClick = {
+                            haptics.confirm()
+                            onSubmit()
+                        },
+                        enabled = !state.isSubmitting,
+                        shape = LitHubControlShape,
+                        colors = if (isDelete) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = extended.coral,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        modifier = Modifier.weight(1.4f),
+                    ) {
+                        if (state.isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(text = submitLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
             }
         }

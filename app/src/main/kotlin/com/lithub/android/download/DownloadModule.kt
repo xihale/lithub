@@ -12,7 +12,5 @@ import javax.inject.Singleton
 abstract class DownloadModule {
     @Binds
     @Singleton
-    abstract fun bindFileDownloadController(
-        impl: AndroidFileDownloadController,
-    ): FileDownloadController
+    abstract fun bindFileDownloadController(impl: AndroidFileDownloadController): FileDownloadController
 }

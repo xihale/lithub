@@ -1,6 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +14,7 @@ import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrCheckSummary
@@ -160,10 +160,7 @@ data class RepoBranchSheetState(
     val errorMessage: GitHubError? = null,
 )
 
-enum class RepoIssueSort(
-    val label: String,
-    val apiValue: String,
-) {
+enum class RepoIssueSort(val label: String, val apiValue: String) {
     UPDATED(label = "Updated", apiValue = "updated"),
     CREATED(label = "Newest", apiValue = "created"),
     COMMENTS(label = "Comments", apiValue = "comments"),
@@ -439,11 +436,7 @@ class RepoViewModel internal constructor(
         val forksSheet: RepoForksSheetState = RepoForksSheetState(),
     )
 
-    private data class ForksCacheKey(
-        val owner: String,
-        val repo: String,
-        val sort: RepoForksSort,
-    )
+    private data class ForksCacheKey(val owner: String, val repo: String, val sort: RepoForksSort)
 
     private data class ForksCacheEntry(
         val items: ImmutableList<RepoSummary>,
@@ -585,12 +578,16 @@ class RepoViewModel internal constructor(
     }.combine(authRepository.authState) { state, authState ->
         val signedInLogin = (authState as? AuthState.SignedIn)?.user?.login
         val repo = state.repo
-        val canManageActions = signedInLogin != null && repo != null && (
-            repo.viewerCanPush ?: repo.owner.equals(signedInLogin, ignoreCase = true)
-        )
-        val canManageSettings = signedInLogin != null && repo != null && (
-            repo.viewerIsAdmin ?: repo.owner.equals(signedInLogin, ignoreCase = true)
-        )
+        val canManageActions = signedInLogin != null &&
+            repo != null &&
+            (
+                repo.viewerCanPush ?: repo.owner.equals(signedInLogin, ignoreCase = true)
+                )
+        val canManageSettings = signedInLogin != null &&
+            repo != null &&
+            (
+                repo.viewerIsAdmin ?: repo.owner.equals(signedInLogin, ignoreCase = true)
+                )
         state.copy(
             canManageActions = canManageActions,
             canManageSettings = canManageSettings,
@@ -648,7 +645,8 @@ class RepoViewModel internal constructor(
                             loadedRepo = loaded,
                             fetchedMetadata = metadata,
                             watchStateOverride = if (keepWatch) current.watchStateOverride else loaded.watchState,
-                            watchersCountOverride = if (keepWatch) current.watchersCountOverride else loaded.watchersCount,
+                            watchersCountOverride =
+                            if (keepWatch) current.watchersCountOverride else loaded.watchersCount,
                             isStarredOverride = if (keepStar) current.isStarredOverride else loaded.isStarred,
                             starsCountOverride = if (keepStar) current.starsCountOverride else loaded.starsCount,
                         )
@@ -1117,10 +1115,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun deleteStarList(
-        listId: String,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun deleteStarList(listId: String, onResult: (Result<Unit>) -> Unit = {}) {
         val key = repoKey.value ?: return
         if (sheetStates.value.starSheet.deletingListId != null) return
         sheetStates.update {
@@ -1156,10 +1151,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun updateRepoTopics(
-        topics: List<String>,
-        onResult: (Result<List<String>>) -> Unit = {},
-    ) {
+    fun updateRepoTopics(topics: List<String>, onResult: (Result<List<String>>) -> Unit = {}) {
         val key = repoKey.value ?: return
         if (localOverrides.value.isUpdatingTopics) return
         val normalized = topics
@@ -1233,10 +1225,7 @@ class RepoViewModel internal constructor(
         localOverrides.update { it.copy(isWatchSheetOpen = false) }
     }
 
-    fun setWatchState(
-        targetState: RepoWatchState,
-        onResult: (Result<RepoWatchState>) -> Unit = {},
-    ) {
+    fun setWatchState(targetState: RepoWatchState, onResult: (Result<RepoWatchState>) -> Unit = {}) {
         val key = repoKey.value ?: return
         if (localOverrides.value.isTogglingWatch) return
         val previousState = uiState.value.watchState
@@ -1277,11 +1266,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    private fun adjustedWatchersCount(
-        baseCount: Int,
-        fromState: RepoWatchState,
-        toState: RepoWatchState,
-    ): Int {
+    private fun adjustedWatchersCount(baseCount: Int, fromState: RepoWatchState, toState: RepoWatchState): Int {
         val delta = when {
             fromState != RepoWatchState.WATCHING && toState == RepoWatchState.WATCHING -> 1
             fromState == RepoWatchState.WATCHING && toState != RepoWatchState.WATCHING -> -1
@@ -1439,11 +1424,7 @@ class RepoViewModel internal constructor(
         localOverrides.update { it.copy(transientNotice = null) }
     }
 
-    fun createBranch(
-        newBranchName: String,
-        fromBranch: String,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun createBranch(newBranchName: String, fromBranch: String, onResult: (Result<Unit>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val cleanName = newBranchName.trim()
         val cleanFrom = fromBranch.trim().ifBlank { uiState.value.activeBranch }
@@ -1478,14 +1459,14 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun deleteBranch(
-        branchName: String,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun deleteBranch(branchName: String, onResult: (Result<Unit>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val cleanName = branchName.trim()
         val defaultBranch = uiState.value.repo?.defaultBranch?.ifBlank { "main" } ?: "main"
-        if (cleanName.isBlank() || cleanName == defaultBranch || sheetStates.value.branchSheet.deletingBranchName != null) {
+        if (cleanName.isBlank() ||
+            cleanName == defaultBranch ||
+            sheetStates.value.branchSheet.deletingBranchName != null
+        ) {
             return
         }
         viewModelScope.launch {
@@ -1571,12 +1552,7 @@ class RepoViewModel internal constructor(
         loadDirectory(initialPath, refOverride = refOverride)
     }
 
-    fun openCodeFile(
-        path: String,
-        refOverride: String? = null,
-        startLine: Int? = null,
-        endLine: Int? = null,
-    ) {
+    fun openCodeFile(path: String, refOverride: String? = null, startLine: Int? = null, endLine: Int? = null) {
         val key = repoKey.value ?: return
         val cleanPath = path.trim().trim('/')
         if (cleanPath.isEmpty()) {
@@ -1697,11 +1673,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun loadDirectory(
-        path: String,
-        refOverride: String? = null,
-        fallbackToRootOnNotFound: Boolean = false,
-    ) {
+    fun loadDirectory(path: String, refOverride: String? = null, fallbackToRootOnNotFound: Boolean = false) {
         val key = repoKey.value ?: return
         val branch = refOverride?.ifBlank { null }
             ?: localOverrides.value.activeBranch?.ifBlank { null }
@@ -1780,8 +1752,12 @@ class RepoViewModel internal constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
-                    if (fallbackToRootOnNotFound && cleanPath.isNotEmpty() && GitHubErrorFormatter.isNotFoundError(error)) {
-                        val refLabel = branch?.ifBlank { null } ?: uiState.value.activeBranch.ifBlank { "selected branch" }
+                    if (fallbackToRootOnNotFound &&
+                        cleanPath.isNotEmpty() &&
+                        GitHubErrorFormatter.isNotFoundError(error)
+                    ) {
+                        val refLabel =
+                            branch?.ifBlank { null } ?: uiState.value.activeBranch.ifBlank { "selected branch" }
                         localOverrides.update {
                             it.copy(
                                 transientNotice = "\"$cleanPath\" not found on $refLabel. Showing repository root.",
@@ -1893,7 +1869,8 @@ class RepoViewModel internal constructor(
                         it.copy(
                             codeBrowser = it.codeBrowser.copy(
                                 selectedFile = cachedFile ?: it.codeBrowser.selectedFile,
-                                selectedFileSize = if (cachedFile != null) item.size else it.codeBrowser.selectedFileSize,
+                                selectedFileSize =
+                                if (cachedFile != null) item.size else it.codeBrowser.selectedFileSize,
                                 isLoading = false,
                                 errorMessage = GitHubErrorFormatter.classify(error),
                             ),
@@ -1946,10 +1923,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun refreshCodeBrowser(
-        directFilePath: String? = null,
-        directRef: String? = null,
-    ) {
+    fun refreshCodeBrowser(directFilePath: String? = null, directRef: String? = null) {
         val key = repoKey.value ?: return
         val browser = sheetStates.value.codeBrowser
         val selectedFile = browser.selectedFile
@@ -2147,7 +2121,11 @@ class RepoViewModel internal constructor(
     }
 
     fun setIssuesFilter(state: String) {
-        if (sheetStates.value.issuesSheet.filterState == state && sheetStates.value.issuesSheet.issues.isNotEmpty()) return
+        if (sheetStates.value.issuesSheet.filterState == state &&
+            sheetStates.value.issuesSheet.issues.isNotEmpty()
+        ) {
+            return
+        }
         sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(filterState = state)) }
         loadIssues(state)
     }
@@ -2323,7 +2301,9 @@ class RepoViewModel internal constructor(
                     latest.labelFilter != label ||
                     latest.authorFilter != author ||
                     latest.sortOption != sort
-                ) return@onSuccess
+                ) {
+                    return@onSuccess
+                }
                 sheetStates.update { sheet ->
                     val existingIds = sheet.issuesSheet.issues.mapTo(HashSet()) { it.id }
                     val appended = paged.items.filterNot { it.id in existingIds }
@@ -2344,7 +2324,9 @@ class RepoViewModel internal constructor(
                     latest.labelFilter != label ||
                     latest.authorFilter != author ||
                     latest.sortOption != sort
-                ) return@onFailure
+                ) {
+                    return@onFailure
+                }
                 sheetStates.update {
                     it.copy(issuesSheet = it.issuesSheet.copy(isLoadingMore = false))
                 }
@@ -2360,11 +2342,7 @@ class RepoViewModel internal constructor(
         sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isComposerOpen = false)) }
     }
 
-    fun createIssue(
-        title: String,
-        body: String,
-        onResult: (Result<Int>) -> Unit = {},
-    ) {
+    fun createIssue(title: String, body: String, onResult: (Result<Int>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank() || sheetStates.value.issuesSheet.isCreatingIssue) return
@@ -2500,9 +2478,13 @@ class RepoViewModel internal constructor(
         val cleanTitle = title.trim()
         val cleanHead = head.trim()
         val cleanBase = base.trim()
-        if (cleanTitle.isBlank() || cleanHead.isBlank() || cleanBase.isBlank() ||
+        if (cleanTitle.isBlank() ||
+            cleanHead.isBlank() ||
+            cleanBase.isBlank() ||
             sheetStates.value.pullRequestsSheet.isCreatingPr
-        ) return
+        ) {
+            return
+        }
         viewModelScope.launch {
             sheetStates.update {
                 it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isCreatingPr = true))
@@ -2541,7 +2523,9 @@ class RepoViewModel internal constructor(
     fun setPullRequestsFilter(state: String) {
         if (sheetStates.value.pullRequestsSheet.filterState == state &&
             sheetStates.value.pullRequestsSheet.pullRequests.isNotEmpty()
-        ) return
+        ) {
+            return
+        }
         sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state)) }
         loadPullRequests(state)
     }
@@ -2741,7 +2725,9 @@ class RepoViewModel internal constructor(
                         latest.labelFilter != label ||
                         latest.authorFilter != author ||
                         latest.sortOption != sort
-                    ) return@onSuccess
+                    ) {
+                        return@onSuccess
+                    }
                     val mappedPrs = paged.items.map { it.toPullRequestSummary(key.owner, key.name) }
                     val newCounts = paged.items.associate { it.number to it.commentsCount }
                     sheetStates.update { sheet ->
@@ -2765,7 +2751,9 @@ class RepoViewModel internal constructor(
                         latest.labelFilter != label ||
                         latest.authorFilter != author ||
                         latest.sortOption != sort
-                    ) return@onFailure
+                    ) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
                     }
@@ -2781,7 +2769,9 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key ||
                         latest.filterState != state ||
                         latest.hasActiveFilters
-                    ) return@onSuccess
+                    ) {
+                        return@onSuccess
+                    }
                     sheetStates.update { sheet ->
                         val existingIds = sheet.pullRequestsSheet.pullRequests.mapTo(HashSet()) { it.id }
                         val appended = paged.items.filterNot { it.id in existingIds }
@@ -2799,7 +2789,9 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key ||
                         latest.filterState != state ||
                         latest.hasActiveFilters
-                    ) return@onFailure
+                    ) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
                     }
@@ -2885,10 +2877,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun loadCommits(
-        branch: String = uiState.value.activeBranch,
-        isRefresh: Boolean = false,
-    ) {
+    fun loadCommits(branch: String = uiState.value.activeBranch, isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("commits") {
             sheetStates.update {
@@ -2981,11 +2970,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun openCommitDetail(
-        sha: String,
-        isRefresh: Boolean = false,
-        returnSubpage: RepoActiveSubpage? = null,
-    ) {
+    fun openCommitDetail(sha: String, isRefresh: Boolean = false, returnSubpage: RepoActiveSubpage? = null) {
         val key = repoKey.value ?: return
         launchLatest("commitDetail") {
             sheetStates.update {
@@ -3275,10 +3260,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun resolveArtifactDownloadUrl(
-        artifact: WorkflowArtifact,
-        onResult: (Result<String>) -> Unit = {},
-    ) {
+    fun resolveArtifactDownloadUrl(artifact: WorkflowArtifact, onResult: (Result<String>) -> Unit = {}) {
         val key = repoKey.value ?: return
         if (sheetStates.value.actionsSheet.downloadingArtifactId != null) return
         viewModelScope.launch {
@@ -3377,7 +3359,8 @@ class RepoViewModel internal constructor(
                 }.onFailure { error ->
                     updated = updated.copy(
                         isLoadingJobs = false,
-                        jobsError = if (updated.jobs.isNotEmpty()) updated.jobsError else GitHubErrorFormatter.classify(error),
+                        jobsError =
+                        if (updated.jobs.isNotEmpty()) updated.jobsError else GitHubErrorFormatter.classify(error),
                     )
                 }
                 artifactsResult.onSuccess { artifacts ->
@@ -3389,7 +3372,11 @@ class RepoViewModel internal constructor(
                 }.onFailure { error ->
                     updated = updated.copy(
                         isLoadingArtifacts = false,
-                        artifactsError = if (updated.artifacts.isNotEmpty()) updated.artifactsError else GitHubErrorFormatter.classify(error),
+                        artifactsError = if (updated.artifacts.isNotEmpty()) {
+                            updated.artifactsError
+                        } else {
+                            GitHubErrorFormatter.classify(error)
+                        },
                     )
                 }
                 current.copy(actionsSheet = updated)
@@ -3711,28 +3698,19 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun cancelWorkflowRun(
-        run: WorkflowRunItem,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun cancelWorkflowRun(run: WorkflowRunItem, onResult: (Result<Unit>) -> Unit = {}) {
         performWorkflowRunAction(run, onResult) { owner, repo, runId ->
             repository.cancelWorkflowRun(owner, repo, runId)
         }
     }
 
-    fun rerunWorkflowRun(
-        run: WorkflowRunItem,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun rerunWorkflowRun(run: WorkflowRunItem, onResult: (Result<Unit>) -> Unit = {}) {
         performWorkflowRunAction(run, onResult) { owner, repo, runId ->
             repository.rerunWorkflowRun(owner, repo, runId)
         }
     }
 
-    fun rerunWorkflowFailedJobs(
-        run: WorkflowRunItem,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun rerunWorkflowFailedJobs(run: WorkflowRunItem, onResult: (Result<Unit>) -> Unit = {}) {
         performWorkflowRunAction(run, onResult) { owner, repo, runId ->
             repository.rerunWorkflowFailedJobs(owner, repo, runId)
         }
@@ -3886,11 +3864,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun dispatchWorkflow(
-        workflowId: Long,
-        ref: String,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun dispatchWorkflow(workflowId: Long, ref: String, onResult: (Result<Unit>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val cleanRef = ref.trim()
         if (cleanRef.isBlank() || sheetStates.value.actionsSheet.isDispatchingWorkflow) return
@@ -3926,10 +3900,7 @@ class RepoViewModel internal constructor(
 
     // --- Releases Sheet ---
 
-    fun openReleasesSheet(
-        highlightTag: String? = null,
-        releaseId: Long? = null,
-    ) {
+    fun openReleasesSheet(highlightTag: String? = null, releaseId: Long? = null) {
         val current = sheetStates.value.releasesSheet
         val effectiveTag = highlightTag ?: current.highlightedTag
         val matchedExisting = releaseId?.let { targetId ->
@@ -4053,10 +4024,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun generateReleaseNotes(
-        tagName: String,
-        onResult: (Result<String>) -> Unit = {},
-    ) {
+    fun generateReleaseNotes(tagName: String, onResult: (Result<String>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val cleanTag = tagName.trim()
         if (cleanTag.isBlank() || sheetStates.value.releasesSheet.isGeneratingNotes) return
@@ -4164,7 +4132,11 @@ class RepoViewModel internal constructor(
                             isSavingRelease = false,
                             isComposerOpen = false,
                             editingRelease = null,
-                            selectedRelease = if (state.releasesSheet.selectedRelease?.id == release.id) updated else state.releasesSheet.selectedRelease,
+                            selectedRelease = if (state.releasesSheet.selectedRelease?.id == release.id) {
+                                updated
+                            } else {
+                                state.releasesSheet.selectedRelease
+                            },
                         ),
                     )
                 }
@@ -4177,10 +4149,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun deleteRelease(
-        release: ReleaseItem,
-        onResult: (Result<Unit>) -> Unit = {},
-    ) {
+    fun deleteRelease(release: ReleaseItem, onResult: (Result<Unit>) -> Unit = {}) {
         val key = repoKey.value ?: return
         val releaseId = release.id.toLongOrNull()
         if (releaseId == null) {
@@ -4206,7 +4175,11 @@ class RepoViewModel internal constructor(
                                 .filterNot { it.id == release.id }
                                 .toImmutableList(),
                             isDeletingRelease = false,
-                            selectedRelease = if (state.releasesSheet.selectedRelease?.id == release.id) null else state.releasesSheet.selectedRelease,
+                            selectedRelease = if (state.releasesSheet.selectedRelease?.id == release.id) {
+                                null
+                            } else {
+                                state.releasesSheet.selectedRelease
+                            },
                         ),
                     )
                 }
@@ -4327,10 +4300,7 @@ class RepoViewModel internal constructor(
         }
     }
 
-    private fun prioritizeReleaseByTag(
-        releases: List<ReleaseItem>,
-        tag: String?,
-    ): List<ReleaseItem> {
+    private fun prioritizeReleaseByTag(releases: List<ReleaseItem>, tag: String?): List<ReleaseItem> {
         val target = tag?.trim()?.takeIf { it.isNotEmpty() } ?: return releases
         val idx = releases.indexOfFirst { it.tagName.equals(target, ignoreCase = true) }
         if (idx <= 0) return releases
@@ -4412,7 +4382,11 @@ class RepoViewModel internal constructor(
                         login = contributor.login,
                         name = "",
                         avatarUrl = contributor.avatarUrl,
-                        bio = "${contributor.contributions} ${if (contributor.contributions == 1) "contribution" else "contributions"}",
+                        bio = buildString {
+                            append(contributor.contributions)
+                            append(' ')
+                            append(if (contributor.contributions == 1) "contribution" else "contributions")
+                        },
                     )
                 }
                 sheetStates.update {
@@ -4587,11 +4561,7 @@ class RepoViewModel internal constructor(
         fetchForks(sort = sort, keepExistingItems = keepExisting, isRefresh = false)
     }
 
-    private fun fetchForks(
-        sort: RepoForksSort,
-        keepExistingItems: Boolean,
-        isRefresh: Boolean = false,
-    ) {
+    private fun fetchForks(sort: RepoForksSort, keepExistingItems: Boolean, isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         val cacheKey = ForksCacheKey(
             owner = key.owner.lowercase(),

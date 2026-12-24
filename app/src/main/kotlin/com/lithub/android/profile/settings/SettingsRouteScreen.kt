@@ -51,7 +51,8 @@ fun SettingsRouteScreen(
     Box(modifier = modifier.fillMaxSize()) {
         SettingsNavigationHost(
             state = uiState.displayState,
-            callbacks = SettingsCallbacks(
+            callbacks =
+            SettingsCallbacks(
                 onBack = onBack,
                 onSelectTheme = viewModel::setThemeMode,
                 onTogglePureBlackDarkMode = viewModel::setPureBlackDarkMode,
@@ -100,19 +101,20 @@ fun SettingsRouteScreen(
 
         if (showAccountSwitcher) {
             val signedInUser = uiState.signedInUser
-            val effectiveAccounts = uiState.accounts.ifEmpty {
-                listOfNotNull(
-                    signedInUser?.let { user ->
-                        StoredAccount(
-                            login = user.login,
-                            displayName = user.name.takeIf { it.isNotBlank() },
-                            avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                            accessToken = "",
-                            authMethod = "token",
-                        )
-                    },
-                )
-            }
+            val effectiveAccounts =
+                uiState.accounts.ifEmpty {
+                    listOfNotNull(
+                        signedInUser?.let { user ->
+                            StoredAccount(
+                                login = user.login,
+                                displayName = user.name.takeIf { it.isNotBlank() },
+                                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                                accessToken = "",
+                                authMethod = "token",
+                            )
+                        },
+                    )
+                }
             AccountSwitcherSheet(
                 accounts = effectiveAccounts,
                 activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
@@ -133,7 +135,8 @@ fun SettingsRouteScreen(
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
+            modifier =
+            Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { data ->

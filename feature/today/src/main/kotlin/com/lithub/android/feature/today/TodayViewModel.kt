@@ -19,7 +19,6 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.TrackedFilter
-import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +31,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -90,10 +88,11 @@ internal fun normalizeWatchedRepoInput(input: String): String? {
 }
 
 private val REPO_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
-private val GITHUB_REPO_URL_REGEX = Regex(
-    "^(?:https?://)?(?:www\\.)?github\\.com/([^/\\s?#]+)/([^/\\s?#]+)(?:[/?#].*)?$",
-    RegexOption.IGNORE_CASE,
-)
+private val GITHUB_REPO_URL_REGEX =
+    Regex(
+        "^(?:https?://)?(?:www\\.)?github\\.com/([^/\\s?#]+)/([^/\\s?#]+)(?:[/?#].*)?$",
+        RegexOption.IGNORE_CASE,
+    )
 
 @Immutable
 data class TodayUiState(
@@ -211,34 +210,38 @@ internal fun resolveTrackedCacheTransition(
     currentVisibleItems: List<TrackedItemSummary>?,
     forceRefresh: Boolean,
 ): TrackedTransitionState = when {
-    forceRefresh -> TrackedTransitionState(
-        items = currentVisibleItems ?: snapshot?.items,
-        isLoading = false,
-        isRefreshing = true,
-        shouldFetch = true,
-        action = TrackedCacheAction.FORCE_REFRESH_KEEP_VISIBLE,
-    )
-    snapshot != null && snapshot.isFresh -> TrackedTransitionState(
-        items = snapshot.items,
-        isLoading = false,
-        isRefreshing = false,
-        shouldFetch = false,
-        action = TrackedCacheAction.SHOW_FRESH_SKIP_NETWORK,
-    )
-    snapshot != null -> TrackedTransitionState(
-        items = snapshot.items,
-        isLoading = false,
-        isRefreshing = true,
-        shouldFetch = true,
-        action = TrackedCacheAction.SHOW_STALE_AND_REVALIDATE,
-    )
-    else -> TrackedTransitionState(
-        items = null,
-        isLoading = true,
-        isRefreshing = false,
-        shouldFetch = true,
-        action = TrackedCacheAction.COLD_MISS_LOAD,
-    )
+    forceRefresh ->
+        TrackedTransitionState(
+            items = currentVisibleItems ?: snapshot?.items,
+            isLoading = false,
+            isRefreshing = true,
+            shouldFetch = true,
+            action = TrackedCacheAction.FORCE_REFRESH_KEEP_VISIBLE,
+        )
+    snapshot != null && snapshot.isFresh ->
+        TrackedTransitionState(
+            items = snapshot.items,
+            isLoading = false,
+            isRefreshing = false,
+            shouldFetch = false,
+            action = TrackedCacheAction.SHOW_FRESH_SKIP_NETWORK,
+        )
+    snapshot != null ->
+        TrackedTransitionState(
+            items = snapshot.items,
+            isLoading = false,
+            isRefreshing = true,
+            shouldFetch = true,
+            action = TrackedCacheAction.SHOW_STALE_AND_REVALIDATE,
+        )
+    else ->
+        TrackedTransitionState(
+            items = null,
+            isLoading = true,
+            isRefreshing = false,
+            shouldFetch = true,
+            action = TrackedCacheAction.COLD_MISS_LOAD,
+        )
 }
 
 private data class TodayFeedLocalState(
@@ -252,7 +255,9 @@ private data class TodayFeedLocalState(
 )
 
 @HiltViewModel
-class TodayViewModel @VisibleForTesting internal constructor(
+class TodayViewModel
+@VisibleForTesting
+internal constructor(
     private val repository: LitHubRepository,
     private val customScope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -260,7 +265,6 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private val initialTrackedDelayMs: Long = 350L,
     private val initialFollowingDelayMs: Long = 450L,
 ) : ViewModel() {
-
     @Inject
     constructor(repository: LitHubRepository) : this(
         repository = repository,
@@ -292,184 +296,201 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private var followingFeedJob: Job? = null
     private var loadMoreFollowingJob: Job? = null
 
-    private val repoPairFlow = combine(
-        repository.observeAllRepos(),
-        repository.observePinnedRepoIds(),
-    ) { allRepos, pinnedIds ->
-        val pinnedRepos = if (pinnedIds.isEmpty()) {
-            emptyList()
-        } else {
-            val byId = allRepos.associateBy { it.id }
-            pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+    private val repoPairFlow =
+        combine(
+            repository.observeAllRepos(),
+            repository.observePinnedRepoIds(),
+        ) { allRepos, pinnedIds ->
+            val pinnedRepos =
+                if (pinnedIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    val byId = allRepos.associateBy { it.id }
+                    pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+                }
+            pinnedRepos to allRepos
         }
-        pinnedRepos to allRepos
-    }
 
-    private val activityTripleFlow = combine(
-        repository.observeActivityEvents(),
-        repository.observeFollowingEvents(),
-        repository.observeFollowingFeedPreferences(),
-    ) { activity, following, prefs -> Triple(activity, following, prefs) }
+    private val activityTripleFlow =
+        combine(
+            repository.observeActivityEvents(),
+            repository.observeFollowingEvents(),
+            repository.observeFollowingFeedPreferences(),
+        ) { activity, following, prefs -> Triple(activity, following, prefs) }
 
     private val trackedWatchedReposSharedFlow: SharedFlow<List<String>> =
-        repository.observeTrackedWatchedRepos()
+        repository
+            .observeTrackedWatchedRepos()
             .shareIn(
                 scope = scope,
                 started = SharingStarted.Eagerly,
                 replay = 1,
             )
 
-    private val effectiveWatchedReposFlow = combine(
-        trackedWatchedReposSharedFlow,
-        localWatchedReposOverride,
-    ) { persisted, override ->
-        override ?: persisted
-    }
+    private val effectiveWatchedReposFlow =
+        combine(
+            trackedWatchedReposSharedFlow,
+            localWatchedReposOverride,
+        ) { persisted, override ->
+            override ?: persisted
+        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val trackedQueryAndCacheFlow = combine(
-        repository.observeTrackedFilter(),
-        repository.observeTrackedKind(),
-        effectiveWatchedReposFlow,
-    ) { filter, kind, watchedRepos ->
-        Triple(filter, kind, watchedRepos)
-    }
-        .distinctUntilChanged()
-        .flatMapLatest { (filter, kind, watchedRepos) ->
-            val watchedForCache = if (filter == TrackedFilter.MAINTAINED) watchedRepos else emptyList()
-            repository.observeCachedTrackedItemsSnapshot(
-                filter = filter,
-                kind = kind,
-                watchedReposOverride = watchedForCache.takeIf { it.isNotEmpty() },
-                perPage = TRACKED_ITEMS_PER_PAGE,
-            ).map { snapshot ->
-                TrackedQuerySnapshot(
-                    filter = filter,
-                    kind = kind,
-                    watchedRepos = watchedRepos,
-                    cachedSnapshot = snapshot,
-                )
+    private val trackedQueryAndCacheFlow =
+        combine(
+            repository.observeTrackedFilter(),
+            repository.observeTrackedKind(),
+            effectiveWatchedReposFlow,
+        ) { filter, kind, watchedRepos ->
+            Triple(filter, kind, watchedRepos)
+        }.distinctUntilChanged()
+            .flatMapLatest { (filter, kind, watchedRepos) ->
+                val watchedForCache = if (filter == TrackedFilter.MAINTAINED) watchedRepos else emptyList()
+                repository
+                    .observeCachedTrackedItemsSnapshot(
+                        filter = filter,
+                        kind = kind,
+                        watchedReposOverride = watchedForCache.takeIf { it.isNotEmpty() },
+                        perPage = TRACKED_ITEMS_PER_PAGE,
+                    ).map { snapshot ->
+                        TrackedQuerySnapshot(
+                            filter = filter,
+                            kind = kind,
+                            watchedRepos = watchedRepos,
+                            cachedSnapshot = snapshot,
+                        )
+                    }
             }
+
+    private val trackedCombinedFlow =
+        combine(
+            trackedQueryAndCacheFlow,
+            trackedLocalState,
+        ) { query, local ->
+            val items = local.items ?: query.cachedSnapshot?.items.orEmpty()
+            TrackedUiSlice(
+                filter = query.filter,
+                kind = query.kind,
+                items = items,
+                watchedRepos = query.watchedRepos,
+                local = local,
+            )
         }
 
-    private val trackedCombinedFlow = combine(
-        trackedQueryAndCacheFlow,
-        trackedLocalState,
-    ) { query, local ->
-        val items = local.items ?: query.cachedSnapshot?.items.orEmpty()
-        TrackedUiSlice(
-            filter = query.filter,
-            kind = query.kind,
-            items = items,
-            watchedRepos = query.watchedRepos,
-            local = local,
-        )
-    }
-
-    val uiState: StateFlow<TodayUiState> = combine(
-        repository.observeActivePullRequests(),
-        repoPairFlow,
-        activityTripleFlow,
-        feedLocalState,
-        trackedCombinedFlow,
-    ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing, feedPrefs), local, tracked ->
-        val trackedFilter = tracked.filter
-        val trackedKind = tracked.kind
-        val trackedItems = tracked.items
-        val trackedWatchedRepos = tracked.watchedRepos
-        val trackedLocal = tracked.local
-        val openPrs = prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
-        val visiblePrs = if (local.showAllPrs || openPrs.size <= 4) openPrs else openPrs.take(4)
-        val availableRepos = allRepos.ifEmpty { pinnedRepos }
-        val isUsingPinned = pinnedRepos.isNotEmpty()
-        val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
-        val rawFollowing = local.followingEvents.ifEmpty { persistedFollowing }
-        val processedFollowing = FollowingFeedProcessor.process(rawFollowing, feedPrefs).take(15)
-        val hasAnyContent = openPrs.isNotEmpty() ||
-            availableRepos.isNotEmpty() ||
-            activity.isNotEmpty() ||
-            rawFollowing.isNotEmpty() ||
-            trackedItems.isNotEmpty()
-        val feedError = local.error
-        val trackedError = trackedLocal.error
-        val isLoading = !hasAnyContent &&
-            (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
-            feedError == null
-        val trackedImmutable = trackedItems.toImmutableList()
-        val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = when {
-            trackedLocal.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
-            trackedImmutable.isEmpty() && trackedError != null -> LoadState.Error(
-                message = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
-                error = trackedError,
-            )
-            trackedImmutable.isEmpty() -> LoadState.Empty
-            trackedError != null -> LoadState.StaleContent(
-                data = trackedImmutable,
-                errorMessage = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
-                error = trackedError,
-                isRefreshing = trackedLocal.isRefreshing,
-            )
-            else -> LoadState.Content(
-                data = trackedImmutable,
-                isRefreshing = trackedLocal.isRefreshing,
-            )
-        }
-        val feedLoadState: LoadState<Unit> = when {
-            isLoading -> LoadState.Loading
-            !hasAnyContent && feedError != null -> LoadState.Error(
-                message = GitHubErrorFormatter.run { feedError.defaultEnglish() },
-                error = feedError,
-            )
-            !hasAnyContent -> LoadState.Empty
-            feedError != null -> LoadState.StaleContent(
-                data = Unit,
-                errorMessage = GitHubErrorFormatter.run { feedError.defaultEnglish() },
-                error = feedError,
+    val uiState: StateFlow<TodayUiState> =
+        combine(
+            repository.observeActivePullRequests(),
+            repoPairFlow,
+            activityTripleFlow,
+            feedLocalState,
+            trackedCombinedFlow,
+        ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing, feedPrefs), local, tracked ->
+            val trackedFilter = tracked.filter
+            val trackedKind = tracked.kind
+            val trackedItems = tracked.items
+            val trackedWatchedRepos = tracked.watchedRepos
+            val trackedLocal = tracked.local
+            val openPrs = prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
+            val visiblePrs = if (local.showAllPrs || openPrs.size <= 4) openPrs else openPrs.take(4)
+            val availableRepos = allRepos.ifEmpty { pinnedRepos }
+            val isUsingPinned = pinnedRepos.isNotEmpty()
+            val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
+            val rawFollowing = local.followingEvents.ifEmpty { persistedFollowing }
+            val processedFollowing = FollowingFeedProcessor.process(rawFollowing, feedPrefs).take(15)
+            val hasAnyContent =
+                openPrs.isNotEmpty() ||
+                    availableRepos.isNotEmpty() ||
+                    activity.isNotEmpty() ||
+                    rawFollowing.isNotEmpty() ||
+                    trackedItems.isNotEmpty()
+            val feedError = local.error
+            val trackedError = trackedLocal.error
+            val isLoading =
+                !hasAnyContent &&
+                    (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
+                    feedError == null
+            val trackedImmutable = trackedItems.toImmutableList()
+            val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> =
+                when {
+                    trackedLocal.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
+                    trackedImmutable.isEmpty() && trackedError != null ->
+                        LoadState.Error(
+                            message = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
+                            error = trackedError,
+                        )
+                    trackedImmutable.isEmpty() -> LoadState.Empty
+                    trackedError != null ->
+                        LoadState.StaleContent(
+                            data = trackedImmutable,
+                            errorMessage = GitHubErrorFormatter.run { trackedError.defaultEnglish() },
+                            error = trackedError,
+                            isRefreshing = trackedLocal.isRefreshing,
+                        )
+                    else ->
+                        LoadState.Content(
+                            data = trackedImmutable,
+                            isRefreshing = trackedLocal.isRefreshing,
+                        )
+                }
+            val feedLoadState: LoadState<Unit> =
+                when {
+                    isLoading -> LoadState.Loading
+                    !hasAnyContent && feedError != null ->
+                        LoadState.Error(
+                            message = GitHubErrorFormatter.run { feedError.defaultEnglish() },
+                            error = feedError,
+                        )
+                    !hasAnyContent -> LoadState.Empty
+                    feedError != null ->
+                        LoadState.StaleContent(
+                            data = Unit,
+                            errorMessage = GitHubErrorFormatter.run { feedError.defaultEnglish() },
+                            error = feedError,
+                            isRefreshing = local.isRefreshing,
+                        )
+                    else ->
+                        LoadState.Content(
+                            data = Unit,
+                            isRefreshing = local.isRefreshing,
+                        )
+                }
+            TodayUiState(
+                activePullRequests = openPrs.toImmutableList(),
+                visiblePullRequests = visiblePrs.toImmutableList(),
+                showAllPrs = local.showAllPrs,
+                pinnedRepos = pinnedRepos.toImmutableList(),
+                displayRepos = displayRepos.toImmutableList(),
+                isUsingPinnedRepos = isUsingPinned,
+                allRepos = availableRepos.toImmutableList(),
+                recentActivity = activity.toImmutableList(),
+                followingEvents = processedFollowing.toImmutableList(),
+                rawFollowingEventCount = rawFollowing.size,
+                followingFeedPreferences = feedPrefs,
+                trackedFilter = trackedFilter,
+                trackedKind = trackedKind,
+                trackedItems = trackedImmutable,
+                trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
+                maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
+                isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
+                maintainedReposError = trackedLocal.maintainedReposError,
+                isLoadingTracked = trackedLocal.isLoading,
+                isRefreshingTracked = trackedLocal.isRefreshing,
+                trackedError = trackedLocal.error,
+                trackedLoadState = trackedLoadState,
+                quickFeedbackMessage = local.quickFeedbackMessage,
+                quickFeedbackError = local.quickFeedbackError,
+                isLoading = isLoading,
                 isRefreshing = local.isRefreshing,
+                error = local.error,
+                feedLoadState = feedLoadState,
             )
-            else -> LoadState.Content(
-                data = Unit,
-                isRefreshing = local.isRefreshing,
+        }.distinctUntilChanged()
+            .flowOn(computeDispatcher)
+            .stateIn(
+                scope = scope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = TodayUiState(),
             )
-        }
-        TodayUiState(
-            activePullRequests = openPrs.toImmutableList(),
-            visiblePullRequests = visiblePrs.toImmutableList(),
-            showAllPrs = local.showAllPrs,
-            pinnedRepos = pinnedRepos.toImmutableList(),
-            displayRepos = displayRepos.toImmutableList(),
-            isUsingPinnedRepos = isUsingPinned,
-            allRepos = availableRepos.toImmutableList(),
-            recentActivity = activity.toImmutableList(),
-            followingEvents = processedFollowing.toImmutableList(),
-            rawFollowingEventCount = rawFollowing.size,
-            followingFeedPreferences = feedPrefs,
-            trackedFilter = trackedFilter,
-            trackedKind = trackedKind,
-            trackedItems = trackedImmutable,
-            trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
-            maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
-            isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
-            maintainedReposError = trackedLocal.maintainedReposError,
-            isLoadingTracked = trackedLocal.isLoading,
-            isRefreshingTracked = trackedLocal.isRefreshing,
-            trackedError = trackedLocal.error,
-            trackedLoadState = trackedLoadState,
-            quickFeedbackMessage = local.quickFeedbackMessage,
-            quickFeedbackError = local.quickFeedbackError,
-            isLoading = isLoading,
-            isRefreshing = local.isRefreshing,
-            error = local.error,
-            feedLoadState = feedLoadState,
-        )
-    }
-        .distinctUntilChanged()
-        .flowOn(computeDispatcher)
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = TodayUiState(),
-        )
 
     init {
         scope.launch {
@@ -527,73 +548,78 @@ class TodayViewModel @VisibleForTesting internal constructor(
         forceRefresh: Boolean = false,
         watchedReposOverride: List<String>? = null,
     ) {
-        val targetWatchedRepos = if (filter == TrackedFilter.MAINTAINED) {
-            watchedReposOverride ?: currentTrackedWatchedRepos
-        } else {
-            emptyList()
-        }
-        trackedFetchJob?.cancel()
-        trackedFetchJob = scope.launch(ioDispatcher) {
-            val snapshot = repository.getCachedTrackedItemsSnapshot(
-                filter = filter,
-                kind = kind,
-                watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
-                perPage = TRACKED_ITEMS_PER_PAGE,
-            )
-            if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
-            val currentVisibleItems = if (forceRefresh) {
-                trackedLocalState.value.items ?: snapshot?.items
+        val targetWatchedRepos =
+            if (filter == TrackedFilter.MAINTAINED) {
+                watchedReposOverride ?: currentTrackedWatchedRepos
             } else {
-                null
+                emptyList()
             }
-            val transition = resolveTrackedCacheTransition(
-                snapshot = snapshot,
-                currentVisibleItems = currentVisibleItems,
-                forceRefresh = forceRefresh,
-            )
-            trackedLocalState.update { current ->
-                current.copy(
-                    items = transition.items,
-                    isLoading = transition.isLoading,
-                    isRefreshing = transition.isRefreshing,
-                    error = null,
-                )
+        trackedFetchJob?.cancel()
+        trackedFetchJob =
+            scope.launch(ioDispatcher) {
+                val snapshot =
+                    repository.getCachedTrackedItemsSnapshot(
+                        filter = filter,
+                        kind = kind,
+                        watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
+                        perPage = TRACKED_ITEMS_PER_PAGE,
+                    )
+                if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
+                val currentVisibleItems =
+                    if (forceRefresh) {
+                        trackedLocalState.value.items ?: snapshot?.items
+                    } else {
+                        null
+                    }
+                val transition =
+                    resolveTrackedCacheTransition(
+                        snapshot = snapshot,
+                        currentVisibleItems = currentVisibleItems,
+                        forceRefresh = forceRefresh,
+                    )
+                trackedLocalState.update { current ->
+                    current.copy(
+                        items = transition.items,
+                        isLoading = transition.isLoading,
+                        isRefreshing = transition.isRefreshing,
+                        error = null,
+                    )
+                }
+                if (!transition.shouldFetch) return@launch
+                if (delayMs > 0L) delay(delayMs)
+                if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
+                val fetchResult =
+                    repository.fetchTrackedItems(
+                        filter = filter,
+                        kind = kind,
+                        perPage = TRACKED_ITEMS_PER_PAGE,
+                        persistCache = true,
+                        watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
+                        forceRefresh = forceRefresh,
+                    )
+                fetchResult
+                    .onSuccess { items ->
+                        if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onSuccess
+                        trackedLocalState.update { current ->
+                            current.copy(
+                                items = items,
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onFailure
+                        trackedLocalState.update { current ->
+                            current.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
             }
-            if (!transition.shouldFetch) return@launch
-            if (delayMs > 0L) delay(delayMs)
-            if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
-            val fetchResult = repository.fetchTrackedItems(
-                filter = filter,
-                kind = kind,
-                perPage = TRACKED_ITEMS_PER_PAGE,
-                persistCache = true,
-                watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
-                forceRefresh = forceRefresh,
-            )
-            fetchResult
-                .onSuccess { items ->
-                    if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onSuccess
-                    trackedLocalState.update { current ->
-                        current.copy(
-                            items = items,
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onFailure
-                    trackedLocalState.update { current ->
-                        current.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                }
-        }
     }
 
     fun retryTrackedItems() {
@@ -622,11 +648,12 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     fun cycleTrackedKind() {
-        val next = when (currentTrackedKind) {
-            TrackedItemKind.ALL -> TrackedItemKind.PR
-            TrackedItemKind.PR -> TrackedItemKind.ISSUE
-            TrackedItemKind.ISSUE -> TrackedItemKind.ALL
-        }
+        val next =
+            when (currentTrackedKind) {
+                TrackedItemKind.ALL -> TrackedItemKind.PR
+                TrackedItemKind.PR -> TrackedItemKind.ISSUE
+                TrackedItemKind.ISSUE -> TrackedItemKind.ALL
+            }
         selectTrackedKind(next)
     }
 
@@ -650,39 +677,40 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 )
             }
         }
-        maintainedReposFetchJob = scope.launch(ioDispatcher) {
-            val result = repository.fetchMaintainedRepos(forceRefresh = forceRefresh)
-            result
-                .onSuccess { repos ->
-                    trackedLocalState.update {
-                        it.copy(
-                            maintainedRepos = repos,
-                            isLoadingMaintainedRepos = false,
-                            maintainedReposError = null,
-                        )
+        maintainedReposFetchJob =
+            scope.launch(ioDispatcher) {
+                val result = repository.fetchMaintainedRepos(forceRefresh = forceRefresh)
+                result
+                    .onSuccess { repos ->
+                        trackedLocalState.update {
+                            it.copy(
+                                maintainedRepos = repos,
+                                isLoadingMaintainedRepos = false,
+                                maintainedReposError = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        trackedLocalState.update {
+                            it.copy(
+                                isLoadingMaintainedRepos = false,
+                                maintainedReposError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
                     }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    trackedLocalState.update {
-                        it.copy(
-                            isLoadingMaintainedRepos = false,
-                            maintainedReposError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                }
-        }
+            }
     }
 
     fun toggleWatchedRepo(fullName: String) {
         val normalized = normalizeWatchedRepoInput(fullName) ?: return
         val current = currentTrackedWatchedRepos
         val exists = current.any { it.equals(normalized, ignoreCase = true) }
-        val updated = if (exists) {
-            current.filterNot { it.equals(normalized, ignoreCase = true) }
-        } else {
-            current + normalized
-        }
+        val updated =
+            if (exists) {
+                current.filterNot { it.equals(normalized, ignoreCase = true) }
+            } else {
+                current + normalized
+            }
         saveWatchedRepos(updated)
     }
 
@@ -709,9 +737,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     fun saveWatchedRepos(repos: List<String>) {
-        val normalized = repos
-            .mapNotNull(::normalizeWatchedRepoInput)
-            .distinctBy { it.lowercase() }
+        val normalized =
+            repos
+                .mapNotNull(::normalizeWatchedRepoInput)
+                .distinctBy { it.lowercase() }
         val version = ++watchedReposMutationVersion
         currentTrackedWatchedRepos = normalized
         localWatchedReposOverride.value = normalized
@@ -736,18 +765,20 @@ class TodayViewModel @VisibleForTesting internal constructor(
             val nowPinned = repository.toggleManualTrackedItem(item.toKey())
             trackedLocalState.update { current ->
                 val list = current.items ?: return@update current
-                val updated = if (currentTrackedFilter == TrackedFilter.PINNED && !nowPinned) {
-                    list.filterNot { it.stableKey == item.stableKey }
-                } else {
-                    list.map {
-                        if (it.stableKey == item.stableKey) it.copy(isPinnedManual = nowPinned) else it
+                val updated =
+                    if (currentTrackedFilter == TrackedFilter.PINNED && !nowPinned) {
+                        list.filterNot { it.stableKey == item.stableKey }
+                    } else {
+                        list.map {
+                            if (it.stableKey == item.stableKey) it.copy(isPinnedManual = nowPinned) else it
+                        }
                     }
-                }
                 current.copy(items = updated)
             }
             feedLocalState.update {
                 it.copy(
-                    quickFeedbackMessage = if (nowPinned) {
+                    quickFeedbackMessage =
+                    if (nowPinned) {
                         "Tracking ${item.repo}#${item.number}"
                     } else {
                         "Stopped tracking ${item.repo}#${item.number}"
@@ -760,7 +791,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private fun loadFollowingEventsDeferred() {
         scope.launch(ioDispatcher) {
             if (initialFollowingDelayMs > 0L) delay(initialFollowingDelayMs)
-            repository.getReceivedEvents()
+            repository
+                .getReceivedEvents()
                 .onSuccess { events ->
                     feedLocalState.update { current ->
                         if (current.followingEvents == events && current.hasResolvedInitialFollowing) {
@@ -772,11 +804,13 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             )
                         }
                     }
-                }
-                .onFailure {
+                }.onFailure {
                     feedLocalState.update { current ->
-                        if (current.hasResolvedInitialFollowing) current
-                        else current.copy(hasResolvedInitialFollowing = true)
+                        if (current.hasResolvedInitialFollowing) {
+                            current
+                        } else {
+                            current.copy(hasResolvedInitialFollowing = true)
+                        }
                     }
                 }
         }
@@ -793,11 +827,12 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 delayMs = 0L,
                 forceRefresh = true,
             )
-            repository.withForceRefresh {
-                repository.getReceivedEvents()
-            }.onSuccess { events ->
-                feedLocalState.update { it.copy(followingEvents = events) }
-            }
+            repository
+                .withForceRefresh {
+                    repository.getReceivedEvents()
+                }.onSuccess { events ->
+                    feedLocalState.update { it.copy(followingEvents = events) }
+                }
             refreshResult
                 .onSuccess {
                     feedLocalState.update {
@@ -807,8 +842,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             error = null,
                         )
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update {
                         it.copy(
@@ -846,9 +880,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
             return
         }
         _sheetState.update {
-            val resolved = it.selectedIssueRepoFullName
-                ?.takeIf { sel -> available.any { repo -> repo.fullName.equals(sel, ignoreCase = true) } }
-                ?: available.first().fullName
+            val resolved =
+                it.selectedIssueRepoFullName
+                    ?.takeIf { sel -> available.any { repo -> repo.fullName.equals(sel, ignoreCase = true) } }
+                    ?: available.first().fullName
             it.copy(
                 isQuickActionSheetOpen = false,
                 isNewIssueSheetOpen = true,
@@ -876,9 +911,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     fun submitNewIssue() {
         val sheet = _sheetState.value
         val availableRepos = uiState.value.allRepos
-        val repoFullName = sheet.selectedIssueRepoFullName
-            ?.takeIf { sel -> availableRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
-            ?: availableRepos.firstOrNull()?.fullName.orEmpty()
+        val repoFullName =
+            sheet.selectedIssueRepoFullName
+                ?.takeIf { sel -> availableRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
+                ?: availableRepos.firstOrNull()?.fullName.orEmpty()
         val title = sheet.issueTitleDraft.trim()
         val body = sheet.issueBodyDraft.trim()
         if (repoFullName.isBlank() || title.isEmpty() || sheet.isSubmittingIssue) return
@@ -888,33 +924,34 @@ class TodayViewModel @VisibleForTesting internal constructor(
 
         scope.launch {
             _sheetState.update { it.copy(isSubmittingIssue = true) }
-            repository.createIssue(
-                owner = parts[0],
-                repo = parts[1],
-                title = title,
-                body = body,
-            ).onSuccess { created ->
-                _sheetState.update {
-                    it.copy(
-                        isSubmittingIssue = false,
-                        isNewIssueSheetOpen = false,
-                        issueTitleDraft = "",
-                        issueBodyDraft = "",
-                    )
+            repository
+                .createIssue(
+                    owner = parts[0],
+                    repo = parts[1],
+                    title = title,
+                    body = body,
+                ).onSuccess { created ->
+                    _sheetState.update {
+                        it.copy(
+                            isSubmittingIssue = false,
+                            isNewIssueSheetOpen = false,
+                            issueTitleDraft = "",
+                            issueBodyDraft = "",
+                        )
+                    }
+                    feedLocalState.update {
+                        it.copy(
+                            quickFeedbackMessage = "Created issue #${created.number} in $repoFullName",
+                        )
+                    }
+                }.onFailure { error ->
+                    _sheetState.update { it.copy(isSubmittingIssue = false) }
+                    feedLocalState.update {
+                        it.copy(
+                            quickFeedbackError = GitHubErrorFormatter.classify(error),
+                        )
+                    }
                 }
-                feedLocalState.update {
-                    it.copy(
-                        quickFeedbackMessage = "Created issue #${created.number} in $repoFullName",
-                    )
-                }
-            }.onFailure { error ->
-                _sheetState.update { it.copy(isSubmittingIssue = false) }
-                feedLocalState.update {
-                    it.copy(
-                        quickFeedbackError = GitHubErrorFormatter.classify(error),
-                    )
-                }
-            }
         }
     }
 
@@ -954,40 +991,41 @@ class TodayViewModel @VisibleForTesting internal constructor(
 
         scope.launch {
             _sheetState.update { it.copy(isCreatingRepo = true) }
-            repository.createRepository(
-                CreateRepoRequest(
-                    name = name,
-                    description = state.repoDescriptionDraft.trim(),
-                    isPrivate = state.repoIsPrivate,
-                    autoInit = state.repoAutoInit,
-                ),
-            ).onSuccess { created ->
-                _sheetState.update {
-                    it.copy(
-                        isCreatingRepo = false,
-                        isCreateRepoSheetOpen = false,
-                        repoNameDraft = "",
-                        repoDescriptionDraft = "",
-                        repoIsPrivate = false,
-                        repoAutoInit = true,
-                    )
+            repository
+                .createRepository(
+                    CreateRepoRequest(
+                        name = name,
+                        description = state.repoDescriptionDraft.trim(),
+                        isPrivate = state.repoIsPrivate,
+                        autoInit = state.repoAutoInit,
+                    ),
+                ).onSuccess { created ->
+                    _sheetState.update {
+                        it.copy(
+                            isCreatingRepo = false,
+                            isCreateRepoSheetOpen = false,
+                            repoNameDraft = "",
+                            repoDescriptionDraft = "",
+                            repoIsPrivate = false,
+                            repoAutoInit = true,
+                        )
+                    }
+                    feedLocalState.update {
+                        it.copy(
+                            quickFeedbackMessage = "Created repository ${created.fullName}",
+                        )
+                    }
+                    if (created.owner.isNotBlank() && created.name.isNotBlank()) {
+                        onCreated(created.owner, created.name)
+                    }
+                }.onFailure { error ->
+                    _sheetState.update { it.copy(isCreatingRepo = false) }
+                    feedLocalState.update {
+                        it.copy(
+                            quickFeedbackError = GitHubErrorFormatter.classify(error),
+                        )
+                    }
                 }
-                feedLocalState.update {
-                    it.copy(
-                        quickFeedbackMessage = "Created repository ${created.fullName}",
-                    )
-                }
-                if (created.owner.isNotBlank() && created.name.isNotBlank()) {
-                    onCreated(created.owner, created.name)
-                }
-            }.onFailure { error ->
-                _sheetState.update { it.copy(isCreatingRepo = false) }
-                feedLocalState.update {
-                    it.copy(
-                        quickFeedbackError = GitHubErrorFormatter.classify(error),
-                    )
-                }
-            }
         }
     }
 
@@ -1028,7 +1066,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     fun movePinnedRepoUp(repoId: String) {
-        val current = uiState.value.pinnedRepos.map { it.id }.toMutableList()
+        val current =
+            uiState.value.pinnedRepos
+                .map { it.id }
+                .toMutableList()
         val index = current.indexOf(repoId)
         if (index <= 0) return
         val tmp = current[index - 1]
@@ -1040,7 +1081,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     fun movePinnedRepoDown(repoId: String) {
-        val current = uiState.value.pinnedRepos.map { it.id }.toMutableList()
+        val current =
+            uiState.value.pinnedRepos
+                .map { it.id }
+                .toMutableList()
         val index = current.indexOf(repoId)
         if (index < 0 || index >= current.lastIndex) return
         val tmp = current[index + 1]
@@ -1149,11 +1193,12 @@ class TodayViewModel @VisibleForTesting internal constructor(
 
     fun openFollowingFeed() {
         val current = _followingFeedState.value
-        val seedRaw = if (rawFollowingFeedEvents.value.isNotEmpty()) {
-            rawFollowingFeedEvents.value
-        } else {
-            feedLocalState.value.followingEvents
-        }
+        val seedRaw =
+            if (rawFollowingFeedEvents.value.isNotEmpty()) {
+                rawFollowingFeedEvents.value
+            } else {
+                feedLocalState.value.followingEvents
+            }
         rawFollowingFeedEvents.value = seedRaw
         val prefs = followingFeedPrefsState.value
         val seedProcessed = FollowingFeedProcessor.process(seedRaw, prefs).toImmutableList()
@@ -1191,111 +1236,118 @@ class TodayViewModel @VisibleForTesting internal constructor(
         }
         val nextPage = current.currentPage.coerceAtLeast(1) + 1
         loadMoreFollowingJob?.cancel()
-        loadMoreFollowingJob = scope.launch {
-            _followingFeedState.update {
-                it.copy(isLoadingMore = true, loadMoreError = null)
+        loadMoreFollowingJob =
+            scope.launch {
+                _followingFeedState.update {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                }
+                val result =
+                    repository.getReceivedEventsPaged(
+                        page = nextPage,
+                        perPage = FOLLOWING_FEED_PAGE_SIZE,
+                    )
+                result.fold(
+                    onSuccess = { paged ->
+                        val existing = rawFollowingFeedEvents.value
+                        val seen = HashSet<String>(existing.size + paged.items.size)
+                        val merged = ArrayList<GitHubEventItem>(existing.size + paged.items.size)
+                        for (item in existing) {
+                            if (seen.add(item.id)) merged.add(item)
+                        }
+                        for (item in paged.items) {
+                            if (seen.add(item.id)) merged.add(item)
+                        }
+                        rawFollowingFeedEvents.value = merged
+                        val prefs = followingFeedPrefsState.value
+                        val processed = FollowingFeedProcessor.process(merged, prefs).toImmutableList()
+                        _followingFeedState.update { state ->
+                            state.copy(
+                                events = processed,
+                                rawEventCount = merged.size,
+                                preferences = prefs,
+                                currentPage = paged.page,
+                                hasNextPage = paged.hasNextPage,
+                                isLoadingMore = false,
+                                loadMoreError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        _followingFeedState.update {
+                            it.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
             }
-            val result = repository.getReceivedEventsPaged(
-                page = nextPage,
-                perPage = FOLLOWING_FEED_PAGE_SIZE,
-            )
-            result.fold(
-                onSuccess = { paged ->
-                    val existing = rawFollowingFeedEvents.value
-                    val seen = HashSet<String>(existing.size + paged.items.size)
-                    val merged = ArrayList<GitHubEventItem>(existing.size + paged.items.size)
-                    for (item in existing) {
-                        if (seen.add(item.id)) merged.add(item)
-                    }
-                    for (item in paged.items) {
-                        if (seen.add(item.id)) merged.add(item)
-                    }
-                    rawFollowingFeedEvents.value = merged
-                    val prefs = followingFeedPrefsState.value
-                    val processed = FollowingFeedProcessor.process(merged, prefs).toImmutableList()
-                    _followingFeedState.update { state ->
-                        state.copy(
-                            events = processed,
-                            rawEventCount = merged.size,
-                            preferences = prefs,
-                            currentPage = paged.page,
-                            hasNextPage = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    _followingFeedState.update {
-                        it.copy(
-                            isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                },
-            )
-        }
     }
 
     private fun loadFollowingFeedPage1(forceRefresh: Boolean) {
         followingFeedJob?.cancel()
         loadMoreFollowingJob?.cancel()
-        followingFeedJob = scope.launch {
-            _followingFeedState.update { state ->
-                state.copy(
-                    isLoading = !forceRefresh && state.events.isEmpty(),
-                    isRefreshing = forceRefresh,
-                    isLoadingMore = false,
-                    error = null,
-                    loadMoreError = null,
+        followingFeedJob =
+            scope.launch {
+                _followingFeedState.update { state ->
+                    state.copy(
+                        isLoading = !forceRefresh && state.events.isEmpty(),
+                        isRefreshing = forceRefresh,
+                        isLoadingMore = false,
+                        error = null,
+                        loadMoreError = null,
+                    )
+                }
+                val result =
+                    if (forceRefresh) {
+                        repository.withForceRefresh {
+                            repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
+                        }
+                    } else {
+                        repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
+                    }
+                result.fold(
+                    onSuccess = { paged ->
+                        rawFollowingFeedEvents.value = paged.items
+                        val prefs = followingFeedPrefsState.value
+                        val processed = FollowingFeedProcessor.process(paged.items, prefs).toImmutableList()
+                        _followingFeedState.update { state ->
+                            state.copy(
+                                events = processed,
+                                rawEventCount = paged.items.size,
+                                preferences = prefs,
+                                currentPage = paged.page,
+                                hasNextPage = paged.hasNextPage,
+                                isLoading = false,
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                error = null,
+                                loadMoreError = null,
+                            )
+                        }
+                        feedLocalState.update { current ->
+                            if (current.followingEvents == paged.items) {
+                                current
+                            } else {
+                                current.copy(followingEvents = paged.items)
+                            }
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        val classified = GitHubErrorFormatter.classify(error)
+                        _followingFeedState.update { state ->
+                            state.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = if (state.events.isEmpty()) classified else null,
+                                loadMoreError = if (state.events.isNotEmpty()) classified else null,
+                            )
+                        }
+                    },
                 )
             }
-            val result = if (forceRefresh) {
-                repository.withForceRefresh {
-                    repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
-                }
-            } else {
-                repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
-            }
-            result.fold(
-                onSuccess = { paged ->
-                    rawFollowingFeedEvents.value = paged.items
-                    val prefs = followingFeedPrefsState.value
-                    val processed = FollowingFeedProcessor.process(paged.items, prefs).toImmutableList()
-                    _followingFeedState.update { state ->
-                        state.copy(
-                            events = processed,
-                            rawEventCount = paged.items.size,
-                            preferences = prefs,
-                            currentPage = paged.page,
-                            hasNextPage = paged.hasNextPage,
-                            isLoading = false,
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                            error = null,
-                            loadMoreError = null,
-                        )
-                    }
-                    feedLocalState.update { current ->
-                        if (current.followingEvents == paged.items) current
-                        else current.copy(followingEvents = paged.items)
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    val classified = GitHubErrorFormatter.classify(error)
-                    _followingFeedState.update { state ->
-                        state.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = if (state.events.isEmpty()) classified else null,
-                            loadMoreError = if (state.events.isNotEmpty()) classified else null,
-                        )
-                    }
-                },
-            )
-        }
     }
 
     private companion object {

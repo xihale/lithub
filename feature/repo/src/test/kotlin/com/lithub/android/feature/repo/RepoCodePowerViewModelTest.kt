@@ -13,7 +13,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class RepoCodePowerViewModelTest {
-
     @Test
     fun editFileSheet_cleanDismissClosesImmediately_andRevertRestoresCleanState() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -133,9 +132,8 @@ class RepoCodePowerViewModelTest {
         }
     }
 
-    private class FakeRepoPowerRepository(
-        private val upsertDeferred: CompletableDeferred<Result<String>>? = null,
-    ) : LitHubRepository by unimplementedRepo {
+    private class FakeRepoPowerRepository(private val upsertDeferred: CompletableDeferred<Result<String>>? = null) :
+        LitHubRepository by unimplementedRepo {
         override suspend fun upsertRepoFile(
             owner: String,
             repo: String,
@@ -148,11 +146,12 @@ class RepoCodePowerViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

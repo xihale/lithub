@@ -9,10 +9,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class UnauthorizedEventBus internal constructor(
-    private val debounceWindowMs: Long,
-    private val clockMs: () -> Long,
-) {
+class UnauthorizedEventBus internal constructor(private val debounceWindowMs: Long, private val clockMs: () -> Long) {
     @Inject
     constructor() : this(
         debounceWindowMs = DEFAULT_DEBOUNCE_WINDOW_MS,
@@ -20,10 +17,11 @@ class UnauthorizedEventBus internal constructor(
     )
 
     private val lastEmitMs = AtomicLong(0L)
-    private val _events = MutableSharedFlow<Unit>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
+    private val _events =
+        MutableSharedFlow<Unit>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
     val events: SharedFlow<Unit> = _events.asSharedFlow()
 
     fun notifyUnauthorized() {

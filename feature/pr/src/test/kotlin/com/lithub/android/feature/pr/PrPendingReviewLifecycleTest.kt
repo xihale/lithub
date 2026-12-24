@@ -208,8 +208,7 @@ class PrPendingReviewLifecycleTest {
         override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
             MutableStateFlow(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
-            prDetail
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail = prDetail
 
         override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
             Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
@@ -389,7 +388,10 @@ class PrPendingReviewLifecycleTest {
 
             // Simulate pending review discarded on GitHub Web before mobile submits
             repo.serverPending = null
-            repo.submitPendingError = IllegalStateException("Could not resolve to a node with the global id of 'PRR_stale'.")
+            repo.submitPendingError = IllegalStateException(
+                "Could not resolve to a node with the global id of " +
+                    "'PRR_stale'.",
+            )
 
             vm.submitReview()
 
@@ -397,7 +399,10 @@ class PrPendingReviewLifecycleTest {
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals("Important summary that must not be lost", vm.reviewSummaryDraft.value)
             assertTrue(
-                vm.uiState.value.snackbarMessage.orEmpty().contains("already submitted or discarded", ignoreCase = true),
+                vm.uiState.value.snackbarMessage.orEmpty().contains(
+                    "already submitted or discarded",
+                    ignoreCase = true,
+                ),
             )
         } finally {
             collector.cancel()
@@ -450,7 +455,8 @@ class PrPendingReviewLifecycleTest {
 
     @Test
     fun prDetail_openReviewSheetNeverSubmitsPlaceholderText_andExcludesPendingFromReviewerSummaries() {
-        val pendingReview = PendingPullRequestReview(reviewId = "PRR_detail", commentCount = 3, authorLogin = "reviewer1")
+        val pendingReview =
+            PendingPullRequestReview(reviewId = "PRR_detail", commentCount = 3, authorLogin = "reviewer1")
         val reviews = listOf(
             PrReviewSummary(id = 1L, reviewerLogin = "reviewer1", state = "PENDING", body = ""),
             PrReviewSummary(id = 2L, reviewerLogin = "alice", state = "APPROVED", body = "LGTM"),
@@ -537,8 +543,18 @@ private fun defaultSampleDiffFile(): DiffFile = DiffFile(
             header = "@@ -1,2 +1,4 @@",
             lines = listOf(
                 DiffLine(oldLineNumber = 1, newLineNumber = 1, type = DiffLineType.CONTEXT, content = "fun main() {"),
-                DiffLine(oldLineNumber = null, newLineNumber = 2, type = DiffLineType.ADD, content = "    println(\"hi\")"),
-                DiffLine(oldLineNumber = null, newLineNumber = 3, type = DiffLineType.ADD, content = "    println(\"bye\")"),
+                DiffLine(
+                    oldLineNumber = null,
+                    newLineNumber = 2,
+                    type = DiffLineType.ADD,
+                    content = "    println(\"hi\")",
+                ),
+                DiffLine(
+                    oldLineNumber = null,
+                    newLineNumber = 3,
+                    type = DiffLineType.ADD,
+                    content = "    println(\"bye\")",
+                ),
             ),
         ),
     ),

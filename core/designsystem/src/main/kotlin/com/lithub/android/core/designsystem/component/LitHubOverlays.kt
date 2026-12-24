@@ -5,8 +5,6 @@ import android.view.View
 import android.view.ViewParent
 import android.view.ViewTreeObserver
 import android.view.Window
-import android.view.WindowInsets as PlatformWindowInsets
-import android.view.WindowInsetsController as PlatformWindowInsetsController
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -20,6 +18,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,9 +85,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -103,6 +98,11 @@ import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import android.view.WindowInsets as PlatformWindowInsets
+import android.view.WindowInsetsController as PlatformWindowInsetsController
 
 /**
  * Unified container color for modals, sheets, dialogs, menus, popups, and refresh indicators:
@@ -255,11 +255,7 @@ fun LitHubPullToRefreshBox(
                 return if (consumed == 0f) Offset.Zero else Offset(0f, consumed)
             }
 
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
                     return Offset.Zero
                 }
@@ -420,9 +416,7 @@ fun LitHubDropdownMenuItem(
  * Minimalist sheet grabber pill for [LitHubModalBottomSheet].
  */
 @Composable
-fun LitHubSheetDragHandle(
-    modifier: Modifier = Modifier,
-) {
+fun LitHubSheetDragHandle(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -483,10 +477,11 @@ fun LitHubModalBottomSheet(
 
     fun settleSheet(velocityY: Float) {
         if (isDismissing) return
-        val shouldDismiss = currentDismissEnabled && (
-            dragOffsetY.value > dismissDistancePx ||
-                (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
-            )
+        val shouldDismiss = currentDismissEnabled &&
+            (
+                dragOffsetY.value > dismissDistancePx ||
+                    (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+                )
         if (shouldDismiss) {
             isDismissing = true
             coroutineScope.launch {
@@ -531,11 +526,7 @@ fun LitHubModalBottomSheet(
                 return Offset.Zero
             }
 
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || isDismissing || !currentDismissEnabled) return Offset.Zero
                 if (available.y > 0f) {
                     val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
@@ -554,10 +545,7 @@ fun LitHubModalBottomSheet(
                 return Velocity.Zero
             }
 
-            override suspend fun onPostFling(
-                consumed: Velocity,
-                available: Velocity,
-            ): Velocity {
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (dragOffsetY.value > 0f) {
                     settleSheet(available.y)
                     return available
@@ -878,9 +866,7 @@ fun LitHubConfirmationDialog(
  * not cause SystemUI to restore the status bar.
  */
 @Composable
-fun SyncOverlayZenStatusBar(
-    hideStatusBar: Boolean = LocalZenStatusBarHidden.current,
-) {
+fun SyncOverlayZenStatusBar(hideStatusBar: Boolean = LocalZenStatusBarHidden.current) {
     val view = LocalView.current
     DisposableEffect(view, hideStatusBar) {
         if (!hideStatusBar) return@DisposableEffect onDispose {}

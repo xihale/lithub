@@ -5,14 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountConfirmationCopyTest {
-
     @Test
     fun accountRemoval_lastAccount_explainsCompleteSignOut() {
-        val copy = accountRemovalConfirmationContent(
-            login = "octocat",
-            isActive = true,
-            totalAccountCount = 1,
-        )
+        val copy =
+            accountRemovalConfirmationContent(
+                login = "octocat",
+                isActive = true,
+                totalAccountCount = 1,
+            )
 
         assertEquals("Sign out of @octocat?", copy.title)
         assertEquals("Sign out", copy.confirmLabel)
@@ -22,11 +22,12 @@ class AccountConfirmationCopyTest {
 
     @Test
     fun accountRemoval_activeWithMultipleAccounts_explainsAccountSwitch() {
-        val copy = accountRemovalConfirmationContent(
-            login = "octocat",
-            isActive = true,
-            totalAccountCount = 2,
-        )
+        val copy =
+            accountRemovalConfirmationContent(
+                login = "octocat",
+                isActive = true,
+                totalAccountCount = 2,
+            )
 
         assertEquals("Remove @octocat?", copy.title)
         assertEquals("Remove", copy.confirmLabel)
@@ -36,11 +37,12 @@ class AccountConfirmationCopyTest {
 
     @Test
     fun accountRemoval_inactiveWithMultipleAccounts_explainsActiveSessionStaysSignedIn() {
-        val copy = accountRemovalConfirmationContent(
-            login = "hubot",
-            isActive = false,
-            totalAccountCount = 2,
-        )
+        val copy =
+            accountRemovalConfirmationContent(
+                login = "hubot",
+                isActive = false,
+                totalAccountCount = 2,
+            )
 
         assertEquals("Remove @hubot?", copy.title)
         assertEquals("Remove", copy.confirmLabel)
@@ -50,10 +52,11 @@ class AccountConfirmationCopyTest {
 
     @Test
     fun signOut_singleAccount_namesHandleAndExplainsCompleteSignOut() {
-        val copy = signOutConfirmationContent(
-            activeAccountLogin = "octocat",
-            totalAccountCount = 1,
-        )
+        val copy =
+            signOutConfirmationContent(
+                activeAccountLogin = "octocat",
+                totalAccountCount = 1,
+            )
 
         assertEquals("Sign out of @octocat?", copy.title)
         assertEquals("Sign out", copy.confirmLabel)
@@ -63,10 +66,11 @@ class AccountConfirmationCopyTest {
 
     @Test
     fun signOut_multipleAccounts_explainsAccountSwitch() {
-        val copy = signOutConfirmationContent(
-            activeAccountLogin = "octocat",
-            totalAccountCount = 3,
-        )
+        val copy =
+            signOutConfirmationContent(
+                activeAccountLogin = "octocat",
+                totalAccountCount = 3,
+            )
 
         assertEquals("Sign out of @octocat?", copy.title)
         assertEquals("Sign out", copy.confirmLabel)
@@ -76,10 +80,11 @@ class AccountConfirmationCopyTest {
 
     @Test
     fun signOut_nullLogin_fallsBackGracefully() {
-        val copy = signOutConfirmationContent(
-            activeAccountLogin = null,
-            totalAccountCount = 1,
-        )
+        val copy =
+            signOutConfirmationContent(
+                activeAccountLogin = null,
+                totalAccountCount = 1,
+            )
 
         assertEquals("Sign out?", copy.title)
         assertEquals("Sign out", copy.confirmLabel)

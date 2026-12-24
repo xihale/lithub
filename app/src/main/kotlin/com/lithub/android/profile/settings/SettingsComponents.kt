@@ -83,7 +83,6 @@ import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -96,10 +95,7 @@ import kotlin.math.roundToInt
  * Elevated rounded container card for grouping related settings rows.
  */
 @Composable
-fun SettingsGroupCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun SettingsGroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     LitHubGroupedCard(
         modifier = modifier,
         content = content,
@@ -111,14 +107,12 @@ fun SettingsGroupCard(
  * visually aligned with [com.lithub.android.core.designsystem.component.LitHubSectionHeader].
  */
 @Composable
-fun SettingsGroupLabel(
-    title: String,
-    modifier: Modifier = Modifier,
-) {
+fun SettingsGroupLabel(title: String, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     Text(
         text = title,
-        style = MaterialTheme.typography.labelSmall.copy(
+        style =
+        MaterialTheme.typography.labelSmall.copy(
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.2.sp,
         ),
@@ -145,7 +139,8 @@ fun SettingsCategoryRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clickable(role = Role.Button, onClick = onClick)
@@ -255,7 +250,8 @@ fun SettingsSubScreenScaffold(
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
@@ -276,7 +272,8 @@ fun SettingsToggleRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
             .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
@@ -331,7 +328,8 @@ fun SettingsActionRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 58.dp)
             .alpha(if (enabled) 1f else 0.55f)
@@ -384,7 +382,8 @@ fun SettingsInfoRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -440,7 +439,8 @@ fun SettingsChoiceRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 60.dp)
             .clickable(role = Role.RadioButton, onClick = onClick)
@@ -457,7 +457,8 @@ fun SettingsChoiceRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
+                style =
+                MaterialTheme.typography.titleMedium.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -496,7 +497,8 @@ fun <T> SettingsSegmentedRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(0.dp))
             .background(extended.segmentedTrack)
@@ -511,7 +513,8 @@ fun <T> SettingsSegmentedRow(
                 label = "settingsSegmentBg_$label",
             )
             val textColor by animateColorAsState(
-                targetValue = if (isSelected) {
+                targetValue =
+                if (isSelected) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -521,7 +524,8 @@ fun <T> SettingsSegmentedRow(
             )
             Surface(
                 onClick = { onSelect(value) },
-                modifier = Modifier
+                modifier =
+                Modifier
                     .weight(1f)
                     .height(34.dp),
                 shape = RoundedCornerShape(0.dp),
@@ -532,7 +536,8 @@ fun <T> SettingsSegmentedRow(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style =
+                        MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = textColor,
@@ -567,7 +572,8 @@ fun SettingsMagneticDurationSliderRow(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(
                     start = 16.dp,
@@ -584,7 +590,8 @@ fun SettingsMagneticDurationSliderRow(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
+                    style =
+                    MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Medium,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -592,16 +599,21 @@ fun SettingsMagneticDurationSliderRow(
                 AnimatedContent(
                     targetState = previewStop.label,
                     transitionSpec = {
-                        (fadeIn(LitHubMotion.FastFloatEffectsSpec) +
-                            slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }) togetherWith
-                            (fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
-                                slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 })
+                        (
+                            fadeIn(LitHubMotion.FastFloatEffectsSpec) +
+                                slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }
+                            ) togetherWith
+                            (
+                                fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
+                                    slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 }
+                                )
                     },
                     label = "durationSliderLabel_$accessibilityLabel",
                 ) { label ->
                     Text(
                         text = label,
-                        style = LitHubMetaTextStyle.tabularNumbers().copy(
+                        style =
+                        LitHubMetaTextStyle.tabularNumbers().copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = MaterialTheme.colorScheme.primary,
@@ -651,15 +663,17 @@ fun SettingsMagneticSlider(
     val currentOnCommit by rememberUpdatedState(onCommitIndex)
     val currentSafeSelected by rememberUpdatedState(safeSelectedIndex)
 
-    val targetPosition = if (isDragging) {
-        magneticDetentPosition(rawDragIndex, stops.size)
-    } else {
-        safeSelectedIndex.toFloat()
-    }
+    val targetPosition =
+        if (isDragging) {
+            magneticDetentPosition(rawDragIndex, stops.size)
+        } else {
+            safeSelectedIndex.toFloat()
+        }
 
     val animatedPosition by animateFloatAsState(
         targetValue = targetPosition,
-        animationSpec = if (isDragging) {
+        animationSpec =
+        if (isDragging) {
             spring(dampingRatio = 0.78f, stiffness = 2200f)
         } else {
             LitHubMotion.FastFloatSpatialSpec
@@ -691,23 +705,26 @@ fun SettingsMagneticSlider(
     val axisLabelMargin = 10.dp
 
     val displayIndex = if (isDragging) activeSnapIndex else safeSelectedIndex
-    val axisStops = remember(stops) {
-        stops.mapIndexedNotNull { index, stop ->
-            if (stop.showAxisLabel) index to stop else null
+    val axisStops =
+        remember(stops) {
+            stops.mapIndexedNotNull { index, stop ->
+                if (stop.showAxisLabel) index to stop else null
+            }
         }
-    }
 
     Column(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = false) {
                 contentDescription = accessibilityLabel
                 stateDescription = stops.getOrNull(displayIndex)?.label.orEmpty()
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = displayIndex.toFloat(),
-                    range = 0f..stops.lastIndex.toFloat(),
-                    steps = (stops.size - 2).coerceAtLeast(0),
-                )
+                progressBarRangeInfo =
+                    ProgressBarRangeInfo(
+                        current = displayIndex.toFloat(),
+                        range = 0f..stops.lastIndex.toFloat(),
+                        steps = (stops.size - 2).coerceAtLeast(0),
+                    )
                 setProgress { requested ->
                     val target = requested.roundToInt().coerceIn(0, stops.lastIndex)
                     if (target != currentSafeSelected) {
@@ -722,11 +739,13 @@ fun SettingsMagneticSlider(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Canvas(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .height(38.dp)
                 .pointerInput(stops.size) {
                     val marginPx = axisLabelMargin.toPx()
+
                     fun xToRawIndex(x: Float): Float {
                         val span = (size.width - marginPx * 2f).coerceAtLeast(1f)
                         return ((x - marginPx) / span * lastIndex).coerceIn(0f, lastIndex.toFloat())
@@ -737,19 +756,21 @@ fun SettingsMagneticSlider(
                         var currentX = down.position.x
                         var startedDrag = false
 
-                        val dragStart = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                            startedDrag = true
-                            currentX = change.position.x
-                            change.consume()
-                        }
+                        val dragStart =
+                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                startedDrag = true
+                                currentX = change.position.x
+                                change.consume()
+                            }
 
                         if (!startedDrag || dragStart == null) {
                             val downChange = currentEvent.changes.firstOrNull { it.id == down.id }
                             if (downChange == null || (!downChange.pressed && !downChange.isConsumed)) {
                                 // Quick tap directly snaps to the nearest stop.
-                                val tappedIndex = xToRawIndex(currentX)
-                                    .roundToInt()
-                                    .coerceIn(0, currentStops.lastIndex)
+                                val tappedIndex =
+                                    xToRawIndex(currentX)
+                                        .roundToInt()
+                                        .coerceIn(0, currentStops.lastIndex)
                                 activeSnapIndex = tappedIndex
                                 if (tappedIndex != currentSafeSelected) {
                                     currentOnSnap(tappedIndex)
@@ -776,13 +797,14 @@ fun SettingsMagneticSlider(
 
                         updateAt(currentX)
 
-                        val finished = horizontalDrag(down.id) { change ->
-                            currentX = change.position.x
-                            if (abs(change.positionChange().x) > 0f) {
-                                change.consume()
+                        val finished =
+                            horizontalDrag(down.id) { change ->
+                                currentX = change.position.x
+                                if (abs(change.positionChange().x) > 0f) {
+                                    change.consume()
+                                }
+                                updateAt(currentX)
                             }
-                            updateAt(currentX)
-                        }
 
                         val finalIndex = rawDragIndex.roundToInt().coerceIn(0, currentStops.lastIndex)
                         isDragging = false
@@ -865,7 +887,8 @@ fun SettingsMagneticSlider(
                             label = "axisLabelColor_${stop.shortLabel}",
                         )
                         Box(
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -876,13 +899,13 @@ fun SettingsMagneticSlider(
                                         onSnapIndexChanged(stopIndex)
                                         onCommitIndex(stopIndex)
                                     }
-                                }
-                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                                }.padding(vertical = 2.dp, horizontal = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = stop.shortLabel,
-                                style = LitHubMetaTextStyle.tabularNumbers().copy(
+                                style =
+                                LitHubMetaTextStyle.tabularNumbers().copy(
                                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
                                 color = labelColor,
@@ -912,12 +935,7 @@ fun SettingsMagneticSlider(
 }
 
 @Composable
-fun CodeThemeRow(
-    theme: CodeTheme,
-    selected: Boolean,
-    isDark: Boolean,
-    onClick: () -> Unit,
-) {
+fun CodeThemeRow(theme: CodeTheme, selected: Boolean, isDark: Boolean, onClick: () -> Unit) {
     val swatches = remember(theme, isDark) { codeThemeSwatches(theme, isDark) }
     SettingsChoiceRow(
         title = theme.label,
@@ -939,24 +957,28 @@ fun CodeThemeRow(
 }
 
 fun codeThemeSwatches(theme: CodeTheme, isDark: Boolean): List<Color> = when (theme) {
-    CodeTheme.VITESSE -> if (isDark) {
-        listOf(Color(0xFF4D9375), Color(0xFF80A665), Color(0xFFC98A7D))
-    } else {
-        listOf(Color(0xFF1E754F), Color(0xFF59873A), Color(0xFFB56959))
-    }
-    CodeTheme.TOKYO_NIGHT -> if (isDark) {
-        listOf(Color(0xFFBB9AF7), Color(0xFF7AA2F7), Color(0xFF9ECE6A))
-    } else {
-        listOf(Color(0xFF7847BD), Color(0xFF2E7DE9), Color(0xFF587539))
-    }
-    CodeTheme.FLEXOKI -> if (isDark) {
-        listOf(Color(0xFF879A39), Color(0xFF4385BE), Color(0xFFDA702C))
-    } else {
-        listOf(Color(0xFF66800B), Color(0xFF205EA6), Color(0xFFBC5215))
-    }
-    CodeTheme.ATOM_ONE -> if (isDark) {
-        listOf(Color(0xFFC678DD), Color(0xFF61AFEF), Color(0xFF98C379))
-    } else {
-        listOf(Color(0xFFA626A4), Color(0xFF4078F2), Color(0xFF50A14F))
-    }
+    CodeTheme.VITESSE ->
+        if (isDark) {
+            listOf(Color(0xFF4D9375), Color(0xFF80A665), Color(0xFFC98A7D))
+        } else {
+            listOf(Color(0xFF1E754F), Color(0xFF59873A), Color(0xFFB56959))
+        }
+    CodeTheme.TOKYO_NIGHT ->
+        if (isDark) {
+            listOf(Color(0xFFBB9AF7), Color(0xFF7AA2F7), Color(0xFF9ECE6A))
+        } else {
+            listOf(Color(0xFF7847BD), Color(0xFF2E7DE9), Color(0xFF587539))
+        }
+    CodeTheme.FLEXOKI ->
+        if (isDark) {
+            listOf(Color(0xFF879A39), Color(0xFF4385BE), Color(0xFFDA702C))
+        } else {
+            listOf(Color(0xFF66800B), Color(0xFF205EA6), Color(0xFFBC5215))
+        }
+    CodeTheme.ATOM_ONE ->
+        if (isDark) {
+            listOf(Color(0xFFC678DD), Color(0xFF61AFEF), Color(0xFF98C379))
+        } else {
+            listOf(Color(0xFFA626A4), Color(0xFF4078F2), Color(0xFF50A14F))
+        }
 }

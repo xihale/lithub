@@ -21,7 +21,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
  * - Use non-overshooting effects tweens for alpha and color transitions.
  * - Prefer draw/graphicsLayer animations over layout-thrashing modifiers.
  */
+@Suppress("ktlint:standard:property-naming")
 object LitHubMotion {
     // MD3 Expressive easing curves
     val EmphasizedEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
@@ -163,29 +163,25 @@ object LitHubMotion {
     /**
      * Smooth, non-jarring skeleton -> loaded content crossfade.
      */
-    fun skeletonToContentTransform(reducedMotion: Boolean = false): ContentTransform =
-        if (reducedMotion) {
-            ContentTransform(
-                targetContentEnter = EnterTransition.None,
-                initialContentExit = ExitTransition.None,
-                sizeTransform = null,
-            )
-        } else {
-            ContentTransform(
-                targetContentEnter = fadeIn(DefaultFloatEffectsSpec),
-                initialContentExit = fadeOut(ExitFloatEffectsSpec),
-                sizeTransform = null,
-            )
-        }
+    fun skeletonToContentTransform(reducedMotion: Boolean = false): ContentTransform = if (reducedMotion) {
+        ContentTransform(
+            targetContentEnter = EnterTransition.None,
+            initialContentExit = ExitTransition.None,
+            sizeTransform = null,
+        )
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(DefaultFloatEffectsSpec),
+            initialContentExit = fadeOut(ExitFloatEffectsSpec),
+            sizeTransform = null,
+        )
+    }
 
     /**
      * Fast, responsive tab / filter / segment content switch.
      * Pass [direction] = +1 (moving forward/right), -1 (moving backward/left), or 0 (crossfade).
      */
-    fun tabSwitchTransform(
-        direction: Int = 0,
-        reducedMotion: Boolean = false,
-    ): ContentTransform {
+    fun tabSwitchTransform(direction: Int = 0, reducedMotion: Boolean = false): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
                 targetContentEnter = EnterTransition.None,
@@ -203,9 +199,11 @@ object LitHubMotion {
         } else {
             val dir = if (direction > 0) 1 else -1
             ContentTransform(
-                targetContentEnter = slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> dir * (fullWidth / 22) } +
+                targetContentEnter =
+                slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> dir * (fullWidth / 22) } +
                     fadeIn(FastFloatEffectsSpec),
-                initialContentExit = slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -dir * (fullWidth / 22) } +
+                initialContentExit =
+                slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -dir * (fullWidth / 22) } +
                     fadeOut(ExitFloatEffectsSpec),
                 sizeTransform = null,
             )
@@ -215,10 +213,7 @@ object LitHubMotion {
     /**
      * Crisp vertical expand/collapse for inline sections, diffs, and details cards.
      */
-    fun expandEnter(
-        expandFrom: Alignment.Vertical = Alignment.Top,
-        reducedMotion: Boolean = false,
-    ): EnterTransition =
+    fun expandEnter(expandFrom: Alignment.Vertical = Alignment.Top, reducedMotion: Boolean = false): EnterTransition =
         if (reducedMotion) {
             fadeIn(ReducedMotionFadeSpec)
         } else {
@@ -232,52 +227,47 @@ object LitHubMotion {
     fun collapseExit(
         shrinkTowards: Alignment.Vertical = Alignment.Top,
         reducedMotion: Boolean = false,
-    ): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            fadeOut(ExitFloatEffectsSpec) +
-                shrinkVertically(
-                    animationSpec = DefaultSizeSpatialSpec,
-                    shrinkTowards = shrinkTowards,
-                )
-        }
+    ): ExitTransition = if (reducedMotion) {
+        fadeOut(ReducedMotionFadeSpec)
+    } else {
+        fadeOut(ExitFloatEffectsSpec) +
+            shrinkVertically(
+                animationSpec = DefaultSizeSpatialSpec,
+                shrinkTowards = shrinkTowards,
+            )
+    }
 
     /**
      * Subtle scale + fade for overlays, lock screens, and floating panels.
      */
-    fun overlayEnter(reducedMotion: Boolean = false): EnterTransition =
-        if (reducedMotion) {
-            fadeIn(ReducedMotionFadeSpec)
-        } else {
-            fadeIn(DefaultFloatEffectsSpec) +
-                scaleIn(initialScale = 0.96f, animationSpec = DefaultFloatSpatialSpec)
-        }
+    fun overlayEnter(reducedMotion: Boolean = false): EnterTransition = if (reducedMotion) {
+        fadeIn(ReducedMotionFadeSpec)
+    } else {
+        fadeIn(DefaultFloatEffectsSpec) +
+            scaleIn(initialScale = 0.96f, animationSpec = DefaultFloatSpatialSpec)
+    }
 
-    fun overlayExit(reducedMotion: Boolean = false): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            fadeOut(ExitFloatEffectsSpec) +
-                scaleOut(targetScale = 0.96f, animationSpec = FastFloatSpatialSpec)
-        }
+    fun overlayExit(reducedMotion: Boolean = false): ExitTransition = if (reducedMotion) {
+        fadeOut(ReducedMotionFadeSpec)
+    } else {
+        fadeOut(ExitFloatEffectsSpec) +
+            scaleOut(targetScale = 0.96f, animationSpec = FastFloatSpatialSpec)
+    }
 
     /**
      * Bottom navigation bar reveal/hide synchronized with detail navigation.
      */
-    fun bottomBarEnter(reducedMotion: Boolean = false): EnterTransition =
-        if (reducedMotion) {
-            fadeIn(ReducedMotionFadeSpec)
-        } else {
-            slideInVertically(DefaultOffsetSpatialSpec) { it } + fadeIn(FastFloatEffectsSpec)
-        }
+    fun bottomBarEnter(reducedMotion: Boolean = false): EnterTransition = if (reducedMotion) {
+        fadeIn(ReducedMotionFadeSpec)
+    } else {
+        slideInVertically(DefaultOffsetSpatialSpec) { it } + fadeIn(FastFloatEffectsSpec)
+    }
 
-    fun bottomBarExit(reducedMotion: Boolean = false): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            slideOutVertically(DefaultOffsetSpatialSpec) { it } + fadeOut(ExitFloatEffectsSpec)
-        }
+    fun bottomBarExit(reducedMotion: Boolean = false): ExitTransition = if (reducedMotion) {
+        fadeOut(ReducedMotionFadeSpec)
+    } else {
+        slideOutVertically(DefaultOffsetSpatialSpec) { it } + fadeOut(ExitFloatEffectsSpec)
+    }
 
     /**
      * Navigation push transition: no horizontal slide. Keeps the entering detail screen above
@@ -285,10 +275,7 @@ object LitHubMotion {
      * expands it from the tapped element's position. Also provides a clean zoom-fade fallback
      * for embedded subpages that do not wrap with a container transform layer.
      */
-    fun screenPushTransform(
-        fromTabsHost: Boolean,
-        reducedMotion: Boolean = false,
-    ): ContentTransform {
+    fun screenPushTransform(fromTabsHost: Boolean, reducedMotion: Boolean = false): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
                 targetContentEnter = fadeIn(ReducedMotionFadeSpec),
@@ -327,10 +314,7 @@ object LitHubMotion {
      * Places the exiting detail screen above the revealed screen (`targetContentZIndex = -1f`)
      * so it cleanly collapses back down toward its source element.
      */
-    fun screenPopTransform(
-        toTabsHost: Boolean,
-        reducedMotion: Boolean = false,
-    ): ContentTransform {
+    fun screenPopTransform(toTabsHost: Boolean, reducedMotion: Boolean = false): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
                 targetContentEnter = if (toTabsHost) EnterTransition.None else fadeIn(ReducedMotionFadeSpec),
@@ -372,32 +356,30 @@ object LitHubMotion {
     fun containerEnter(
         transformOrigin: TransformOrigin = TransformOrigin.Center,
         reducedMotion: Boolean = false,
-    ): EnterTransition =
-        if (reducedMotion) {
-            fadeIn(ReducedMotionFadeSpec)
-        } else {
-            fadeIn(tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing)) +
-                scaleIn(
-                    initialScale = 0.88f,
-                    transformOrigin = transformOrigin,
-                    animationSpec = tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing),
-                )
-        }
+    ): EnterTransition = if (reducedMotion) {
+        fadeIn(ReducedMotionFadeSpec)
+    } else {
+        fadeIn(tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing)) +
+            scaleIn(
+                initialScale = 0.88f,
+                transformOrigin = transformOrigin,
+                animationSpec = tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing),
+            )
+    }
 
     fun containerExit(
         transformOrigin: TransformOrigin = TransformOrigin.Center,
         reducedMotion: Boolean = false,
-    ): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            fadeOut(tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing)) +
-                scaleOut(
-                    targetScale = 0.88f,
-                    transformOrigin = transformOrigin,
-                    animationSpec = tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing),
-                )
-        }
+    ): ExitTransition = if (reducedMotion) {
+        fadeOut(ReducedMotionFadeSpec)
+    } else {
+        fadeOut(tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing)) +
+            scaleOut(
+                targetScale = 0.88f,
+                transformOrigin = transformOrigin,
+                animationSpec = tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing),
+            )
+    }
 
     // --- Unified 1:1 Predictive Back Tokens (Android native style) ---
     const val PredictiveBackScaleDelta = 0.08f

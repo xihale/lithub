@@ -122,7 +122,10 @@ class LitHubSyntaxHighlighterTest {
         // fun keyword
         assertTrue(
             "Expected 'fun' keyword span, got ${lines[1].spanStyles}",
-            lines[1].spanStyles.any { it.item.color == darkKeyword && lines[1].text.substring(it.start, it.end).contains("fun") },
+            lines[1].spanStyles.any {
+                it.item.color == darkKeyword &&
+                    lines[1].text.substring(it.start, it.end).contains("fun")
+            },
         )
         // numeric literal
         assertTrue(
@@ -223,7 +226,7 @@ class LitHubSyntaxHighlighterTest {
     }
 
     @Test
-    fun `typst highlights keywords comments strings numbers units functions math headings labels and refs in dark and light Vitesse`() {
+    fun `typst highlights keywords comments strings numbers units functions math headings labels and refs`() {
         val code = """
             // Document setup
             #set page(paper: "a4", margin: 2cm)
@@ -237,11 +240,27 @@ class LitHubSyntaxHighlighterTest {
               if n <= 1 { return n }
               fib(n - 1) + 50% + 2fr + 10mm + 90deg
             }
-            In @intro, email user@example.com, math ${'$'}f(x) = x^2 + 1${'$'}, raw `fib(10)`, #align(center)[#text("ok")]
-        """.trimIndent()
+            In @intro, email user@example.com, math ${'$'}f(x) = x^2 + 1${'$'}, 
+        """.trimIndent() +
+            "raw `fib(10)`, #align(center)[#text(\"ok\")]"
 
-        fun assertTypstPalette(isDark: Boolean, expectedKeyword: Color, expectedString: Color, expectedLiteral: Color, expectedComment: Color, expectedMetadata: Color, expectedMark: Color) {
-            val lines = LitHubSyntaxHighlighter.highlightLines(code, "paper.typ", isDark = isDark, codeTheme = CodeTheme.VITESSE)
+        fun assertTypstPalette(
+            isDark: Boolean,
+            expectedKeyword: Color,
+            expectedString: Color,
+            expectedLiteral: Color,
+            expectedComment: Color,
+            expectedMetadata: Color,
+            expectedMark: Color,
+        ) {
+            val lines =
+                LitHubSyntaxHighlighter.highlightLines(
+                    code,
+                    "paper.typ",
+                    isDark =
+                    isDark,
+                    codeTheme = CodeTheme.VITESSE,
+                )
             assertEquals(13, lines.size)
 
             // Line 0: // Document setup
@@ -253,80 +272,131 @@ class LitHubSyntaxHighlighterTest {
             // Line 1: #set, page(, "a4", 2cm
             assertTrue(
                 "Expected #set keyword, got ${lines[1].spanStyles}",
-                lines[1].spanStyles.any { it.item.color == expectedKeyword && lines[1].text.substring(it.start, it.end) == "#set" },
+                lines[1].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[1].text.substring(it.start, it.end) == "#set"
+                },
             )
             assertTrue(
                 "Expected page function call, got ${lines[1].spanStyles}",
-                lines[1].spanStyles.any { it.item.color == expectedMark && lines[1].text.substring(it.start, it.end) == "page" },
+                lines[1].spanStyles.any {
+                    it.item.color == expectedMark &&
+                        lines[1].text.substring(it.start, it.end) == "page"
+                },
             )
             assertTrue(
                 "Expected \"a4\" string, got ${lines[1].spanStyles}",
-                lines[1].spanStyles.any { it.item.color == expectedString && lines[1].text.substring(it.start, it.end) == "\"a4\"" },
+                lines[1].spanStyles.any {
+                    it.item.color == expectedString &&
+                        lines[1].text.substring(it.start, it.end) == "\"a4\""
+                },
             )
             assertTrue(
                 "Expected 2cm unit literal, got ${lines[1].spanStyles}",
-                lines[1].spanStyles.any { it.item.color == expectedLiteral && lines[1].text.substring(it.start, it.end) == "2cm" },
+                lines[1].spanStyles.any {
+                    it.item.color == expectedLiteral &&
+                        lines[1].text.substring(it.start, it.end) == "2cm"
+                },
             )
 
             // Line 2: 12pt and 1.5em
             assertTrue(
-                lines[2].spanStyles.any { it.item.color == expectedLiteral && lines[2].text.substring(it.start, it.end) == "12pt" },
+                lines[2].spanStyles.any {
+                    it.item.color == expectedLiteral &&
+                        lines[2].text.substring(it.start, it.end) == "12pt"
+                },
             )
             assertTrue(
-                lines[2].spanStyles.any { it.item.color == expectedLiteral && lines[2].text.substring(it.start, it.end) == "1.5em" },
+                lines[2].spanStyles.any {
+                    it.item.color == expectedLiteral &&
+                        lines[2].text.substring(it.start, it.end) == "1.5em"
+                },
             )
 
             // Line 3: #show and bare set
             assertTrue(
-                lines[3].spanStyles.any { it.item.color == expectedKeyword && lines[3].text.substring(it.start, it.end) == "#show" },
+                lines[3].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[3].text.substring(it.start, it.end) == "#show"
+                },
             )
             assertTrue(
-                lines[3].spanStyles.any { it.item.color == expectedKeyword && lines[3].text.substring(it.start, it.end) == "set" },
+                lines[3].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[3].text.substring(it.start, it.end) == "set"
+                },
             )
 
             // Line 4: = Introduction (mark + bold) and <intro> (metadata)
             assertTrue(
                 "Expected heading mark color, got ${lines[4].spanStyles}",
-                lines[4].spanStyles.any { it.item.color == expectedMark && lines[4].text.substring(it.start, it.end) == "= Introduction" },
+                lines[4].spanStyles.any {
+                    it.item.color == expectedMark &&
+                        lines[4].text.substring(it.start, it.end) == "= Introduction"
+                },
             )
             assertTrue(
                 "Expected heading bold span, got ${lines[4].spanStyles}",
-                lines[4].spanStyles.any { it.item.fontWeight == FontWeight.Bold && lines[4].text.substring(it.start, it.end) == "= Introduction" },
+                lines[4].spanStyles.any {
+                    it.item.fontWeight == FontWeight.Bold &&
+                        lines[4].text.substring(it.start, it.end) == "= Introduction"
+                },
             )
             assertTrue(
                 "Expected <intro> label, got ${lines[4].spanStyles}",
-                lines[4].spanStyles.any { it.item.color == expectedMetadata && lines[4].text.substring(it.start, it.end) == "<intro>" },
+                lines[4].spanStyles.any {
+                    it.item.color == expectedMetadata &&
+                        lines[4].text.substring(it.start, it.end) == "<intro>"
+                },
             )
 
             // Lines 5-7: nested multi-line block comment
             for (lineIdx in 5..7) {
                 assertTrue(
                     "Expected nested block comment on line $lineIdx, got ${lines[lineIdx].spanStyles}",
-                    lines[lineIdx].spanStyles.any { it.item.color == expectedComment && it.item.fontStyle == FontStyle.Italic },
+                    lines[lineIdx].spanStyles.any {
+                        it.item.color == expectedComment &&
+                            it.item.fontStyle == FontStyle.Italic
+                    },
                 )
             }
 
             // Line 8-10: #let, if, return, units (50%, 2fr, 10mm, 90deg)
             assertTrue(
-                lines[8].spanStyles.any { it.item.color == expectedKeyword && lines[8].text.substring(it.start, it.end) == "#let" },
+                lines[8].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[8].text.substring(it.start, it.end) == "#let"
+                },
             )
             assertTrue(
-                lines[9].spanStyles.any { it.item.color == expectedKeyword && lines[9].text.substring(it.start, it.end) == "if" },
+                lines[9].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[9].text.substring(it.start, it.end) == "if"
+                },
             )
             assertTrue(
-                lines[9].spanStyles.any { it.item.color == expectedKeyword && lines[9].text.substring(it.start, it.end) == "return" },
+                lines[9].spanStyles.any {
+                    it.item.color == expectedKeyword &&
+                        lines[9].text.substring(it.start, it.end) == "return"
+                },
             )
             for (unit in listOf("50%", "2fr", "10mm", "90deg")) {
                 assertTrue(
                     "Expected unit $unit highlighted, got ${lines[10].spanStyles}",
-                    lines[10].spanStyles.any { it.item.color == expectedLiteral && lines[10].text.substring(it.start, it.end) == unit },
+                    lines[10].spanStyles.any {
+                        it.item.color == expectedLiteral &&
+                            lines[10].text.substring(it.start, it.end) == unit
+                    },
                 )
             }
 
             // Line 12: @intro ref, email NOT ref, math, raw span, #align, #text, "ok", prose "In" NOT keyword
             val line12 = lines[12]
             assertTrue(
-                line12.spanStyles.any { it.item.color == expectedMetadata && line12.text.substring(it.start, it.end) == "@intro" },
+                line12.spanStyles.any {
+                    it.item.color == expectedMetadata &&
+                        line12.text.substring(it.start, it.end) == "@intro"
+                },
             )
             assertTrue(
                 "Email should not be highlighted as a Typst ref",
@@ -334,20 +404,35 @@ class LitHubSyntaxHighlighterTest {
             )
             assertTrue(
                 "Expected math span highlighted, got ${line12.spanStyles}",
-                line12.spanStyles.any { it.item.color == expectedMetadata && line12.text.substring(it.start, it.end) == "\$f(x) = x^2 + 1\$" },
+                line12.spanStyles.any {
+                    it.item.color == expectedMetadata &&
+                        line12.text.substring(it.start, it.end) == "\$f(x) = x^2 + 1\$"
+                },
             )
             assertTrue(
                 "Expected raw span highlighted, got ${line12.spanStyles}",
-                line12.spanStyles.any { it.item.color == expectedLiteral && line12.text.substring(it.start, it.end) == "`fib(10)`" },
+                line12.spanStyles.any {
+                    it.item.color == expectedLiteral &&
+                        line12.text.substring(it.start, it.end) == "`fib(10)`"
+                },
             )
             assertTrue(
-                line12.spanStyles.any { it.item.color == expectedMark && line12.text.substring(it.start, it.end) == "#align" },
+                line12.spanStyles.any {
+                    it.item.color == expectedMark &&
+                        line12.text.substring(it.start, it.end) == "#align"
+                },
             )
             assertTrue(
-                line12.spanStyles.any { it.item.color == expectedMark && line12.text.substring(it.start, it.end) == "#text" },
+                line12.spanStyles.any {
+                    it.item.color == expectedMark &&
+                        line12.text.substring(it.start, it.end) == "#text"
+                },
             )
             assertTrue(
-                line12.spanStyles.any { it.item.color == expectedString && line12.text.substring(it.start, it.end) == "\"ok\"" },
+                line12.spanStyles.any {
+                    it.item.color == expectedString &&
+                        line12.text.substring(it.start, it.end) == "\"ok\""
+                },
             )
             assertTrue(
                 "Prose words in markup mode must not be highlighted as keywords",

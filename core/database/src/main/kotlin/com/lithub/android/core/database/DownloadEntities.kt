@@ -105,12 +105,7 @@ interface DownloadDao {
         WHERE id = :taskId
         """,
     )
-    suspend fun updateTaskStatus(
-        taskId: String,
-        status: String,
-        errorMessage: String?,
-        updatedAtMs: Long,
-    )
+    suspend fun updateTaskStatus(taskId: String, status: String, errorMessage: String?, updatedAtMs: Long)
 
     @Query(
         """

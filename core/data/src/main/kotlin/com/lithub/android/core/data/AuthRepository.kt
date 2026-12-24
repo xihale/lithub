@@ -15,19 +15,26 @@ interface AuthRepository {
         get() = emptyFlow()
 
     suspend fun startDeviceFlow(clientIdOverride: String? = null): Result<Unit>
+
     fun cancelDeviceFlow()
+
     suspend fun buildPkceAuthUri(clientIdOverride: String? = null): String?
+
     suspend fun completePkceCallback(code: String, state: String): Result<AuthSession>
-    suspend fun reportPkceCallbackError(
-        error: String? = null,
-        errorDescription: String? = null,
-    ) {}
+
+    suspend fun reportPkceCallbackError(error: String? = null, errorDescription: String? = null) {}
+
     suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession>
+
     suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> =
         Result.failure(UnsupportedOperationException("Enterprise PAT sign-in not supported"))
+
     suspend fun saveCustomClientId(clientId: String)
+
     suspend fun switchAccount(login: String, host: String? = null): Boolean = false
+
     suspend fun removeAccount(login: String, host: String? = null): Boolean = false
+
     suspend fun signOut()
 
     companion object {

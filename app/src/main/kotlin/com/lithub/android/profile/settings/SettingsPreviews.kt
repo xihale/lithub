@@ -77,7 +77,9 @@ internal val SETTINGS_CODE_PREVIEW_SAMPLE: String = """
         repo: String,
         limit: Int = 25,
     ): Flow<List<T>> = fetchStream(repo).map { items ->
-        val summary = "Synced ${'$'}{items.size}/${'$'}limit items for ${'$'}repo (etag=W/\"a7f3c9\", retries=0, compression=gzip)"
+        val summary =
+            "Synced ${'$'}{items.size}/${'$'}limit items for ${'$'}repo " +
+            "(etag=W/\"a7f3c9\", retries=0, compression=gzip)"
         items.filter { it.isOpen && !it.isDraft }
             .sortedByDescending { it.updatedAtEpochMs }
             .also { logger.debug(summary) }
@@ -109,7 +111,8 @@ internal object SettingsSvgPreviewSamples {
           <circle cx="6" cy="6" r="2.2" fill="none" stroke="#000000" stroke-width="1.8"/>
           <circle cx="18" cy="6" r="2.2" fill="none" stroke="#000000" stroke-width="1.8"/>
           <circle cx="6" cy="18" r="2.2" fill="none" stroke="#000000" stroke-width="1.8"/>
-          <path d="M6 8.2V15.8M18 8.2C18 12.2 14 12.2 6 12.2" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M6 8.2V15.8M18 8.2C18 12.2 14 12.2 6 12.2"
+                fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
     """.trimIndent().encodeToByteArray()
 
@@ -120,7 +123,8 @@ internal object SettingsSvgPreviewSamples {
           <rect x="42" width="66" height="24" rx="4" fill="#2da44e"/>
           <rect x="42" width="6" height="24" fill="#2da44e"/>
           <text x="23" y="16" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#ffffff">build</text>
-          <text x="76" y="16" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">passing</text>
+          <text x="76" y="16" text-anchor="middle" font-family="sans-serif"
+                font-size="11" font-weight="bold" fill="#ffffff">passing</text>
         </svg>
     """.trimIndent().encodeToByteArray()
 }
@@ -130,10 +134,7 @@ internal object SettingsSvgPreviewSamples {
  * [DarkModeSvgDecoder] with the user's selected [SvgAdaptationMode].
  */
 @Composable
-fun SettingsSvgAdaptationPreviewCard(
-    svgModeKey: String,
-    modifier: Modifier = Modifier,
-) {
+fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val pureBlack = LocalPureBlackDarkMode.current
     val haptics = rememberLitHubHaptics()
@@ -278,11 +279,7 @@ fun SettingsSvgAdaptationPreviewCard(
 }
 
 @Composable
-private fun PreviewSurfaceChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier
@@ -412,7 +409,8 @@ fun SettingsCodePreviewCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${codeTheme.label} · ${SettingsFormatters.codeFontSizeLabel(clampedFontSize)} · ${if (wordWrap) "Wrap" else "Scroll"}",
+                        text = "${codeTheme.label} · ${SettingsFormatters.codeFontSizeLabel(clampedFontSize)} · " +
+                            "${if (wordWrap) "Wrap" else "Scroll"}",
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         maxLines = 1,
@@ -471,10 +469,7 @@ fun SettingsCodePreviewCard(
  * across a miniature Repo row, Inbox indicator, and Focus/Reading strip.
  */
 @Composable
-fun ZenModePreviewCard(
-    config: ZenModeConfig,
-    modifier: Modifier = Modifier,
-) {
+fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val scheme = MaterialTheme.colorScheme
 
@@ -555,7 +550,8 @@ fun ZenModePreviewCard(
                     )
                 }
                 Text(
-                    text = "A calm, keyboard-friendly Android client for GitHub code review, triage, and focused reading.",
+                    text = "A calm, keyboard-friendly Android client for GitHub code review, triage, and focused " +
+                        "reading.",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = if (config.isMinimalistUiActive) 1 else 2,
@@ -727,11 +723,7 @@ fun ZenModePreviewCard(
 }
 
 @Composable
-private fun ZenPreviewTag(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-) {
+private fun ZenPreviewTag(text: String, containerColor: Color, contentColor: Color) {
     Surface(
         shape = RoundedCornerShape(0.dp),
         color = containerColor,

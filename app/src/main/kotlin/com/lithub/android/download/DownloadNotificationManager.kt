@@ -22,32 +22,34 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DownloadNotificationManager @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) {
+class DownloadNotificationManager
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun ensureChannel() {
         val existing = notificationManager.getNotificationChannel(CHANNEL_ID)
         if (existing != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.download_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = context.getString(R.string.download_channel_description)
-            setShowBadge(false)
-        }
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.download_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.download_channel_description)
+                setShowBadge(false)
+            }
         notificationManager.createNotificationChannel(channel)
     }
 
     fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
+            val granted =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return false
         }
         return notificationManager.areNotificationsEnabled()
@@ -56,20 +58,23 @@ class DownloadNotificationManager @Inject constructor(
     fun buildNotification(task: DownloadTask): Notification {
         ensureChannel()
 
-        val isOngoing = task.status == DownloadStatus.QUEUED ||
-            task.status == DownloadStatus.RUNNING ||
-            task.status == DownloadStatus.PAUSED
+        val isOngoing =
+            task.status == DownloadStatus.QUEUED ||
+                task.status == DownloadStatus.RUNNING ||
+                task.status == DownloadStatus.PAUSED
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(task.fileName)
-            .setContentText(formatStatusLine(task))
-            .setOngoing(isOngoing)
-            .setAutoCancel(task.status == DownloadStatus.COMPLETED)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(buildContentIntent(task))
+        val builder =
+            NotificationCompat
+                .Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(task.fileName)
+                .setContentText(formatStatusLine(task))
+                .setOngoing(isOngoing)
+                .setAutoCancel(task.status == DownloadStatus.COMPLETED)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(buildContentIntent(task))
 
         when (task.status) {
             DownloadStatus.QUEUED -> {
@@ -203,11 +208,12 @@ class DownloadNotificationManager @Inject constructor(
 
     private fun formatStatusLine(task: DownloadTask): String {
         val downloadedText = Formatter.formatShortFileSize(context, task.downloadedBytes.coerceAtLeast(0L))
-        val totalText = if (task.totalBytes > 0L) {
-            Formatter.formatShortFileSize(context, task.totalBytes)
-        } else {
-            null
-        }
+        val totalText =
+            if (task.totalBytes > 0L) {
+                Formatter.formatShortFileSize(context, task.totalBytes)
+            } else {
+                null
+            }
         val sizePart = if (totalText != null) "$downloadedText / $totalText" else downloadedText
 
         return when (task.status) {
@@ -234,10 +240,11 @@ class DownloadNotificationManager @Inject constructor(
             }
 
             DownloadStatus.COMPLETED -> {
-                val finalSize = Formatter.formatShortFileSize(
-                    context,
-                    (if (task.totalBytes > 0L) task.totalBytes else task.downloadedBytes).coerceAtLeast(0L),
-                )
+                val finalSize =
+                    Formatter.formatShortFileSize(
+                        context,
+                        (if (task.totalBytes > 0L) task.totalBytes else task.downloadedBytes).coerceAtLeast(0L),
+                    )
                 context.getString(R.string.download_status_completed, finalSize)
             }
 
@@ -258,9 +265,10 @@ class DownloadNotificationManager @Inject constructor(
         if (task.status == DownloadStatus.COMPLETED) {
             buildOpenFilePendingIntent(task)?.let { return it }
         }
-        val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
+        val openAppIntent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
         return PendingIntent.getActivity(
             context,
             task.notificationId * 10,
@@ -272,10 +280,11 @@ class DownloadNotificationManager @Inject constructor(
     private fun buildOpenFilePendingIntent(task: DownloadTask): PendingIntent? {
         val rawUri = task.savedUri?.takeIf { it.isNotBlank() } ?: return null
         val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return null
-        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "*/*")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        val viewIntent =
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "*/*")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         return PendingIntent.getActivity(
             context,
             task.notificationId * 10 + 5,
@@ -290,10 +299,11 @@ class DownloadNotificationManager @Inject constructor(
         action: String,
         requestCodeOffset: Int,
     ): PendingIntent {
-        val intent = Intent(context, DownloadNotificationActionReceiver::class.java).apply {
-            this.action = action
-            putExtra(DownloadNotificationActionReceiver.EXTRA_TASK_ID, taskId)
-        }
+        val intent =
+            Intent(context, DownloadNotificationActionReceiver::class.java).apply {
+                this.action = action
+                putExtra(DownloadNotificationActionReceiver.EXTRA_TASK_ID, taskId)
+            }
         return PendingIntent.getBroadcast(
             context,
             notificationId * 10 + requestCodeOffset,

@@ -45,13 +45,13 @@ private data class StreakWidgetSnapshot(
 )
 
 class ContributionStreakWidget : GlanceAppWidget() {
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(130.dp, 110.dp),
-            DpSize(250.dp, 110.dp),
-        ),
-    )
+    override val sizeMode: SizeMode =
+        SizeMode.Responsive(
+            setOf(
+                DpSize(130.dp, 110.dp),
+                DpSize(250.dp, 110.dp),
+            ),
+        )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadSnapshot(context)
@@ -63,16 +63,18 @@ class ContributionStreakWidget : GlanceAppWidget() {
     private suspend fun loadSnapshot(context: Context): StreakWidgetSnapshot {
         val base = loadContributionCalendarSnapshot(context)
         val hasCalendarData = base.isSignedIn && !(base.loadError && base.calendar.isEmpty)
-        val stats = if (hasCalendarData) {
-            LitHubWidgetLogic.computeContributionStats(base.calendar)
-        } else {
-            null
-        }
-        val lastSevenDays = if (hasCalendarData) {
-            LitHubWidgetLogic.extractLastSevenDays(base.calendar)
-        } else {
-            emptyList()
-        }
+        val stats =
+            if (hasCalendarData) {
+                LitHubWidgetLogic.computeContributionStats(base.calendar)
+            } else {
+                null
+            }
+        val lastSevenDays =
+            if (hasCalendarData) {
+                LitHubWidgetLogic.extractLastSevenDays(base.calendar)
+            } else {
+                emptyList()
+            }
         return StreakWidgetSnapshot(
             isSignedIn = base.isSignedIn,
             loadError = base.loadError,
@@ -86,10 +88,7 @@ class ContributionStreakWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ContributionStreakContent(
-    context: Context,
-    snapshot: StreakWidgetSnapshot,
-) {
+private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSnapshot) {
     val size = LocalSize.current
     val isWide = size.width >= 200.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
@@ -106,9 +105,10 @@ private fun ContributionStreakContent(
         return
     }
 
-    val openProfile = actionStartActivity(
-        githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
-    )
+    val openProfile =
+        actionStartActivity(
+            githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
+        )
     val flameColor = if (snapshot.currentStreak > 0) palette.emerald else palette.mutedInk
 
     EditorialWidgetCard(
@@ -123,7 +123,8 @@ private fun ContributionStreakContent(
             Text(
                 text = context.getString(R.string.widget_streak_title),
                 maxLines = 1,
-                style = TextStyle(
+                style =
+                TextStyle(
                     color = palette.mutedInk,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -140,7 +141,8 @@ private fun ContributionStreakContent(
 
         // Center hero streak count
         Box(
-            modifier = GlanceModifier
+            modifier =
+            GlanceModifier
                 .fillMaxWidth()
                 .defaultWeight(),
             contentAlignment = Alignment.CenterStart,
@@ -149,7 +151,8 @@ private fun ContributionStreakContent(
                 Text(
                     text = snapshot.currentStreak.toString(),
                     maxLines = 1,
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.primaryInk,
                         fontSize = 38.sp,
                         fontWeight = FontWeight.Bold,
@@ -160,7 +163,8 @@ private fun ContributionStreakContent(
                     text = context.getString(R.string.widget_streak_unit),
                     maxLines = 1,
                     modifier = GlanceModifier.padding(bottom = 6.dp),
-                    style = TextStyle(
+                    style =
+                    TextStyle(
                         color = palette.mutedInk,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -170,30 +174,34 @@ private fun ContributionStreakContent(
         }
 
         // Bottom: 7-day rhythm bar + today status
-        val rhythmBitmap = LitHubWidgetLogic.renderSevenDayRhythmBitmap(
-            days = snapshot.lastSevenDays,
-            isDark = isDark,
-            widthPx = if (isWide) 440 else 240,
-            heightPx = 36,
-        )
+        val rhythmBitmap =
+            LitHubWidgetLogic.renderSevenDayRhythmBitmap(
+                days = snapshot.lastSevenDays,
+                isDark = isDark,
+                widthPx = if (isWide) 440 else 240,
+                heightPx = 36,
+            )
         Image(
             provider = ImageProvider(rhythmBitmap),
             contentDescription = context.getString(R.string.widget_streak_title),
             contentScale = ContentScale.Fit,
-            modifier = GlanceModifier
+            modifier =
+            GlanceModifier
                 .fillMaxWidth()
                 .height(18.dp),
         )
         Spacer(modifier = GlanceModifier.height(6.dp))
         val hasTodayCommits = snapshot.todayCount > 0
         Text(
-            text = if (hasTodayCommits) {
+            text =
+            if (hasTodayCommits) {
                 context.getString(R.string.widget_today_commits, snapshot.todayCount)
             } else {
                 context.getString(R.string.widget_today_none)
             },
             maxLines = 1,
-            style = TextStyle(
+            style =
+            TextStyle(
                 color = if (hasTodayCommits) palette.emerald else palette.mutedInk,
                 fontSize = 11.sp,
                 fontWeight = if (hasTodayCommits) FontWeight.Medium else FontWeight.Normal,

@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppendReplyMentionTest {
-
     @Test
     fun `blank draft gets mention prefix with trailing space`() {
         assertEquals("@mira ", appendReplyMention("", "mira"))

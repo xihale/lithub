@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodayZenFocusTest {
-
     private fun samplePr(
         id: String,
         number: Int,

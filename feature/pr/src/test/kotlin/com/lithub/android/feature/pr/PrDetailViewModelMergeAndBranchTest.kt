@@ -19,13 +19,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
 import java.lang.reflect.Proxy
@@ -40,37 +40,34 @@ class PrDetailViewModelMergeAndBranchTest {
         val commitMessage: String?,
     )
 
-    private data class DeleteBranchCall(
-        val owner: String,
-        val repo: String,
-        val branchName: String,
-    )
+    private data class DeleteBranchCall(val owner: String, val repo: String, val branchName: String)
 
     @Test
-    fun `openMergeSheet filters disallowed merge methods, auto-selects first allowed, and pre-fills title`() = runBlocking {
-        val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-        val settings = sampleRepoSettings(
-            allowMergeCommit = false,
-            allowSquashMerge = false,
-            allowRebaseMerge = true,
-        )
-        val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+    fun `openMergeSheet filters disallowed merge methods, auto-selects first allowed, and pre-fills title`() =
+        runBlocking {
+            val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
+            val settings = sampleRepoSettings(
+                allowMergeCommit = false,
+                allowSquashMerge = false,
+                allowRebaseMerge = true,
+            )
+            val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
+            try {
+                harness.vm.bind(pr.repoFullName, pr.number)
+                harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
 
-            harness.vm.openMergeSheet()
-            harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
+                harness.vm.openMergeSheet()
+                harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
 
-            val state = harness.vm.uiState.value
-            assertEquals(listOf(PrMergeMethod.REBASE), state.allowedMergeMethods)
-            assertEquals(PrMergeMethod.REBASE, state.selectedMergeMethod)
-            assertEquals("Add merge fields (#42)", state.mergeCommitTitle)
-            assertEquals("", state.mergeCommitMessage)
-        } finally {
-            harness.close()
+                val state = harness.vm.uiState.value
+                assertEquals(listOf(PrMergeMethod.REBASE), state.allowedMergeMethods)
+                assertEquals(PrMergeMethod.REBASE, state.selectedMergeMethod)
+                assertEquals("Add merge fields (#42)", state.mergeCommitTitle)
+                assertEquals("", state.mergeCommitMessage)
+            } finally {
+                harness.close()
+            }
         }
-    }
 
     @Test
     fun `openMergeSheet falls back to all three merge methods when getRepoSettings fails`() = runBlocking {
@@ -387,11 +384,7 @@ class PrDetailViewModelMergeAndBranchTest {
                 return mergeResult
             }
 
-            override suspend fun deleteBranch(
-                owner: String,
-                repo: String,
-                branchName: String,
-            ): Result<Unit> {
+            override suspend fun deleteBranch(owner: String, repo: String, branchName: String): Result<Unit> {
                 deleteBranchCalls += DeleteBranchCall(
                     owner = owner,
                     repo = repo,

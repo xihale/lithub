@@ -11,7 +11,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class LitHubMotionReducedMotionTest {
-
     @Test
     fun `skeletonToContentTransform uses instant swap when reducedMotion is true`() {
         val normal = LitHubMotion.skeletonToContentTransform(reducedMotion = false)
@@ -121,24 +120,27 @@ class LitHubMotionReducedMotionTest {
 
     @Test
     fun `predictivePopTransform honors reducedMotion parameter`() {
-        val toTabsReduced = LitHubMotion.predictivePopTransform(
-            isLeftEdge = true,
-            toTabsHost = true,
-            reducedMotion = true,
-        )
+        val toTabsReduced =
+            LitHubMotion.predictivePopTransform(
+                isLeftEdge = true,
+                toTabsHost = true,
+                reducedMotion = true,
+            )
         assertEquals(EnterTransition.None, toTabsReduced.targetContentEnter)
         assertEquals(-1f, toTabsReduced.targetContentZIndex, 0.0001f)
 
-        val toDetailNormal = LitHubMotion.predictivePopTransform(
-            isLeftEdge = false,
-            toTabsHost = false,
-            reducedMotion = false,
-        )
-        val toDetailReduced = LitHubMotion.predictivePopTransform(
-            isLeftEdge = false,
-            toTabsHost = false,
-            reducedMotion = true,
-        )
+        val toDetailNormal =
+            LitHubMotion.predictivePopTransform(
+                isLeftEdge = false,
+                toTabsHost = false,
+                reducedMotion = false,
+            )
+        val toDetailReduced =
+            LitHubMotion.predictivePopTransform(
+                isLeftEdge = false,
+                toTabsHost = false,
+                reducedMotion = true,
+            )
         assertNotEquals(toDetailNormal.targetContentEnter, toDetailReduced.targetContentEnter)
         assertEquals(-1f, toDetailReduced.targetContentZIndex, 0.0001f)
     }

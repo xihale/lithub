@@ -7,7 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NotificationRoutingTest {
-
     private fun notification(
         subjectType: String,
         repoFullName: String = "xihale/easytier-android",
@@ -29,13 +28,14 @@ class NotificationRoutingTest {
 
     @Test
     fun `release notification extracts id from subjectUrl`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "Release",
-                subjectNumber = 123456,
-                subjectUrl = "https://api.github.com/repos/xihale/easytier-android/releases/9876543210",
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Release",
+                    subjectNumber = 123456,
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/releases/9876543210",
+                ),
+            )
         assertEquals(
             NotificationDestination.Release(
                 owner = "xihale",
@@ -48,13 +48,14 @@ class NotificationRoutingTest {
 
     @Test
     fun `release notification falls back to subjectNumber when url missing`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "Release",
-                subjectNumber = 42,
-                subjectUrl = null,
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Release",
+                    subjectNumber = 42,
+                    subjectUrl = null,
+                ),
+            )
         assertEquals(
             NotificationDestination.Release(
                 owner = "xihale",
@@ -67,15 +68,16 @@ class NotificationRoutingTest {
 
     @Test
     fun `issue notification extracts latest issue comment id`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "Issue",
-                repoFullName = "D4vidDf/HyperBridge",
-                subjectNumber = 88,
-                subjectUrl = "https://api.github.com/repos/D4vidDf/HyperBridge/issues/88",
-                latestCommentUrl = "https://api.github.com/repos/D4vidDf/HyperBridge/issues/comments/2849123456",
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Issue",
+                    repoFullName = "D4vidDf/HyperBridge",
+                    subjectNumber = 88,
+                    subjectUrl = "https://api.github.com/repos/D4vidDf/HyperBridge/issues/88",
+                    latestCommentUrl = "https://api.github.com/repos/D4vidDf/HyperBridge/issues/comments/2849123456",
+                ),
+            )
         assertEquals(
             NotificationDestination.Issue(
                 owner = "D4vidDf",
@@ -89,14 +91,15 @@ class NotificationRoutingTest {
 
     @Test
     fun `pull request notification ignores pulls review comment id for timeline scroll`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "PullRequest",
-                subjectNumber = 12,
-                subjectUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/12",
-                latestCommentUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/comments/555111",
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "PullRequest",
+                    subjectNumber = 12,
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/12",
+                    latestCommentUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/comments/555111",
+                ),
+            )
         assertEquals(
             NotificationDestination.PullRequest(
                 repoFullName = "xihale/easytier-android",
@@ -109,12 +112,13 @@ class NotificationRoutingTest {
 
     @Test
     fun `commit notification extracts sha`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "Commit",
-                subjectUrl = "https://api.github.com/repos/xihale/easytier-android/commits/afdb7fd1234567890",
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Commit",
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/commits/afdb7fd1234567890",
+                ),
+            )
         assertEquals(
             NotificationDestination.Commit(
                 owner = "xihale",
@@ -127,9 +131,10 @@ class NotificationRoutingTest {
 
     @Test
     fun `check suite notification routes to actions`() {
-        val dest = resolveNotificationDestination(
-            notification(subjectType = "CheckSuite"),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(subjectType = "CheckSuite"),
+            )
         assertEquals(
             NotificationDestination.Actions(
                 owner = "xihale",
@@ -141,12 +146,13 @@ class NotificationRoutingTest {
 
     @Test
     fun `discussion notification routes to web url when number present`() {
-        val dest = resolveNotificationDestination(
-            notification(
-                subjectType = "Discussion",
-                subjectUrl = "https://api.github.com/repos/xihale/easytier-android/discussions/7",
-            ),
-        )
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Discussion",
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/discussions/7",
+                ),
+            )
         assertEquals(
             NotificationDestination.ExternalUrl(
                 url = "https://github.com/xihale/easytier-android/discussions/7",

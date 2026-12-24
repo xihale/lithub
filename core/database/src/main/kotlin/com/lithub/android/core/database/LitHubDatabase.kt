@@ -127,7 +127,11 @@ interface RepoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(repos: List<RepoEntity>)
 
-    @Query("UPDATE repos SET isStarred = NOT isStarred, starsCount = CASE WHEN isStarred = 1 THEN starsCount - 1 ELSE starsCount + 1 END WHERE id = :repoId")
+    @Query(
+        "UPDATE repos SET isStarred = NOT isStarred, " +
+            "starsCount = CASE WHEN isStarred = 1 THEN starsCount - 1 ELSE starsCount + 1 END " +
+            "WHERE id = :repoId",
+    )
     suspend fun toggleStar(repoId: String)
 
     @Query("SELECT COUNT(*) FROM repos")
@@ -318,10 +322,7 @@ data class FollowingEventEntity(
 )
 
 @Entity(tableName = "cache_metadata")
-data class CacheMetadataEntity(
-    @PrimaryKey val key: String,
-    val updatedAtMs: Long,
-)
+data class CacheMetadataEntity(@PrimaryKey val key: String, val updatedAtMs: Long)
 
 @Dao
 interface HomeCacheDao {
@@ -544,7 +545,9 @@ fun interface DatabaseCleaner {
     version = 8,
     exportSchema = true,
 )
-abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
+abstract class LitHubDatabase :
+    RoomDatabase(),
+    DatabaseCleaner {
     abstract fun repoDao(): RepoDao
     abstract fun notificationDao(): NotificationDao
     abstract fun homeCacheDao(): HomeCacheDao
@@ -596,8 +599,14 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_isDone_isUnread` ON `notifications` (`isDone`, `isUnread`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, " +
+                        "`starsCount`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_notifications_isDone_isUnread` ON `notifications` " +
+                        "(`isDone`, `isUnread`)",
+                )
             }
         }
 
@@ -630,7 +639,10 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     )
                     """.trimIndent(),
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON " +
+                        "`active_pull_requests` (`orderIndex`)",
+                )
 
                 db.execSQL(
                     """
@@ -646,7 +658,10 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     )
                     """.trimIndent(),
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_events_orderIndex` ON `activity_events` (`orderIndex`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_activity_events_orderIndex` ON `activity_events` " +
+                        "(`orderIndex`)",
+                )
 
                 db.execSQL(
                     """
@@ -663,7 +678,10 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     )
                     """.trimIndent(),
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` (`orderIndex`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` " +
+                        "(`orderIndex`)",
+                )
 
                 db.execSQL(
                     """
@@ -690,7 +708,8 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     """.trimIndent(),
                 )
                 db.execSQL(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` (`query`, `scope`)",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` " +
+                        "(`query`, `scope`)",
                 )
             }
         }
@@ -722,7 +741,8 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     """.trimIndent(),
                 )
                 db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
+                    "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` " +
+                        "ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
                 )
             }
         }
@@ -755,7 +775,10 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
                     """.trimIndent(),
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_url` ON `download_tasks` (`url`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON `download_tasks` (`status`, `updatedAtMs`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON " +
+                        "`download_tasks` (`status`, `updatedAtMs`)",
+                )
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `download_chunks` (

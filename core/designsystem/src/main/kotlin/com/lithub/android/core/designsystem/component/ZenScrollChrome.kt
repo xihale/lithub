@@ -40,10 +40,7 @@ private val DefaultShowThreshold = 44.dp
  * thumb with zero 2x velocity jump or slip.
  */
 @Stable
-class ZenScrollChromeState internal constructor(
-    initialEnabled: Boolean,
-    initialReducedMotion: Boolean = false,
-) {
+class ZenScrollChromeState internal constructor(initialEnabled: Boolean, initialReducedMotion: Boolean = false) {
     var enabled: Boolean by mutableStateOf(initialEnabled)
         private set
 
@@ -102,50 +99,45 @@ class ZenScrollChromeState internal constructor(
         }
     }
 
-    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
-        override fun onPreScroll(
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset {
-            if (!enabled || !canScroll || heightLimitPx <= 0f) {
+    val nestedScrollConnection: NestedScrollConnection =
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!enabled || !canScroll || heightLimitPx <= 0f) {
+                    return Offset.Zero
+                }
+                val delta = available.y
+                if (delta < 0f && heightOffsetPx > -heightLimitPx) {
+                    val newOffset = (heightOffsetPx + delta).coerceIn(-heightLimitPx, 0f)
+                    val consumedY = newOffset - heightOffsetPx
+                    heightOffsetPx = newOffset
+                    return Offset(0f, consumedY)
+                }
+                if (delta > 0f && heightOffsetPx < 0f) {
+                    val newOffset = (heightOffsetPx + delta).coerceIn(-heightLimitPx, 0f)
+                    val consumedY = newOffset - heightOffsetPx
+                    heightOffsetPx = newOffset
+                    return Offset(0f, consumedY)
+                }
                 return Offset.Zero
             }
-            val delta = available.y
-            if (delta < 0f && heightOffsetPx > -heightLimitPx) {
-                val newOffset = (heightOffsetPx + delta).coerceIn(-heightLimitPx, 0f)
-                val consumedY = newOffset - heightOffsetPx
-                heightOffsetPx = newOffset
-                return Offset(0f, consumedY)
-            }
-            if (delta > 0f && heightOffsetPx < 0f) {
-                val newOffset = (heightOffsetPx + delta).coerceIn(-heightLimitPx, 0f)
-                val consumedY = newOffset - heightOffsetPx
-                heightOffsetPx = newOffset
-                return Offset(0f, consumedY)
-            }
-            return Offset.Zero
-        }
 
-        override suspend fun onPostFling(
-            consumed: Velocity,
-            available: Velocity,
-        ): Velocity {
-            if (enabled && heightLimitPx > 0f && heightOffsetPx < 0f && heightOffsetPx > -heightLimitPx) {
-                val target = if (collapsedFraction < 0.5f) 0f else -heightLimitPx
-                if (reducedMotion) {
-                    heightOffsetPx = target
-                } else {
-                    Animatable(heightOffsetPx).animateTo(
-                        targetValue = target,
-                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                    ) {
-                        heightOffsetPx = value
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (enabled && heightLimitPx > 0f && heightOffsetPx < 0f && heightOffsetPx > -heightLimitPx) {
+                    val target = if (collapsedFraction < 0.5f) 0f else -heightLimitPx
+                    if (reducedMotion) {
+                        heightOffsetPx = target
+                    } else {
+                        Animatable(heightOffsetPx).animateTo(
+                            targetValue = target,
+                            animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                        ) {
+                            heightOffsetPx = value
+                        }
                     }
                 }
+                return Velocity.Zero
             }
-            return Velocity.Zero
         }
-    }
 }
 
 @Composable
@@ -157,29 +149,26 @@ fun rememberZenScrollChromeState(
     showThresholdPx: Float = with(LocalDensity.current) { DefaultShowThreshold.toPx() },
 ): ZenScrollChromeState {
     val reducedMotion = LitHubTheme.reducedMotion
-    val state = remember {
-        ZenScrollChromeState(
-            initialEnabled = enabled,
-            initialReducedMotion = reducedMotion,
-        )
-    }
+    val state =
+        remember {
+            ZenScrollChromeState(
+                initialEnabled = enabled,
+                initialReducedMotion = reducedMotion,
+            )
+        }
     state.updateEnabled(enabled)
     state.updateReducedMotion(reducedMotion)
     return state
 }
 
 @Composable
-fun SyncZenChromeAtTop(
-    listState: LazyListState,
-    chromeState: ZenScrollChromeState,
-) {
+fun SyncZenChromeAtTop(listState: LazyListState, chromeState: ZenScrollChromeState) {
     LaunchedEffect(listState, chromeState) {
         snapshotFlow {
             val canScroll = listState.canScrollForward || listState.canScrollBackward
             val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
             canScroll to atTop
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { (canScroll, atTop) ->
                 chromeState.canScroll = canScroll
                 if (!canScroll || atTop) {
@@ -190,17 +179,13 @@ fun SyncZenChromeAtTop(
 }
 
 @Composable
-fun SyncZenChromeAtTop(
-    scrollState: ScrollState,
-    chromeState: ZenScrollChromeState,
-) {
+fun SyncZenChromeAtTop(scrollState: ScrollState, chromeState: ZenScrollChromeState) {
     LaunchedEffect(scrollState, chromeState) {
         snapshotFlow {
             val canScroll = scrollState.maxValue > 0
             val atTop = scrollState.value == 0
             canScroll to atTop
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { (canScroll, atTop) ->
                 chromeState.canScroll = canScroll
                 if (!canScroll || atTop) {
@@ -234,11 +219,13 @@ fun ZenAutoHideHeader(
     AnimatedVisibility(
         visible = !forceHidden,
         modifier = modifier,
-        enter = LitHubMotion.expandEnter(
+        enter =
+        LitHubMotion.expandEnter(
             expandFrom = Alignment.Top,
             reducedMotion = reducedMotion,
         ),
-        exit = LitHubMotion.collapseExit(
+        exit =
+        LitHubMotion.collapseExit(
             shrinkTowards = Alignment.Top,
             reducedMotion = reducedMotion,
         ),
@@ -252,17 +239,19 @@ fun ZenAutoHideHeader(
             val naturalHeight = placeables.maxOfOrNull { it.height } ?: 0
             state.updateHeightLimit(naturalHeight.toFloat())
 
-            val offsetPx = if (forceVisible || !state.enabled) {
-                0f
-            } else {
-                state.heightOffsetPx.coerceIn(-naturalHeight.toFloat(), 0f)
-            }
+            val offsetPx =
+                if (forceVisible || !state.enabled) {
+                    0f
+                } else {
+                    state.heightOffsetPx.coerceIn(-naturalHeight.toFloat(), 0f)
+                }
             val layoutHeight = (naturalHeight + offsetPx).roundToInt().coerceIn(0, naturalHeight)
-            val contentAlpha = if (naturalHeight > 0) {
-                (1f + offsetPx / naturalHeight.toFloat()).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
+            val contentAlpha =
+                if (naturalHeight > 0) {
+                    (1f + offsetPx / naturalHeight.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
             val yOffset = offsetPx.roundToInt()
 
             layout(width, layoutHeight) {
@@ -281,20 +270,18 @@ fun ZenAutoHideHeader(
  * 1:1 finger-coupled [ZenScrollChromeState] overload.
  */
 @Composable
-fun ZenAutoHideHeader(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
+fun ZenAutoHideHeader(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val reducedMotion = LitHubTheme.reducedMotion
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = LitHubMotion.expandEnter(
+        enter =
+        LitHubMotion.expandEnter(
             expandFrom = Alignment.Top,
             reducedMotion = reducedMotion,
         ),
-        exit = LitHubMotion.collapseExit(
+        exit =
+        LitHubMotion.collapseExit(
             shrinkTowards = Alignment.Top,
             reducedMotion = reducedMotion,
         ),

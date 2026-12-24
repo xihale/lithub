@@ -60,16 +60,18 @@ fun AccountSwitcherSheet(
 
     val targetRemovalAccount = pendingRemovalAccount
     if (targetRemovalAccount != null) {
-        val isTargetActive = if (!activeAccountKey.isNullOrBlank()) {
-            targetRemovalAccount.accountKey == activeAccountKey
-        } else {
-            targetRemovalAccount.login.equals(activeAccountLogin, ignoreCase = true)
-        }
-        val copy = accountRemovalConfirmationContent(
-            login = targetRemovalAccount.login,
-            isActive = isTargetActive,
-            totalAccountCount = accounts.size,
-        )
+        val isTargetActive =
+            if (!activeAccountKey.isNullOrBlank()) {
+                targetRemovalAccount.accountKey == activeAccountKey
+            } else {
+                targetRemovalAccount.login.equals(activeAccountLogin, ignoreCase = true)
+            }
+        val copy =
+            accountRemovalConfirmationContent(
+                login = targetRemovalAccount.login,
+                isActive = isTargetActive,
+                totalAccountCount = accounts.size,
+            )
         LitHubDestructiveConfirmDialog(
             title = copy.title,
             message = copy.message,
@@ -91,12 +93,14 @@ fun AccountSwitcherSheet(
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
         ) {
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -108,7 +112,8 @@ fun AccountSwitcherSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = if (accounts.size == 1) {
+                    text =
+                    if (accounts.size == 1) {
                         stringResource(R.string.accounts_signed_in_one)
                     } else {
                         stringResource(R.string.accounts_signed_in_other, accounts.size)
@@ -121,15 +126,17 @@ fun AccountSwitcherSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             accounts.forEach { account ->
-                val isActive = if (!activeAccountKey.isNullOrBlank()) {
-                    account.accountKey == activeAccountKey
-                } else {
-                    account.login.equals(activeAccountLogin, ignoreCase = true)
-                }
+                val isActive =
+                    if (!activeAccountKey.isNullOrBlank()) {
+                        account.accountKey == activeAccountKey
+                    } else {
+                        account.login.equals(activeAccountLogin, ignoreCase = true)
+                    }
                 val displayName = account.displayName?.takeIf { it.isNotBlank() } ?: account.login
 
                 Row(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .heightIn(min = 58.dp)
                         .clickable {
@@ -137,8 +144,7 @@ fun AccountSwitcherSheet(
                             if (!isActive) {
                                 onSelectAccount(account.login, account.host)
                             }
-                        }
-                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        }.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LitHubAvatar(
@@ -151,15 +157,17 @@ fun AccountSwitcherSheet(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        val isEnterpriseHost = account.host.isNotBlank() &&
-                            !account.host.equals(StoredAccount.DEFAULT_HOST, ignoreCase = true)
+                        val isEnterpriseHost =
+                            account.host.isNotBlank() &&
+                                !account.host.equals(StoredAccount.DEFAULT_HOST, ignoreCase = true)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = displayName,
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                style =
+                                MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -184,7 +192,8 @@ fun AccountSwitcherSheet(
                             }
                         }
                         Text(
-                            text = if (isActive) {
+                            text =
+                            if (isActive) {
                                 stringResource(R.string.accounts_active_suffix, account.login)
                             } else {
                                 "@${account.login}"
@@ -200,7 +209,8 @@ fun AccountSwitcherSheet(
                             imageVector = LitHubIcons.Check,
                             contentDescription = stringResource(R.string.accounts_active_cd),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .padding(horizontal = 6.dp)
                                 .size(18.dp),
                         )
@@ -223,14 +233,14 @@ fun AccountSwitcherSheet(
             }
 
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .clickable {
                         onDismiss()
                         onAddAccount()
-                    }
-                    .padding(horizontal = 20.dp),
+                    }.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(

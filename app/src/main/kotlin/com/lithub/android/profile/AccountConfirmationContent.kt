@@ -1,10 +1,6 @@
 package com.lithub.android.profile
 
-data class AccountConfirmationContent(
-    val title: String,
-    val message: String,
-    val confirmLabel: String,
-)
+data class AccountConfirmationContent(val title: String, val message: String, val confirmLabel: String)
 
 fun accountRemovalConfirmationContent(
     login: String,
@@ -36,10 +32,7 @@ fun accountRemovalConfirmationContent(
     }
 }
 
-fun signOutConfirmationContent(
-    activeAccountLogin: String?,
-    totalAccountCount: Int,
-): AccountConfirmationContent {
+fun signOutConfirmationContent(activeAccountLogin: String?, totalAccountCount: Int): AccountConfirmationContent {
     val handle = activeAccountLogin?.takeIf { it.isNotBlank() }?.let { "@$it" }
     val title = if (handle != null) "Sign out of $handle?" else "Sign out?"
     val message = if (totalAccountCount > 1) {

@@ -10,8 +10,8 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.profile.settings.ADVANCED_SETTINGS_CATEGORIES
 import com.lithub.android.profile.settings.BIOMETRIC_TIMEOUT_STOPS
-import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
 import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
+import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
 import com.lithub.android.profile.settings.SettingsGroup
@@ -71,7 +71,12 @@ class SettingsFormattersAndStateTest {
     fun codeAndSvgPreviewSamplesAreRichAndAdaptProperly() {
         val codeLines = SETTINGS_CODE_PREVIEW_SAMPLE.lines()
         assertTrue("Expected >= 10 lines in code preview", codeLines.size >= 10)
-        assertTrue("Expected at least one long line (> 75 chars) for word wrap preview", codeLines.any { it.length > 75 })
+        assertTrue(
+            "Expected at least one long line (> 75 chars) for word wrap preview",
+            codeLines.any {
+                it.length > 75
+            },
+        )
 
         val diagramXml = SettingsSvgPreviewSamples.forcedLightDiagramSvg.decodeToString()
         val adaptedDiagram = SvgDarkModeRewriter.adapt(diagramXml, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
@@ -271,7 +276,11 @@ class SettingsFormattersAndStateTest {
                 cachedRepoCount = 3,
             ),
             SettingsFormatters.networkSummary(dohEnabled = true, sniDisguiseEnabled = true, activeHost = "github.com"),
-            SettingsFormatters.privacySummary(biometricLockEnabled = true, biometricLockTimeoutSeconds = 60, privacyScreenEnabled = true),
+            SettingsFormatters.privacySummary(
+                biometricLockEnabled = true,
+                biometricLockTimeoutSeconds = 60,
+                privacyScreenEnabled = true,
+            ),
         )
         val forbidden = listOf("DoH", "SNI", "SVG", "13sp", "in memory", "FLAG_SECURE")
         summaries.forEach { summary ->

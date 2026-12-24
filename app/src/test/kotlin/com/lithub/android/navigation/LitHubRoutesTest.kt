@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubRoutesTest {
-
     @Test
     fun settingsAndSavedRepliesRoutesAreSerializableNavKeys() {
         val settings: NavKey = LitHubRoute.Settings

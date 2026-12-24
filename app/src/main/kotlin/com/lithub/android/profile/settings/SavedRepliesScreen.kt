@@ -162,7 +162,8 @@ fun SavedRepliesContent(
                         color = extended.segmentedTrack,
                     ) {
                         Text(
-                            text = "No saved replies yet. Create reusable snippets below for quick issue and PR comments.",
+                            text = "No saved replies yet. Create reusable snippets below for quick issue and PR " +
+                                "comments.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp),

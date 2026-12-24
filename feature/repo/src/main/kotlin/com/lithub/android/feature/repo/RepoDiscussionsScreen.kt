@@ -1,13 +1,6 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -32,18 +24,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -62,41 +51,39 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.litHubMarkdownItems
-import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
-import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
-import androidx.compose.runtime.Immutable
 import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GitHubEmoji
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -108,6 +95,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @Immutable
 data class RepoDiscussionsUiState(
@@ -133,14 +121,9 @@ data class RepoDiscussionsUiState(
 )
 
 @HiltViewModel
-class RepoDiscussionsViewModel @Inject constructor(
-    private val repository: LitHubRepository,
-) : ViewModel() {
+class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHubRepository) : ViewModel() {
 
-    private data class DiscussionsCacheEntry(
-        val items: ImmutableList<DiscussionSummary>,
-        val timestampMs: Long,
-    )
+    private data class DiscussionsCacheEntry(val items: ImmutableList<DiscussionSummary>, val timestampMs: Long)
 
     private val _uiState = MutableStateFlow(RepoDiscussionsUiState())
     val uiState: StateFlow<RepoDiscussionsUiState> = _uiState.asStateFlow()
@@ -337,12 +320,7 @@ class RepoDiscussionsViewModel @Inject constructor(
         }
     }
 
-    fun createDiscussion(
-        categoryId: String,
-        title: String,
-        body: String,
-        onSuccess: () -> Unit,
-    ) {
+    fun createDiscussion(categoryId: String, title: String, body: String, onSuccess: () -> Unit) {
         val state = _uiState.value
         val cleanTitle = title.trim()
         val cleanBody = body.trim()
@@ -370,7 +348,9 @@ class RepoDiscussionsViewModel @Inject constructor(
                     _uiState.update { current ->
                         current.copy(
                             isCreatingDiscussion = false,
-                            discussions = (listOf(created) + current.discussions.filterNot { it.id == created.id }).toImmutableList(),
+                            discussions =
+                            (listOf(created) + current.discussions.filterNot { it.id == created.id })
+                                .toImmutableList(),
                         )
                     }
                     onSuccess()
@@ -390,10 +370,7 @@ class RepoDiscussionsViewModel @Inject constructor(
         }
     }
 
-    fun submitComment(
-        body: String,
-        onSuccess: () -> Unit,
-    ) {
+    fun submitComment(body: String, onSuccess: () -> Unit) {
         val state = _uiState.value
         val detail = state.activeDetail ?: return
         val cleanBody = body.trim()
@@ -547,11 +524,7 @@ class RepoDiscussionsViewModel @Inject constructor(
         }
     }
 
-    private fun loadDiscussionsOnly(
-        owner: String,
-        repo: String,
-        categoryId: String?,
-    ) {
+    private fun loadDiscussionsOnly(owner: String, repo: String, categoryId: String?) {
         viewModelScope.launch {
             repository.getRepoDiscussions(
                 owner = owner,
@@ -573,12 +546,7 @@ class RepoDiscussionsViewModel @Inject constructor(
         }
     }
 
-    private fun loadDiscussionDetail(
-        owner: String,
-        repo: String,
-        number: Int,
-        isRefresh: Boolean = false,
-    ) {
+    private fun loadDiscussionDetail(owner: String, repo: String, number: Int, isRefresh: Boolean = false) {
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             repository.getDiscussionDetail(owner, repo, number).fold(
@@ -637,11 +605,7 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<Gi
 }
 
 @Composable
-fun RepoDiscussionsSheet(
-    owner: String,
-    repo: String,
-    onDismiss: () -> Unit,
-) {
+fun RepoDiscussionsSheet(owner: String, repo: String, onDismiss: () -> Unit) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -942,11 +906,7 @@ private fun DiscussionsListBody(
 }
 
 @Composable
-private fun DiscussionCategoryChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun DiscussionCategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     LitHubFilterChip(
         selected = selected,
         onClick = onClick,
@@ -962,10 +922,7 @@ private fun DiscussionCategoryChip(
 }
 
 @Composable
-private fun DiscussionListRow(
-    discussion: DiscussionSummary,
-    onClick: () -> Unit,
-) {
+private fun DiscussionListRow(discussion: DiscussionSummary, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(discussion.updatedAt, discussion.createdAt) {
         val raw = discussion.updatedAt.ifBlank { discussion.createdAt }
@@ -1276,9 +1233,7 @@ private fun CollapsibleDiscussionMarkdown(
 }
 
 @Composable
-private fun DiscussionDetailHeader(
-    detail: DiscussionDetail,
-) {
+private fun DiscussionDetailHeader(detail: DiscussionDetail) {
     val extended = LitHubTheme.extendedColors
     val summary = detail.summary
     val createdLabel = remember(summary.createdAt) {
@@ -1468,7 +1423,8 @@ private fun DiscussionCommentItem(
                     enabled = !isMarkingAnswer,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = if (comment.isAnswer) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentColor =
+                        if (comment.isAnswer) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 ) {
                     if (isMarkingAnswer) {
@@ -1478,7 +1434,8 @@ private fun DiscussionCommentItem(
                         )
                     } else {
                         Icon(
-                            imageVector = if (comment.isAnswer) LitHubIcons.CheckCircle else LitHubIcons.CheckCircleOutline,
+                            imageVector =
+                            if (comment.isAnswer) LitHubIcons.CheckCircle else LitHubIcons.CheckCircleOutline,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp),
                         )
@@ -1514,12 +1471,7 @@ private fun DiscussionCommentItem(
 }
 
 @Composable
-private fun DiscussionReplyItem(
-    owner: String,
-    repo: String,
-    reply: DiscussionComment,
-    onLinkClick: (String) -> Unit,
-) {
+private fun DiscussionReplyItem(owner: String, repo: String, reply: DiscussionComment, onLinkClick: (String) -> Unit) {
     val createdLabel = remember(reply.createdAt) {
         if (reply.createdAt.isNotBlank()) formatRelativeTime(reply.createdAt) else ""
     }
@@ -1735,7 +1687,8 @@ private fun CreateDiscussionComposerContent(
 
             if (categories.isEmpty()) {
                 Text(
-                    text = "No discussion categories are available for this repository. Make sure GitHub Discussions is enabled.",
+                    text = "No discussion categories are available for this repository. Make sure GitHub " +
+                        "Discussions is enabled.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

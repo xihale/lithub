@@ -59,9 +59,10 @@ class MultiThreadDownloadEngineTest {
                 .maxByOrNull { it.updatedAtMs }
         }
 
-        override suspend fun getTasksByStatuses(statuses: List<String>): List<DownloadTaskEntity> {
-            return tasks.values.filter { it.status in statuses }.sortedBy { it.createdAtMs }
-        }
+        override suspend fun getTasksByStatuses(statuses: List<String>): List<DownloadTaskEntity> =
+            tasks.values.filter {
+                it.status in statuses
+            }.sortedBy { it.createdAtMs }
 
         override suspend fun upsertTask(task: DownloadTaskEntity) {
             tasks[task.id] = task
@@ -113,9 +114,9 @@ class MultiThreadDownloadEngineTest {
             emit()
         }
 
-        override suspend fun getChunks(taskId: String): List<DownloadChunkEntity> {
-            return chunks[taskId]?.values?.sortedBy { it.chunkIndex }.orEmpty()
-        }
+        override suspend fun getChunks(taskId: String): List<DownloadChunkEntity> = chunks[taskId]?.values?.sortedBy {
+            it.chunkIndex
+        }.orEmpty()
 
         override suspend fun upsertChunks(chunks: List<DownloadChunkEntity>) {
             chunks.forEach { chunk ->
@@ -164,7 +165,8 @@ class MultiThreadDownloadEngineTest {
     fun `multi-threaded download assembles exact payload across concurrent range requests`() = runBlocking {
         val payload = ByteArray(1_200_000) { i -> ((i * 31 + 7) and 0xFF).toByte() }
         val receivedRanges = CopyOnWriteArrayList<String>()
-        val server = startRangeServer(payload = payload, supportRange = true, etag = "\"v1\"", receivedRanges = receivedRanges)
+        val server =
+            startRangeServer(payload = payload, supportRange = true, etag = "\"v1\"", receivedRanges = receivedRanges)
 
         try {
             val dao = FakeDownloadDao()
@@ -223,7 +225,13 @@ class MultiThreadDownloadEngineTest {
     fun `resume continues from persisted chunk checkpoints without re-downloading completed chunks`() = runBlocking {
         val payload = ByteArray(1_048_576) { i -> ((i * 17 + 3) and 0xFF).toByte() }
         val receivedRanges = CopyOnWriteArrayList<String>()
-        val server = startRangeServer(payload = payload, supportRange = true, etag = "\"resume-etag\"", receivedRanges = receivedRanges)
+        val server =
+            startRangeServer(
+                payload = payload,
+                supportRange = true,
+                etag = "\"resume-etag\"",
+                receivedRanges = receivedRanges,
+            )
 
         try {
             val dao = FakeDownloadDao()
@@ -315,7 +323,13 @@ class MultiThreadDownloadEngineTest {
     @Test
     fun `falls back cleanly to single-thread streaming when server ignores Range`() = runBlocking {
         val payload = ByteArray(128_000) { i -> (i and 0xFF).toByte() }
-        val server = startRangeServer(payload = payload, supportRange = false, etag = null, receivedRanges = CopyOnWriteArrayList())
+        val server =
+            startRangeServer(
+                payload = payload,
+                supportRange = false,
+                etag = null,
+                receivedRanges = CopyOnWriteArrayList(),
+            )
 
         try {
             val dao = FakeDownloadDao()
@@ -378,71 +392,84 @@ class MultiThreadDownloadEngineTest {
     }
 
     @Test
-    fun `sha256 mismatch deletes corrupted partial file and chunks and throws ChecksumMismatchException`() = runBlocking {
-        val payload = ByteArray(128_000) { i -> (i and 0xFF).toByte() }
-        val server = startRangeServer(payload = payload, supportRange = true, etag = "\"bad\"", receivedRanges = CopyOnWriteArrayList())
+    fun `sha256 mismatch deletes corrupted partial file and chunks and throws ChecksumMismatchException`() =
+        runBlocking {
+            val payload = ByteArray(128_000) { i -> (i and 0xFF).toByte() }
+            val server =
+                startRangeServer(
+                    payload = payload,
+                    supportRange = true,
+                    etag = "\"bad\"",
+                    receivedRanges = CopyOnWriteArrayList(),
+                )
 
-        try {
-            val dao = FakeDownloadDao()
-            val partFile = File(tempFolder.root, "corrupt.part")
-            val taskId = "corrupt-task"
-            val url = "http://127.0.0.1:${server.port}/corrupt.bin"
-
-            dao.upsertTask(
-                DownloadTaskEntity(
-                    id = taskId,
-                    url = url,
-                    resolvedUrl = null,
-                    fileName = "corrupt.bin",
-                    partFilePath = partFile.absolutePath,
-                    savedUri = null,
-                    mimeType = null,
-                    etag = null,
-                    lastModified = null,
-                    totalBytes = -1L,
-                    downloadedBytes = 0L,
-                    threadCount = 1,
-                    supportsRange = false,
-                    expectedSha256 = "0".repeat(64),
-                    overwriteExisting = false,
-                    status = DownloadStatus.QUEUED.name,
-                    errorMessage = null,
-                    notificationId = 5104,
-                    createdAtMs = 1L,
-                    updatedAtMs = 1L,
-                ),
-            )
-
-            val engine = MultiThreadDownloadEngine(
-                okHttpClient = OkHttpClient(),
-                downloadDao = dao,
-                exporter = DownloadFileExporter { _, _, _, _ ->
-                    throw AssertionError("Exporter must not be called when checksum fails")
-                },
-                requireHttps = false,
-            )
-
-            var threwMismatch = false
             try {
-                engine.download(taskId) { }
-            } catch (_: ChecksumMismatchException) {
-                threwMismatch = true
-            }
+                val dao = FakeDownloadDao()
+                val partFile = File(tempFolder.root, "corrupt.part")
+                val taskId = "corrupt-task"
+                val url = "http://127.0.0.1:${server.port}/corrupt.bin"
 
-            assertTrue(threwMismatch)
-            assertTrue(!partFile.exists())
-            assertTrue(dao.getChunks(taskId).isEmpty())
-            assertEquals(0L, dao.getTask(taskId)?.downloadedBytes)
-        } finally {
-            server.close()
+                dao.upsertTask(
+                    DownloadTaskEntity(
+                        id = taskId,
+                        url = url,
+                        resolvedUrl = null,
+                        fileName = "corrupt.bin",
+                        partFilePath = partFile.absolutePath,
+                        savedUri = null,
+                        mimeType = null,
+                        etag = null,
+                        lastModified = null,
+                        totalBytes = -1L,
+                        downloadedBytes = 0L,
+                        threadCount = 1,
+                        supportsRange = false,
+                        expectedSha256 = "0".repeat(64),
+                        overwriteExisting = false,
+                        status = DownloadStatus.QUEUED.name,
+                        errorMessage = null,
+                        notificationId = 5104,
+                        createdAtMs = 1L,
+                        updatedAtMs = 1L,
+                    ),
+                )
+
+                val engine = MultiThreadDownloadEngine(
+                    okHttpClient = OkHttpClient(),
+                    downloadDao = dao,
+                    exporter = DownloadFileExporter { _, _, _, _ ->
+                        throw AssertionError("Exporter must not be called when checksum fails")
+                    },
+                    requireHttps = false,
+                )
+
+                var threwMismatch = false
+                try {
+                    engine.download(taskId) { }
+                } catch (_: ChecksumMismatchException) {
+                    threwMismatch = true
+                }
+
+                assertTrue(threwMismatch)
+                assertTrue(!partFile.exists())
+                assertTrue(dao.getChunks(taskId).isEmpty())
+                assertEquals(0L, dao.getTask(taskId)?.downloadedBytes)
+            } finally {
+                server.close()
+            }
         }
-    }
 
     @Test
     fun `sha256 match succeeds and passes overwriteExisting flag to exporter`() = runBlocking {
         val payload = ByteArray(64_000) { i -> ((i * 13) and 0xFF).toByte() }
         val expectedHash = DownloadHashUtils.computeSha256Hex(payload.inputStream())
-        val server = startRangeServer(payload = payload, supportRange = true, etag = "\"ok\"", receivedRanges = CopyOnWriteArrayList())
+        val server =
+            startRangeServer(
+                payload = payload,
+                supportRange = true,
+                etag = "\"ok\"",
+                receivedRanges = CopyOnWriteArrayList(),
+            )
 
         try {
             val dao = FakeDownloadDao()
@@ -679,7 +706,10 @@ class MultiThreadDownloadEngineTest {
             }
 
             assertTrue("Expected IOException on truncated chunk but got $caught", caught is java.io.IOException)
-            assertTrue("Truncated message expected, got ${caught?.message}", caught?.message?.contains("Truncated") == true)
+            assertTrue(
+                "Truncated message expected, got ${caught?.message}",
+                caught?.message?.contains("Truncated") == true,
+            )
             assertTrue("Corrupted file must never be exported", !exported.get())
         } finally {
             running.set(false)
@@ -807,7 +837,10 @@ class MultiThreadDownloadEngineTest {
             caught = t
         }
 
-        assertTrue("Expected IOException on unfollowed 302 downgrade redirect, got $caught", caught is java.io.IOException)
+        assertTrue(
+            "Expected IOException on unfollowed 302 downgrade redirect, got $caught",
+            caught is java.io.IOException,
+        )
     }
 
     @Test

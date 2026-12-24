@@ -43,7 +43,6 @@ import java.lang.reflect.Proxy
 import java.util.Optional
 
 class Phase4WaveAContractTest {
-
     private class InMemorySavedReplyDao : SavedReplyDao {
         private var nextId = 1L
         private val items = MutableStateFlow<List<SavedReplyEntity>>(emptyList())
@@ -53,8 +52,9 @@ class Phase4WaveAContractTest {
         override suspend fun upsert(entity: SavedReplyEntity): Long {
             val id = if (entity.id == 0L) nextId++ else entity.id
             val saved = entity.copy(id = id)
-            items.value = (items.value.filterNot { it.id == id } + saved)
-                .sortedByDescending { it.updatedAtMs }
+            items.value =
+                (items.value.filterNot { it.id == id } + saved)
+                    .sortedByDescending { it.updatedAtMs }
             return id
         }
 
@@ -73,8 +73,10 @@ class Phase4WaveAContractTest {
 
         override fun observeAll(): Flow<List<OfflinePendingActionEntity>> = items
 
-        override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> =
-            items.value.filter { it.status == status }.sortedBy { it.createdAtMs }
+        override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = items.value.filter {
+            it.status ==
+                status
+        }.sortedBy { it.createdAtMs }
 
         override suspend fun insert(entity: OfflinePendingActionEntity): Long {
             val id = if (entity.id == 0L) nextId++ else entity.id
@@ -83,9 +85,10 @@ class Phase4WaveAContractTest {
         }
 
         override suspend fun updateStatus(id: Long, status: String, retryCount: Int) {
-            items.value = items.value.map {
-                if (it.id == id) it.copy(status = status, retryCount = retryCount) else it
-            }
+            items.value =
+                items.value.map {
+                    if (it.id == id) it.copy(status = status, retryCount = retryCount) else it
+                }
         }
 
         override suspend fun deleteById(id: Long) {
@@ -99,59 +102,108 @@ class Phase4WaveAContractTest {
 
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
+
         override fun observeAll(): Flow<List<RepoEntity>> = state
-        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
-            state.map { list -> list.map { it.toSummaryProjection() } }
+
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = state.map { list ->
+            list.map { it.toSummaryProjection() }
+        }
+
         override fun observePinned(): Flow<List<RepoEntity>> = state
+
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
+
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
+
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
+
         override suspend fun toggleStar(repoId: String) = Unit
+
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
         private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
+
         override fun observeAll(): Flow<List<NotificationEntity>> = state
+
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
+
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+            state.value = notifications
+        }
+
         override suspend fun markDone(id: String) = Unit
+
         override suspend fun unmarkDone(id: String) = Unit
+
         override suspend fun toggleSaved(id: String) = Unit
+
         override suspend fun markRead(id: String) = Unit
+
         override suspend fun markUnread(id: String) = Unit
+
         override suspend fun markDoneIds(ids: List<String>) = Unit
+
         override suspend fun markReadIds(ids: List<String>) = Unit
+
         override suspend fun markUnreadIds(ids: List<String>) = Unit
+
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
+
         override suspend fun markAllRead() = Unit
+
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
-    private class FakePreferences(
-        var token: String? = "ghp_test",
-        activeLogin: String? = "octocat",
-    ) : UserPreferencesStore {
+    private class FakePreferences(var token: String? = "ghp_test", activeLogin: String? = "octocat") :
+        UserPreferencesStore {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
-        override val cachedUserFlow = MutableStateFlow<GitHubUser?>(
-            activeLogin?.let { GitHubUser(login = it, name = it, avatarUrl = "") },
-        )
+        override val cachedUserFlow =
+            MutableStateFlow<GitHubUser?>(
+                activeLogin?.let { GitHubUser(login = it, name = it, avatarUrl = "") },
+            )
         override val accounts = MutableStateFlow<List<StoredAccount>>(emptyList())
         override val activeAccountLogin: StateFlow<String?> = MutableStateFlow(activeLogin)
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.LIGHT)
+
         override fun observeCodeTheme(): Flow<CodeTheme> = MutableStateFlow(CodeTheme.VITESSE)
+
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
+
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) { this.token = token }
+
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
+
         override suspend fun setOAuthClientId(clientId: String?) = Unit
-        override suspend fun setCachedUser(user: GitHubUser?) { cachedUserFlow.value = user }
+
+        override suspend fun setCachedUser(user: GitHubUser?) {
+            cachedUserFlow.value = user
+        }
+
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() { token = null }
+
+        override suspend fun clearAuthSession() {
+            token = null
+        }
 
         var lastHost: String = StoredAccount.DEFAULT_HOST
         var lastApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL
@@ -176,23 +228,23 @@ class Phase4WaveAContractTest {
             handler(method.name, args)
         } as GitHubApiService
 
-    private fun fakeOAuthApi(): GitHubOAuthApi =
-        Proxy.newProxyInstance(
-            GitHubOAuthApi::class.java.classLoader,
-            arrayOf(GitHubOAuthApi::class.java),
-        ) { _, _, _ -> throw UnsupportedOperationException() } as GitHubOAuthApi
+    private fun fakeOAuthApi(): GitHubOAuthApi = Proxy.newProxyInstance(
+        GitHubOAuthApi::class.java.classLoader,
+        arrayOf(GitHubOAuthApi::class.java),
+    ) { _, _, _ -> throw UnsupportedOperationException() } as GitHubOAuthApi
 
     @Test
     fun `saved replies CRUD persists and deletes cleanly`() = runBlocking {
         val savedReplyDao = InMemorySavedReplyDao()
-        val repo = DefaultLitHubRepository(
-            repoDao = InMemoryRepoDao(),
-            notificationDao = InMemoryNotificationDao(),
-            preferences = FakePreferences(),
-            apiService = fakeApi { _, _ -> error("No network expected") },
-            savedReplyDao = savedReplyDao,
-            clock = { 1_700_000_000_000L },
-        )
+        val repo =
+            DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakePreferences(),
+                apiService = fakeApi { _, _ -> error("No network expected") },
+                savedReplyDao = savedReplyDao,
+                clock = { 1_700_000_000_000L },
+            )
 
         val id = repo.saveSavedReply(title = "LGTM", body = "Looks good to me!").getOrThrow()
         assertTrue(id > 0L)
@@ -208,45 +260,51 @@ class Phase4WaveAContractTest {
     @Test
     fun `offline pending actions replay ISSUE_COMMENT, STAR_REPO, and MARK_NOTIFICATION_READ`() = runBlocking {
         val calls = mutableListOf<String>()
-        val api = fakeApi { methodName, _ ->
-            calls.add(methodName)
-            when (methodName) {
-                "createIssueComment" -> GitHubIssueCommentDto(
-                    id = 99L,
-                    body = "queued comment",
-                    user = GitHubOwnerDto(login = "octocat", avatarUrl = ""),
-                    createdAt = "2026-01-01T00:00:00Z",
-                )
-                "starRepository" -> Response.success(Unit)
-                "markNotificationThreadRead" -> Response.success(Unit)
-                else -> error("Unexpected API call: $methodName")
+        val api =
+            fakeApi { methodName, _ ->
+                calls.add(methodName)
+                when (methodName) {
+                    "createIssueComment" ->
+                        GitHubIssueCommentDto(
+                            id = 99L,
+                            body = "queued comment",
+                            user = GitHubOwnerDto(login = "octocat", avatarUrl = ""),
+                            createdAt = "2026-01-01T00:00:00Z",
+                        )
+                    "starRepository" -> Response.success(Unit)
+                    "markNotificationThreadRead" -> Response.success(Unit)
+                    else -> error("Unexpected API call: $methodName")
+                }
             }
-        }
         val pendingDao = InMemoryOfflinePendingActionDao()
-        val repo = DefaultLitHubRepository(
-            repoDao = InMemoryRepoDao(),
-            notificationDao = InMemoryNotificationDao(),
-            preferences = FakePreferences(activeLogin = "octocat"),
-            apiService = api,
-            offlinePendingActionDao = pendingDao,
-            clock = { 1_700_000_000_000L },
-        )
+        val repo =
+            DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = api,
+                offlinePendingActionDao = pendingDao,
+                clock = { 1_700_000_000_000L },
+            )
 
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
-            targetKey = "acme/app#42",
-            payloadJson = """{"body":"queued comment"}""",
-        ).getOrThrow()
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_STAR_REPO,
-            targetKey = "acme/app",
-            payloadJson = """{"starred":true}""",
-        ).getOrThrow()
-        repo.enqueuePendingAction(
-            actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-            targetKey = "thread-777",
-            payloadJson = "{}",
-        ).getOrThrow()
+        repo
+            .enqueuePendingAction(
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/app#42",
+                payloadJson = """{"body":"queued comment"}""",
+            ).getOrThrow()
+        repo
+            .enqueuePendingAction(
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/app",
+                payloadJson = """{"starred":true}""",
+            ).getOrThrow()
+        repo
+            .enqueuePendingAction(
+                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                targetKey = "thread-777",
+                payloadJson = "{}",
+            ).getOrThrow()
 
         assertEquals(3, repo.observePendingActions().first().size)
 
@@ -261,43 +319,46 @@ class Phase4WaveAContractTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val prefs = FakePreferences(token = null, activeLogin = null)
-            val api = fakeApi { methodName, args ->
-                when (methodName) {
-                    "getAuthenticatedUser", "getAuthenticatedUserForValidation" -> {
-                        if (methodName == "getAuthenticatedUserForValidation") {
-                            assertEquals("https://git.corp.example/api/v3/user", args?.getOrNull(0))
-                            assertEquals("Bearer ghp_ent_token", args?.getOrNull(1))
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getAuthenticatedUser", "getAuthenticatedUserForValidation" -> {
+                            if (methodName == "getAuthenticatedUserForValidation") {
+                                assertEquals("https://git.corp.example/api/v3/user", args?.getOrNull(0))
+                                assertEquals("Bearer ghp_ent_token", args?.getOrNull(1))
+                            }
+                            GitHubUserDto(
+                                login = "ent-user",
+                                name = "Enterprise User",
+                                avatarUrl = "https://git.corp.example/u/1.png",
+                            )
                         }
-                        GitHubUserDto(
-                            login = "ent-user",
-                            name = "Enterprise User",
-                            avatarUrl = "https://git.corp.example/u/1.png",
-                        )
+                        else -> error("Unexpected API call: $methodName")
                     }
-                    else -> error("Unexpected API call: $methodName")
                 }
-            }
-            val fakeLitHubRepo = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                when (method.name) {
-                    "refreshAll" -> Result.success(Unit)
-                    "clearLocalData" -> Unit
-                    else -> null
-                }
-            } as LitHubRepository
+            val fakeLitHubRepo =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    when (method.name) {
+                        "refreshAll" -> Result.success(Unit)
+                        "clearLocalData" -> Unit
+                        else -> null
+                    }
+                } as LitHubRepository
 
-            val authRepo = DefaultAuthRepository(
-                oauthApi = Lazy { fakeOAuthApi() },
-                apiService = api,
-                preferences = prefs as AuthSessionStore,
-                litHubRepository = fakeLitHubRepo,
-                clientIdProvider = Optional.empty(),
-                unauthorizedEventBus = UnauthorizedEventBus(),
-                scope = scope,
-                autoStart = false,
-            )
+            val authRepo =
+                DefaultAuthRepository(
+                    oauthApi = Lazy { fakeOAuthApi() },
+                    apiService = api,
+                    preferences = prefs as AuthSessionStore,
+                    litHubRepository = fakeLitHubRepo,
+                    clientIdProvider = Optional.empty(),
+                    unauthorizedEventBus = UnauthorizedEventBus(),
+                    scope = scope,
+                    autoStart = false,
+                )
 
             // Reject insecure http://
             val badResult = authRepo.signInWithEnterprisePat("http://git.corp.example", "ghp_secret")
@@ -315,7 +376,12 @@ class Phase4WaveAContractTest {
             assertEquals("https://git.corp.example/api/v3/", prefs.lastApiBaseUrl)
             assertTrue(authRepo.authState.value is AuthState.SignedIn)
             assertEquals(1, prefs.accounts.value.size)
-            assertEquals("git.corp.example", prefs.accounts.value.first().host)
+            assertEquals(
+                "git.corp.example",
+                prefs.accounts.value
+                    .first()
+                    .host,
+            )
         } finally {
             scope.cancel()
         }

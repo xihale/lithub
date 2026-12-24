@@ -47,11 +47,12 @@ data class DownloadTask(
         get() = totalBytes <= 0L
 
     val progressPercent: Int
-        get() = if (totalBytes > 0L) {
-            ((downloadedBytes.coerceIn(0L, totalBytes) * 100L) / totalBytes).toInt()
-        } else {
-            0
-        }
+        get() =
+            if (totalBytes > 0L) {
+                ((downloadedBytes.coerceIn(0L, totalBytes) * 100L) / totalBytes).toInt()
+            } else {
+                0
+            }
 
     val isActive: Boolean
         get() = status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING
@@ -62,9 +63,13 @@ data class DownloadTask(
 
 sealed interface DownloadEnqueueResult {
     data class Started(val task: DownloadTask) : DownloadEnqueueResult
+
     data class Resumed(val task: DownloadTask) : DownloadEnqueueResult
+
     data class AlreadyRunning(val task: DownloadTask) : DownloadEnqueueResult
+
     data class Conflict(val conflict: ExistingDownloadConflict) : DownloadEnqueueResult
+
     data class Failed(val message: String) : DownloadEnqueueResult
 }
 
@@ -74,11 +79,12 @@ object DownloadDigestParser {
     fun normalizeSha256(rawDigest: String?): String? {
         val trimmed = rawDigest?.trim()?.lowercase() ?: return null
         if (trimmed.isEmpty()) return null
-        val hex = when {
-            trimmed.startsWith("sha256:") -> trimmed.removePrefix("sha256:").trim()
-            SHA256_HEX_REGEX.matches(trimmed) -> trimmed
-            else -> return null
-        }
+        val hex =
+            when {
+                trimmed.startsWith("sha256:") -> trimmed.removePrefix("sha256:").trim()
+                SHA256_HEX_REGEX.matches(trimmed) -> trimmed
+                else -> return null
+            }
         return hex.takeIf { SHA256_HEX_REGEX.matches(it) }
     }
 }

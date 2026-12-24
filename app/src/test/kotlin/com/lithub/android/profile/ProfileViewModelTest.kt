@@ -37,7 +37,6 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
 class ProfileViewModelTest {
-
     private class FakePreferencesAdapter(
         initialUser: GitHubUser? = null,
         initialAccounts: List<StoredAccount> = emptyList(),
@@ -53,6 +52,7 @@ class ProfileViewModelTest {
         override val profilePrefsSnapshot: Flow<ProfilePrefsSnapshot> = MutableStateFlow(ProfilePrefsSnapshot())
 
         override suspend fun getAccessToken(): String? = "ghp_test"
+
         override suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) = Unit
     }
 
@@ -66,15 +66,23 @@ class ProfileViewModelTest {
         override val configuredClientId: Flow<String> = MutableStateFlow("")
 
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
+
         override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
+
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun switchAccount(login: String, host: String?): Boolean = switchResult
+
         override suspend fun removeAccount(login: String, host: String?): Boolean = removeResult
+
         override suspend fun signOut() {
             stateFlow.value = AuthState.SignedOut
         }
@@ -101,9 +109,13 @@ class ProfileViewModelTest {
         val fetchCount = AtomicInteger(0)
 
         override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
+
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = MutableStateFlow(emptyList())
+
         override fun observeNotifications(): Flow<List<NotificationItem>> = MutableStateFlow(emptyList())
+
         override fun observeSavedReplies(): Flow<List<SavedReply>> = savedRepliesFlow
+
         override fun observePendingActions(): Flow<List<OfflinePendingAction>> = MutableStateFlow(emptyList())
 
         override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
@@ -114,8 +126,7 @@ class ProfileViewModelTest {
         override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> =
             calendarProvider()
 
-        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> =
-            pinnedReposProvider()
+        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = pinnedReposProvider()
 
         override suspend fun getUserPublicEvents(
             username: String,
@@ -128,29 +139,27 @@ class ProfileViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun saveSavedReply(
-            title: String,
-            body: String,
-            id: Long,
-        ): Result<Long> {
+        override suspend fun saveSavedReply(title: String, body: String, id: Long): Result<Long> {
             savedCalls += title to body
             val nextId = (savedRepliesFlow.value.maxOfOrNull { it.id } ?: 0L) + 1L
-            savedRepliesFlow.value = savedRepliesFlow.value + SavedReply(
-                id = nextId,
-                title = title,
-                body = body,
-                updatedAtMs = 1L,
-            )
+            savedRepliesFlow.value = savedRepliesFlow.value +
+                SavedReply(
+                    id = nextId,
+                    title = title,
+                    body = body,
+                    updatedAtMs = 1L,
+                )
             return Result.success(nextId)
         }
 
         private companion object {
-            val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 
@@ -180,16 +189,18 @@ class ProfileViewModelTest {
     fun `switchAccount and removeAccount set plain-language statusMessage when repository returns false`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val authRepo = FakeAuthRepository(
-            initialState = AuthState.SignedIn(user),
-            switchResult = false,
-            removeResult = false,
-        )
-        val prefs = FakePreferencesAdapter(
-            initialUser = user,
-            initialActiveLogin = "octocat",
-            initialActiveKey = "github.com/octocat",
-        )
+        val authRepo =
+            FakeAuthRepository(
+                initialState = AuthState.SignedIn(user),
+                switchResult = false,
+                removeResult = false,
+            )
+        val prefs =
+            FakePreferencesAdapter(
+                initialUser = user,
+                initialActiveLogin = "octocat",
+                initialActiveKey = "github.com/octocat",
+            )
         val fakeRepo = FakeProfileRepository()
         try {
             val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
@@ -224,16 +235,32 @@ class ProfileViewModelTest {
 
             assertEquals(listOf(42L), fakeRepo.deletedIds)
             assertEquals(original, vm.uiState.value.pendingUndoSavedReply)
-            assertNull("Should not emit duplicate statusMessage when undo snackbar is shown", vm.uiState.value.statusMessage)
-            assertTrue(vm.uiState.value.savedReplies.isEmpty())
+            assertNull(
+                "Should not emit duplicate statusMessage when undo snackbar is shown",
+                vm.uiState.value.statusMessage,
+            )
+            assertTrue(
+                vm.uiState.value.savedReplies
+                    .isEmpty(),
+            )
 
             vm.undoDeleteSavedReply()
 
             assertNull(vm.uiState.value.pendingUndoSavedReply)
             assertEquals(listOf("LGTM" to "Looks good to me!"), fakeRepo.savedCalls)
             assertEquals(1, vm.uiState.value.savedReplies.size)
-            assertEquals("LGTM", vm.uiState.value.savedReplies.first().title)
-            assertEquals("Looks good to me!", vm.uiState.value.savedReplies.first().body)
+            assertEquals(
+                "LGTM",
+                vm.uiState.value.savedReplies
+                    .first()
+                    .title,
+            )
+            assertEquals(
+                "Looks good to me!",
+                vm.uiState.value.savedReplies
+                    .first()
+                    .body,
+            )
 
             collector.cancel()
         } finally {
@@ -248,29 +275,44 @@ class ProfileViewModelTest {
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
         val prefs = FakePreferencesAdapter(initialUser = user)
         var shouldFail = true
-        val fakeRepo = FakeProfileRepository(
-            userProfileProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
-            },
-            calendarProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(
-                    ContributionCalendar(
-                        totalContributions = 12,
-                        weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 3, level = 2))),
-                    ),
-                )
-            },
-            pinnedReposProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(emptyList())
-            },
-            eventsProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(emptyList())
-            },
-        )
+        val fakeRepo =
+            FakeProfileRepository(
+                userProfileProvider = {
+                    if (shouldFail) {
+                        Result.failure(IOException("HTTP 503 Service Unavailable"))
+                    } else {
+                        Result.success(
+                            UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"),
+                        )
+                    }
+                },
+                calendarProvider = {
+                    if (shouldFail) {
+                        Result.failure(IOException("HTTP 503 Service Unavailable"))
+                    } else {
+                        Result.success(
+                            ContributionCalendar(
+                                totalContributions = 12,
+                                weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 3, level = 2))),
+                            ),
+                        )
+                    }
+                },
+                pinnedReposProvider = {
+                    if (shouldFail) {
+                        Result.failure(IOException("HTTP 503 Service Unavailable"))
+                    } else {
+                        Result.success(emptyList())
+                    }
+                },
+                eventsProvider = {
+                    if (shouldFail) {
+                        Result.failure(IOException("HTTP 503 Service Unavailable"))
+                    } else {
+                        Result.success(emptyList())
+                    }
+                },
+            )
         try {
             val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
             val collector = scope.launch { vm.uiState.collect {} }
@@ -281,7 +323,10 @@ class ProfileViewModelTest {
             assertFalse("Error message should not expose raw HTTP code", calendarError!!.message.contains("503"))
             assertTrue(vm.uiState.value.recentEventsLoadState is LoadState.Error)
             assertTrue(vm.uiState.value.profileDetailLoadState is LoadState.Error)
-            assertNull("Should not duplicate section LoadState.Error into statusMessage", vm.uiState.value.statusMessage)
+            assertNull(
+                "Should not duplicate section LoadState.Error into statusMessage",
+                vm.uiState.value.statusMessage,
+            )
             assertEquals(1, fakeRepo.fetchCount.get())
 
             shouldFail = false
@@ -303,17 +348,18 @@ class ProfileViewModelTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
         val prefs = FakePreferencesAdapter(initialUser = user)
-        val fakeRepo = FakeProfileRepository(
-            userProfileProvider = { Result.failure(IOException("Network down")) },
-            calendarProvider = {
-                Result.success(
-                    ContributionCalendar(
-                        totalContributions = 5,
-                        weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 5, level = 3))),
-                    ),
-                )
-            },
-        )
+        val fakeRepo =
+            FakeProfileRepository(
+                userProfileProvider = { Result.failure(IOException("Network down")) },
+                calendarProvider = {
+                    Result.success(
+                        ContributionCalendar(
+                            totalContributions = 5,
+                            weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 5, level = 3))),
+                        ),
+                    )
+                },
+            )
         try {
             val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
             val collector = scope.launch { vm.uiState.collect {} }

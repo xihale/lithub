@@ -25,27 +25,26 @@ import javax.inject.Singleton
  * notification fallback on Android 8–15.
  */
 @Singleton
-class LitHubLiveUpdateManager @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) {
+class LitHubLiveUpdateManager
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
+            val granted =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return false
         }
         return notificationManager.areNotificationsEnabled()
     }
 
-    fun canPostPromotedLiveUpdates(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-            notificationManager.canPostPromotedNotifications()
-    }
+    fun canPostPromotedLiveUpdates(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+        notificationManager.canPostPromotedNotifications()
 
     fun showSyncProgress(
         stepLabel: String,
@@ -56,13 +55,15 @@ class LitHubLiveUpdateManager @Inject constructor(
     ) {
         showProgressNotification(
             notificationId = NOTIFICATION_ID_SYNC,
-            title = if (isCompleted) {
+            title =
+            if (isCompleted) {
                 if (isSuccess) "LitHub synced" else "LitHub sync failed"
             } else {
                 "Syncing GitHub"
             },
             subtitle = stepLabel,
-            shortChipText = if (isCompleted) {
+            shortChipText =
+            if (isCompleted) {
                 if (isSuccess) "Synced" else "Failed"
             } else {
                 "${((progress.coerceIn(0, maxProgress) * 100) / maxProgress.coerceAtLeast(1))}%"
@@ -84,13 +85,15 @@ class LitHubLiveUpdateManager @Inject constructor(
         isCompleted: Boolean = false,
         isSuccess: Boolean = true,
     ) {
-        val id = NOTIFICATION_ID_WORKFLOW_BASE +
-            Math.floorMod(runId, NOTIFICATION_ID_WORKFLOW_RANGE.toLong()).toInt()
+        val id =
+            NOTIFICATION_ID_WORKFLOW_BASE +
+                Math.floorMod(runId, NOTIFICATION_ID_WORKFLOW_RANGE.toLong()).toInt()
         showProgressNotification(
             notificationId = id,
             title = "$workflowName · $repoFullName",
             subtitle = statusLabel,
-            shortChipText = when {
+            shortChipText =
+            when {
                 !isCompleted -> "CI ${progress.coerceIn(0, 100)}%"
                 isSuccess -> "CI Passed"
                 else -> "CI Failed"
@@ -122,51 +125,58 @@ class LitHubLiveUpdateManager @Inject constructor(
         val clampedMax = maxProgress.coerceAtLeast(1)
         val clampedProgress = progress.coerceIn(0, clampedMax)
 
-        val tapIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri), context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            tapIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val tapIntent =
+            Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri), context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val contentIntent =
+            PendingIntent.getActivity(
+                context,
+                notificationId,
+                tapIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            val progressStyle = Notification.ProgressStyle()
-                .setProgress(clampedProgress)
-                .setStyledByProgress(true)
-            val notification = Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(title)
-                .setContentText(subtitle)
-                .setContentIntent(contentIntent)
-                .setOngoing(!isCompleted)
-                .setAutoCancel(isCompleted)
-                .setOnlyAlertOnce(true)
-                .setShortCriticalText(shortChipText)
-                .setStyle(progressStyle)
-                .apply {
-                    if (!isCompleted) {
-                        addExtras(
-                            Bundle().apply {
-                                putBoolean("android.requestPromotedOngoing", true)
-                            },
-                        )
-                    }
-                }
-                .build()
+            val progressStyle =
+                Notification
+                    .ProgressStyle()
+                    .setProgress(clampedProgress)
+                    .setStyledByProgress(true)
+            val notification =
+                Notification
+                    .Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                    .setContentTitle(title)
+                    .setContentText(subtitle)
+                    .setContentIntent(contentIntent)
+                    .setOngoing(!isCompleted)
+                    .setAutoCancel(isCompleted)
+                    .setOnlyAlertOnce(true)
+                    .setShortCriticalText(shortChipText)
+                    .setStyle(progressStyle)
+                    .apply {
+                        if (!isCompleted) {
+                            addExtras(
+                                Bundle().apply {
+                                    putBoolean("android.requestPromotedOngoing", true)
+                                },
+                            )
+                        }
+                    }.build()
             notificationManager.notify(notificationId, notification)
         } else {
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(title)
-                .setContentText(subtitle)
-                .setContentIntent(contentIntent)
-                .setOngoing(!isCompleted)
-                .setAutoCancel(isCompleted)
-                .setOnlyAlertOnce(true)
-                .setProgress(clampedMax, clampedProgress, false)
-                .build()
+            val notification =
+                NotificationCompat
+                    .Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                    .setContentTitle(title)
+                    .setContentText(subtitle)
+                    .setContentIntent(contentIntent)
+                    .setOngoing(!isCompleted)
+                    .setAutoCancel(isCompleted)
+                    .setOnlyAlertOnce(true)
+                    .setProgress(clampedMax, clampedProgress, false)
+                    .build()
             notificationManager.notify(notificationId, notification)
         }
     }
@@ -174,14 +184,15 @@ class LitHubLiveUpdateManager @Inject constructor(
     private fun ensureChannel() {
         val existing = notificationManager.getNotificationChannel(CHANNEL_ID)
         if (existing != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Live Updates",
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            description = "Live progress updates for GitHub sync and Actions workflows"
-            setShowBadge(false)
-        }
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID,
+                "Live Updates",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Live progress updates for GitHub sync and Actions workflows"
+                setShowBadge(false)
+            }
         notificationManager.createNotificationChannel(channel)
     }
 

@@ -27,11 +27,12 @@ interface FileDownloadController {
 
 object DownloadFileNameSanitizer {
     fun sanitize(rawName: String): String {
-        val cleaned = rawName
-            .trim()
-            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
-            .replace("..", "_")
-            .trimStart('.', ' ')
+        val cleaned =
+            rawName
+                .trim()
+                .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+                .replace("..", "_")
+                .trimStart('.', ' ')
         return cleaned.ifBlank { "download-file" }.take(180)
     }
 }

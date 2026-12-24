@@ -25,11 +25,12 @@ data class SignInUiState(
 )
 
 @HiltViewModel
-class SignInViewModel @VisibleForTesting internal constructor(
+class SignInViewModel
+@VisibleForTesting
+internal constructor(
     private val authRepository: AuthRepository,
     private val customScope: CoroutineScope?,
 ) : ViewModel() {
-
     @Inject
     constructor(
         authRepository: AuthRepository,
@@ -58,25 +59,26 @@ class SignInViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    val uiState: StateFlow<SignInUiState> = combine(
-        authRepository.authState,
-        authRepository.configuredClientId,
-        statusMessage,
-        isSubmitting,
-        errorMessage,
-    ) { authState, clientId, message, submitting, error ->
-        SignInUiState(
-            authState = authState,
-            configuredClientId = clientId,
-            statusMessage = message,
-            isSubmitting = submitting,
-            errorMessage = error,
+    val uiState: StateFlow<SignInUiState> =
+        combine(
+            authRepository.authState,
+            authRepository.configuredClientId,
+            statusMessage,
+            isSubmitting,
+            errorMessage,
+        ) { authState, clientId, message, submitting, error ->
+            SignInUiState(
+                authState = authState,
+                configuredClientId = clientId,
+                statusMessage = message,
+                isSubmitting = submitting,
+                errorMessage = error,
+            )
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SignInUiState(authState = authRepository.authState.value),
         )
-    }.stateIn(
-        scope = scope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SignInUiState(authState = authRepository.authState.value),
-    )
 
     fun startDeviceFlow(clientIdOverride: String? = null) {
         scope.launch {
@@ -93,10 +95,7 @@ class SignInViewModel @VisibleForTesting internal constructor(
         authRepository.cancelDeviceFlow()
     }
 
-    fun launchPkceAuth(
-        clientIdOverride: String? = null,
-        onUriReady: (String) -> Unit,
-    ) {
+    fun launchPkceAuth(clientIdOverride: String? = null, onUriReady: (String) -> Unit) {
         scope.launch {
             errorMessage.value = null
             statusMessage.value = null
@@ -141,10 +140,7 @@ class SignInViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun saveCustomClientId(
-        clientId: String,
-        onSaved: (() -> Unit)? = null,
-    ) {
+    fun saveCustomClientId(clientId: String, onSaved: (() -> Unit)? = null) {
         scope.launch {
             authRepository.saveCustomClientId(clientId)
             onSaved?.invoke()

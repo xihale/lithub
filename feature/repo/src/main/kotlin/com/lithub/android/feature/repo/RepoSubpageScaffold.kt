@@ -53,10 +53,11 @@ internal fun RepoSubpageScaffold(
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
     ) { innerPadding ->
-        val bodyModifier = Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
-            .then(contentModifier)
+        val bodyModifier =
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .then(contentModifier)
         if (pullToRefreshEnabled) {
             LitHubPullToRefreshBox(
                 isRefreshing = isRefreshing,

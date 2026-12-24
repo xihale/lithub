@@ -236,10 +236,7 @@ internal fun canDeletePullRequestHeadBranch(
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
 
-private data class CommentReactionOverride(
-    val reactions: Map<String, Int>,
-    val viewerReactions: Set<String>,
-)
+private data class CommentReactionOverride(val reactions: Map<String, Int>, val viewerReactions: Set<String>)
 
 private data class PrLocalOverrides(
     val loadedPr: PullRequestDetail? = null,
@@ -380,9 +377,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         authRepository.authState,
         repository.observeManualTrackedItems(),
     ) { key, pr, local, auth, trackedItems ->
-        val isCurrentTracked = key != null && trackedItems.any {
-            it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
-        }
+        val isCurrentTracked = key != null &&
+            trackedItems.any {
+                it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
+            }
         val currentLogin = (auth as? AuthState.SignedIn)?.user?.login
         val matchingObservedPr = pr?.takeIf {
             key != null &&
@@ -415,11 +413,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
-                milestoneNumber = if (local.milestoneOverride != null) local.milestoneOverride.second else loaded.milestoneNumber,
+                milestoneNumber =
+                if (local.milestoneOverride != null) local.milestoneOverride.second else loaded.milestoneNumber,
                 requestedReviewers = local.requestedReviewersOverride ?: loaded.requestedReviewers,
                 isDraft = local.isDraftOverride ?: loaded.isDraft,
                 locked = local.lockedOverride?.first ?: loaded.locked,
-                activeLockReason = if (local.lockedOverride != null) local.lockedOverride.second else loaded.activeLockReason,
+                activeLockReason =
+                if (local.lockedOverride != null) local.lockedOverride.second else loaded.activeLockReason,
                 comments = mergedComments,
             )
         }
@@ -750,11 +750,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    private fun refreshTimelineTail(
-        repoFullName: String,
-        prNumber: Int,
-        refreshReviews: Boolean = false,
-    ) {
+    private fun refreshTimelineTail(repoFullName: String, prNumber: Int, refreshReviews: Boolean = false) {
         val parts = repoFullName.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
         val owner = parts[0]
@@ -771,8 +767,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 if (prKey.value == expectedKey) {
                     localState.update { state ->
                         val updatedLastPage = pageResult.lastPage
-                            ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
-                        val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
+                            ?: if (pageResult.hasNextPage) {
+                                targetPage + 1
+                            } else {
+                                maxOf(state.timelineLastPage ?: 1, targetPage)
+                            }
+                        val fetchedCurrentTail =
+                            targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
                         state.copy(
                             timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items),
                             timelineCurrentPage = if (fetchedCurrentTail) {
@@ -944,7 +945,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -967,7 +969,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             )
             localState.update {
                 it.copy(
-                    snackbarMessage = if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
+                    snackbarMessage =
+                    if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
                 )
             }
         }
@@ -997,7 +1000,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -1068,7 +1072,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         } else {
                             state.descriptionViewerReactions - apiContent
                         },
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }
@@ -1097,7 +1102,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         reactions = optimisticCounts,
                         viewerReactions = optimisticViewer,
                     )
-                ),
+                    ),
             )
         }
 
@@ -1111,8 +1116,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                     reactions = baseReactions,
                                     viewerReactions = baseViewerReactions,
                                 )
-                            ),
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                ),
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -1207,7 +1213,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -1256,7 +1263,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -1295,7 +1303,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isUpdatingDraft = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }
@@ -1462,7 +1471,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     labelsOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbarMessage = null,
                                 )
                             }
                         }
@@ -1490,7 +1500,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     assigneesOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbarMessage = null,
                                 )
                             }
                         }
@@ -1517,7 +1528,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                     milestoneOverride = updated.milestone to updated.milestoneNumber,
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbarMessage = if (nextNumber == null) "Cleared milestone" else "Updated milestone",
+                                    snackbarMessage =
+                                    if (nextNumber == null) "Cleared milestone" else "Updated milestone",
                                 )
                             }
                         }
@@ -1526,7 +1538,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     milestoneOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbarMessage = null,
                                 )
                             }
                         }
@@ -1638,7 +1651,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -1781,7 +1795,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }
@@ -1887,7 +1902,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbarMessage = null,
                     )
                 }
             }
@@ -2057,7 +2073,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     isSubmittingReview = false,
                                     pendingReview = null,
-                                    snackbarMessage = "Your pending review was already submitted or discarded on GitHub. Your summary draft was kept so you can submit a new review.",
+                                    snackbarMessage = "Your pending review was already submitted or discarded on " +
+                                        "GitHub. Your summary draft was kept so you can submit a new review.",
                                 )
                             }
                             refreshTimelineTail(repoName, number, refreshReviews = true)
@@ -2166,16 +2183,15 @@ private fun computeLatestReviewerSummaries(reviews: List<PrReviewSummary>): List
     return latestByReviewer.values.toList()
 }
 
-private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =
-    runs.map { run ->
-        PrCheckRunItem(
-            id = run.id,
-            name = run.name,
-            status = run.status,
-            duration = run.duration,
-            checkRunId = run.checkRunId,
-            appSlug = run.appSlug,
-            outputTitle = run.outputTitle,
-            outputSummary = run.outputSummary,
-        )
-    }
+private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> = runs.map { run ->
+    PrCheckRunItem(
+        id = run.id,
+        name = run.name,
+        status = run.status,
+        duration = run.duration,
+        checkRunId = run.checkRunId,
+        appSlug = run.appSlug,
+        outputTitle = run.outputTitle,
+        outputSummary = run.outputSummary,
+    )
+}

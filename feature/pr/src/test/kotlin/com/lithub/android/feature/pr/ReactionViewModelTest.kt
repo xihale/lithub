@@ -33,7 +33,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class ReactionViewModelTest {
-
     @Test
     fun collabQuickReactionOptions_containsAllEightGitHubReactions() {
         val expectedApiContents = listOf("+1", "-1", "laugh", "hooray", "confused", "heart", "rocket", "eyes")
@@ -47,22 +46,25 @@ class ReactionViewModelTest {
 
     @Test
     fun prDetailViewModel_hydratesAndTogglesDescriptionReactionsOptimisticallyWithRollback() {
-        val repo = FakeReactionRepository(
-            prDetail = samplePr(),
-            issueReactions = listOf(
-                CommentReaction(id = 1L, content = "+1", userLogin = "octocat"),
-                CommentReaction(id = 2L, content = "+1", userLogin = "alice"),
-                CommentReaction(id = 3L, content = "laugh", userLogin = "bob"),
-            ),
-        )
+        val repo =
+            FakeReactionRepository(
+                prDetail = samplePr(),
+                issueReactions =
+                listOf(
+                    CommentReaction(id = 1L, content = "+1", userLogin = "octocat"),
+                    CommentReaction(id = 2L, content = "+1", userLogin = "alice"),
+                    CommentReaction(id = 3L, content = "laugh", userLogin = "bob"),
+                ),
+            )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = auth,
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = auth,
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
 
         try {
@@ -104,24 +106,28 @@ class ReactionViewModelTest {
 
     @Test
     fun issueDetailViewModel_hydratesPreservingLargeRollupCountsAndTogglesWithRollback() {
-        val repo = FakeReactionRepository(
-            issueDetail = sampleIssue(
-                reactions = mapOf("+1" to 150, "heart" to 3),
-            ),
-            issueReactions = listOf(
-                CommentReaction(id = 10L, content = "+1", userLogin = "octocat"),
-                CommentReaction(id = 11L, content = "heart", userLogin = "alice"),
-                CommentReaction(id = 12L, content = "heart", userLogin = "bob"),
-                CommentReaction(id = 13L, content = "heart", userLogin = "carol"),
-            ),
-        )
+        val repo =
+            FakeReactionRepository(
+                issueDetail =
+                sampleIssue(
+                    reactions = mapOf("+1" to 150, "heart" to 3),
+                ),
+                issueReactions =
+                listOf(
+                    CommentReaction(id = 10L, content = "+1", userLogin = "octocat"),
+                    CommentReaction(id = 11L, content = "heart", userLogin = "alice"),
+                    CommentReaction(id = 12L, content = "heart", userLogin = "bob"),
+                    CommentReaction(id = 13L, content = "heart", userLogin = "carol"),
+                ),
+            )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = IssueDetailViewModel(
-            repository = repo,
-            authRepository = auth,
-            externalScope = scope,
-        )
+        val vm =
+            IssueDetailViewModel(
+                repository = repo,
+                authRepository = auth,
+                externalScope = scope,
+            )
 
         try {
             vm.bind("square", "okhttp", 99)
@@ -194,20 +200,30 @@ class ReactionViewModelTest {
     )
 
     private class FakeAuthRepository(signedInLogin: String?) : AuthRepository {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            if (signedInLogin != null) {
-                AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
-            } else {
-                AuthState.SignedOut
-            },
-        )
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                if (signedInLogin != null) {
+                    AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
+                } else {
+                    AuthState.SignedOut
+                },
+            )
         override val configuredClientId: Flow<String> = flowOf("")
+
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
-        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
+
+        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException("unused"))
+
+        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException("unused"))
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun signOut() = Unit
     }
 
@@ -218,11 +234,9 @@ class ReactionViewModelTest {
     ) : LitHubRepository by unimplementedRepo {
         var nextToggleDeferred: CompletableDeferred<Result<Boolean>>? = null
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(prDetail)
+        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
-            prDetail
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
 
         override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
@@ -234,11 +248,17 @@ class ReactionViewModelTest {
             page: Int,
         ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
 
-        override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int): Result<List<PrReviewSummary>> =
-            Result.success(emptyList())
+        override suspend fun getPullRequestReviews(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<PrReviewSummary>> = Result.success(emptyList())
 
-        override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
-            Result.success(issueReactions)
+        override suspend fun getIssueReactions(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<CommentReaction>> = Result.success(issueReactions)
 
         override suspend fun toggleIssueReaction(
             owner: String,
@@ -257,12 +277,13 @@ class ReactionViewModelTest {
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
         companion object {
-            private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            private val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 }

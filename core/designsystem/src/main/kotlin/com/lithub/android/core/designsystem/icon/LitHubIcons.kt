@@ -47,9 +47,8 @@ object LitHubIcons {
         autoMirror = autoMirror,
     ).block().build()
 
-    private inline fun ImageVector.Builder.iconPath(
-        pathBuilder: PathBuilder.() -> Unit,
-    ): ImageVector.Builder = path(fill = FillBrush, pathBuilder = pathBuilder)
+    private inline fun ImageVector.Builder.iconPath(pathBuilder: PathBuilder.() -> Unit): ImageVector.Builder =
+        path(fill = FillBrush, pathBuilder = pathBuilder)
 
     private inline fun ImageVector.Builder.strokePath(
         strokeWidth: Float = 1.9f,
@@ -66,10 +65,10 @@ object LitHubIcons {
 
     val ArrowForward: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowForward
 
-    private var _arrowUpward: ImageVector? = null
+    private var cachedArrowUpward: ImageVector? = null
     val ArrowUpward: ImageVector
         get() {
-            _arrowUpward?.let { return it }
+            cachedArrowUpward?.let { return it }
             return materialIcon(name = "LitHub.ArrowUpward") {
                 strokePath(strokeWidth = 2.15f) {
                     moveTo(12.0f, 19.0f)
@@ -78,13 +77,13 @@ object LitHubIcons {
                     lineTo(12.0f, 5.5f)
                     lineTo(17.75f, 11.25f)
                 }
-            }.also { _arrowUpward = it }
+            }.also { cachedArrowUpward = it }
         }
 
-    private var _callSplit: ImageVector? = null
+    private var cachedCallSplit: ImageVector? = null
     val CallSplit: ImageVector
         get() {
-            _callSplit?.let { return it }
+            cachedCallSplit?.let { return it }
             return materialIcon(name = "LitHub.CallSplit", autoMirror = true) {
                 iconPath {
                     moveTo(14.85f, 4.85f)
@@ -116,13 +115,13 @@ object LitHubIcons {
                     curveToRelative(0.31f, -0.3f, 0.09f, -0.84f, -0.36f, -0.84f)
                     close()
                 }
-            }.also { _callSplit = it }
+            }.also { cachedCallSplit = it }
         }
 
-    private var _chat: ImageVector? = null
+    private var cachedChat: ImageVector? = null
     val Chat: ImageVector
         get() {
-            _chat?.let { return it }
+            cachedChat?.let { return it }
             return materialIcon(name = "LitHub.Chat", autoMirror = true) {
                 iconPath {
                     moveTo(20.0f, 2.0f)
@@ -160,13 +159,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _chat = it }
+            }.also { cachedChat = it }
         }
 
-    private var _openInNew: ImageVector? = null
+    private var cachedOpenInNew: ImageVector? = null
     val OpenInNew: ImageVector
         get() {
-            _openInNew?.let { return it }
+            cachedOpenInNew?.let { return it }
             return materialIcon(name = "LitHub.OpenInNew", autoMirror = true) {
                 iconPath {
                     moveTo(18.0f, 19.0f)
@@ -205,13 +204,13 @@ object LitHubIcons {
                     curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _openInNew = it }
+            }.also { cachedOpenInNew = it }
         }
 
-    private var _wrapText: ImageVector? = null
+    private var cachedWrapText: ImageVector? = null
     val WrapText: ImageVector
         get() {
-            _wrapText?.let { return it }
+            cachedWrapText?.let { return it }
             return materialIcon(name = "LitHub.WrapText", autoMirror = true) {
                 iconPath {
                     moveTo(5.0f, 7.0f)
@@ -250,13 +249,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
                     close()
                 }
-            }.also { _wrapText = it }
+            }.also { cachedWrapText = it }
         }
 
-    private var _accountTree: ImageVector? = null
+    private var cachedAccountTree: ImageVector? = null
     val AccountTree: ImageVector
         get() {
-            _accountTree?.let { return it }
+            cachedAccountTree?.let { return it }
             return materialIcon(name = "LitHub.AccountTree") {
                 iconPath {
                     moveTo(17.0f, 11.0f)
@@ -298,15 +297,15 @@ object LitHubIcons {
                     curveTo(15.0f, 10.1f, 15.9f, 11.0f, 17.0f, 11.0f)
                     close()
                 }
-            }.also { _accountTree = it }
+            }.also { cachedAccountTree = it }
         }
 
     val Add: ImageVector get() = Icons.Rounded.Add
 
-    private var _addCircleOutline: ImageVector? = null
+    private var cachedAddCircleOutline: ImageVector? = null
     val AddCircleOutline: ImageVector
         get() {
-            _addCircleOutline?.let { return it }
+            cachedAddCircleOutline?.let { return it }
             return materialIcon(name = "LitHub.AddCircleOutline") {
                 iconPath {
                     moveTo(12.0f, 7.0f)
@@ -340,13 +339,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-3.59f, 8.0f, -8.0f, 8.0f)
                     close()
                 }
-            }.also { _addCircleOutline = it }
+            }.also { cachedAddCircleOutline = it }
         }
 
-    private var _addComment: ImageVector? = null
+    private var cachedAddComment: ImageVector? = null
     val AddComment: ImageVector
         get() {
-            _addComment?.let { return it }
+            cachedAddComment?.let { return it }
             return materialIcon(name = "LitHub.AddComment") {
                 iconPath {
                     moveTo(22.0f, 4.0f)
@@ -378,12 +377,12 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _addComment = it }
+            }.also { cachedAddComment = it }
         }
-    private var _addReaction: ImageVector? = null
+    private var cachedAddReaction: ImageVector? = null
     val AddReaction: ImageVector
         get() {
-            _addReaction?.let { return it }
+            cachedAddReaction?.let { return it }
             return materialIcon(name = "LitHub.AddReaction") {
                 iconPath {
                     moveTo(24.0f, 4.0f)
@@ -435,13 +434,13 @@ object LitHubIcons {
                     reflectiveCurveTo(17.0f, 10.33f, 17.0f, 9.5f)
                     close()
                 }
-            }.also { _addReaction = it }
+            }.also { cachedAddReaction = it }
         }
 
-    private var _chatBubbleOutline: ImageVector? = null
+    private var cachedChatBubbleOutline: ImageVector? = null
     val ChatBubbleOutline: ImageVector
         get() {
-            _chatBubbleOutline?.let { return it }
+            cachedChatBubbleOutline?.let { return it }
             return materialIcon(name = "LitHub.ChatBubbleOutline") {
                 iconPath {
                     moveTo(20.0f, 4.0f)
@@ -463,17 +462,17 @@ object LitHubIcons {
                     lineTo(20.0f, 2.0f)
                     close()
                 }
-            }.also { _chatBubbleOutline = it }
+            }.also { cachedChatBubbleOutline = it }
         }
 
     val Check: ImageVector get() = Icons.Rounded.Check
 
     val CheckCircle: ImageVector get() = Icons.Rounded.CheckCircle
 
-    private var _checkCircleOutline: ImageVector? = null
+    private var cachedCheckCircleOutline: ImageVector? = null
     val CheckCircleOutline: ImageVector
         get() {
-            _checkCircleOutline?.let { return it }
+            cachedCheckCircleOutline?.let { return it }
             return materialIcon(name = "LitHub.CheckCircleOutline") {
                 iconPath {
                     moveTo(12.0f, 2.0f)
@@ -500,17 +499,17 @@ object LitHubIcons {
                     curveToRelative(-0.39f, -0.39f, -1.03f, -0.39f, -1.42f, 0.0f)
                     close()
                 }
-            }.also { _checkCircleOutline = it }
+            }.also { cachedCheckCircleOutline = it }
         }
 
     val ChevronRight: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
 
     val Close: ImageVector get() = Icons.Rounded.Close
 
-    private var _code: ImageVector? = null
+    private var cachedCode: ImageVector? = null
     val Code: ImageVector
         get() {
-            _code?.let { return it }
+            cachedCode?.let { return it }
             return materialIcon(name = "LitHub.Code") {
                 iconPath {
                     moveTo(8.7f, 15.9f)
@@ -536,13 +535,13 @@ object LitHubIcons {
                     curveToRelative(-0.39f, -0.39f, -0.39f, -1.01f, 0.0f, -1.4f)
                     close()
                 }
-            }.also { _code = it }
+            }.also { cachedCode = it }
         }
 
-    private var _commit: ImageVector? = null
+    private var cachedCommit: ImageVector? = null
     val Commit: ImageVector
         get() {
-            _commit?.let { return it }
+            cachedCommit?.let { return it }
             return materialIcon(name = "LitHub.Commit") {
                 iconPath {
                     moveTo(21.0f, 13.0f)
@@ -570,13 +569,13 @@ object LitHubIcons {
                     reflectiveCurveTo(13.66f, 15.0f, 12.0f, 15.0f)
                     close()
                 }
-            }.also { _commit = it }
+            }.also { cachedCommit = it }
         }
 
-    private var _contentCopy: ImageVector? = null
+    private var cachedContentCopy: ImageVector? = null
     val ContentCopy: ImageVector
         get() {
-            _contentCopy?.let { return it }
+            cachedContentCopy?.let { return it }
             return materialIcon(name = "LitHub.ContentCopy") {
                 iconPath {
                     moveTo(15.0f, 20.0f)
@@ -609,13 +608,13 @@ object LitHubIcons {
                     verticalLineTo(16.0f)
                     close()
                 }
-            }.also { _contentCopy = it }
+            }.also { cachedContentCopy = it }
         }
 
-    private var _description: ImageVector? = null
+    private var cachedDescription: ImageVector? = null
     val Description: ImageVector
         get() {
-            _description?.let { return it }
+            cachedDescription?.let { return it }
             return materialIcon(name = "LitHub.Description") {
                 iconPath {
                     moveTo(14.59f, 2.59f)
@@ -653,13 +652,13 @@ object LitHubIcons {
                     curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
                     close()
                 }
-            }.also { _description = it }
+            }.also { cachedDescription = it }
         }
 
-    private var _doneAll: ImageVector? = null
+    private var cachedDoneAll: ImageVector? = null
     val DoneAll: ImageVector
         get() {
-            _doneAll?.let { return it }
+            cachedDoneAll?.let { return it }
             return materialIcon(name = "LitHub.DoneAll") {
                 iconPath {
                     moveTo(17.3f, 6.3f)
@@ -690,13 +689,13 @@ object LitHubIcons {
                     curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.42f)
                     close()
                 }
-            }.also { _doneAll = it }
+            }.also { cachedDoneAll = it }
         }
 
-    private var _editNote: ImageVector? = null
+    private var cachedEditNote: ImageVector? = null
     val EditNote: ImageVector
         get() {
-            _editNote?.let { return it }
+            cachedEditNote?.let { return it }
             return materialIcon(name = "LitHub.EditNote") {
                 iconPath {
                     moveTo(14.0f, 11.0f)
@@ -742,13 +741,13 @@ object LitHubIcons {
                     lineTo(17.3f, 13.58f)
                     close()
                 }
-            }.also { _editNote = it }
+            }.also { cachedEditNote = it }
         }
 
-    private var _errorOutline: ImageVector? = null
+    private var cachedErrorOutline: ImageVector? = null
     val ErrorOutline: ImageVector
         get() {
-            _errorOutline?.let { return it }
+            cachedErrorOutline?.let { return it }
             return materialIcon(name = "LitHub.ErrorOutline") {
                 iconPath {
                     moveTo(12.0f, 7.0f)
@@ -778,13 +777,13 @@ object LitHubIcons {
                     verticalLineToRelative(2.0f)
                     close()
                 }
-            }.also { _errorOutline = it }
+            }.also { cachedErrorOutline = it }
         }
 
-    private var _explore: ImageVector? = null
+    private var cachedExplore: ImageVector? = null
     val Explore: ImageVector
         get() {
-            _explore?.let { return it }
+            cachedExplore?.let { return it }
             return materialIcon(name = "LitHub.Explore") {
                 iconPath {
                     moveTo(12.0f, 10.9f)
@@ -806,13 +805,13 @@ object LitHubIcons {
                     lineToRelative(-3.81f, 8.19f)
                     close()
                 }
-            }.also { _explore = it }
+            }.also { cachedExplore = it }
         }
 
-    private var _folder: ImageVector? = null
+    private var cachedFolder: ImageVector? = null
     val Folder: ImageVector
         get() {
-            _folder?.let { return it }
+            cachedFolder?.let { return it }
             return materialIcon(name = "LitHub.Folder") {
                 iconPath {
                     moveTo(10.59f, 4.59f)
@@ -829,13 +828,13 @@ object LitHubIcons {
                     lineToRelative(-1.41f, -1.41f)
                     close()
                 }
-            }.also { _folder = it }
+            }.also { cachedFolder = it }
         }
 
-    private var _folderOpen: ImageVector? = null
+    private var cachedFolderOpen: ImageVector? = null
     val FolderOpen: ImageVector
         get() {
-            _folderOpen?.let { return it }
+            cachedFolderOpen?.let { return it }
             return materialIcon(name = "LitHub.FolderOpen") {
                 iconPath {
                     moveTo(20.0f, 6.0f)
@@ -862,13 +861,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _folderOpen = it }
+            }.also { cachedFolderOpen = it }
         }
 
-    private var _inbox: ImageVector? = null
+    private var cachedInbox: ImageVector? = null
     val Inbox: ImageVector
         get() {
-            _inbox?.let { return it }
+            cachedInbox?.let { return it }
             return materialIcon(name = "LitHub.Inbox") {
                 iconPath {
                     moveTo(19.0f, 3.0f)
@@ -893,13 +892,13 @@ object LitHubIcons {
                     horizontalLineTo(19.0f)
                     close()
                 }
-            }.also { _inbox = it }
+            }.also { cachedInbox = it }
         }
 
-    private var _key: ImageVector? = null
+    private var cachedKey: ImageVector? = null
     val Key: ImageVector
         get() {
-            _key?.let { return it }
+            cachedKey?.let { return it }
             return materialIcon(name = "LitHub.Key") {
                 iconPath {
                     moveTo(20.59f, 10.0f)
@@ -926,15 +925,15 @@ object LitHubIcons {
                     curveTo(10.0f, 13.65f, 8.65f, 15.0f, 7.0f, 15.0f)
                     close()
                 }
-            }.also { _key = it }
+            }.also { cachedKey = it }
         }
 
     val KeyboardArrowDown: ImageVector get() = Icons.Rounded.KeyboardArrowDown
 
-    private var _keyboardArrowUp: ImageVector? = null
+    private var cachedKeyboardArrowUp: ImageVector? = null
     val KeyboardArrowUp: ImageVector
         get() {
-            _keyboardArrowUp?.let { return it }
+            cachedKeyboardArrowUp?.let { return it }
             return materialIcon(name = "LitHub.KeyboardArrowUp") {
                 iconPath {
                     moveTo(8.12f, 14.71f)
@@ -949,13 +948,13 @@ object LitHubIcons {
                     curveToRelative(0.39f, 0.38f, 1.03f, 0.39f, 1.42f, 0.0f)
                     close()
                 }
-            }.also { _keyboardArrowUp = it }
+            }.also { cachedKeyboardArrowUp = it }
         }
 
-    private var _pushPin: ImageVector? = null
+    private var cachedPushPin: ImageVector? = null
     val PushPin: ImageVector
         get() {
-            _pushPin?.let { return it }
+            cachedPushPin?.let { return it }
             return materialIcon(name = "LitHub.PushPin") {
                 iconPath {
                     moveTo(16.0f, 9.0f)
@@ -980,15 +979,15 @@ object LitHubIcons {
                     curveTo(17.34f, 12.0f, 16.0f, 10.66f, 16.0f, 9.0f)
                     close()
                 }
-            }.also { _pushPin = it }
+            }.also { cachedPushPin = it }
         }
 
     val MoreVert: ImageVector get() = Icons.Rounded.MoreVert
 
-    private var _notificationsNone: ImageVector? = null
+    private var cachedNotificationsNone: ImageVector? = null
     val NotificationsNone: ImageVector
         get() {
-            _notificationsNone?.let { return it }
+            cachedNotificationsNone?.let { return it }
             return materialIcon(name = "LitHub.NotificationsNone") {
                 iconPath {
                     moveTo(19.29f, 17.29f)
@@ -1019,15 +1018,15 @@ object LitHubIcons {
                     curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
                     close()
                 }
-            }.also { _notificationsNone = it }
+            }.also { cachedNotificationsNone = it }
         }
 
     val Person: ImageVector get() = Icons.Rounded.Person
 
-    private var _playCircle: ImageVector? = null
+    private var cachedPlayCircle: ImageVector? = null
     val PlayCircle: ImageVector
         get() {
-            _playCircle?.let { return it }
+            cachedPlayCircle?.let { return it }
             return materialIcon(name = "LitHub.PlayCircle") {
                 iconPath {
                     moveTo(12.0f, 2.0f)
@@ -1045,13 +1044,13 @@ object LitHubIcons {
                     curveTo(10.38f, 15.94f, 9.5f, 15.46f, 9.5f, 14.67f)
                     close()
                 }
-            }.also { _playCircle = it }
+            }.also { cachedPlayCircle = it }
         }
 
-    private var _radioButtonUnchecked: ImageVector? = null
+    private var cachedRadioButtonUnchecked: ImageVector? = null
     val RadioButtonUnchecked: ImageVector
         get() {
-            _radioButtonUnchecked?.let { return it }
+            cachedRadioButtonUnchecked?.let { return it }
             return materialIcon(name = "LitHub.RadioButtonUnchecked") {
                 iconPath {
                     moveTo(12.0f, 2.0f)
@@ -1067,13 +1066,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-3.58f, 8.0f, -8.0f, 8.0f)
                     close()
                 }
-            }.also { _radioButtonUnchecked = it }
+            }.also { cachedRadioButtonUnchecked = it }
         }
 
-    private var _schedule: ImageVector? = null
+    private var cachedSchedule: ImageVector? = null
     val Schedule: ImageVector
         get() {
-            _schedule?.let { return it }
+            cachedSchedule?.let { return it }
             return materialIcon(name = "LitHub.Schedule") {
                 iconPath {
                     moveTo(11.99f, 2.0f)
@@ -1101,7 +1100,7 @@ object LitHubIcons {
                     curveToRelative(0.0f, -0.4f, -0.32f, -0.72f, -0.72f, -0.72f)
                     close()
                 }
-            }.also { _schedule = it }
+            }.also { cachedSchedule = it }
         }
 
     val Search: ImageVector get() = Icons.Rounded.Search
@@ -1110,10 +1109,10 @@ object LitHubIcons {
 
     val Star: ImageVector get() = Icons.Rounded.Star
 
-    private var _starBorder: ImageVector? = null
+    private var cachedStarBorder: ImageVector? = null
     val StarBorder: ImageVector
         get() {
-            _starBorder?.let { return it }
+            cachedStarBorder?.let { return it }
             return materialIcon(name = "LitHub.StarBorder") {
                 iconPath {
                     moveTo(19.65f, 9.04f)
@@ -1146,13 +1145,13 @@ object LitHubIcons {
                     lineTo(12.0f, 15.4f)
                     close()
                 }
-            }.also { _starBorder = it }
+            }.also { cachedStarBorder = it }
         }
 
-    private var _starOutline: ImageVector? = null
+    private var cachedStarOutline: ImageVector? = null
     val StarOutline: ImageVector
         get() {
-            _starOutline?.let { return it }
+            cachedStarOutline?.let { return it }
             return materialIcon(name = "LitHub.StarOutline") {
                 iconPath {
                     moveTo(19.65f, 9.04f)
@@ -1185,13 +1184,13 @@ object LitHubIcons {
                     lineTo(12.0f, 15.4f)
                     close()
                 }
-            }.also { _starOutline = it }
+            }.also { cachedStarOutline = it }
         }
 
-    private var _sync: ImageVector? = null
+    private var cachedSync: ImageVector? = null
     val Sync: ImageVector
         get() {
-            _sync?.let { return it }
+            cachedSync?.let { return it }
             return materialIcon(name = "LitHub.Sync") {
                 iconPath {
                     moveTo(12.0f, 4.0f)
@@ -1225,13 +1224,13 @@ object LitHubIcons {
                     lineTo(12.0f, 18.0f)
                     close()
                 }
-            }.also { _sync = it }
+            }.also { cachedSync = it }
         }
 
-    private var _visibility: ImageVector? = null
+    private var cachedVisibility: ImageVector? = null
     val Visibility: ImageVector
         get() {
-            _visibility?.let { return it }
+            cachedVisibility?.let { return it }
             return materialIcon(name = "LitHub.Visibility") {
                 iconPath {
                     moveTo(12.0f, 4.0f)
@@ -1253,13 +1252,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-1.34f, -3.0f, -3.0f, -3.0f)
                     close()
                 }
-            }.also { _visibility = it }
+            }.also { cachedVisibility = it }
         }
 
-    private var _visibilityOff: ImageVector? = null
+    private var cachedVisibilityOff: ImageVector? = null
     val VisibilityOff: ImageVector
         get() {
-            _visibilityOff?.let { return it }
+            cachedVisibilityOff?.let { return it }
             return materialIcon(name = "LitHub.VisibilityOff") {
                 iconPath {
                     moveTo(12.0f, 6.5f)
@@ -1299,13 +1298,13 @@ object LitHubIcons {
                     lineToRelative(2.64f, 2.64f)
                     close()
                 }
-            }.also { _visibilityOff = it }
+            }.also { cachedVisibilityOff = it }
         }
 
-    private var _wbSunny: ImageVector? = null
+    private var cachedWbSunny: ImageVector? = null
     val WbSunny: ImageVector
         get() {
-            _wbSunny?.let { return it }
+            cachedWbSunny?.let { return it }
             return materialIcon(name = "LitHub.WbSunny") {
                 iconPath {
                     moveTo(6.05f, 4.14f)
@@ -1391,13 +1390,13 @@ object LitHubIcons {
                     curveToRelative(-0.38f, 0.4f, -0.38f, 1.02f, 0.01f, 1.41f)
                     close()
                 }
-            }.also { _wbSunny = it }
+            }.also { cachedWbSunny = it }
         }
 
-    private var _localOffer: ImageVector? = null
+    private var cachedLocalOffer: ImageVector? = null
     val LocalOffer: ImageVector
         get() {
-            _localOffer?.let { return it }
+            cachedLocalOffer?.let { return it }
             return materialIcon(name = "LitHub.LocalOffer") {
                 iconPath {
                     moveTo(21.41f, 11.58f)
@@ -1421,13 +1420,13 @@ object LitHubIcons {
                     reflectiveCurveTo(6.33f, 7.0f, 5.5f, 7.0f)
                     close()
                 }
-            }.also { _localOffer = it }
+            }.also { cachedLocalOffer = it }
         }
 
-    private var _group: ImageVector? = null
+    private var cachedGroup: ImageVector? = null
     val Group: ImageVector
         get() {
-            _group?.let { return it }
+            cachedGroup?.let { return it }
             return materialIcon(name = "LitHub.Group") {
                 iconPath {
                     moveTo(16.0f, 11.0f)
@@ -1462,13 +1461,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, -2.33f, -4.67f, -3.5f, -7.0f, -3.5f)
                     close()
                 }
-            }.also { _group = it }
+            }.also { cachedGroup = it }
         }
 
-    private var _personAdd: ImageVector? = null
+    private var cachedPersonAdd: ImageVector? = null
     val PersonAdd: ImageVector
         get() {
-            _personAdd?.let { return it }
+            cachedPersonAdd?.let { return it }
             return materialIcon(name = "LitHub.PersonAdd") {
                 iconPath {
                     moveTo(15.0f, 12.0f)
@@ -1505,13 +1504,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, -2.66f, -5.33f, -4.0f, -8.0f, -4.0f)
                     close()
                 }
-            }.also { _personAdd = it }
+            }.also { cachedPersonAdd = it }
         }
 
-    private var _dataObject: ImageVector? = null
+    private var cachedDataObject: ImageVector? = null
     val DataObject: ImageVector
         get() {
-            _dataObject?.let { return it }
+            cachedDataObject?.let { return it }
             return materialIcon(name = "LitHub.DataObject") {
                 iconPath {
                     moveTo(4.0f, 7.0f)
@@ -1571,13 +1570,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, -0.28f, -0.22f, -0.5f, -0.5f, -0.5f)
                     close()
                 }
-            }.also { _dataObject = it }
+            }.also { cachedDataObject = it }
         }
 
-    private var _bugReport: ImageVector? = null
+    private var cachedBugReport: ImageVector? = null
     val BugReport: ImageVector
         get() {
-            _bugReport?.let { return it }
+            cachedBugReport?.let { return it }
             return materialIcon(name = "LitHub.BugReport") {
                 iconPath {
                     moveTo(19.0f, 8.0f)
@@ -1645,13 +1644,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _bugReport = it }
+            }.also { cachedBugReport = it }
         }
 
-    private var _language: ImageVector? = null
+    private var cachedLanguage: ImageVector? = null
     val Language: ImageVector
         get() {
-            _language?.let { return it }
+            cachedLanguage?.let { return it }
             return materialIcon(name = "LitHub.Language") {
                 iconPath {
                     moveTo(11.99f, 2.0f)
@@ -1715,13 +1714,13 @@ object LitHubIcons {
                     horizontalLineToRelative(-3.38f)
                     close()
                 }
-            }.also { _language = it }
+            }.also { cachedLanguage = it }
         }
 
-    private var _business: ImageVector? = null
+    private var cachedBusiness: ImageVector? = null
     val Business: ImageVector
         get() {
-            _business?.let { return it }
+            cachedBusiness?.let { return it }
             return materialIcon(name = "LitHub.Business") {
                 iconPath {
                     moveTo(12.0f, 7.0f)
@@ -1814,17 +1813,17 @@ object LitHubIcons {
                     verticalLineToRelative(-2.0f)
                     close()
                 }
-            }.also { _business = it }
+            }.also { cachedBusiness = it }
         }
 
     val LocationOn: ImageVector get() = Icons.Rounded.LocationOn
 
     val Edit: ImageVector get() = Icons.Rounded.Edit
 
-    private var _sort: ImageVector? = null
+    private var cachedSort: ImageVector? = null
     val Sort: ImageVector
         get() {
-            _sort?.let { return it }
+            cachedSort?.let { return it }
             return materialIcon(name = "LitHub.Sort", autoMirror = true) {
                 iconPath {
                     moveTo(4.0f, 18.0f)
@@ -1852,13 +1851,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(0.45f, 1.0f, 1.0f, 1.0f)
                     close()
                 }
-            }.also { _sort = it }
+            }.also { cachedSort = it }
         }
 
-    private var _download: ImageVector? = null
+    private var cachedDownload: ImageVector? = null
     val Download: ImageVector
         get() {
-            _download?.let { return it }
+            cachedDownload?.let { return it }
             return materialIcon(name = "LitHub.Download") {
                 iconPath {
                     moveTo(16.59f, 9.0f)
@@ -1884,13 +1883,13 @@ object LitHubIcons {
                     curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
                     close()
                 }
-            }.also { _download = it }
+            }.also { cachedDownload = it }
         }
 
-    private var _checkBox: ImageVector? = null
+    private var cachedCheckBox: ImageVector? = null
     val CheckBox: ImageVector
         get() {
-            _checkBox?.let { return it }
+            cachedCheckBox?.let { return it }
             return materialIcon(name = "LitHub.CheckBox") {
                 iconPath {
                     moveTo(19.0f, 3.0f)
@@ -1915,13 +1914,13 @@ object LitHubIcons {
                     lineToRelative(-7.58f, 7.59f)
                     close()
                 }
-            }.also { _checkBox = it }
+            }.also { cachedCheckBox = it }
         }
 
-    private var _checkBoxOutlineBlank: ImageVector? = null
+    private var cachedCheckBoxOutlineBlank: ImageVector? = null
     val CheckBoxOutlineBlank: ImageVector
         get() {
-            _checkBoxOutlineBlank?.let { return it }
+            cachedCheckBoxOutlineBlank?.let { return it }
             return materialIcon(name = "LitHub.CheckBoxOutlineBlank") {
                 iconPath {
                     moveTo(18.0f, 19.0f)
@@ -1945,13 +1944,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
                     close()
                 }
-            }.also { _checkBoxOutlineBlank = it }
+            }.also { cachedCheckBoxOutlineBlank = it }
         }
 
-    private var _notificationsOff: ImageVector? = null
+    private var cachedNotificationsOff: ImageVector? = null
     val NotificationsOff: ImageVector
         get() {
-            _notificationsOff?.let { return it }
+            cachedNotificationsOff?.let { return it }
             return materialIcon(name = "LitHub.NotificationsOff") {
                 iconPath {
                     moveTo(12.0f, 22.0f)
@@ -1982,13 +1981,13 @@ object LitHubIcons {
                     lineTo(5.41f, 3.35f)
                     close()
                 }
-            }.also { _notificationsOff = it }
+            }.also { cachedNotificationsOff = it }
         }
 
-    private var _history: ImageVector? = null
+    private var cachedHistory: ImageVector? = null
     val History: ImageVector
         get() {
-            _history?.let { return it }
+            cachedHistory?.let { return it }
             return materialIcon(name = "LitHub.History") {
                 iconPath {
                     moveTo(13.26f, 3.0f)
@@ -2022,13 +2021,13 @@ object LitHubIcons {
                     curveToRelative(0.0f, -0.41f, -0.34f, -0.75f, -0.75f, -0.75f)
                     close()
                 }
-            }.also { _history = it }
+            }.also { cachedHistory = it }
         }
 
-    private var _gitPullRequest: ImageVector? = null
+    private var cachedGitPullRequest: ImageVector? = null
     val GitPullRequest: ImageVector
         get() {
-            _gitPullRequest?.let { return it }
+            cachedGitPullRequest?.let { return it }
             return materialIcon(name = "LitHub.GitPullRequest") {
                 strokePath {
                     // Top-left node
@@ -2056,13 +2055,13 @@ object LitHubIcons {
                     lineTo(12.5f, 6.0f)
                     lineTo(14.75f, 8.25f)
                 }
-            }.also { _gitPullRequest = it }
+            }.also { cachedGitPullRequest = it }
         }
 
-    private var _issueOpened: ImageVector? = null
+    private var cachedIssueOpened: ImageVector? = null
     val IssueOpened: ImageVector
         get() {
-            _issueOpened?.let { return it }
+            cachedIssueOpened?.let { return it }
             return materialIcon(name = "LitHub.IssueOpened") {
                 strokePath {
                     // Clean outer ring
@@ -2077,13 +2076,13 @@ object LitHubIcons {
                     arcTo(2.2f, 2.2f, 0.0f, true, true, 14.2f, 12.0f)
                     close()
                 }
-            }.also { _issueOpened = it }
+            }.also { cachedIssueOpened = it }
         }
 
-    private var _openInFull: ImageVector? = null
+    private var cachedOpenInFull: ImageVector? = null
     val OpenInFull: ImageVector
         get() {
-            _openInFull?.let { return it }
+            cachedOpenInFull?.let { return it }
             return materialIcon(name = "LitHub.OpenInFull") {
                 strokePath {
                     // Top-right corner arrowhead
@@ -2099,13 +2098,13 @@ object LitHubIcons {
                     moveTo(4.5f, 19.5f)
                     lineTo(10.5f, 13.5f)
                 }
-            }.also { _openInFull = it }
+            }.also { cachedOpenInFull = it }
         }
 
-    private var _gitMerge: ImageVector? = null
+    private var cachedGitMerge: ImageVector? = null
     val GitMerge: ImageVector
         get() {
-            _gitMerge?.let { return it }
+            cachedGitMerge?.let { return it }
             return materialIcon(name = "LitHub.GitMerge") {
                 strokePath {
                     // Top-left node
@@ -2128,15 +2127,15 @@ object LitHubIcons {
                     curveTo(6.0f, 10.9f, 8.2f, 12.0f, 11.5f, 12.0f)
                     horizontalLineTo(15.5f)
                 }
-            }.also { _gitMerge = it }
+            }.also { cachedGitMerge = it }
         }
 
     val Settings: ImageVector get() = Icons.Rounded.Settings
 
-    private var _deleteOutline: ImageVector? = null
+    private var cachedDeleteOutline: ImageVector? = null
     val DeleteOutline: ImageVector
         get() {
-            _deleteOutline?.let { return it }
+            cachedDeleteOutline?.let { return it }
             return materialIcon(name = "LitHub.DeleteOutline") {
                 iconPath {
                     moveTo(6.0f, 19.0f)
@@ -2164,13 +2163,13 @@ object LitHubIcons {
                     horizontalLineTo(15.5f)
                     close()
                 }
-            }.also { _deleteOutline = it }
+            }.also { cachedDeleteOutline = it }
         }
 
-    private var _logout: ImageVector? = null
+    private var cachedLogout: ImageVector? = null
     val Logout: ImageVector
         get() {
-            _logout?.let { return it }
+            cachedLogout?.let { return it }
             return materialIcon(name = "LitHub.Logout") {
                 iconPath {
                     moveTo(17.0f, 7.0f)
@@ -2197,13 +2196,13 @@ object LitHubIcons {
                     verticalLineTo(5.0f)
                     close()
                 }
-            }.also { _logout = it }
+            }.also { cachedLogout = it }
         }
 
-    private var _pause: ImageVector? = null
+    private var cachedPause: ImageVector? = null
     val Pause: ImageVector
         get() {
-            _pause?.let { return it }
+            cachedPause?.let { return it }
             return materialIcon(name = "LitHub.Pause") {
                 iconPath {
                     moveTo(8.0f, 19.0f)
@@ -2223,13 +2222,13 @@ object LitHubIcons {
                     reflectiveCurveToRelative(-2.0f, 0.9f, -2.0f, 2.0f)
                     close()
                 }
-            }.also { _pause = it }
+            }.also { cachedPause = it }
         }
 
-    private var _zen: ImageVector? = null
+    private var cachedZen: ImageVector? = null
     val Zen: ImageVector
         get() {
-            _zen?.let { return it }
+            cachedZen?.let { return it }
             return materialIcon(name = "LitHub.Zen") {
                 strokePath(strokeWidth = 1.75f) {
                     // Outer calm circle
@@ -2250,7 +2249,6 @@ object LitHubIcons {
                     arcToRelative(1.25f, 1.25f, 0.0f, true, true, 0.0f, -2.5f)
                     close()
                 }
-            }.also { _zen = it }
+            }.also { cachedZen = it }
         }
-
 }

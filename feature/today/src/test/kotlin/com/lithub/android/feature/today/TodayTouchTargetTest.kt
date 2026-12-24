@@ -21,7 +21,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TodayTouchTargetTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -56,12 +55,14 @@ class TodayTouchTargetTest {
             }
         }
 
-        composeRule.onNodeWithText(TrackedItemKind.ALL.label)
+        composeRule
+            .onNodeWithText(TrackedItemKind.ALL.label)
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
-        composeRule.onNodeWithText("Pin")
+        composeRule
+            .onNodeWithText("Pin")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()

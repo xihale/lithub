@@ -2,6 +2,8 @@ package com.lithub.android.core.network.di
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.network.DohGitHubDns
 import com.lithub.android.core.network.DynamicBaseUrlInterceptor
 import com.lithub.android.core.network.GitHubApiService
@@ -11,10 +13,8 @@ import com.lithub.android.core.network.GitHubOAuthRetrofit
 import com.lithub.android.core.network.GitHubTokenAuthenticator
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.HttpCachePolicyInterceptor
-import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.network.NetworkAccelerationEventListenerFactory
-import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.network.OAuthClientIdProvider
 import com.lithub.android.core.network.SniDisguiseSocketFactory
 import com.lithub.android.core.network.SniFallbackInterceptor
@@ -31,9 +31,9 @@ import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
-import okhttp3.Protocol
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -45,7 +45,6 @@ import javax.net.ssl.X509TrustManager
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-
     private const val GITHUB_API_BASE_URL = "https://api.github.com/"
     private const val GITHUB_OAUTH_BASE_URL = "https://github.com/"
     private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024L * 1024L
@@ -66,15 +65,13 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideHttpCache(
-        @ApplicationContext context: Context,
-    ): Cache = Cache(File(context.cacheDir, "http_cache"), HTTP_CACHE_SIZE_BYTES)
+    fun provideHttpCache(@ApplicationContext context: Context): Cache =
+        Cache(File(context.cacheDir, "http_cache"), HTTP_CACHE_SIZE_BYTES)
 
     @Provides
     @Singleton
-    fun provideHttpCacheController(
-        httpCache: Lazy<Cache>,
-    ): HttpCacheController = HttpCacheController(cacheProvider = { httpCache.get() })
+    fun provideHttpCacheController(httpCache: Lazy<Cache>): HttpCacheController =
+        HttpCacheController(cacheProvider = { httpCache.get() })
 
     @Provides
     @Singleton
@@ -83,18 +80,14 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideDohGitHubDns(
-        configProvider: NetworkAccelerationConfigProvider,
-        json: Json,
-    ): DohGitHubDns = DohGitHubDns(
+    fun provideDohGitHubDns(configProvider: NetworkAccelerationConfigProvider, json: Json): DohGitHubDns = DohGitHubDns(
         configProvider = configProvider,
         json = json,
     )
 
     @Provides
     @Singleton
-    fun providePlatformTrustManager(): X509TrustManager =
-        SniDisguiseSocketFactory.createPlatformTrustManager()
+    fun providePlatformTrustManager(): X509TrustManager = SniDisguiseSocketFactory.createPlatformTrustManager()
 
     @Provides
     @Singleton
@@ -108,9 +101,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideSniFallbackInterceptor(
-        sniSocketFactory: SniDisguiseSocketFactory,
-    ): SniFallbackInterceptor = SniFallbackInterceptor(sniSocketFactory)
+    fun provideSniFallbackInterceptor(sniSocketFactory: SniDisguiseSocketFactory): SniFallbackInterceptor =
+        SniFallbackInterceptor(sniSocketFactory)
 
     @Provides
     @Singleton
@@ -142,11 +134,13 @@ object NetworkModule {
         @ApplicationContext context: Context,
     ): OkHttpClient {
         val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        val dispatcher = Dispatcher().apply {
-            maxRequests = MAX_REQUESTS
-            maxRequestsPerHost = MAX_REQUESTS_PER_HOST
-        }
-        return OkHttpClient.Builder()
+        val dispatcher =
+            Dispatcher().apply {
+                maxRequests = MAX_REQUESTS
+                maxRequestsPerHost = MAX_REQUESTS_PER_HOST
+            }
+        return OkHttpClient
+            .Builder()
             .cache(httpCache)
             .dispatcher(dispatcher)
             .connectionPool(connectionPool)
@@ -168,8 +162,7 @@ object NetworkModule {
                         },
                     )
                 }
-            }
-            .connectTimeout(8, TimeUnit.SECONDS)
+            }.connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .callTimeout(30, TimeUnit.SECONDS)
@@ -178,12 +171,10 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(
-        okHttpClient: OkHttpClient,
-        json: Json,
-    ): Retrofit {
+    fun provideRetrofit(okHttpClient: OkHttpClient, json: Json): Retrofit {
         val contentType = "application/json".toMediaType()
-        return Retrofit.Builder()
+        return Retrofit
+            .Builder()
             .baseUrl(GITHUB_API_BASE_URL)
             .client(okHttpClient)
             .addConverterFactory(json.asConverterFactory(contentType))
@@ -200,37 +191,44 @@ object NetworkModule {
         @ApplicationContext context: Context,
     ): Retrofit {
         val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        val acceptJsonInterceptor = Interceptor { chain ->
-            val request = chain.request().newBuilder()
-                .header("Accept", "application/json")
-                .header("User-Agent", "LitHub-Android/1.0")
-                .build()
-            chain.proceed(request)
-        }
-        val oauthDispatcher = Dispatcher().apply {
-            maxRequests = 16
-            maxRequestsPerHost = 8
-        }
-        val oauthClient = baseOkHttpClient.newBuilder()
-            .cache(null)
-            .authenticator(Authenticator.NONE)
-            .dispatcher(oauthDispatcher)
-            .callTimeout(OAUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .apply {
-                interceptors().clear()
-                addInterceptor(acceptJsonInterceptor)
-                addInterceptor(sniFallbackInterceptor)
-                if (isDebug) {
-                    addInterceptor(
-                        HttpLoggingInterceptor().apply {
-                            level = HttpLoggingInterceptor.Level.BASIC
-                        },
-                    )
-                }
+        val acceptJsonInterceptor =
+            Interceptor { chain ->
+                val request =
+                    chain
+                        .request()
+                        .newBuilder()
+                        .header("Accept", "application/json")
+                        .header("User-Agent", "LitHub-Android/1.0")
+                        .build()
+                chain.proceed(request)
             }
-            .build()
+        val oauthDispatcher =
+            Dispatcher().apply {
+                maxRequests = 16
+                maxRequestsPerHost = 8
+            }
+        val oauthClient =
+            baseOkHttpClient
+                .newBuilder()
+                .cache(null)
+                .authenticator(Authenticator.NONE)
+                .dispatcher(oauthDispatcher)
+                .callTimeout(OAUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .apply {
+                    interceptors().clear()
+                    addInterceptor(acceptJsonInterceptor)
+                    addInterceptor(sniFallbackInterceptor)
+                    if (isDebug) {
+                        addInterceptor(
+                            HttpLoggingInterceptor().apply {
+                                level = HttpLoggingInterceptor.Level.BASIC
+                            },
+                        )
+                    }
+                }.build()
         val contentType = "application/json".toMediaType()
-        return Retrofit.Builder()
+        return Retrofit
+            .Builder()
             .baseUrl(GITHUB_OAUTH_BASE_URL)
             .client(oauthClient)
             .addConverterFactory(json.asConverterFactory(contentType))
@@ -239,14 +237,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGitHubApiService(retrofit: Retrofit): GitHubApiService =
-        retrofit.create(GitHubApiService::class.java)
+    fun provideGitHubApiService(retrofit: Retrofit): GitHubApiService = retrofit.create(GitHubApiService::class.java)
 
     @Provides
     @Singleton
-    fun provideGitHubOAuthApi(
-        @GitHubOAuthRetrofit retrofit: Retrofit,
-    ): GitHubOAuthApi = retrofit.create(GitHubOAuthApi::class.java)
+    fun provideGitHubOAuthApi(@GitHubOAuthRetrofit retrofit: Retrofit): GitHubOAuthApi =
+        retrofit.create(GitHubOAuthApi::class.java)
 }
 
 @Module

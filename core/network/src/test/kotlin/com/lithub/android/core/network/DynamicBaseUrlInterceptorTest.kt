@@ -1,9 +1,6 @@
 package com.lithub.android.core.network
 
 import com.lithub.android.core.model.GitHubEndpointProvider
-import okhttp3.Call
-import okhttp3.Connection
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -12,13 +9,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.util.concurrent.TimeUnit
 
 class DynamicBaseUrlInterceptorTest {
-
-    private class FakeChain(
-        private val initialRequest: Request,
-    ) : StubInterceptorChain() {
+    private class FakeChain(private val initialRequest: Request) : StubInterceptorChain() {
         var proceededRequest: Request? = null
             private set
 
@@ -26,7 +19,8 @@ class DynamicBaseUrlInterceptorTest {
 
         override fun proceed(request: Request): Response {
             proceededRequest = request
-            return Response.Builder()
+            return Response
+                .Builder()
                 .request(request)
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
@@ -61,9 +55,10 @@ class DynamicBaseUrlInterceptorTest {
     fun `rewrites REST requests to GHES api v3 preserving query params`() {
         val interceptor = DynamicBaseUrlInterceptor(ghesProvider("git.corp.example"))
 
-        val chain = FakeChain(
-            Request.Builder().url("https://api.github.com/repos/acme/core/issues?state=open&page=2").build(),
-        )
+        val chain =
+            FakeChain(
+                Request.Builder().url("https://api.github.com/repos/acme/core/issues?state=open&page=2").build(),
+            )
         interceptor.intercept(chain)
 
         assertEquals(
@@ -76,9 +71,10 @@ class DynamicBaseUrlInterceptorTest {
     fun `rewrites GraphQL requests to GHES api graphql`() {
         val interceptor = DynamicBaseUrlInterceptor(ghesProvider("git.corp.example"))
 
-        val chain = FakeChain(
-            Request.Builder().url("https://api.github.com/graphql").build(),
-        )
+        val chain =
+            FakeChain(
+                Request.Builder().url("https://api.github.com/graphql").build(),
+            )
         interceptor.intercept(chain)
 
         assertEquals(
@@ -91,9 +87,10 @@ class DynamicBaseUrlInterceptorTest {
     fun `does not rewrite non-api_github_com hosts even when GHES is active`() {
         val interceptor = DynamicBaseUrlInterceptor(ghesProvider("git.corp.example"))
 
-        val chain = FakeChain(
-            Request.Builder().url("https://objects.githubusercontent.com/artifact/123").build(),
-        )
+        val chain =
+            FakeChain(
+                Request.Builder().url("https://objects.githubusercontent.com/artifact/123").build(),
+            )
         interceptor.intercept(chain)
 
         assertEquals(

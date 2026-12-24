@@ -24,11 +24,7 @@ sealed interface LitHubRoute : NavKey {
     data class Repo(val owner: String, val name: String) : LitHubRoute
 
     @Serializable
-    data class PrDetail(
-        val repoFullName: String,
-        val number: Int,
-        val targetCommentId: Long? = null,
-    ) : LitHubRoute
+    data class PrDetail(val repoFullName: String, val number: Int, val targetCommentId: Long? = null) : LitHubRoute
 
     @Serializable
     data class DiffReview(
@@ -52,19 +48,10 @@ sealed interface LitHubRoute : NavKey {
     ) : LitHubRoute
 
     @Serializable
-    data class CodeBrowser(
-        val owner: String,
-        val repo: String,
-        val ref: String,
-        val path: String = "",
-    ) : LitHubRoute
+    data class CodeBrowser(val owner: String, val repo: String, val ref: String, val path: String = "") : LitHubRoute
 
     @Serializable
-    data class WorkflowRunDetail(
-        val owner: String,
-        val repo: String,
-        val runId: Long,
-    ) : LitHubRoute
+    data class WorkflowRunDetail(val owner: String, val repo: String, val runId: Long) : LitHubRoute
 
     @Serializable
     data class RepoActions(val owner: String, val repo: String) : LitHubRoute
@@ -100,16 +87,9 @@ sealed interface LitHubRoute : NavKey {
 }
 
 @Serializable
-data class UserProfileRoute(
-    val username: String,
-    val initialTab: Int = 0,
-    val initialSocialSegment: Int = 0,
-) : LitHubRoute
+data class UserProfileRoute(val username: String, val initialTab: Int = 0, val initialSocialSegment: Int = 0) :
+    LitHubRoute
 
 @Serializable
-data class IssueDetailRoute(
-    val owner: String,
-    val repo: String,
-    val number: Int,
-    val targetCommentId: Long? = null,
-) : LitHubRoute
+data class IssueDetailRoute(val owner: String, val repo: String, val number: Int, val targetCommentId: Long? = null) :
+    LitHubRoute

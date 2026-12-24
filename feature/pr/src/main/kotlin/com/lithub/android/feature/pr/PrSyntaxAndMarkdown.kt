@@ -1,11 +1,9 @@
 package com.lithub.android.feature.pr
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,23 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -39,13 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -74,18 +67,20 @@ internal fun FlatStatusTag(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (container, content) = when (tone) {
-        LitHubStatusTone.OPEN -> extended.emeraldContainer to extended.emerald
-        LitHubStatusTone.MERGED -> extended.purpleContainer to extended.purple
-        LitHubStatusTone.CLOSED -> extended.coralContainer to extended.coral
-        LitHubStatusTone.DRAFT -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
-        LitHubStatusTone.WARNING -> extended.amberContainer to extended.amber
-        LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        LitHubStatusTone.NEUTRAL -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val (container, content) =
+        when (tone) {
+            LitHubStatusTone.OPEN -> extended.emeraldContainer to extended.emerald
+            LitHubStatusTone.MERGED -> extended.purpleContainer to extended.purple
+            LitHubStatusTone.CLOSED -> extended.coralContainer to extended.coral
+            LitHubStatusTone.DRAFT -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
+            LitHubStatusTone.WARNING -> extended.amberContainer to extended.amber
+            LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+            LitHubStatusTone.NEUTRAL -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
     Row(
-        modifier = modifier
+        modifier =
+        modifier
             .background(container, FlatTagShape)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -113,7 +108,8 @@ internal fun FlatInlineTag(
     textStyle: TextStyle = MaterialTheme.typography.labelMedium,
 ) {
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .background(containerColor, FlatTagShape)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
@@ -129,35 +125,36 @@ internal fun FlatInlineTag(
 }
 
 @Composable
-internal fun FlatDetailSkeleton(
-    sectionCount: Int = 4,
-    modifier: Modifier = Modifier,
-) {
+internal fun FlatDetailSkeleton(sectionCount: Int = 4, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
 
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             repeat(sectionCount) { index ->
                 Column(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     LitHubShimmerBox(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
                             .height(if (index == 0) 20.dp else 14.dp),
                         shape = LitHubControlShape,
                     )
                     LitHubShimmerBox(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth(0.92f)
                             .height(12.dp),
                         shape = LitHubControlShape,
                     )
                     LitHubShimmerBox(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth(0.64f)
                             .height(12.dp),
                         shape = LitHubControlShape,
@@ -174,6 +171,7 @@ internal fun FlatDetailSkeleton(
 
 internal sealed interface PrMarkdownSegment {
     data class Markdown(val text: String) : PrMarkdownSegment
+
     data class Suggestion(val lines: List<String>) : PrMarkdownSegment
 }
 
@@ -299,7 +297,8 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
                     contentType = "pr_markdown_segment",
                 ) {
                     Box(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .padding(bottom = if (isLast) 0.dp else 8.dp),
                     ) {
@@ -321,7 +320,8 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
                     contentType = "pr_suggestion_segment",
                 ) {
                     Box(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .padding(
                                 start = contentHorizontalPadding,
@@ -384,10 +384,7 @@ internal fun PrMarkdownWithSuggestions(
 }
 
 @Composable
-internal fun SuggestedChangeCard(
-    lines: List<String>,
-    modifier: Modifier = Modifier,
-) {
+internal fun SuggestedChangeCard(lines: List<String>, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -396,7 +393,8 @@ internal fun SuggestedChangeCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .background(extended.emeraldContainer.copy(alpha = 0.45f))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -424,14 +422,16 @@ internal fun SuggestedChangeCard(
                 )
             } else {
                 LitHubFreePanInlineCodeViewport(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                 ) {
                     Column {
                         lines.forEach { line ->
                             Row(
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .fillMaxWidth()
                                     .background(extended.diffAddBackground)
                                     .padding(horizontal = 10.dp, vertical = 2.dp),

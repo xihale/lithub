@@ -21,38 +21,41 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class UserProfileViewModelTest {
-
-    private fun createScope(): CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private fun createScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     @Test
     fun loadMoreRepos_failureSetsError_manualRetryRecovers_andSortOrRefreshClearsError() {
-        val repo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "octocat", type = "User"),
-            reposPages = mapOf(
-                1 to Result.success(
-                    PagedResult(
-                        items = listOf(sampleRepo(id = "1", owner = "octocat", name = "alpha")),
-                        page = 1,
-                        hasNextPage = true,
-                    ),
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User"),
+                reposPages =
+                mapOf(
+                    1 to
+                        Result.success(
+                            PagedResult(
+                                items = listOf(sampleRepo(id = "1", owner = "octocat", name = "alpha")),
+                                page = 1,
+                                hasNextPage = true,
+                            ),
+                        ),
+                    2 to
+                        Result.success(
+                            PagedResult(
+                                items = listOf(sampleRepo(id = "2", owner = "octocat", name = "beta")),
+                                page = 2,
+                                hasNextPage = true,
+                            ),
+                        ),
+                    3 to
+                        Result.success(
+                            PagedResult(
+                                items = listOf(sampleRepo(id = "3", owner = "octocat", name = "gamma")),
+                                page = 3,
+                                hasNextPage = false,
+                            ),
+                        ),
                 ),
-                2 to Result.success(
-                    PagedResult(
-                        items = listOf(sampleRepo(id = "2", owner = "octocat", name = "beta")),
-                        page = 2,
-                        hasNextPage = true,
-                    ),
-                ),
-                3 to Result.success(
-                    PagedResult(
-                        items = listOf(sampleRepo(id = "3", owner = "octocat", name = "gamma")),
-                        page = 3,
-                        hasNextPage = false,
-                    ),
-                ),
-            ),
-        )
+            )
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
@@ -105,31 +108,39 @@ class UserProfileViewModelTest {
 
     @Test
     fun loadMoreOrgMembers_failureSetsError_manualRetryRecovers_andRefreshClearsError() {
-        val repo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "acme", type = "Organization"),
-            orgMembersPages = mapOf(
-                1 to Result.success(
-                    PagedResult(
-                        items = listOf(UserSummary(login = "alice", name = "Alice")),
-                        page = 1,
-                        hasNextPage = true,
-                    ),
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "acme", type = "Organization"),
+                orgMembersPages =
+                mapOf(
+                    1 to
+                        Result.success(
+                            PagedResult(
+                                items = listOf(UserSummary(login = "alice", name = "Alice")),
+                                page = 1,
+                                hasNextPage = true,
+                            ),
+                        ),
+                    2 to
+                        Result.success(
+                            PagedResult(
+                                items = listOf(UserSummary(login = "bob", name = "Bob")),
+                                page = 2,
+                                hasNextPage = true,
+                            ),
+                        ),
                 ),
-                2 to Result.success(
-                    PagedResult(
-                        items = listOf(UserSummary(login = "bob", name = "Bob")),
-                        page = 2,
-                        hasNextPage = true,
-                    ),
-                ),
-            ),
-        )
+            )
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
             vm.load("acme", initialTab = UserProfileTab.MEMBERS)
 
-            assertEquals(listOf("alice"), vm.uiState.value.orgMembers.map { it.login })
+            assertEquals(
+                listOf("alice"),
+                vm.uiState.value.orgMembers
+                    .map { it.login },
+            )
             assertTrue(vm.uiState.value.hasMoreOrgMembers)
             assertNull(vm.uiState.value.orgMembersLoadMoreError)
 
@@ -168,9 +179,10 @@ class UserProfileViewModelTest {
 
     @Test
     fun toggleFollow_isNoOpForOrganization_andWorksForUser() {
-        val orgRepo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "acme", type = "Organization", followers = 42, isFollowing = false),
-        )
+        val orgRepo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "acme", type = "Organization", followers = 42, isFollowing = false),
+            )
         val orgScope = createScope()
         try {
             val orgVm = UserProfileViewModel(orgRepo, orgScope)
@@ -189,9 +201,10 @@ class UserProfileViewModelTest {
             orgScope.cancel()
         }
 
-        val userRepo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "octocat", type = "User", followers = 10, isFollowing = false),
-        )
+        val userRepo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User", followers = 10, isFollowing = false),
+            )
         val userScope = createScope()
         try {
             val userVm = UserProfileViewModel(userRepo, userScope)
@@ -212,10 +225,11 @@ class UserProfileViewModelTest {
 
     @Test
     fun fetchOrgTeams_permissionErrorShowsPlainLanguage_andTransientErrorKeepsRetryableState() {
-        val forbiddenRepo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "acme", type = "Organization"),
-            orgTeamsResult = Result.failure(IllegalStateException("HTTP 403 Forbidden")),
-        )
+        val forbiddenRepo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "acme", type = "Organization"),
+                orgTeamsResult = Result.failure(IllegalStateException("HTTP 403 Forbidden")),
+            )
         val forbiddenScope = createScope()
         try {
             val vm = UserProfileViewModel(forbiddenRepo, forbiddenScope)
@@ -233,10 +247,11 @@ class UserProfileViewModelTest {
             forbiddenScope.cancel()
         }
 
-        val transientRepo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "acme", type = "Organization"),
-            orgTeamsResult = Result.failure(IOException("Network timeout")),
-        )
+        val transientRepo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "acme", type = "Organization"),
+                orgTeamsResult = Result.failure(IOException("Network timeout")),
+            )
         val transientScope = createScope()
         try {
             val vm = UserProfileViewModel(transientRepo, transientScope)
@@ -283,7 +298,6 @@ class UserProfileViewModelTest {
         private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
     ) : LitHubRepository by unimplementedRepo {
-
         var failNextReposPage: Boolean = false
         var failNextOrgMembersPage: Boolean = false
         val followCalls = mutableListOf<String>()
@@ -291,8 +305,7 @@ class UserProfileViewModelTest {
 
         override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
-        override suspend fun getUserProfile(username: String): Result<UserProfileDetail> =
-            Result.success(profile)
+        override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = Result.success(profile)
 
         override suspend fun getUserReposPaged(
             username: String,
@@ -307,10 +320,7 @@ class UserProfileViewModelTest {
             return reposPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
         }
 
-        override suspend fun getOrgMembersPaged(
-            org: String,
-            page: Int,
-        ): Result<PagedResult<UserSummary>> {
+        override suspend fun getOrgMembersPaged(org: String, page: Int): Result<PagedResult<UserSummary>> {
             if (failNextOrgMembersPage) {
                 failNextOrgMembersPage = false
                 return Result.failure(IOException("Failed to load more members"))
@@ -332,11 +342,12 @@ class UserProfileViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

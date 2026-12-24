@@ -27,12 +27,14 @@ class DarkModeSvgDecoder(
     private val renderToBitmap: Boolean = true,
     private val scaleToDensity: Boolean = false,
 ) : Decoder {
-
     override suspend fun decode(): DecodeResult? {
         // For payloads larger than MAX_REWRITE_BYTES, skip XML rewriting/adaptation and stream
         // the original source straight to SvgDecoder instead of materializing the whole file.
-        val exceedsRewriteLimit = source.source().peek()
-            .request(MAX_REWRITE_BYTES.toLong() + 1L)
+        val exceedsRewriteLimit =
+            source
+                .source()
+                .peek()
+                .request(MAX_REWRITE_BYTES.toLong() + 1L)
         if (exceedsRewriteLimit) {
             return SvgDecoder(
                 source = source,
@@ -43,50 +45,57 @@ class DarkModeSvgDecoder(
             ).decode()
         }
 
-        val bytes = source.use { imageSource ->
-            imageSource.source().readByteArray()
-        }
+        val bytes =
+            source.use { imageSource ->
+                imageSource.source().readByteArray()
+            }
 
         var effectiveOptions = options
         var effectiveUseViewBounds = useViewBoundsAsIntrinsicSize
-        val finalBytes = if (bytes.size <= MAX_REWRITE_BYTES) {
-            val rawBytes = bytes
-            val rawXml = rawBytes.decodeToString()
-            val normalizedXml = SvgDarkModeRewriter.ensureViewBox(
-                SvgDarkModeRewriter.convertSimpleForeignObjectText(rawXml),
-            )
-            val density = options.context.resources.displayMetrics.density
-            val plan = SvgDarkModeRewriter.resolveDecodePlan(
-                svgXml = normalizedXml,
-                density = density,
-                isOriginalSizeRequest = options.size == Size.ORIGINAL,
-            )
-            effectiveUseViewBounds = plan.useViewBoundsAsIntrinsicSize
-            if (plan.targetWidthPx != null && plan.targetHeightPx != null) {
-                effectiveOptions = options.copy(
-                    size = Size(plan.targetWidthPx, plan.targetHeightPx),
-                )
-            }
+        val finalBytes =
+            if (bytes.size <= MAX_REWRITE_BYTES) {
+                val rawBytes = bytes
+                val rawXml = rawBytes.decodeToString()
+                val normalizedXml =
+                    SvgDarkModeRewriter.ensureViewBox(
+                        SvgDarkModeRewriter.convertSimpleForeignObjectText(rawXml),
+                    )
+                val density = options.context.resources.displayMetrics.density
+                val plan =
+                    SvgDarkModeRewriter.resolveDecodePlan(
+                        svgXml = normalizedXml,
+                        density = density,
+                        isOriginalSizeRequest = options.size == Size.ORIGINAL,
+                    )
+                effectiveUseViewBounds = plan.useViewBoundsAsIntrinsicSize
+                if (plan.targetWidthPx != null && plan.targetHeightPx != null) {
+                    effectiveOptions =
+                        options.copy(
+                            size = Size(plan.targetWidthPx, plan.targetHeightPx),
+                        )
+                }
 
-            val adaptedXml = if (isDarkTheme && mode != SvgAdaptationMode.OFF) {
-                SvgDarkModeRewriter.adapt(
-                    svgXml = normalizedXml,
-                    isDarkTheme = true,
-                    mode = mode,
-                )
+                val adaptedXml =
+                    if (isDarkTheme && mode != SvgAdaptationMode.OFF) {
+                        SvgDarkModeRewriter.adapt(
+                            svgXml = normalizedXml,
+                            isDarkTheme = true,
+                            mode = mode,
+                        )
+                    } else {
+                        normalizedXml
+                    }
+                if (adaptedXml === rawXml) rawBytes else adaptedXml.encodeToByteArray()
             } else {
-                normalizedXml
+                bytes
             }
-            if (adaptedXml === rawXml) rawBytes else adaptedXml.encodeToByteArray()
-        } else {
-            bytes
-        }
 
         val buffer = Buffer().write(finalBytes)
-        val adaptedSource = ImageSource(
-            source = buffer,
-            fileSystem = effectiveOptions.fileSystem,
-        )
+        val adaptedSource =
+            ImageSource(
+                source = buffer,
+                fileSystem = effectiveOptions.fileSystem,
+            )
         return SvgDecoder(
             source = adaptedSource,
             options = effectiveOptions,
@@ -101,12 +110,7 @@ class DarkModeSvgDecoder(
         val renderToBitmap: Boolean = true,
         val scaleToDensity: Boolean = false,
     ) : Decoder.Factory {
-
-        override fun create(
-            result: SourceFetchResult,
-            options: Options,
-            imageLoader: ImageLoader,
-        ): Decoder? {
+        override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder? {
             if (!isSvgPayload(result.mimeType, result.source.source())) {
                 return null
             }

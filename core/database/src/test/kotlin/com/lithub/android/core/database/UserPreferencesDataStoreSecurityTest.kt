@@ -22,7 +22,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class UserPreferencesDataStoreSecurityTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -36,6 +35,7 @@ class UserPreferencesDataStoreSecurityTest {
         }
 
         override fun getOrCreateKey(): SecretKey = key
+
         override fun deleteKey() = Unit
     }
 
@@ -43,10 +43,11 @@ class UserPreferencesDataStoreSecurityTest {
     fun `getAccessToken migrates legacy plaintext token to encrypted key and purges plaintext`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "legacy_migrate.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "legacy_migrate.preferences_pb") },
+                )
             dataStore.edit { prefs ->
                 prefs[UserPreferencesDataStore.Keys.LEGACY_ACCESS_TOKEN] = "ghp_legacy_plaintext_secret"
             }
@@ -75,10 +76,11 @@ class UserPreferencesDataStoreSecurityTest {
     fun `getAccessToken purges stray legacy plaintext key even when encrypted token already exists`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "legacy_purge.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "legacy_purge.preferences_pb") },
+                )
             val crypto = TokenCrypto(TestKeyProvider())
             dataStore.edit { prefs ->
                 prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
@@ -100,10 +102,11 @@ class UserPreferencesDataStoreSecurityTest {
     fun `accessTokenFlow emits null instead of crashing on keystore ProviderException`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "provider_err.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "provider_err.preferences_pb") },
+                )
             val keyProvider = TestKeyProvider()
             val crypto = TokenCrypto(keyProvider)
             dataStore.edit { prefs ->
@@ -120,45 +123,48 @@ class UserPreferencesDataStoreSecurityTest {
     }
 
     @Test
-    fun `getAccessToken preserves encrypted token on transient keystore ProviderException and recovers`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "transient_recovery.preferences_pb") },
-            )
-            val keyProvider = TestKeyProvider()
-            val crypto = TokenCrypto(keyProvider)
-            dataStore.edit { prefs ->
-                prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
-                    crypto.encrypt("gho_recoverable_token", "access_token")
+    fun `getAccessToken preserves encrypted token on transient keystore ProviderException and recovers`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "transient_recovery.preferences_pb") },
+                    )
+                val keyProvider = TestKeyProvider()
+                val crypto = TokenCrypto(keyProvider)
+                dataStore.edit { prefs ->
+                    prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
+                        crypto.encrypt("gho_recoverable_token", "access_token")
+                }
+
+                keyProvider.failExisting = true
+                val store = UserPreferencesDataStore(dataStore, crypto)
+                assertNull(store.getAccessToken())
+
+                val prefsAfterTransient = dataStore.data.first()
+                assertNotNull(
+                    "Transient keystore failure must not wipe encrypted token",
+                    prefsAfterTransient[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN],
+                )
+
+                keyProvider.failExisting = false
+                assertEquals("gho_recoverable_token", store.getAccessToken())
+            } finally {
+                scope.cancel()
             }
-
-            keyProvider.failExisting = true
-            val store = UserPreferencesDataStore(dataStore, crypto)
-            assertNull(store.getAccessToken())
-
-            val prefsAfterTransient = dataStore.data.first()
-            assertNotNull(
-                "Transient keystore failure must not wipe encrypted token",
-                prefsAfterTransient[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN],
-            )
-
-            keyProvider.failExisting = false
-            assertEquals("gho_recoverable_token", store.getAccessToken())
-        } finally {
-            scope.cancel()
         }
-    }
 
     @Test
     fun `clearAuthSession removes encrypted multi-account registry so expired token cannot resurrect`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "clear_accounts.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "clear_accounts.preferences_pb") },
+                )
             val crypto = TokenCrypto(TestKeyProvider())
             val store = UserPreferencesDataStore(dataStore, crypto)
 
@@ -187,16 +193,18 @@ class UserPreferencesDataStoreSecurityTest {
     fun `setCachedUser preserves refreshToken expiry and oauthClientId across restart`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "preserve_refresh.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "preserve_refresh.preferences_pb") },
+                )
             val crypto = TokenCrypto(TestKeyProvider())
             val store = UserPreferencesDataStore(dataStore, crypto)
             val expiresAt = 1_900_000_000_000L
 
             store.commitSignedInAccount(
-                account = StoredAccount(
+                account =
+                StoredAccount(
                     login = "octocat",
                     displayName = "Octocat",
                     avatarUrl = "https://example/old.png",
@@ -206,7 +214,8 @@ class UserPreferencesDataStoreSecurityTest {
                     accessTokenExpiresAtEpochMs = expiresAt,
                     oauthClientId = "Ov23liClientId",
                 ),
-                user = com.lithub.android.core.model.GitHubUser(
+                user =
+                com.lithub.android.core.model.GitHubUser(
                     login = "octocat",
                     name = "Octocat",
                     avatarUrl = "https://example/old.png",

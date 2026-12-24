@@ -12,14 +12,15 @@ import dagger.assisted.AssistedInject
 import timber.log.Timber
 
 @HiltWorker
-class DnsOptimizationWorker @AssistedInject constructor(
+class DnsOptimizationWorker
+@AssistedInject
+constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val optimizer: GitHubIpOptimizer,
     private val dohGitHubDns: DohGitHubDns,
     private val preferences: UserPreferencesDataStore,
 ) : CoroutineWorker(appContext, workerParams) {
-
     override suspend fun doWork(): Result {
         if (!preferences.isDohEnabled) {
             return Result.success()

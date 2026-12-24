@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LoadStateTest {
-
     @Test
     fun loadingState_hasNoDataOrError() {
         val state: LoadState<List<String>> = LoadState.Loading
@@ -65,10 +64,11 @@ class LoadStateTest {
         val fromError: LoadState<List<String>> = LoadState.Error("boom")
         assertEquals(LoadState.Loading, fromError.toLoadingOrRefreshing())
 
-        val stale: LoadState<List<String>> = LoadState.StaleContent(
-            data = listOf("cached"),
-            errorMessage = "No internet connection.",
-        )
+        val stale: LoadState<List<String>> =
+            LoadState.StaleContent(
+                data = listOf("cached"),
+                errorMessage = "No internet connection.",
+            )
         val refreshing = stale.toLoadingOrRefreshing()
         assertEquals(LoadState.Content(listOf("cached"), isRefreshing = true), refreshing)
         assertTrue(refreshing.isRefreshing)

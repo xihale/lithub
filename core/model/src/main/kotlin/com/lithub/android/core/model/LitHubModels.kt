@@ -63,12 +63,13 @@ enum class NotificationReason {
 }
 
 val NotificationReason.isHighSignalFocus: Boolean
-    get() = this == NotificationReason.REVIEW_REQUESTED ||
-        this == NotificationReason.ASSIGN ||
-        this == NotificationReason.MENTION ||
-        this == NotificationReason.TEAM_MENTION ||
-        this == NotificationReason.SECURITY_ALERT ||
-        this == NotificationReason.APPROVAL_REQUESTED
+    get() =
+        this == NotificationReason.REVIEW_REQUESTED ||
+            this == NotificationReason.ASSIGN ||
+            this == NotificationReason.MENTION ||
+            this == NotificationReason.TEAM_MENTION ||
+            this == NotificationReason.SECURITY_ALERT ||
+            this == NotificationReason.APPROVAL_REQUESTED
 
 @Serializable
 enum class DiffLineType {
@@ -163,11 +164,7 @@ data class TimelineComment(
 )
 
 @Serializable
-data class RepoLabel(
-    val name: String,
-    val colorHex: String = "",
-    val description: String = "",
-)
+data class RepoLabel(val name: String, val colorHex: String = "", val description: String = "")
 
 @Serializable
 data class RepoMilestone(
@@ -179,10 +176,7 @@ data class RepoMilestone(
 )
 
 @Serializable
-data class SimpleUser(
-    val login: String,
-    val avatarUrl: String = "",
-)
+data class SimpleUser(val login: String, val avatarUrl: String = "")
 
 @Serializable
 data class PrReviewThreadComment(
@@ -262,11 +256,7 @@ data class PrReviewSummary(
 )
 
 @Serializable
-data class CommentReaction(
-    val id: Long,
-    val content: String,
-    val userLogin: String = "",
-)
+data class CommentReaction(val id: Long, val content: String, val userLogin: String = "")
 
 @Serializable
 data class PullRequestDetail(
@@ -332,12 +322,7 @@ data class NotificationItem(
 )
 
 @Serializable
-data class DiffLine(
-    val oldLineNumber: Int?,
-    val newLineNumber: Int?,
-    val content: String,
-    val type: DiffLineType,
-)
+data class DiffLine(val oldLineNumber: Int?, val newLineNumber: Int?, val content: String, val type: DiffLineType)
 
 @Serializable
 data class InlineReviewComment(
@@ -413,11 +398,7 @@ data class RepoContentItem(
 }
 
 @Serializable
-data class CreatedIssue(
-    val number: Int,
-    val title: String,
-    val htmlUrl: String = "",
-)
+data class CreatedIssue(val number: Int, val title: String, val htmlUrl: String = "")
 
 @Serializable
 data class UserProfileDetail(
@@ -465,11 +446,7 @@ data class GitHubEventItem(
 )
 
 @Serializable
-data class ContributionDay(
-    val date: String,
-    val count: Int,
-    val level: Int,
-)
+data class ContributionDay(val date: String, val count: Int, val level: Int)
 
 @Serializable
 data class ContributionCalendar(
@@ -500,11 +477,7 @@ data class GistSummary(
 )
 
 @Serializable
-data class RepoBranchItem(
-    val name: String,
-    val sha: String,
-    val isProtected: Boolean = false,
-)
+data class RepoBranchItem(val name: String, val sha: String, val isProtected: Boolean = false)
 
 @Serializable
 data class CommitSummary(
@@ -584,12 +557,7 @@ data class WorkflowJobItem(
 )
 
 @Serializable
-data class WorkflowSummary(
-    val id: Long,
-    val name: String,
-    val path: String,
-    val state: String = "active",
-)
+data class WorkflowSummary(val id: Long, val name: String, val path: String, val state: String = "active")
 
 @Serializable
 data class IssueSummary(
@@ -673,12 +641,7 @@ data class RepoStarListsState(
 )
 
 @Serializable
-data class PagedResult<T>(
-    val items: List<T>,
-    val page: Int,
-    val hasNextPage: Boolean,
-    val lastPage: Int? = null,
-)
+data class PagedResult<T>(val items: List<T>, val page: Int, val hasNextPage: Boolean, val lastPage: Int? = null)
 
 @Serializable
 data class CommitSearchResult(
@@ -692,16 +655,16 @@ data class CommitSearchResult(
     val htmlUrl: String = "",
 ) {
     val shortSha: String get() = sha.take(7)
-    val messageHeadline: String get() = message.lineSequence().firstOrNull().orEmpty().trim()
+    val messageHeadline: String get() =
+        message
+            .lineSequence()
+            .firstOrNull()
+            .orEmpty()
+            .trim()
 }
 
 @Serializable
-data class SearchHistoryEntry(
-    val id: Long = 0L,
-    val query: String,
-    val scope: String,
-    val updatedAtMs: Long,
-)
+data class SearchHistoryEntry(val id: Long = 0L, val query: String, val scope: String, val updatedAtMs: Long)
 
 @Serializable
 data class TopicSearchItem(
@@ -825,12 +788,7 @@ data class SecurityAlertItem(
 )
 
 @Serializable
-data class SavedReply(
-    val id: Long = 0L,
-    val title: String,
-    val body: String,
-    val updatedAtMs: Long = 0L,
-)
+data class SavedReply(val id: Long = 0L, val title: String, val body: String, val updatedAtMs: Long = 0L)
 
 @Serializable
 data class OfflinePendingAction(

@@ -32,7 +32,6 @@ data class OnboardingPermissionStatus(
  * Centralizes Android API-level checks and Settings intents for first-launch permission setup.
  */
 object OnboardingPermissionHelper {
-
     private const val BIOMETRIC_AUTHENTICATORS =
         BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -53,9 +52,10 @@ object OnboardingPermissionHelper {
 
     fun hasPromotedNotificationSettingsScreen(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
+        val intent =
+            Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
         return runCatching {
             intent.resolveActivity(context.packageManager) != null
         }.getOrDefault(false)
@@ -71,44 +71,48 @@ object OnboardingPermissionHelper {
 
     fun areNotificationsEffectivelyEnabled(context: Context): Boolean {
         if (!hasRuntimeNotificationPermission(context)) return false
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return false
+        val nm =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
         return nm.areNotificationsEnabled()
     }
 
     fun canPostPromotedNotifications(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return false
+        val nm =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
         return nm.canPostPromotedNotifications()
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            ?: return false
+        val pm =
+            context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                ?: return false
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun canUseBiometricLock(context: Context): Boolean {
-        return runCatching {
-            BiometricManager.from(context)
-                .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
-        }.getOrDefault(false)
-    }
+    fun canUseBiometricLock(context: Context): Boolean = runCatching {
+        BiometricManager
+            .from(context)
+            .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
 
     fun openNotificationSettings(context: Context): Boolean {
-        val appNotificationIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
+        val appNotificationIntent =
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
         if (launchIntent(context, appNotificationIntent)) return true
         return openAppDetailsSettings(context)
     }
 
     fun openPromotedNotificationSettings(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && hasPromotedNotificationSettingsScreen(context)) {
-            val promotionIntent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
+            val promotionIntent =
+                Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
             if (launchIntent(context, promotionIntent)) return true
         }
         return openNotificationSettings(context)
@@ -116,9 +120,10 @@ object OnboardingPermissionHelper {
 
     @SuppressLint("BatteryLife")
     fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
-        val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
-        }
+        val requestIntent =
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
         if (launchIntent(context, requestIntent)) return true
         val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         if (launchIntent(context, listIntent)) return true
@@ -132,9 +137,10 @@ object OnboardingPermissionHelper {
     }
 
     fun openAppDetailsSettings(context: Context): Boolean {
-        val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-        }
+        val detailsIntent =
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
         return launchIntent(context, detailsIntent)
     }
 
@@ -147,19 +153,18 @@ object OnboardingPermissionHelper {
         return null
     }
 
-    private fun launchIntent(context: Context, intent: Intent): Boolean {
-        return try {
-            val targetIntent = if (context is ComponentActivity) {
+    private fun launchIntent(context: Context, intent: Intent): Boolean = try {
+        val targetIntent =
+            if (context is ComponentActivity) {
                 intent
             } else {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(targetIntent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
+        context.startActivity(targetIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }

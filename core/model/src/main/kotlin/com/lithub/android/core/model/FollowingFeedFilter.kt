@@ -26,7 +26,6 @@ data class FollowingEventDisplayItem(
 )
 
 object FollowingFeedProcessor {
-
     private val NOISE_EVENT_TYPES = setOf("WatchEvent", "ForkEvent")
     private val TARGET_NUMBER_REGEX = Regex("""#(\d+)""")
     private val PUSH_BRANCH_REGEX = Regex("""pushed to\s+(\S+)\s+in\s+""", RegexOption.IGNORE_CASE)
@@ -39,33 +38,43 @@ object FollowingFeedProcessor {
         return collapse(filtered, enabled = preferences.collapseRepeatedEvents)
     }
 
-    fun filterAndSort(
-        events: List<GitHubEventItem>,
-        preferences: FollowingFeedPreferences,
-    ): List<GitHubEventItem> {
-        val mutedOrgs = preferences.mutedOrgs.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val mutedRepos = preferences.mutedRepos.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val mutedActors = preferences.mutedActors.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    fun filterAndSort(events: List<GitHubEventItem>, preferences: FollowingFeedPreferences): List<GitHubEventItem> {
+        val mutedOrgs =
+            preferences.mutedOrgs
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        val mutedRepos =
+            preferences.mutedRepos
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        val mutedActors =
+            preferences.mutedActors
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
 
-        val filtered = events.filter { event ->
-            val repoLower = event.repoFullName.trim().lowercase()
-            val orgLower = repoLower.substringBefore('/', "")
-            val actorLower = event.actorLogin.trim().lowercase()
+        val filtered =
+            events.filter { event ->
+                val repoLower = event.repoFullName.trim().lowercase()
+                val orgLower = repoLower.substringBefore('/', "")
+                val actorLower = event.actorLogin.trim().lowercase()
 
-            if (preferences.hideStarForkNoise && event.type in NOISE_EVENT_TYPES) {
-                return@filter false
+                if (preferences.hideStarForkNoise && event.type in NOISE_EVENT_TYPES) {
+                    return@filter false
+                }
+                if (orgLower.isNotEmpty() && orgLower in mutedOrgs) {
+                    return@filter false
+                }
+                if (repoLower.isNotEmpty() && repoLower in mutedRepos) {
+                    return@filter false
+                }
+                if (actorLower.isNotEmpty() && actorLower in mutedActors) {
+                    return@filter false
+                }
+                true
             }
-            if (orgLower.isNotEmpty() && orgLower in mutedOrgs) {
-                return@filter false
-            }
-            if (repoLower.isNotEmpty() && repoLower in mutedRepos) {
-                return@filter false
-            }
-            if (actorLower.isNotEmpty() && actorLower in mutedActors) {
-                return@filter false
-            }
-            true
-        }
 
         // Deduplicate by ID first, then sort strictly by createdAt descending
         // (GitHub received_events API orders by delivery/event ID rather than created_at).
@@ -79,10 +88,7 @@ object FollowingFeedProcessor {
             )
     }
 
-    fun collapse(
-        sortedEvents: List<GitHubEventItem>,
-        enabled: Boolean,
-    ): List<FollowingEventDisplayItem> {
+    fun collapse(sortedEvents: List<GitHubEventItem>, enabled: Boolean): List<FollowingEventDisplayItem> {
         if (!enabled) {
             return sortedEvents.map { FollowingEventDisplayItem(event = it, count = 1, summaryText = it.summary) }
         }
@@ -128,7 +134,12 @@ object FollowingFeedProcessor {
                 if (number != null) "$type|$actor|$repo|#$number" else null
             }
             "PushEvent" -> {
-                val branch = PUSH_BRANCH_REGEX.find(event.summary)?.groupValues?.getOrNull(1)?.lowercase()
+                val branch =
+                    PUSH_BRANCH_REGEX
+                        .find(event.summary)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.lowercase()
                 if (branch != null) "$type|$actor|$repo|$branch" else "$type|$actor|$repo"
             }
             else -> null

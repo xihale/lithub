@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AndroidFileDownloadControllerTest {
-
     @Test
     fun `validateHttpsDownloadUrl accepts valid HTTPS URLs and trims surrounding whitespace`() {
         assertEquals(
@@ -24,7 +23,11 @@ class AndroidFileDownloadControllerTest {
 
     @Test
     fun `validateHttpsDownloadUrl rejects cleartext HTTP and non-HTTPS schemes`() {
-        assertNull(AndroidFileDownloadController.validateHttpsDownloadUrl("http://github.com/owner/repo/releases/download/v1.0/app.apk"))
+        assertNull(
+            AndroidFileDownloadController.validateHttpsDownloadUrl(
+                "http://github.com/owner/repo/releases/download/v1.0/app.apk",
+            ),
+        )
         assertNull(AndroidFileDownloadController.validateHttpsDownloadUrl("HTTP://example.com/app.apk"))
         assertNull(AndroidFileDownloadController.validateHttpsDownloadUrl("ftp://example.com/app.apk"))
         assertNull(AndroidFileDownloadController.validateHttpsDownloadUrl("file:///sdcard/Download/app.apk"))

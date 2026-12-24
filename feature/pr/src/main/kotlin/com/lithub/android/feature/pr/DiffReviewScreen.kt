@@ -9,14 +9,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,25 +31,20 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,7 +53,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,50 +71,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -136,12 +127,9 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -150,6 +138,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -215,7 +204,8 @@ fun DiffReviewScreen(
     )
 
     LitHubBackHandler(
-        enabled = hasUnsavedDraft && !uiState.isSubmittingDraft && !uiState.isSelectingRange && !explicitImmersiveActive,
+        enabled =
+        hasUnsavedDraft && !uiState.isSubmittingDraft && !uiState.isSelectingRange && !explicitImmersiveActive,
         onBack = {
             if (viewModel.requestNavigateBack()) {
                 onBack()
@@ -449,8 +439,14 @@ fun DiffReviewScreen(
                                                                     ).animateDecay(flingDecay) {
                                                                         val delta = value - lastX
                                                                         lastX = value
-                                                                        val consumed = sharedHorizontalScroll.dispatchRawDelta(-delta)
-                                                                        if (abs(delta) > 0.5f && abs(consumed) < 0.1f) cancelAnimation()
+                                                                        val consumed =
+                                                                            sharedHorizontalScroll
+                                                                                .dispatchRawDelta(-delta)
+                                                                        if (abs(delta) > 0.5f &&
+                                                                            abs(consumed) < 0.1f
+                                                                        ) {
+                                                                            cancelAnimation()
+                                                                        }
                                                                     }
                                                                 }
                                                             }
@@ -463,8 +459,13 @@ fun DiffReviewScreen(
                                                                     ).animateDecay(flingDecay) {
                                                                         val delta = value - lastY
                                                                         lastY = value
-                                                                        val consumed = listState.dispatchRawDelta(-delta)
-                                                                        if (abs(delta) > 0.5f && abs(consumed) < 0.1f) cancelAnimation()
+                                                                        val consumed =
+                                                                            listState.dispatchRawDelta(-delta)
+                                                                        if (abs(delta) > 0.5f &&
+                                                                            abs(consumed) < 0.1f
+                                                                        ) {
+                                                                            cancelAnimation()
+                                                                        }
                                                                     }
                                                                 }
                                                             }
@@ -564,7 +565,8 @@ fun DiffReviewScreen(
                                     ) {
                                         Text(
                                             text = "Outdated & other file conversations (${unmatchedThreads.size})",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            style = MaterialTheme.typography.labelLarge
+                                                .copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -766,7 +768,8 @@ private fun DiffStickyHeader(
                             DiffStatusBadge(status = file.status)
                         }
                         Text(
-                            text = file?.let { smartTruncatePath(it.path) } ?: stringResource(R.string.pr_diff_review_title),
+                            text = file?.let { smartTruncatePath(it.path) }
+                                ?: stringResource(R.string.pr_diff_review_title),
                             style = LitHubMonoMetaTextStyle.copy(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1092,21 +1095,22 @@ internal fun sliceVisibleDiffLines(
     maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
 ): List<DiffLine> = if (isCapped) lines.subList(0, maxInitialLines) else lines
 
-internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> =
-    lines.map {
-        it.content
-            .replace("\t", "    ")
-            .replace("\r\n", " ")
-            .replace('\r', ' ')
-            .replace('\n', ' ')
-    }
+internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> = lines.map {
+    it.content
+        .replace("\t", "    ")
+        .replace("\r\n", " ")
+        .replace('\r', ' ')
+        .replace('\n', ' ')
+}
 
 @Immutable
 private sealed interface HunkSegment {
     @Immutable
     data class CodeRun(val lines: ImmutableList<DiffLine>, val startIndex: Int) : HunkSegment
+
     @Immutable
     data class ReviewThreads(val threads: ImmutableList<PullRequestReviewThread>) : HunkSegment
+
     @Immutable
     data class Composer(val startLine: Int?, val endLine: Int, val side: String) : HunkSegment
 }
@@ -1598,13 +1602,14 @@ private fun SplitCodeRun(
                     highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected = row.left != null && isDiffLineHighlighted(
-                        line = row.left,
-                        composerRange = composerRange,
-                        composerSide = composerSide,
-                        rangeAnchorLine = rangeAnchorLine,
-                        rangeAnchorSide = rangeAnchorSide,
-                    ),
+                    isSelected = row.left != null &&
+                        isDiffLineHighlighted(
+                            line = row.left,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
+                        ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
@@ -1616,13 +1621,14 @@ private fun SplitCodeRun(
                     highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected = row.right != null && isDiffLineHighlighted(
-                        line = row.right,
-                        composerRange = composerRange,
-                        composerSide = composerSide,
-                        rangeAnchorLine = rangeAnchorLine,
-                        rangeAnchorSide = rangeAnchorSide,
-                    ),
+                    isSelected = row.right != null &&
+                        isDiffLineHighlighted(
+                            line = row.right,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
+                        ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
@@ -1709,10 +1715,7 @@ private fun SplitHalfCell(
     }
 }
 
-private fun pairLinesForSplitView(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
-): List<SplitRow> {
+private fun pairLinesForSplitView(lines: List<DiffLine>, highlightedLines: List<AnnotatedString>): List<SplitRow> {
     val emptyText = AnnotatedString("")
     fun highlightedAt(index: Int): AnnotatedString =
         highlightedLines.getOrElse(index) { AnnotatedString(lines[index].content.replace("\t", "    ")) }
@@ -2451,7 +2454,8 @@ private fun FileTreeBottomSheet(
                                 } else {
                                     LitHubIcons.RadioButtonUnchecked
                                 },
-                                contentDescription = stringResource(if (file.isViewed) R.string.pr_viewed else R.string.pr_not_viewed),
+                                contentDescription =
+                                stringResource(if (file.isViewed) R.string.pr_viewed else R.string.pr_not_viewed),
                                 tint = if (file.isViewed) {
                                     extended.emerald
                                 } else {

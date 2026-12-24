@@ -10,13 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ZenScrollChromeStateTest {
-
     @Test
     fun `onPostFling snaps directly to expanded target when reducedMotion is true`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = true,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
         state.updateHeightLimit(100f)
 
         // Collapse 30% (< 50% threshold -> should settle to 0f).
@@ -28,10 +28,11 @@ class ZenScrollChromeStateTest {
 
         // Without a MonotonicFrameClock in runBlocking, Animatable.animateTo would throw.
         // Succeeding here proves onPostFling snapped directly without running animateTo.
-        val consumedVelocity = state.nestedScrollConnection.onPostFling(
-            consumed = Velocity.Zero,
-            available = Velocity.Zero,
-        )
+        val consumedVelocity =
+            state.nestedScrollConnection.onPostFling(
+                consumed = Velocity.Zero,
+                available = Velocity.Zero,
+            )
 
         assertEquals(Velocity.Zero, consumedVelocity)
         assertEquals(0f, state.heightOffsetPx, 0.001f)
@@ -40,10 +41,11 @@ class ZenScrollChromeStateTest {
 
     @Test
     fun `onPostFling snaps directly to collapsed target when reducedMotion is true`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = true,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
         state.updateHeightLimit(100f)
 
         // Collapse 70% (>= 50% threshold -> should settle to -100f).
@@ -64,10 +66,11 @@ class ZenScrollChromeStateTest {
 
     @Test
     fun `updateReducedMotion dynamically enables direct snap on postFling`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = false,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = false,
+            )
         state.updateHeightLimit(120f)
         state.nestedScrollConnection.onPreScroll(
             available = Offset(0f, -80f),
@@ -85,12 +88,13 @@ class ZenScrollChromeStateTest {
         assertEquals(-120f, state.heightOffsetPx, 0.001f)
     }
 
-@Test
+    @Test
     fun `reduced motion postFling snaps directly to expanded when less than half collapsed`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = true,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
         state.updateHeightLimit(100f)
 
         // Collapse 30px (< 50%)
@@ -109,10 +113,11 @@ class ZenScrollChromeStateTest {
 
     @Test
     fun `reduced motion postFling snaps directly to hidden when half or more collapsed`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = true,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
         state.updateHeightLimit(100f)
 
         // Collapse 60px (>= 50%)
@@ -131,10 +136,11 @@ class ZenScrollChromeStateTest {
 
     @Test
     fun `updateReducedMotion enables direct snapping on subsequent postFling`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = true,
-            initialReducedMotion = false,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = false,
+            )
         state.updateHeightLimit(120f)
         state.updateReducedMotion(true)
         assertTrue(state.reducedMotion)
@@ -149,10 +155,11 @@ class ZenScrollChromeStateTest {
 
     @Test
     fun `postFling is a no-op when disabled or already settled`() = runBlocking {
-        val state = ZenScrollChromeState(
-            initialEnabled = false,
-            initialReducedMotion = true,
-        )
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = false,
+                initialReducedMotion = true,
+            )
         state.updateHeightLimit(100f)
         state.nestedScrollConnection.onPostFling(Velocity.Zero, Velocity.Zero)
         assertEquals(0f, state.heightOffsetPx, 0.001f)

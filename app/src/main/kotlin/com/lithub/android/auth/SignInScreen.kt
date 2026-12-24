@@ -97,12 +97,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -117,11 +117,7 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
-private data class SignInStageState(
-    val authState: AuthState,
-    val isSubmitting: Boolean,
-    val errorMessage: String?,
-)
+private data class SignInStageState(val authState: AuthState, val isSubmitting: Boolean, val errorMessage: String?)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -198,385 +194,242 @@ fun SignInScreen(
         },
         modifier = modifier,
     ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .systemBarsPadding(),
-    ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding(),
+                .background(MaterialTheme.colorScheme.background)
+                .systemBarsPadding(),
         ) {
-            if (isAddingAccount) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = {
-                            viewModel.cancelDeviceFlow()
-                            viewModel.clearError()
-                            onCancelAddAccount()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = stringResource(R.string.common_cancel),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.signin_add_account),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
-            }
-            BoxWithConstraints(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .imePadding(),
             ) {
-                val minScrollHeight = maxHeight
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .heightIn(min = minScrollHeight)
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Column(
-                        modifier = Modifier.widthIn(max = 380.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                if (isAddingAccount) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                LitHubMark()
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = "LitHub",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = stringResource(R.string.signin_tagline),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(36.dp))
-
-                AnimatedContent(
-                    targetState = SignInStageState(
-                        authState = uiState.authState,
-                        isSubmitting = uiState.isSubmitting,
-                        errorMessage = authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
-                    ),
-                    transitionSpec = {
-                        LitHubMotion.skeletonToContentTransform()
-                    },
-                    contentKey = { stage ->
-                        when {
-                            stage.authState is AuthState.AwaitingDeviceApproval -> "device"
-                            stage.isSubmitting ||
-                                stage.authState == AuthState.RequestingCode ||
-                                stage.authState == AuthState.SigningIn ||
-                                (!isAddingAccount && stage.authState is AuthState.SignedIn) -> "loading"
-                            else -> "idle"
-                        }
-                    },
-                    label = "sign-in-state",
-                ) { stage ->
-                    val authState = stage.authState
-                    when {
-                        authState is AuthState.AwaitingDeviceApproval -> {
-                            DeviceApprovalCard(
-                                state = authState,
-                                onCopyCode = {
-                                    copyToClipboard(context, authState.userCode)
-                                },
-                                onOpenGitHub = {
-                                    if (!launchUrlInCustomTabs(context, authState.verificationUri)) {
-                                        viewModel.showMessage(noBrowserMessage)
-                                    }
-                                },
-                                onCancel = viewModel::cancelDeviceFlow,
+                        IconButton(
+                            onClick = {
+                                viewModel.cancelDeviceFlow()
+                                viewModel.clearError()
+                                onCancelAddAccount()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription = stringResource(R.string.common_cancel),
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
+                        Text(
+                            text = stringResource(R.string.signin_add_account),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    val minScrollHeight = maxHeight
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .heightIn(min = minScrollHeight)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                        stage.isSubmitting ||
-                            authState == AuthState.RequestingCode ||
-                            authState == AuthState.SigningIn ||
-                            (!isAddingAccount && authState is AuthState.SignedIn) -> {
-                            val label = if (authState == AuthState.RequestingCode) {
-                                stringResource(R.string.signin_connecting)
-                            } else {
-                                stringResource(R.string.signin_signing_in)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        Column(
+                            modifier = Modifier.widthIn(max = 380.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            LitHubMark()
 
-                        else -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                val errorBannerMessage = stage.errorMessage
-                                if (!errorBannerMessage.isNullOrBlank()) {
-                                    val extended = LitHubTheme.extendedColors
-                                    val typedError = (authState as? AuthState.Error)?.error
-                                    val isSessionExpired = typedError == GitHubError.SessionExpired ||
-                                        errorBannerMessage.contains("expired", ignoreCase = true) ||
-                                        errorBannerMessage.contains("session", ignoreCase = true) ||
-                                        errorBannerMessage.contains("sign in again", ignoreCase = true) ||
-                                        errorBannerMessage.contains("401", ignoreCase = true)
-                                    val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
-                                    val bannerAccent = if (isSessionExpired) extended.amber else MaterialTheme.colorScheme.error
-                                    val bannerBg = if (isSessionExpired) {
-                                        extended.amberContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                            Spacer(modifier = Modifier.height(20.dp))
+
+                            Text(
+                                text = "LitHub",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = stringResource(R.string.signin_tagline),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+
+                            Spacer(modifier = Modifier.height(36.dp))
+
+                            AnimatedContent(
+                                targetState = SignInStageState(
+                                    authState = uiState.authState,
+                                    isSubmitting = uiState.isSubmitting,
+                                    errorMessage =
+                                    authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
+                                ),
+                                transitionSpec = {
+                                    LitHubMotion.skeletonToContentTransform()
+                                },
+                                contentKey = { stage ->
+                                    when {
+                                        stage.authState is AuthState.AwaitingDeviceApproval -> "device"
+                                        stage.isSubmitting ||
+                                            stage.authState == AuthState.RequestingCode ||
+                                            stage.authState == AuthState.SigningIn ||
+                                            (!isAddingAccount && stage.authState is AuthState.SignedIn) -> "loading"
+                                        else -> "idle"
                                     }
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(0.dp),
-                                        color = bannerBg,
-                                    ) {
+                                },
+                                label = "sign-in-state",
+                            ) { stage ->
+                                val authState = stage.authState
+                                when {
+                                    authState is AuthState.AwaitingDeviceApproval -> {
+                                        DeviceApprovalCard(
+                                            state = authState,
+                                            onCopyCode = {
+                                                copyToClipboard(context, authState.userCode)
+                                            },
+                                            onOpenGitHub = {
+                                                if (!launchUrlInCustomTabs(context, authState.verificationUri)) {
+                                                    viewModel.showMessage(noBrowserMessage)
+                                                }
+                                            },
+                                            onCancel = viewModel::cancelDeviceFlow,
+                                        )
+                                    }
+
+                                    stage.isSubmitting ||
+                                        authState == AuthState.RequestingCode ||
+                                        authState == AuthState.SigningIn ||
+                                        (!isAddingAccount && authState is AuthState.SignedIn) -> {
+                                        val label = if (authState == AuthState.RequestingCode) {
+                                            stringResource(R.string.signin_connecting)
+                                        } else {
+                                            stringResource(R.string.signin_signing_in)
+                                        }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                .height(48.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.ErrorOutline,
-                                                contentDescription = null,
-                                                tint = bannerAccent,
-                                                modifier = Modifier
-                                                    .padding(top = 1.dp)
-                                                    .size(18.dp),
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
                                             )
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = if (isSessionExpired) {
-                                                        stringResource(R.string.signin_session_expired)
-                                                    } else {
-                                                        stringResource(R.string.signin_needed)
-                                                    },
-                                                    style = MaterialTheme.typography.labelLarge.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Text(
-                                                    text = resolvedErrorMessage,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
+                                            Spacer(modifier = Modifier.size(12.dp))
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                     }
-                                }
 
-                                Button(
-                                    onClick = {
-                                        if (effectiveClientId.isNotBlank()) {
-                                            viewModel.startDeviceFlow()
-                                        } else {
-                                            clientIdSheetIntent = ClientIdSheetIntent.DEVICE_FLOW
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(0.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                ) {
-                                    Text(
-                                        text = "Sign in with GitHub",
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        ),
-                                    )
-                                }
-
-                                AnimatedVisibility(
-                                    visible = useEnterpriseServer,
-                                    enter = LitHubMotion.expandEnter(),
-                                    exit = LitHubMotion.collapseExit(),
-                                ) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .bringIntoViewRequester(enterpriseFormBringIntoViewRequester),
-                                        shape = RoundedCornerShape(0.dp),
-                                        color = LitHubTheme.extendedColors.cardSurface,
-                                    ) {
+                                    else -> {
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = "GitHub Enterprise Server",
-                                                    style = MaterialTheme.typography.labelLarge.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                TextButton(
-                                                    onClick = { useEnterpriseServer = false },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "Cancel",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                            val errorBannerMessage = stage.errorMessage
+                                            if (!errorBannerMessage.isNullOrBlank()) {
+                                                val extended = LitHubTheme.extendedColors
+                                                val typedError = (authState as? AuthState.Error)?.error
+                                                val isSessionExpired = typedError == GitHubError.SessionExpired ||
+                                                    errorBannerMessage.contains("expired", ignoreCase = true) ||
+                                                    errorBannerMessage.contains("session", ignoreCase = true) ||
+                                                    errorBannerMessage.contains("sign in again", ignoreCase = true) ||
+                                                    errorBannerMessage.contains("401", ignoreCase = true)
+                                                val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
+                                                val bannerAccent = if (isSessionExpired) {
+                                                    extended.amber
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
                                                 }
-                                            }
-                                            LitHubOutlinedTextField(
-                                                value = enterpriseHost,
-                                                onValueChange = { enterpriseHost = it },
-                                                label = { Text("Server host") },
-                                                placeholder = { Text("github.company.com") },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Uri,
-                                                    autoCorrectEnabled = false,
-                                                    imeAction = ImeAction.Next,
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = {
-                                                        enterpriseTokenFocusRequester.requestFocus()
-                                                    },
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .onFocusEvent { focusState ->
-                                                        enterpriseHostFocused = focusState.isFocused
-                                                        if (focusState.isFocused) {
-                                                            coroutineScope.launch {
-                                                                enterpriseFormBringIntoViewRequester.bringIntoView()
-                                                            }
-                                                        }
-                                                    },
-                                            )
-                                            LitHubOutlinedTextField(
-                                                value = enterpriseToken,
-                                                onValueChange = { enterpriseToken = it },
-                                                label = { Text("Personal Access Token") },
-                                                placeholder = { Text("ghp_... or github_pat_...") },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Password,
-                                                    autoCorrectEnabled = false,
-                                                    imeAction = ImeAction.Done,
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onDone = {
-                                                        focusManager.clearFocus()
-                                                        if (enterpriseHost.isNotBlank() && enterpriseToken.isNotBlank()) {
-                                                            viewModel.signInWithEnterprisePat(
-                                                                host = enterpriseHost.trim(),
-                                                                token = enterpriseToken.trim(),
+                                                val bannerBg = if (isSessionExpired) {
+                                                    extended.amberContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                                }
+                                                Surface(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(0.dp),
+                                                    color = bannerBg,
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.Top,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = LitHubIcons.ErrorOutline,
+                                                            contentDescription = null,
+                                                            tint = bannerAccent,
+                                                            modifier = Modifier
+                                                                .padding(top = 1.dp)
+                                                                .size(18.dp),
+                                                        )
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = if (isSessionExpired) {
+                                                                    stringResource(R.string.signin_session_expired)
+                                                                } else {
+                                                                    stringResource(R.string.signin_needed)
+                                                                },
+                                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                            )
+                                                            Text(
+                                                                text = resolvedErrorMessage,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             )
                                                         }
-                                                    },
-                                                ),
-                                                visualTransformation = if (enterpriseTokenVisible) {
-                                                    VisualTransformation.None
-                                                } else {
-                                                    PasswordVisualTransformation()
-                                                },
-                                                trailingIcon = {
-                                                    IconButton(onClick = { enterpriseTokenVisible = !enterpriseTokenVisible }) {
-                                                        Icon(
-                                                            imageVector = if (enterpriseTokenVisible) {
-                                                                LitHubIcons.VisibilityOff
-                                                            } else {
-                                                                LitHubIcons.Visibility
-                                                            },
-                                                            contentDescription = if (enterpriseTokenVisible) {
-                                                                "Hide token"
-                                                            } else {
-                                                                "Show token"
-                                                            },
-                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Button(
+                                                onClick = {
+                                                    if (effectiveClientId.isNotBlank()) {
+                                                        viewModel.startDeviceFlow()
+                                                    } else {
+                                                        clientIdSheetIntent = ClientIdSheetIntent.DEVICE_FLOW
                                                     }
                                                 },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .focusRequester(enterpriseTokenFocusRequester)
-                                                    .onFocusEvent { focusState ->
-                                                        enterpriseTokenFocused = focusState.isFocused
-                                                        if (focusState.isFocused) {
-                                                            coroutineScope.launch {
-                                                                enterpriseFormBringIntoViewRequester.bringIntoView()
-                                                            }
-                                                        }
-                                                    },
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    viewModel.signInWithEnterprisePat(
-                                                        host = enterpriseHost.trim(),
-                                                        token = enterpriseToken.trim(),
-                                                    )
-                                                },
-                                                enabled = enterpriseHost.isNotBlank() && enterpriseToken.isNotBlank(),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(44.dp),
+                                                    .height(48.dp),
                                                 shape = RoundedCornerShape(0.dp),
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -584,43 +437,206 @@ fun SignInScreen(
                                                 ),
                                             ) {
                                                 Text(
-                                                    text = "Sign in to Enterprise",
+                                                    text = "Sign in with GitHub",
                                                     style = MaterialTheme.typography.titleSmall.copy(
                                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                                     ),
                                                 )
+                                            }
+
+                                            AnimatedVisibility(
+                                                visible = useEnterpriseServer,
+                                                enter = LitHubMotion.expandEnter(),
+                                                exit = LitHubMotion.collapseExit(),
+                                            ) {
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .bringIntoViewRequester(enterpriseFormBringIntoViewRequester),
+                                                    shape = RoundedCornerShape(0.dp),
+                                                    color = LitHubTheme.extendedColors.cardSurface,
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(14.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Text(
+                                                                text = "GitHub Enterprise Server",
+                                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                            )
+                                                            TextButton(
+                                                                onClick = { useEnterpriseServer = false },
+                                                                contentPadding =
+                                                                PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                            ) {
+                                                                Text(
+                                                                    text = "Cancel",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
+                                                        }
+                                                        LitHubOutlinedTextField(
+                                                            value = enterpriseHost,
+                                                            onValueChange = { enterpriseHost = it },
+                                                            label = { Text("Server host") },
+                                                            placeholder = { Text("github.company.com") },
+                                                            singleLine = true,
+                                                            keyboardOptions = KeyboardOptions(
+                                                                keyboardType = KeyboardType.Uri,
+                                                                autoCorrectEnabled = false,
+                                                                imeAction = ImeAction.Next,
+                                                            ),
+                                                            keyboardActions = KeyboardActions(
+                                                                onNext = {
+                                                                    enterpriseTokenFocusRequester.requestFocus()
+                                                                },
+                                                            ),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .onFocusEvent { focusState ->
+                                                                    enterpriseHostFocused = focusState.isFocused
+                                                                    if (focusState.isFocused) {
+                                                                        coroutineScope.launch {
+                                                                            enterpriseFormBringIntoViewRequester
+                                                                                .bringIntoView()
+                                                                        }
+                                                                    }
+                                                                },
+                                                        )
+                                                        LitHubOutlinedTextField(
+                                                            value = enterpriseToken,
+                                                            onValueChange = { enterpriseToken = it },
+                                                            label = { Text("Personal Access Token") },
+                                                            placeholder = { Text("ghp_... or github_pat_...") },
+                                                            singleLine = true,
+                                                            keyboardOptions = KeyboardOptions(
+                                                                keyboardType = KeyboardType.Password,
+                                                                autoCorrectEnabled = false,
+                                                                imeAction = ImeAction.Done,
+                                                            ),
+                                                            keyboardActions = KeyboardActions(
+                                                                onDone = {
+                                                                    focusManager.clearFocus()
+                                                                    if (enterpriseHost.isNotBlank() &&
+                                                                        enterpriseToken.isNotBlank()
+                                                                    ) {
+                                                                        viewModel.signInWithEnterprisePat(
+                                                                            host = enterpriseHost.trim(),
+                                                                            token = enterpriseToken.trim(),
+                                                                        )
+                                                                    }
+                                                                },
+                                                            ),
+                                                            visualTransformation = if (enterpriseTokenVisible) {
+                                                                VisualTransformation.None
+                                                            } else {
+                                                                PasswordVisualTransformation()
+                                                            },
+                                                            trailingIcon = {
+                                                                IconButton(
+                                                                    onClick =
+                                                                    {
+                                                                        enterpriseTokenVisible =
+                                                                            !enterpriseTokenVisible
+                                                                    },
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = if (enterpriseTokenVisible) {
+                                                                            LitHubIcons.VisibilityOff
+                                                                        } else {
+                                                                            LitHubIcons.Visibility
+                                                                        },
+                                                                        contentDescription =
+                                                                        if (enterpriseTokenVisible) {
+                                                                            "Hide token"
+                                                                        } else {
+                                                                            "Show token"
+                                                                        },
+                                                                    )
+                                                                }
+                                                            },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .focusRequester(enterpriseTokenFocusRequester)
+                                                                .onFocusEvent { focusState ->
+                                                                    enterpriseTokenFocused = focusState.isFocused
+                                                                    if (focusState.isFocused) {
+                                                                        coroutineScope.launch {
+                                                                            enterpriseFormBringIntoViewRequester
+                                                                                .bringIntoView()
+                                                                        }
+                                                                    }
+                                                                },
+                                                        )
+                                                        Button(
+                                                            onClick = {
+                                                                viewModel.signInWithEnterprisePat(
+                                                                    host = enterpriseHost.trim(),
+                                                                    token = enterpriseToken.trim(),
+                                                                )
+                                                            },
+                                                            enabled =
+                                                            enterpriseHost.isNotBlank() &&
+                                                                enterpriseToken.isNotBlank(),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(44.dp),
+                                                            shape = RoundedCornerShape(0.dp),
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                            ),
+                                                        ) {
+                                                            Text(
+                                                                text = "Sign in to Enterprise",
+                                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                                    platformStyle =
+                                                                    PlatformTextStyle(includeFontPadding = false),
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                    }
 
-                    TextButton(
-                        onClick = { showMoreOptionsSheet = true },
-                        shape = RoundedCornerShape(0.dp),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
-                    ) {
-                        Text(
-                            text = "More options",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        TextButton(
+                            onClick = { showMoreOptionsSheet = true },
+                            shape = RoundedCornerShape(0.dp),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
+                        ) {
+                            Text(
+                                text = "More options",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        LitHubSnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .imePadding(),
-        )
-    }
+            LitHubSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding(),
+            )
+        }
     }
 
     if (showMoreOptionsSheet) {
@@ -859,8 +875,20 @@ private fun DeviceApprovalCard(
                 AnimatedContent(
                     targetState = copied,
                     transitionSpec = {
-                        (fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(initialScale = 0.85f, animationSpec = LitHubMotion.FastFloatSpatialSpec)) togetherWith
-                            (fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(targetScale = 0.85f, animationSpec = LitHubMotion.FastFloatSpatialSpec))
+                        (
+                            fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
+                                initialScale =
+                                0.85f,
+                                animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                            )
+                            ) togetherWith
+                            (
+                                fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
+                                    targetScale =
+                                    0.85f,
+                                    animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                                )
+                                )
                     },
                     label = "copy-button-content",
                 ) { isCopied ->
@@ -991,11 +1019,7 @@ private fun MoreSignInOptionsSheet(
 }
 
 @Composable
-private fun OptionRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit,
-) {
+private fun OptionRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1038,7 +1062,8 @@ private fun ClientIdDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub Settings → Developer settings → OAuth Apps.",
+                    text = "A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub " +
+                        "Settings → Developer settings → OAuth Apps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1091,10 +1116,7 @@ private fun ClientIdDialog(
 }
 
 @Composable
-private fun PersonalAccessTokenDialog(
-    onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit,
-) {
+private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var token by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
 

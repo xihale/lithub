@@ -2,14 +2,12 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,14 +22,12 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -55,14 +50,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMotion
-import com.lithub.android.core.designsystem.theme.LitHubPillShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -184,11 +176,7 @@ fun LitHubCommentLoadingCard(
  * Compact grouped error card matching [LitHubCommentEmptyCard] with a coral retry action.
  */
 @Composable
-fun LitHubCommentErrorCard(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun LitHubCommentErrorCard(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = modifier
@@ -355,7 +343,8 @@ fun LitHubCommentComposerBar(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
-                            color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            color =
+                            if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
@@ -368,7 +357,8 @@ fun LitHubCommentComposerBar(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
-                            color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            color =
+                            if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }

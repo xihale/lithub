@@ -54,9 +54,8 @@ object LitHubSyntaxHighlighter {
         0.75f,
         true,
     ) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?,
-        ): Boolean = size > MAX_CACHE_ENTRIES
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?): Boolean =
+            size > MAX_CACHE_ENTRIES
     }
 
     /**
@@ -265,8 +264,7 @@ object LitHubSyntaxHighlighter {
      * Returns true when [language] is highlighted by a built-in custom tokenizer
      * rather than `dev.snipme.highlights.Highlights` (e.g. Typst).
      */
-    fun usesCustomHighlighter(language: String?): Boolean =
-        inferLanguage(language) == "typst"
+    fun usesCustomHighlighter(language: String?): Boolean = inferLanguage(language) == "typst"
 
     /**
      * Highlights [code] line-by-line using [Highlights] (or a built-in tokenizer
@@ -472,7 +470,14 @@ object LitHubSyntaxHighlighter {
     )
 
     private val TYPST_UNITS: Set<String> = setOf(
-        "pt", "mm", "cm", "in", "em", "fr", "deg", "rad",
+        "pt",
+        "mm",
+        "cm",
+        "in",
+        "em",
+        "fr",
+        "deg",
+        "rad",
     )
 
     private fun highlightTypst(code: String, theme: SyntaxTheme): List<CodeHighlight> {

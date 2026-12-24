@@ -21,7 +21,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class UserPreferencesZenModeTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -29,15 +28,18 @@ class UserPreferencesZenModeTest {
         private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
     ) : TokenKeyProvider {
         override fun getExistingKey(): SecretKey = key
+
         override fun getOrCreateKey(): SecretKey = key
+
         override fun deleteKey() = Unit
     }
 
     private fun createStore(scope: CoroutineScope, fileName: String): UserPreferencesDataStore {
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { File(tempFolder.root, fileName) },
-        )
+        val dataStore =
+            PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, fileName) },
+            )
         return UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
     }
 
@@ -99,10 +101,11 @@ class UserPreferencesZenModeTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val file = File(tempFolder.root, "zen_persist.preferences_pb")
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { file },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { file },
+                )
             val crypto = TokenCrypto(TestKeyProvider())
             val store = UserPreferencesDataStore(dataStore, crypto)
 

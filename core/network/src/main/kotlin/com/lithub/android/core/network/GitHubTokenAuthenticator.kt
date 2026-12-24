@@ -17,13 +17,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class GitHubTokenAuthenticator @Inject constructor(
+class GitHubTokenAuthenticator
+@Inject
+constructor(
     private val tokenProvider: TokenProvider,
     private val unauthorizedEventBus: UnauthorizedEventBus,
     private val endpointProvider: GitHubEndpointProvider,
     private val tokenRefresherProvider: Lazy<Optional<TokenRefresher>>,
 ) : Authenticator {
-
     constructor(
         tokenProvider: TokenProvider,
         unauthorizedEventBus: UnauthorizedEventBus,
@@ -80,8 +81,9 @@ class GitHubTokenAuthenticator @Inject constructor(
             return null
         }
 
-        val refreshedToken = sanitizeBearerToken(tokenProvider.getCachedAccessToken())
-            ?: sanitizeBearerToken(runBlocking { tokenProvider.getAccessToken() })
+        val refreshedToken =
+            sanitizeBearerToken(tokenProvider.getCachedAccessToken())
+                ?: sanitizeBearerToken(runBlocking { tokenProvider.getAccessToken() })
         if (refreshedToken == null || (failedToken != null && refreshedToken == failedToken)) {
             return null
         }
@@ -89,10 +91,7 @@ class GitHubTokenAuthenticator @Inject constructor(
         return buildRetryRequestIfAllowed(request, refreshedToken)
     }
 
-    private fun refreshSingleFlight(
-        refresher: TokenRefresher,
-        failedToken: String?,
-    ): TokenRefreshResult {
+    private fun refreshSingleFlight(refresher: TokenRefresher, failedToken: String?): TokenRefreshResult {
         val key = failedToken.orEmpty()
         val newFuture = CompletableFuture<TokenRefreshResult>()
         val existing = inFlightRefreshes.putIfAbsent(key, newFuture)
@@ -105,11 +104,12 @@ class GitHubTokenAuthenticator @Inject constructor(
         }
         return try {
             val cachedAfterClaim = sanitizeBearerToken(tokenProvider.getCachedAccessToken())
-            val outcome = if (failedToken != null && cachedAfterClaim != null && cachedAfterClaim != failedToken) {
-                TokenRefreshResult.Refreshed
-            } else {
-                runBlocking { refresher.refreshOnUnauthorized(failedToken) }
-            }
+            val outcome =
+                if (failedToken != null && cachedAfterClaim != null && cachedAfterClaim != failedToken) {
+                    TokenRefreshResult.Refreshed
+                } else {
+                    runBlocking { refresher.refreshOnUnauthorized(failedToken) }
+                }
             newFuture.complete(outcome)
             outcome
         } catch (t: Throwable) {
@@ -126,7 +126,8 @@ class GitHubTokenAuthenticator @Inject constructor(
             return null
         }
         val refreshedHeader = formatBearerHeader(token) ?: return null
-        return request.newBuilder()
+        return request
+            .newBuilder()
             .header("Authorization", refreshedHeader)
             .tag(AuthRetryTag::class.java, AuthRetryTag)
             .build()
@@ -150,8 +151,10 @@ class GitHubTokenAuthenticator @Inject constructor(
         if (header.isNullOrBlank()) return null
         val trimmed = header.trim()
         return when {
-            trimmed.startsWith("Bearer ", ignoreCase = true) -> trimmed.substring(7).trim().takeIf { it.isNotEmpty() }
-            trimmed.startsWith("token ", ignoreCase = true) -> trimmed.substring(6).trim().takeIf { it.isNotEmpty() }
+            trimmed.startsWith("Bearer ", ignoreCase = true) ->
+                trimmed.substring(7).trim().takeIf { it.isNotEmpty() }
+            trimmed.startsWith("token ", ignoreCase = true) ->
+                trimmed.substring(6).trim().takeIf { it.isNotEmpty() }
             else -> null
         }
     }

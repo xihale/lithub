@@ -10,9 +10,6 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.network.DohGitHubDns
-import com.lithub.android.core.network.GitHubIpOptimizer
-import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
@@ -31,6 +28,9 @@ import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.core.model.loadStateOfSuccess
 import com.lithub.android.core.model.toFailure
 import com.lithub.android.core.model.toLoadingOrRefreshing
+import com.lithub.android.core.network.DohGitHubDns
+import com.lithub.android.core.network.GitHubIpOptimizer
+import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.notification.LitHubLiveUpdateManager
 import com.lithub.android.widget.LitHubWidgetUpdater
 import com.lithub.android.worker.DnsOptimizationScheduler
@@ -41,7 +41,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -57,9 +56,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @Immutable
@@ -121,10 +119,7 @@ data class ProfileUiState(
     val activeApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,
 )
 
-private data class LocalDataBundle(
-    val savedReplies: List<SavedReply>,
-    val pendingActionsCount: Int,
-)
+private data class LocalDataBundle(val savedReplies: List<SavedReply>, val pendingActionsCount: Int)
 
 private data class SyncStatusBundle(
     val isSyncing: Boolean,
@@ -401,9 +396,8 @@ internal interface ProfilePreferencesAdapter {
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar)
 }
 
-private class DataStoreProfilePreferencesAdapter(
-    private val userPreferences: UserPreferencesDataStore,
-) : ProfilePreferencesAdapter {
+private class DataStoreProfilePreferencesAdapter(private val userPreferences: UserPreferencesDataStore) :
+    ProfilePreferencesAdapter {
     override val cachedUserFlow: Flow<GitHubUser?> get() = userPreferences.cachedUserFlow
     override val accounts: StateFlow<List<StoredAccount>> get() = userPreferences.accounts
     override val activeAccountLogin: StateFlow<String?> get() = userPreferences.activeAccountLogin
@@ -581,7 +575,9 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     private val metaBundleFlow = combine(
         repository.observeAllRepos(),
         repository.observeActivePullRequests(),
-        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
+        repository.observeNotifications().map { list ->
+            list.count { it.isUnread && !it.isDone }
+        }.distinctUntilChanged(),
     ) { allRepos, prs, unread ->
         ProfileMetaBundle(
             cachedRepoCount = allRepos.size,
@@ -710,16 +706,16 @@ class ProfileViewModel @VisibleForTesting internal constructor(
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
-        scope = scope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ProfileUiState(
-            authState = authRepository.authState.value,
-            signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
-            accounts = prefsAdapter.accounts.value,
-            activeAccountLogin = prefsAdapter.activeAccountLogin.value,
-            activeAccountKey = prefsAdapter.activeAccountKey.value,
-        ),
-    )
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ProfileUiState(
+                authState = authRepository.authState.value,
+                signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
+                accounts = prefsAdapter.accounts.value,
+                activeAccountLogin = prefsAdapter.activeAccountLogin.value,
+                activeAccountKey = prefsAdapter.activeAccountKey.value,
+            ),
+        )
 
     fun setThemeMode(mode: ThemeMode) {
         scope.launch {

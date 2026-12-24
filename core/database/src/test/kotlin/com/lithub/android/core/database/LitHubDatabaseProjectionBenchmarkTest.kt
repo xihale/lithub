@@ -20,7 +20,6 @@ import kotlin.system.measureNanoTime
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class LitHubDatabaseProjectionBenchmarkTest {
-
     private lateinit var database: LitHubDatabase
     private lateinit var repoDao: RepoDao
     private lateinit var homeCacheDao: HomeCacheDao
@@ -28,9 +27,11 @@ class LitHubDatabaseProjectionBenchmarkTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database =
+            Room
+                .inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
         repoDao = database.repoDao()
         homeCacheDao = database.homeCacheDao()
     }
@@ -45,50 +46,52 @@ class LitHubDatabaseProjectionBenchmarkTest {
         val repoReadme = "# Repository README\n" + "R".repeat(30 * 1024)
         val prBody = "## Pull Request Description\n" + "B".repeat(15 * 1024)
 
-        val repos = List(50) { index ->
-            RepoEntity(
-                id = "repo-$index",
-                owner = "xihale",
-                name = "lithub-$index",
-                description = "Repository description $index",
-                primaryLanguage = "Kotlin",
-                languageColorHex = 0xFFA97BFFL,
-                starsCount = 1_000 - index,
-                forksCount = 100 + index,
-                openIssuesCount = 10 + index,
-                openPrsCount = 2,
-                defaultBranch = "main",
-                isStarred = index % 2 == 0,
-                isPinned = index < 5,
-                isPrivate = false,
-                updatedAtRelative = "2h ago",
-                readmePreview = repoReadme,
-            )
-        }
-        val prs = List(20) { index ->
-            ActivePrEntity(
-                id = "pr-$index",
-                repoFullName = "xihale/lithub-$index",
-                number = 100 + index,
-                title = "Optimize projection #$index",
-                body = prBody,
-                authorLogin = "octocat",
-                authorAvatarUrl = "https://example.com/avatar.png",
-                state = "OPEN",
-                sourceBranch = "feat/proj-$index",
-                targetBranch = "main",
-                createdAtRelative = "1h ago",
-                additions = 120,
-                deletions = 40,
-                changedFilesCount = 6,
-                checksPassed = 4,
-                checksTotal = 4,
-                checksStatus = "SUCCESS",
-                labelsJoined = "perf\u001Fdatabase",
-                isDraft = false,
-                orderIndex = index,
-            )
-        }
+        val repos =
+            List(50) { index ->
+                RepoEntity(
+                    id = "repo-$index",
+                    owner = "xihale",
+                    name = "lithub-$index",
+                    description = "Repository description $index",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 1_000 - index,
+                    forksCount = 100 + index,
+                    openIssuesCount = 10 + index,
+                    openPrsCount = 2,
+                    defaultBranch = "main",
+                    isStarred = index % 2 == 0,
+                    isPinned = index < 5,
+                    isPrivate = false,
+                    updatedAtRelative = "2h ago",
+                    readmePreview = repoReadme,
+                )
+            }
+        val prs =
+            List(20) { index ->
+                ActivePrEntity(
+                    id = "pr-$index",
+                    repoFullName = "xihale/lithub-$index",
+                    number = 100 + index,
+                    title = "Optimize projection #$index",
+                    body = prBody,
+                    authorLogin = "octocat",
+                    authorAvatarUrl = "https://example.com/avatar.png",
+                    state = "OPEN",
+                    sourceBranch = "feat/proj-$index",
+                    targetBranch = "main",
+                    createdAtRelative = "1h ago",
+                    additions = 120,
+                    deletions = 40,
+                    changedFilesCount = 6,
+                    checksPassed = 4,
+                    checksTotal = 4,
+                    checksStatus = "SUCCESS",
+                    labelsJoined = "perf\u001Fdatabase",
+                    isDraft = false,
+                    orderIndex = index,
+                )
+            }
 
         repoDao.replaceAll(repos)
         homeCacheDao.replaceActivePrs(prs)
@@ -127,33 +130,37 @@ class LitHubDatabaseProjectionBenchmarkTest {
 
         // Measure raw SQLite cursor byte volume for projection vs SELECT *.
         val db = database.openHelper.readableDatabase
-        val fullRepoBytes = measureCursorPayloadBytes(
-            db,
-            "SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC",
-        )
-        val projectedRepoBytes = measureCursorPayloadBytes(
-            db,
-            """
-            SELECT id, owner, name, description, primaryLanguage, languageColorHex,
-                   starsCount, forksCount, openIssuesCount, openPrsCount, defaultBranch,
-                   isStarred, isPinned, isPrivate, updatedAtRelative
-            FROM repos ORDER BY isPinned DESC, starsCount DESC
-            """.trimIndent(),
-        )
-        val fullPrBytes = measureCursorPayloadBytes(
-            db,
-            "SELECT * FROM active_pull_requests ORDER BY orderIndex ASC",
-        )
-        val projectedPrBytes = measureCursorPayloadBytes(
-            db,
-            """
-            SELECT id, repoFullName, number, title, authorLogin, authorAvatarUrl,
-                   state, sourceBranch, targetBranch, createdAtRelative, additions,
-                   deletions, changedFilesCount, checksPassed, checksTotal,
-                   checksStatus, labelsJoined, isDraft, orderIndex
-            FROM active_pull_requests ORDER BY orderIndex ASC
-            """.trimIndent(),
-        )
+        val fullRepoBytes =
+            measureCursorPayloadBytes(
+                db,
+                "SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC",
+            )
+        val projectedRepoBytes =
+            measureCursorPayloadBytes(
+                db,
+                """
+                    SELECT id, owner, name, description, primaryLanguage, languageColorHex,
+                           starsCount, forksCount, openIssuesCount, openPrsCount, defaultBranch,
+                           isStarred, isPinned, isPrivate, updatedAtRelative
+                    FROM repos ORDER BY isPinned DESC, starsCount DESC
+                """.trimIndent(),
+            )
+        val fullPrBytes =
+            measureCursorPayloadBytes(
+                db,
+                "SELECT * FROM active_pull_requests ORDER BY orderIndex ASC",
+            )
+        val projectedPrBytes =
+            measureCursorPayloadBytes(
+                db,
+                """
+                    SELECT id, repoFullName, number, title, authorLogin, authorAvatarUrl,
+                           state, sourceBranch, targetBranch, createdAtRelative, additions,
+                           deletions, changedFilesCount, checksPassed, checksTotal,
+                           checksStatus, labelsJoined, isDraft, orderIndex
+                    FROM active_pull_requests ORDER BY orderIndex ASC
+                """.trimIndent(),
+            )
 
         assertTrue(
             "Expected projected repos cursor bytes ($projectedRepoBytes) << full SELECT * ($fullRepoBytes)",
@@ -173,18 +180,22 @@ class LitHubDatabaseProjectionBenchmarkTest {
         }
 
         val iterations = 25
-        val fullRepoNs = measureNanoTime {
-            repeat(iterations) { repoDao.observeAll().first() }
-        }
-        val projectedRepoNs = measureNanoTime {
-            repeat(iterations) { repoDao.observeAllSummaries().first() }
-        }
-        val fullPrNs = measureNanoTime {
-            repeat(iterations) { homeCacheDao.observeActivePrs().first() }
-        }
-        val projectedPrNs = measureNanoTime {
-            repeat(iterations) { homeCacheDao.observeActivePrSummaries().first() }
-        }
+        val fullRepoNs =
+            measureNanoTime {
+                repeat(iterations) { repoDao.observeAll().first() }
+            }
+        val projectedRepoNs =
+            measureNanoTime {
+                repeat(iterations) { repoDao.observeAllSummaries().first() }
+            }
+        val fullPrNs =
+            measureNanoTime {
+                repeat(iterations) { homeCacheDao.observeActivePrs().first() }
+            }
+        val projectedPrNs =
+            measureNanoTime {
+                repeat(iterations) { homeCacheDao.observeActivePrSummaries().first() }
+            }
 
         println(
             "Room projection benchmark ($iterations iterations): " +
@@ -199,29 +210,33 @@ class LitHubDatabaseProjectionBenchmarkTest {
             projectedRepoNs < fullRepoNs,
         )
         assertTrue(
-            "Expected observeActivePrSummaries (${projectedPrNs}ns) to run faster than observeActivePrs (${fullPrNs}ns)",
+            "Expected observeActivePrSummaries (${projectedPrNs}ns) to run faster than observeActivePrs " +
+                "(${fullPrNs}ns)",
             projectedPrNs < fullPrNs,
         )
     }
 
-    private fun measureCursorPayloadBytes(
-        db: androidx.sqlite.db.SupportSQLiteDatabase,
-        sql: String,
-    ): Long {
+    private fun measureCursorPayloadBytes(db: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): Long {
         var totalBytes = 0L
         db.query(sql).use { cursor ->
             val columnCount = cursor.columnCount
             while (cursor.moveToNext()) {
                 for (i in 0 until columnCount) {
-                    totalBytes += when (cursor.getType(i)) {
-                        android.database.Cursor.FIELD_TYPE_STRING ->
-                            cursor.getString(i)?.toByteArray(Charsets.UTF_8)?.size?.toLong() ?: 0L
-                        android.database.Cursor.FIELD_TYPE_BLOB ->
-                            cursor.getBlob(i)?.size?.toLong() ?: 0L
-                        android.database.Cursor.FIELD_TYPE_INTEGER,
-                        android.database.Cursor.FIELD_TYPE_FLOAT -> 8L
-                        else -> 0L
-                    }
+                    totalBytes +=
+                        when (cursor.getType(i)) {
+                            android.database.Cursor.FIELD_TYPE_STRING ->
+                                cursor
+                                    .getString(i)
+                                    ?.toByteArray(Charsets.UTF_8)
+                                    ?.size
+                                    ?.toLong() ?: 0L
+                            android.database.Cursor.FIELD_TYPE_BLOB ->
+                                cursor.getBlob(i)?.size?.toLong() ?: 0L
+                            android.database.Cursor.FIELD_TYPE_INTEGER,
+                            android.database.Cursor.FIELD_TYPE_FLOAT,
+                            -> 8L
+                            else -> 0L
+                        }
                 }
             }
         }

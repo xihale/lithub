@@ -46,16 +46,21 @@ class Phase1WaveAContractTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
-        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
-            state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = state.map { list ->
+            list.map { it.toSummaryProjection() }
+        }
         override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
         override suspend fun toggleStar(repoId: String) = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
@@ -102,15 +107,18 @@ class Phase1WaveAContractTest {
             state.value = state.value.map { it.copy(isUnread = false) }
         }
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemorySearchHistoryDao : SearchHistoryDao {
         private var nextId = 1L
         private val state = MutableStateFlow<List<SearchHistoryEntity>>(emptyList())
 
-        override fun observeRecent(limit: Int): Flow<List<SearchHistoryEntity>> =
-            state.map { list -> list.sortedByDescending { it.updatedAtMs }.take(limit) }
+        override fun observeRecent(limit: Int): Flow<List<SearchHistoryEntity>> = state.map { list ->
+            list.sortedByDescending { it.updatedAtMs }.take(limit)
+        }
 
         override suspend fun upsert(entry: SearchHistoryEntity): Long {
             val assignedId = if (entry.id > 0L) entry.id else nextId++
@@ -137,12 +145,16 @@ class Phase1WaveAContractTest {
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) { this.token = token }
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
         override suspend fun setCachedUser(user: GitHubUser?) = Unit
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() { token = null }
+        override suspend fun clearAuthSession() {
+            token = null
+        }
     }
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =

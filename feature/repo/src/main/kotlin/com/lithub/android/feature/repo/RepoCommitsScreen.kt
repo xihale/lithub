@@ -1,16 +1,8 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.GitHubError
-
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,14 +27,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,14 +78,14 @@ import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
@@ -111,6 +99,7 @@ import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.GitHubError
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -212,7 +201,11 @@ internal fun RepoCommitsScreen(
                             IconButton(onClick = handleBack) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = if (selectedSha != null && !isDirectCommitDetail && state.returnSubpage == null) {
+                                    contentDescription =
+                                    if (selectedSha != null &&
+                                        !isDirectCommitDetail &&
+                                        state.returnSubpage == null
+                                    ) {
                                         "Back to commits"
                                     } else {
                                         "Back"
@@ -234,7 +227,12 @@ internal fun RepoCommitsScreen(
                                     val detail = state.commitDetail
                                     if (detail != null) {
                                         Text(
-                                            text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
+                                            text = buildString {
+                                                append(detail.files.size)
+                                                append(' ')
+                                                append(if (detail.files.size == 1) "file" else "files")
+                                                append(" changed")
+                                            },
                                             style = LitHubMetaTextStyle,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -852,12 +850,7 @@ private fun CommitDiffFileHeader(diffFile: DiffFile) {
 }
 
 @Composable
-private fun CommitDiffHunkBlock(
-    hunk: DiffHunk,
-    inferredLanguage: String,
-    isDark: Boolean,
-    codeTheme: CodeTheme,
-) {
+private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark: Boolean, codeTheme: CodeTheme) {
     val extended = LitHubTheme.extendedColors
     var showAllLines by remember(hunk) { mutableStateOf(false) }
     val hasMoreLines = !showAllLines && hunk.lines.size > DIFF_HUNK_INITIAL_MAX_LINES
@@ -1041,7 +1034,6 @@ private fun CommitDiffHunkBlock(
     }
 }
 
-
 @Composable
 private fun CommitCommentRow(
     comment: CommitCommentItem,
@@ -1059,86 +1051,86 @@ private fun CommitCommentRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = comment.authorAvatarUrl,
-                    fallbackName = author,
-                    size = 26.dp,
-                    onClick = if (comment.authorLogin.isNotBlank()) {
-                        { onUserClick(comment.authorLogin) }
-                    } else {
-                        null
-                    },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = comment.authorAvatarUrl,
+                fallbackName = author,
+                size = 26.dp,
+                onClick = if (comment.authorLogin.isNotBlank()) {
+                    { onUserClick(comment.authorLogin) }
+                } else {
+                    null
+                },
+            )
+            Text(
+                text = author,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (comment.authorLogin.isNotBlank()) {
+                            Modifier.clickable { onUserClick(comment.authorLogin) }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+            if (relativeTime.isNotBlank()) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
                 )
                 Text(
-                    text = author,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = relativeTime,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        if (!comment.path.isNullOrBlank()) {
+            val commentLine = comment.line
+            val locationLabel = buildString {
+                append(comment.path)
+                if (commentLine != null && commentLine > 0) {
+                    append(":L$commentLine")
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Code,
+                    contentDescription = null,
+                    tint = extended.textTertiary,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    text = locationLabel,
+                    style = LitHubMonoMetaTextStyle,
+                    color = extended.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(
-                            if (comment.authorLogin.isNotBlank()) {
-                                Modifier.clickable { onUserClick(comment.authorLogin) }
-                            } else {
-                                Modifier
-                            },
-                        ),
                 )
-                if (relativeTime.isNotBlank()) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                    Text(
-                        text = relativeTime,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
             }
+        }
 
-            if (!comment.path.isNullOrBlank()) {
-                val commentLine = comment.line
-                val locationLabel = buildString {
-                    append(comment.path)
-                    if (commentLine != null && commentLine > 0) {
-                        append(":L$commentLine")
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Code,
-                        contentDescription = null,
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = locationLabel,
-                        style = LitHubMonoMetaTextStyle,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            LitHubMarkdown(
-                markdown = comment.body,
-                baseWebUrl = baseWebUrl,
-                onLinkClick = onLinkClick,
-                onUserClick = onUserClick,
-            )
+        LitHubMarkdown(
+            markdown = comment.body,
+            baseWebUrl = baseWebUrl,
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+        )
     }
     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 }

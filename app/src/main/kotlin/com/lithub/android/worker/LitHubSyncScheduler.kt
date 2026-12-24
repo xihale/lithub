@@ -15,37 +15,36 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class LitHubSyncScheduler @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) {
-    fun schedulePeriodicSync(
-        intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES,
-        replaceExisting: Boolean = false,
-    ) {
+class LitHubSyncScheduler
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
+    fun schedulePeriodicSync(intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES, replaceExisting: Boolean = false) {
         val clampedMinutes = intervalMinutes.toLong().coerceAtLeast(MIN_INTERVAL_MINUTES)
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
-            .build()
+        val constraints =
+            Constraints
+                .Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
 
-        val request = PeriodicWorkRequestBuilder<LitHubSyncWorker>(
-            clampedMinutes,
-            TimeUnit.MINUTES,
-        )
-            .setConstraints(constraints)
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                BACKOFF_DELAY_MINUTES,
+        val request =
+            PeriodicWorkRequestBuilder<LitHubSyncWorker>(
+                clampedMinutes,
                 TimeUnit.MINUTES,
-            )
-            .addTag(SYNC_WORK_TAG)
-            .build()
+            ).setConstraints(constraints)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    BACKOFF_DELAY_MINUTES,
+                    TimeUnit.MINUTES,
+                ).addTag(SYNC_WORK_TAG)
+                .build()
 
-        val policy = if (replaceExisting) {
-            ExistingPeriodicWorkPolicy.UPDATE
-        } else {
-            ExistingPeriodicWorkPolicy.KEEP
-        }
+        val policy =
+            if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.UPDATE
+            } else {
+                ExistingPeriodicWorkPolicy.KEEP
+            }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_SYNC_WORK_NAME,
             policy,
@@ -58,14 +57,17 @@ class LitHubSyncScheduler @Inject constructor(
     }
 
     fun triggerImmediateSync() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+        val constraints =
+            Constraints
+                .Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
 
-        val request = OneTimeWorkRequestBuilder<LitHubSyncWorker>()
-            .setConstraints(constraints)
-            .addTag(SYNC_WORK_TAG)
-            .build()
+        val request =
+            OneTimeWorkRequestBuilder<LitHubSyncWorker>()
+                .setConstraints(constraints)
+                .addTag(SYNC_WORK_TAG)
+                .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_IMMEDIATE_SYNC_WORK_NAME,

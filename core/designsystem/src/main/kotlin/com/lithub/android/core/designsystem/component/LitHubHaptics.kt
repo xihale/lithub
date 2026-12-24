@@ -17,10 +17,7 @@ import com.lithub.android.core.designsystem.theme.LocalHapticFeedbackEnabled
  * Respects [LocalHapticFeedbackEnabled] and becomes a no-op when haptic feedback is disabled.
  */
 @Immutable
-class LitHubHaptics internal constructor(
-    private val enabled: Boolean,
-    private val performHaptic: (Int) -> Unit,
-) {
+class LitHubHaptics internal constructor(private val enabled: Boolean, private val performHaptic: (Int) -> Unit) {
     constructor(
         view: View,
         enabled: Boolean = true,
@@ -35,56 +32,62 @@ class LitHubHaptics internal constructor(
     }
 
     fun confirm() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.VIRTUAL_KEY
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
         perform(constant)
     }
 
     fun reject() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.REJECT
-        } else {
-            HapticFeedbackConstants.LONG_PRESS
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
         perform(constant)
     }
 
     fun toggleOn() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            HapticFeedbackConstants.TOGGLE_ON
-        } else {
-            HapticFeedbackConstants.CLOCK_TICK
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.TOGGLE_ON
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
         perform(constant)
     }
 
     fun toggleOff() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            HapticFeedbackConstants.TOGGLE_OFF
-        } else {
-            HapticFeedbackConstants.CLOCK_TICK
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.TOGGLE_OFF
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
         perform(constant)
     }
 
     fun segmentTick() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            HapticFeedbackConstants.SEGMENT_TICK
-        } else {
-            HapticFeedbackConstants.CLOCK_TICK
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.SEGMENT_TICK
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
         perform(constant)
     }
 
     fun gestureActivate() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
-        } else {
-            HapticFeedbackConstants.VIRTUAL_KEY
-        }
+        val constant =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
         perform(constant)
     }
 }

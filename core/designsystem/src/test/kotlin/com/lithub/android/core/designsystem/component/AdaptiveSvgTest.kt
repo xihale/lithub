@@ -163,7 +163,8 @@ class AdaptiveSvgTest {
     @Test
     fun `flat monochrome dark shields-io for-the-badge SVG is preserved untouched`() {
         val badgeSvg = """
-            <svg xmlns="http://www.w3.org/2000/svg" width="226.75" height="28" role="img" aria-label="GOOGLE PLAY: DOWNLOAD">
+            <svg xmlns="http://www.w3.org/2000/svg" width="226.75" height="28"
+                 role="img" aria-label="GOOGLE PLAY: DOWNLOAD">
               <title>GOOGLE PLAY: DOWNLOAD</title>
               <g shape-rendering="crispEdges">
                 <rect width="125.75" height="28" fill="#555"/>
@@ -256,21 +257,35 @@ class AdaptiveSvgTest {
             <img src="assets/diagram-light.svg#GH-LIGHT-MODE-ONLY" alt="Light Diagram" />
         """.trimIndent()
 
-        val darkContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = true,
-        ).single() as MarkdownSection.Content).markdown
-        assertTrue(darkContent.contains("![Dark Diagram](https://raw.githubusercontent.com/org/repo/main/assets/diagram-dark.svg)"))
+        val darkContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = true,
+            ).single() as MarkdownSection.Content
+            ).markdown
+        assertTrue(
+            darkContent.contains(
+                "![Dark Diagram](https://raw.githubusercontent.com/org/repo/main/assets/" +
+                    "diagram-dark.svg)",
+            ),
+        )
         assertFalse(darkContent.contains("GH-DARK-MODE-ONLY"))
         assertFalse(darkContent.contains("diagram-light.svg"))
 
-        val lightContent = (preprocessGitHubMarkdownSections(
-            rawMarkdown = md,
-            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            isDark = false,
-        ).single() as MarkdownSection.Content).markdown
-        assertTrue(lightContent.contains("![Light Diagram](https://raw.githubusercontent.com/org/repo/main/assets/diagram-light.svg)"))
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
+            ).markdown
+        assertTrue(
+            lightContent.contains(
+                "![Light Diagram](https://raw.githubusercontent.com/org/repo/main/" +
+                    "assets/diagram-light.svg)",
+            ),
+        )
         assertFalse(lightContent.contains("GH-LIGHT-MODE-ONLY"))
         assertFalse(lightContent.contains("diagram-dark.svg"))
     }
@@ -296,7 +311,11 @@ class AdaptiveSvgTest {
               <rect width="100" height="50" fill="#ffffff"/>
             </svg>
         """.trimIndent()
-        val explicitPlan = SvgDarkModeRewriter.resolveDecodePlan(explicitLargeSvg, density, isOriginalSizeRequest = true)
+        val explicitPlan = SvgDarkModeRewriter.resolveDecodePlan(
+            explicitLargeSvg,
+            density,
+            isOriginalSizeRequest = true,
+        )
         assertFalse(explicitPlan.useViewBoundsAsIntrinsicSize)
         assertNull(explicitPlan.targetWidthPx)
 
@@ -389,7 +408,11 @@ class AdaptiveSvgTest {
         assertEquals(
             TableCellImageKind.SCREENSHOT,
             classifyTableCellImage(
-                ParsedTableImage("Architecture", "https://raw.githubusercontent.com/org/repo/main/docs/architecture.svg"),
+                ParsedTableImage(
+                    "Architecture",
+                    "https://raw.githubusercontent.com/org/repo/main/docs/" +
+                        "architecture.svg",
+                ),
                 cellHasText = false,
             ),
         )
@@ -424,7 +447,8 @@ class AdaptiveSvgTest {
         assertTrue(normalized.contains("""viewBox="0 0 90 20""""))
 
         // Already having viewBox should remain untouched
-        val withViewBox = """<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" viewBox="0 0 90 20"></svg>"""
+        val withViewBox = """<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" viewBox="0 0 90 """ +
+            """20"></svg>"""
         assertEquals(withViewBox, SvgDarkModeRewriter.ensureViewBox(withViewBox))
 
         // On a 3x density phone, 90x20 badge decodes at 270px x 60px -> placeholder is exact 90dp x 20dp
@@ -473,7 +497,10 @@ class AdaptiveSvgTest {
               </g>
             </svg>
         """.trimIndent()
-        assertEquals(yellowBadge, SvgDarkModeRewriter.adapt(yellowBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO))
+        assertEquals(
+            yellowBadge,
+            SvgDarkModeRewriter.adapt(yellowBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO),
+        )
     }
 
     @Test
@@ -481,10 +508,14 @@ class AdaptiveSvgTest {
         val svg = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 53" width="250" height="55">
               <rect stroke="#4a0e99" stroke-width="1" fill="#FFFFFF" x="0.5" y="0.5" width="249" height="53" rx="10"/>
-              <foreignObject width="198" height="17" style="font-size: 9px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 400;text-align: center;" x="6" y="10">
+              <foreignObject width="198" height="17"
+                style="font-size: 9px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 400;text-align: center;"
+                x="6" y="10">
                 <div xmlns="http://www.w3.org/1999/xhtml">GITHUB TRENDING</div>
               </foreignObject>
-              <foreignObject width="230" height="35" style="font-size: 14px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 700;text-align: left;" x="64" y="24">
+              <foreignObject width="230" height="35"
+                style="font-size: 14px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 700;text-align: left;"
+                x="64" y="24">
                 <div xmlns="http://www.w3.org/1999/xhtml">#1 Repository Of The Day</div>
               </foreignObject>
             </svg>

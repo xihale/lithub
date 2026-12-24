@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubPullToRefreshStateTest {
-
     private fun newState() = LitHubPullToRefreshState(
         thresholdPx = 200f,
         maxPullPx = 290f,
@@ -42,11 +41,12 @@ class LitHubPullToRefreshStateTest {
         var refreshed = false
         var settledTo: Float? = null
 
-        val consumed = state.resolveRelease(
-            availableVelocityY = 3500f,
-            onRefresh = { refreshed = true },
-            onSettleTo = { settledTo = it },
-        )
+        val consumed =
+            state.resolveRelease(
+                availableVelocityY = 3500f,
+                onRefresh = { refreshed = true },
+                onSettleTo = { settledTo = it },
+            )
 
         assertEquals(0f, consumed, 0.001f)
         assertFalse(refreshed)
@@ -60,11 +60,12 @@ class LitHubPullToRefreshStateTest {
         var refreshed = false
         var settledTo: Float? = null
 
-        val consumed = state.resolveRelease(
-            availableVelocityY = 4200f,
-            onRefresh = { refreshed = true },
-            onSettleTo = { settledTo = it },
-        )
+        val consumed =
+            state.resolveRelease(
+                availableVelocityY = 4200f,
+                onRefresh = { refreshed = true },
+                onSettleTo = { settledTo = it },
+            )
 
         assertEquals(4200f, consumed, 0.001f)
         assertFalse(refreshed)
@@ -78,11 +79,12 @@ class LitHubPullToRefreshStateTest {
         var refreshed = false
         var settledTo: Float? = null
 
-        val consumed = state.resolveRelease(
-            availableVelocityY = 3800f,
-            onRefresh = { refreshed = true },
-            onSettleTo = { settledTo = it },
-        )
+        val consumed =
+            state.resolveRelease(
+                availableVelocityY = 3800f,
+                onRefresh = { refreshed = true },
+                onSettleTo = { settledTo = it },
+            )
 
         assertEquals(3800f, consumed, 0.001f)
         assertTrue(refreshed)
@@ -95,11 +97,12 @@ class LitHubPullToRefreshStateTest {
         state.onPullDelta(100f)
         var settledTo: Float? = null
 
-        val consumed = state.resolveRelease(
-            availableVelocityY = -1200f,
-            onRefresh = {},
-            onSettleTo = { settledTo = it },
-        )
+        val consumed =
+            state.resolveRelease(
+                availableVelocityY = -1200f,
+                onRefresh = {},
+                onSettleTo = { settledTo = it },
+            )
 
         assertEquals(0f, consumed, 0.001f)
         assertEquals(0f, settledTo)

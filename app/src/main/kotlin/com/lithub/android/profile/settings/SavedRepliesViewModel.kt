@@ -22,59 +22,60 @@ data class SavedRepliesUiState(
 )
 
 @HiltViewModel
-class SavedRepliesViewModel @Inject constructor(
-    private val repository: LitHubRepository,
-) : ViewModel() {
-
+class SavedRepliesViewModel
+@Inject
+constructor(private val repository: LitHubRepository) : ViewModel() {
     private val statusMessage = MutableStateFlow<String?>(null)
     private val pendingUndoSavedReply = MutableStateFlow<SavedReply?>(null)
     private val latestSavedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
 
-    val uiState: StateFlow<SavedRepliesUiState> = combine(
-        repository.observeSavedReplies(),
-        statusMessage,
-        pendingUndoSavedReply,
-    ) { replies, message, undoReply ->
-        latestSavedReplies.value = replies
-        SavedRepliesUiState(
-            savedReplies = replies,
-            statusMessage = message,
-            pendingUndoSavedReply = undoReply,
+    val uiState: StateFlow<SavedRepliesUiState> =
+        combine(
+            repository.observeSavedReplies(),
+            statusMessage,
+            pendingUndoSavedReply,
+        ) { replies, message, undoReply ->
+            latestSavedReplies.value = replies
+            SavedRepliesUiState(
+                savedReplies = replies,
+                statusMessage = message,
+                pendingUndoSavedReply = undoReply,
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SavedRepliesUiState(),
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SavedRepliesUiState(),
-    )
 
     fun saveSavedReply(title: String, body: String, id: Long = 0L) {
         val trimmedTitle = title.trim()
         val trimmedBody = body.trim()
         if (trimmedTitle.isEmpty() || trimmedBody.isEmpty()) return
         viewModelScope.launch {
-            repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id)
+            repository
+                .saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id)
                 .onSuccess {
                     statusMessage.value = "Saved reply stored on this device"
-                }
-                .onFailure {
+                }.onFailure {
                     statusMessage.value = "Could not save reply"
                 }
         }
     }
 
     fun deleteSavedReply(id: Long) {
-        val deletedReply = latestSavedReplies.value.firstOrNull { it.id == id }
-            ?: uiState.value.savedReplies.firstOrNull { it.id == id }
+        val deletedReply =
+            latestSavedReplies.value.firstOrNull { it.id == id }
+                ?: uiState.value.savedReplies.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.deleteSavedReply(id)
+            repository
+                .deleteSavedReply(id)
                 .onSuccess {
                     if (deletedReply != null) {
                         pendingUndoSavedReply.value = deletedReply
                     } else {
                         statusMessage.value = "Saved reply deleted"
                     }
-                }
-                .onFailure {
+                }.onFailure {
                     statusMessage.value = "Could not delete reply"
                 }
         }

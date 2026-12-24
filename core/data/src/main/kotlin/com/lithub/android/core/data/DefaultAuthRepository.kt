@@ -32,7 +32,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +60,8 @@ class DefaultAuthRepository private constructor(
     private val scope: CoroutineScope,
     private val autoStart: Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
-) : AuthRepository, TokenRefresher {
+) : AuthRepository,
+    TokenRefresher {
 
     internal constructor(
         oauthApi: Lazy<GitHubOAuthApi>,
@@ -114,15 +114,9 @@ class DefaultAuthRepository private constructor(
     private val litHubRepository: LitHubRepository
         get() = litHubRepositoryProvider()
 
-    private data class RefreshKey(
-        val accountKey: String,
-        val failingToken: String?,
-    )
+    private data class RefreshKey(val accountKey: String, val failingToken: String?)
 
-    private class InFlightRefresh(
-        val generation: Long,
-        val deferred: CompletableDeferred<TokenRefreshResult>,
-    )
+    private class InFlightRefresh(val generation: Long, val deferred: CompletableDeferred<TokenRefreshResult>)
 
     private sealed interface RefreshNetworkOutcome {
         data class Refreshed(val updatedAccount: StoredAccount) : RefreshNetworkOutcome
@@ -131,14 +125,9 @@ class DefaultAuthRepository private constructor(
     }
 
     private sealed interface RefreshAttempt {
-        data class Immediate(
-            val result: TokenRefreshResult,
-            val shouldClearLocalData: Boolean = false,
-        ) : RefreshAttempt
+        data class Immediate(val result: TokenRefreshResult, val shouldClearLocalData: Boolean = false) : RefreshAttempt
 
-        data class Join(
-            val deferred: CompletableDeferred<TokenRefreshResult>,
-        ) : RefreshAttempt
+        data class Join(val deferred: CompletableDeferred<TokenRefreshResult>) : RefreshAttempt
 
         data class Lead(
             val key: RefreshKey,
@@ -331,26 +320,24 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
-        return when (
-            val outcome = refreshActiveSessionSingleFlight(
-                failedToken = failedToken,
-                clearOnNoRefreshToken = true,
-                requireTokenUnchanged = false,
-            )
-        ) {
-            TokenRefreshResult.Refreshed -> {
-                Timber.i("Refreshed GitHub access token after 401")
-                outcome
-            }
-            TokenRefreshResult.TransientFailure -> {
-                Timber.w("Skipping session clear after 401: token refresh failed transiently")
-                outcome
-            }
-            TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
-                Timber.w("Clearing expired session after 401 (outcome=%s)", outcome)
-                outcome
-            }
+    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult = when (
+        val outcome = refreshActiveSessionSingleFlight(
+            failedToken = failedToken,
+            clearOnNoRefreshToken = true,
+            requireTokenUnchanged = false,
+        )
+    ) {
+        TokenRefreshResult.Refreshed -> {
+            Timber.i("Refreshed GitHub access token after 401")
+            outcome
+        }
+        TokenRefreshResult.TransientFailure -> {
+            Timber.w("Skipping session clear after 401: token refresh failed transiently")
+            outcome
+        }
+        TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
+            Timber.w("Clearing expired session after 401 (outcome=%s)", outcome)
+            outcome
         }
     }
 
@@ -448,7 +435,10 @@ class DefaultAuthRepository private constructor(
             val clientId = activeAccount.oauthClientId?.takeIf { it.isNotBlank() }
                 ?: resolveClientId(null)
             if (clientId == null) {
-                Timber.w("OAuth token refresh skipped: missing OAuth clientId (authMethod=%s)", activeAccount.authMethod)
+                Timber.w(
+                    "OAuth token refresh skipped: missing OAuth clientId (authMethod=%s)",
+                    activeAccount.authMethod,
+                )
                 return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
             }
 
@@ -633,7 +623,8 @@ class DefaultAuthRepository private constructor(
         val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
-            val message = "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token."
+            val message = "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a " +
+                "Personal Access Token."
             reportAuthError(message, restoreStateOverride = previousSignedInState)
             return Result.failure(IllegalStateException(message))
         }
@@ -766,7 +757,8 @@ class DefaultAuthRepository private constructor(
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
             reportAuthError(
-                "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token.",
+                "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access " +
+                    "Token.",
                 restoreStateOverride = previousSignedInState,
             )
             return null
@@ -804,10 +796,7 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    override suspend fun reportPkceCallbackError(
-        error: String?,
-        errorDescription: String?,
-    ) {
+    override suspend fun reportPkceCallbackError(error: String?, errorDescription: String?) {
         val cleanDescription = errorDescription
             ?.trim()
             ?.replace('+', ' ')
@@ -869,7 +858,8 @@ class DefaultAuthRepository private constructor(
 
         val accessToken = tokenResponse.accessToken
         if (accessToken.isNullOrBlank()) {
-            val message = tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token."
+            val message =
+                tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token."
             reportAuthError(message, restoreStateOverride = previousSignedInState)
             return Result.failure(IllegalStateException(message))
         }
@@ -1124,10 +1114,7 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private fun reportAuthError(
-        error: GitHubError,
-        restoreStateOverride: AuthState.SignedIn? = null,
-    ) {
+    private fun reportAuthError(error: GitHubError, restoreStateOverride: AuthState.SignedIn? = null) {
         val restoreState = restoreStateOverride
             ?: pendingRestoreSignedInState
             ?: (_authState.value as? AuthState.SignedIn)
@@ -1140,10 +1127,7 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private fun reportAuthError(
-        message: String,
-        restoreStateOverride: AuthState.SignedIn? = null,
-    ) {
+    private fun reportAuthError(message: String, restoreStateOverride: AuthState.SignedIn? = null) {
         val restoreState = restoreStateOverride
             ?: pendingRestoreSignedInState
             ?: (_authState.value as? AuthState.SignedIn)
@@ -1156,10 +1140,7 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun validateCredentialsForEndpoint(
-        apiBaseUrl: String,
-        accessToken: String,
-    ): GitHubUser {
+    private suspend fun validateCredentialsForEndpoint(apiBaseUrl: String, accessToken: String): GitHubUser {
         val userUrl = apiBaseUrl.trimEnd('/') + "/user"
         return apiService.getAuthenticatedUserForValidation(
             url = userUrl,
@@ -1187,14 +1168,13 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun resolveClientId(clientIdOverride: String?): String? {
-        return clientIdOverride?.trim()?.takeIf { it.isNotEmpty() }
-            ?: preferences.oauthClientIdFlow.first()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: defaultBuildClientId().takeIf { it.isNotEmpty() }
+    private suspend fun resolveClientId(clientIdOverride: String?): String? = clientIdOverride?.trim()?.takeIf {
+        it.isNotEmpty()
     }
+        ?: preferences.oauthClientIdFlow.first()?.trim()?.takeIf { it.isNotEmpty() }
+        ?: defaultBuildClientId().takeIf { it.isNotEmpty() }
 
-    private fun defaultBuildClientId(): String =
-        clientIdProvider.orElse(null)?.defaultClientId?.trim().orEmpty()
+    private fun defaultBuildClientId(): String = clientIdProvider.orElse(null)?.defaultClientId?.trim().orEmpty()
 
     private fun cancelPollingInternal() {
         pollingJob?.cancel()

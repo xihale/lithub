@@ -1,9 +1,9 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrReviewThread
@@ -27,7 +27,6 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class DiffReviewViewModelTest {
-
     private fun sampleFiles(): List<DiffFile> = listOf(
         DiffFile(
             path = "src/Main.kt",
@@ -51,7 +50,8 @@ class DiffReviewViewModelTest {
             isResolved = false,
             path = "src/Main.kt",
             line = 10,
-            comments = listOf(
+            comments =
+            listOf(
                 PrReviewThreadComment(
                     id = "c-1",
                     databaseId = 101L,
@@ -70,22 +70,24 @@ class DiffReviewViewModelTest {
     ): TestHarness {
         val repo = FakeDiffReviewRepository(files = files, threads = threads)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = DiffReviewViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val uiStateEmissions = mutableListOf<DiffReviewUiState>()
         val composerEmissions = mutableListOf<String>()
         val replyEmissions = mutableListOf<String>()
         val summaryEmissions = mutableListOf<String>()
 
-        val jobs = listOf(
-            scope.launch { vm.uiState.collect { uiStateEmissions += it } },
-            scope.launch { vm.composerDraft.collect { composerEmissions += it } },
-            scope.launch { vm.replyDraft.collect { replyEmissions += it } },
-            scope.launch { vm.reviewSummaryDraft.collect { summaryEmissions += it } },
-        )
+        val jobs =
+            listOf(
+                scope.launch { vm.uiState.collect { uiStateEmissions += it } },
+                scope.launch { vm.composerDraft.collect { composerEmissions += it } },
+                scope.launch { vm.replyDraft.collect { replyEmissions += it } },
+                scope.launch { vm.reviewSummaryDraft.collect { summaryEmissions += it } },
+            )
         vm.bind("octocat/hello-world", 42)
         return TestHarness(
             repo = repo,
@@ -200,7 +202,8 @@ class DiffReviewViewModelTest {
             assertEquals("Ship it!", harness.repo.lastReviewBody)
             assertEquals("", vm.reviewSummaryDraft.value)
 
-            // selectFile clears composerDraft and replyDraft (after discard confirmation) while preserving reviewSummaryDraft
+            // selectFile clears composerDraft and replyDraft (after discard confirmation) while preserving
+            // reviewSummaryDraft
             vm.openLineComposer(lineNumber = 10)
             vm.updateComposerDraft("unsent inline")
             vm.openThreadReply("thread-1")
@@ -229,16 +232,18 @@ class DiffReviewViewModelTest {
 
     @Test
     fun pagedFilesFailure_andEmptyFallback_setsErrorLoadState_andRetryRecovers() {
-        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
-            pagedResult = Result.failure(SocketTimeoutException("timeout"))
-            fallbackFiles = emptyList()
-        }
+        val repo =
+            FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+                pagedResult = Result.failure(SocketTimeoutException("timeout"))
+                fallbackFiles = emptyList()
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = DiffReviewViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("xihale/lithub", 412)
@@ -265,24 +270,27 @@ class DiffReviewViewModelTest {
 
     @Test
     fun pagedFilesFailure_withCachedFallbackFiles_setsStaleContentAndPreservesFiles() {
-        val cachedFile = DiffFile(
-            path = "core/model/LoadState.kt",
-            fileName = "LoadState.kt",
-            status = "modified",
-            additions = 1,
-            deletions = 0,
-            hunks = emptyList(),
-        )
-        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
-            pagedResult = Result.failure(UnknownHostException("api.github.com"))
-            fallbackFiles = listOf(cachedFile)
-        }
+        val cachedFile =
+            DiffFile(
+                path = "core/model/LoadState.kt",
+                fileName = "LoadState.kt",
+                status = "modified",
+                additions = 1,
+                deletions = 0,
+                hunks = emptyList(),
+            )
+        val repo =
+            FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+                pagedResult = Result.failure(UnknownHostException("api.github.com"))
+                fallbackFiles = listOf(cachedFile)
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = DiffReviewViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("xihale/lithub", 408)
@@ -303,15 +311,17 @@ class DiffReviewViewModelTest {
 
     @Test
     fun pagedFilesSuccess_withEmptyList_setsEmptyLoadState() {
-        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
-            pagedResult = Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
-        }
+        val repo =
+            FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+                pagedResult = Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = DiffReviewViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("xihale/lithub", 100)
@@ -351,9 +361,10 @@ class DiffReviewViewModelTest {
         var lastInlineCommentBody: String? = null
         var lastReplyBody: String? = null
         var lastReviewBody: String? = null
-        var pagedResult: Result<PagedResult<DiffFile>> = Result.success(
-            PagedResult(items = files, page = 1, hasNextPage = false),
-        )
+        var pagedResult: Result<PagedResult<DiffFile>> =
+            Result.success(
+                PagedResult(items = files, page = 1, hasNextPage = false),
+            )
         var fallbackFiles: List<DiffFile> = emptyList()
 
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = filesFlow
@@ -367,10 +378,8 @@ class DiffReviewViewModelTest {
 
         override suspend fun getDiffFiles(repoFullName: String, prNumber: Int): List<DiffFile> = fallbackFiles
 
-        override suspend fun getPullRequestCommits(
-            repoFullName: String,
-            prNumber: Int,
-        ): Result<List<CommitSummary>> = Result.success(emptyList())
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
+            Result.success(emptyList())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -398,7 +407,8 @@ class DiffReviewViewModelTest {
                     line = line,
                     startLine = startLine,
                     diffSide = side,
-                    comments = listOf(
+                    comments =
+                    listOf(
                         PrReviewThreadComment(
                             id = "c-new",
                             databaseId = 202L,
@@ -412,10 +422,7 @@ class DiffReviewViewModelTest {
             )
         }
 
-        override suspend fun replyToReviewThread(
-            threadId: String,
-            body: String,
-        ): Result<PrReviewThreadComment> {
+        override suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> {
             lastReplyBody = body
             return Result.success(
                 PrReviewThreadComment(
@@ -464,11 +471,12 @@ class DiffReviewViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

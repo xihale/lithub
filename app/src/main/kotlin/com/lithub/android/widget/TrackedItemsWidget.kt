@@ -44,46 +44,47 @@ private data class TrackedWidgetSnapshot(
 )
 
 class RefreshTrackedWidgetAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters,
-    ) {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val appContext = context.applicationContext
         runCatching {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                appContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    appContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             val repository = entryPoint.repository()
             val preferences = entryPoint.preferences()
-            val appWidgetId = runCatching {
-                GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
-            }.getOrDefault(-1)
+            val appWidgetId =
+                runCatching {
+                    GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
+                }.getOrDefault(-1)
             val configuredFilter = if (appWidgetId >= 0) preferences.getWidgetTrackedFilter(appWidgetId) else null
             val configuredKind = if (appWidgetId >= 0) preferences.getWidgetTrackedKind(appWidgetId) else null
             val configuredRepos = if (appWidgetId >= 0) preferences.getWidgetTrackedRepos(appWidgetId) else null
-            val filter = configuredFilter
-                ?: preferences.observeTrackedFilter().firstOrNull()
-                ?: TrackedFilter.ASSIGNED
-            val effectiveKind = if (filter == TrackedFilter.REVIEW_REQUESTED) {
-                TrackedItemKind.PR
-            } else {
-                configuredKind
-                    ?: preferences.observeTrackedKind().firstOrNull()
-                    ?: TrackedItemKind.ALL
-            }
+            val filter =
+                configuredFilter
+                    ?: preferences.observeTrackedFilter().firstOrNull()
+                    ?: TrackedFilter.ASSIGNED
+            val effectiveKind =
+                if (filter == TrackedFilter.REVIEW_REQUESTED) {
+                    TrackedItemKind.PR
+                } else {
+                    configuredKind
+                        ?: preferences.observeTrackedKind().firstOrNull()
+                        ?: TrackedItemKind.ALL
+                }
             val user = preferences.cachedUserFlow.firstOrNull()
             if (user != null && user.login.isNotBlank()) {
                 val accountKey = resolveWidgetAccountKey(preferences, user.login)
-                val result = repository.fetchTrackedItems(
-                    filter = filter,
-                    kind = effectiveKind,
-                    perPage = 10,
-                    persistCache = false,
-                    watchedReposOverride = configuredRepos,
-                    forceRefresh = true,
-                )
+                val result =
+                    repository.fetchTrackedItems(
+                        filter = filter,
+                        kind = effectiveKind,
+                        perPage = 10,
+                        persistCache = false,
+                        watchedReposOverride = configuredRepos,
+                        forceRefresh = true,
+                    )
                 result.getOrNull()?.let { fetched ->
                     if (appWidgetId >= 0) {
                         preferences.saveWidgetTrackedCache(appWidgetId, accountKey, fetched)
@@ -96,14 +97,14 @@ class RefreshTrackedWidgetAction : ActionCallback {
 }
 
 class TrackedItemsWidget : GlanceAppWidget() {
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(140.dp, 110.dp),
-            DpSize(250.dp, 110.dp),
-            DpSize(250.dp, 190.dp),
-        ),
-    )
+    override val sizeMode: SizeMode =
+        SizeMode.Responsive(
+            setOf(
+                DpSize(140.dp, 110.dp),
+                DpSize(250.dp, 110.dp),
+                DpSize(250.dp, 190.dp),
+            ),
+        )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = loadSnapshot(context, id)
@@ -117,10 +118,11 @@ class TrackedItemsWidget : GlanceAppWidget() {
         runCatching {
             val appContext = context.applicationContext
             val appWidgetId = GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
-            val entryPoint = EntryPointAccessors.fromApplication(
-                appContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    appContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             entryPoint.preferences().clearWidgetTrackedConfig(appWidgetId)
         }
     }
@@ -130,10 +132,11 @@ class TrackedItemsWidget : GlanceAppWidget() {
         var resolvedSignedIn = false
         return try {
             val appContext = context.applicationContext
-            val entryPoint = EntryPointAccessors.fromApplication(
-                appContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    appContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             val repository = entryPoint.repository()
             val preferences = entryPoint.preferences()
             resolvedThemeMode = preferences.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
@@ -146,43 +149,50 @@ class TrackedItemsWidget : GlanceAppWidget() {
             }
             resolvedSignedIn = true
 
-            val appWidgetId = runCatching {
-                GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
-            }.getOrDefault(-1)
+            val appWidgetId =
+                runCatching {
+                    GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
+                }.getOrDefault(-1)
 
-            val configuredFilter = if (appWidgetId >= 0) {
-                preferences.getWidgetTrackedFilter(appWidgetId)
-            } else {
-                null
-            }
-            val configuredKind = if (appWidgetId >= 0) {
-                preferences.getWidgetTrackedKind(appWidgetId)
-            } else {
-                null
-            }
-            val configuredRepos = if (appWidgetId >= 0) {
-                preferences.getWidgetTrackedRepos(appWidgetId)
-            } else {
-                null
-            }
+            val configuredFilter =
+                if (appWidgetId >= 0) {
+                    preferences.getWidgetTrackedFilter(appWidgetId)
+                } else {
+                    null
+                }
+            val configuredKind =
+                if (appWidgetId >= 0) {
+                    preferences.getWidgetTrackedKind(appWidgetId)
+                } else {
+                    null
+                }
+            val configuredRepos =
+                if (appWidgetId >= 0) {
+                    preferences.getWidgetTrackedRepos(appWidgetId)
+                } else {
+                    null
+                }
 
-            val filter = configuredFilter
-                ?: preferences.observeTrackedFilter().firstOrNull()
-                ?: TrackedFilter.ASSIGNED
-            val kind = if (filter == TrackedFilter.REVIEW_REQUESTED) {
-                TrackedItemKind.PR
-            } else {
-                configuredKind
-                    ?: preferences.observeTrackedKind().firstOrNull()
-                    ?: TrackedItemKind.ALL
-            }
+            val filter =
+                configuredFilter
+                    ?: preferences.observeTrackedFilter().firstOrNull()
+                    ?: TrackedFilter.ASSIGNED
+            val kind =
+                if (filter == TrackedFilter.REVIEW_REQUESTED) {
+                    TrackedItemKind.PR
+                } else {
+                    configuredKind
+                        ?: preferences.observeTrackedKind().firstOrNull()
+                        ?: TrackedItemKind.ALL
+                }
 
             val accountKey = resolveWidgetAccountKey(preferences, user.login)
-            val cachedEntry = if (appWidgetId >= 0) {
-                preferences.getWidgetTrackedCache(appWidgetId, accountKey)
-            } else {
-                null
-            }
+            val cachedEntry =
+                if (appWidgetId >= 0) {
+                    preferences.getWidgetTrackedCache(appWidgetId, accountKey)
+                } else {
+                    null
+                }
 
             val liveResult: Result<List<TrackedItemSummary>>?
             val items: List<TrackedItemSummary>
@@ -190,13 +200,14 @@ class TrackedItemsWidget : GlanceAppWidget() {
                 liveResult = null
                 items = cachedEntry.items
             } else {
-                val fetchedResult = repository.fetchTrackedItems(
-                    filter = filter,
-                    kind = kind,
-                    perPage = 10,
-                    persistCache = false,
-                    watchedReposOverride = configuredRepos,
-                )
+                val fetchedResult =
+                    repository.fetchTrackedItems(
+                        filter = filter,
+                        kind = kind,
+                        perPage = 10,
+                        persistCache = false,
+                        watchedReposOverride = configuredRepos,
+                    )
                 liveResult = fetchedResult
                 val liveItems = fetchedResult.getOrNull()
                 if (liveItems != null && appWidgetId >= 0) {
@@ -205,11 +216,12 @@ class TrackedItemsWidget : GlanceAppWidget() {
                 items = liveItems ?: cachedEntry?.items.orEmpty()
             }
 
-            val watchedReposCount = if (filter == TrackedFilter.MAINTAINED) {
-                configuredRepos?.size ?: 0
-            } else {
-                0
-            }
+            val watchedReposCount =
+                if (filter == TrackedFilter.MAINTAINED) {
+                    configuredRepos?.size ?: 0
+                } else {
+                    0
+                }
 
             TrackedWidgetSnapshot(
                 isSignedIn = true,
@@ -234,10 +246,7 @@ class TrackedItemsWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun TrackedItemsWidgetContent(
-    context: Context,
-    snapshot: TrackedWidgetSnapshot,
-) {
+private fun TrackedItemsWidgetContent(context: Context, snapshot: TrackedWidgetSnapshot) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
@@ -262,18 +271,21 @@ private fun TrackedItemsWidgetContent(
             return@EditorialWidgetCard
         }
 
-        val headerTitle = LitHubWidgetLogic.formatTrackedHeaderLabel(
-            filterLabel = trackedFilterDisplayLabel(context, snapshot.filter),
-            kindLabel = trackedKindDisplayLabel(
-                context = context,
-                kind = if (snapshot.filter == TrackedFilter.REVIEW_REQUESTED) {
-                    TrackedItemKind.PR
-                } else {
-                    snapshot.kind
-                },
-            ),
-            watchedReposCount = snapshot.watchedReposCount,
-        )
+        val headerTitle =
+            LitHubWidgetLogic.formatTrackedHeaderLabel(
+                filterLabel = trackedFilterDisplayLabel(context, snapshot.filter),
+                kindLabel =
+                trackedKindDisplayLabel(
+                    context = context,
+                    kind =
+                    if (snapshot.filter == TrackedFilter.REVIEW_REQUESTED) {
+                        TrackedItemKind.PR
+                    } else {
+                        snapshot.kind
+                    },
+                ),
+                watchedReposCount = snapshot.watchedReposCount,
+            )
         EditorialListHeader(
             context = context,
             title = headerTitle,
@@ -285,11 +297,12 @@ private fun TrackedItemsWidgetContent(
 
         Spacer(modifier = GlanceModifier.height(10.dp))
 
-        val maxItems = when {
-            isCompact -> 2
-            isTall -> 5
-            else -> 3
-        }
+        val maxItems =
+            when {
+                isCompact -> 2
+                isTall -> 5
+                else -> 3
+            }
         val visibleItems = snapshot.items.take(maxItems)
 
         if (visibleItems.isEmpty()) {
@@ -300,9 +313,13 @@ private fun TrackedItemsWidgetContent(
                 titleFontSize = 13.sp,
             )
         } else {
-            val isChinese = context.resources.configuration.locales[0]?.language.equals("zh", ignoreCase = true)
+            val isChinese =
+                context.resources.configuration.locales[0]
+                    ?.language
+                    .equals("zh", ignoreCase = true)
             Column(
-                modifier = GlanceModifier
+                modifier =
+                GlanceModifier
                     .fillMaxWidth()
                     .defaultWeight(),
                 verticalAlignment = Alignment.Top,
@@ -333,22 +350,24 @@ private fun TrackedWidgetRow(
     showSubtitle: Boolean,
 ) {
     val openAction = actionStartActivity(githubUrlIntent(context, item.githubUrl))
-    val dotColor = when {
-        item.isPullRequest && item.state == "MERGED" -> palette.purple
-        item.isPullRequest -> palette.emerald
-        item.state == "CLOSED" -> palette.mutedInk
-        else -> palette.accent
-    }
-    val timeText = LitHubWidgetLogic.formatRelativeTime(item.updatedAt, isChinese)
-    val subtitle = buildString {
-        append(item.repoFullName)
-        append(" #")
-        append(item.number)
-        if (timeText.isNotBlank()) {
-            append(" · ")
-            append(timeText)
+    val dotColor =
+        when {
+            item.isPullRequest && item.state == "MERGED" -> palette.purple
+            item.isPullRequest -> palette.emerald
+            item.state == "CLOSED" -> palette.mutedInk
+            else -> palette.accent
         }
-    }
+    val timeText = LitHubWidgetLogic.formatRelativeTime(item.updatedAt, isChinese)
+    val subtitle =
+        buildString {
+            append(item.repoFullName)
+            append(" #")
+            append(item.number)
+            if (timeText.isNotBlank()) {
+                append(" · ")
+                append(timeText)
+            }
+        }
 
     EditorialStatusDotRow(
         title = item.title,

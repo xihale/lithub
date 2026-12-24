@@ -50,7 +50,6 @@ import javax.inject.Inject
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34])
 class WidgetConfigSecurityTest {
-
     @get:Rule
     val hiltRule = HiltAndroidRule(this)
 
@@ -58,19 +57,20 @@ class WidgetConfigSecurityTest {
     private val observeAllCalls = AtomicInteger(0)
     private val fetchMaintainedCalls = AtomicInteger(0)
 
-    private val fakePrivateRepo = RepoSummary(
-        id = "secret-org/private-repo",
-        owner = "secret-org",
-        name = "private-repo",
-        description = "Confidential repo",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFF7F52FF,
-        starsCount = 1,
-        forksCount = 0,
-        openIssuesCount = 0,
-        openPrsCount = 0,
-        isPinned = true,
-    )
+    private val fakePrivateRepo =
+        RepoSummary(
+            id = "secret-org/private-repo",
+            owner = "secret-org",
+            name = "private-repo",
+            description = "Confidential repo",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFF7F52FF,
+            starsCount = 1,
+            forksCount = 0,
+            openIssuesCount = 0,
+            openPrsCount = 0,
+            isPinned = true,
+        )
 
     @BindValue
     @JvmField
@@ -132,8 +132,9 @@ class WidgetConfigSecurityTest {
 
     @Test
     fun widgetConfig_rejectsForgedAppWidgetId_withResultCanceled() {
-        val intent = Intent(context, WidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 1)
+        val intent =
+            Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 1)
 
         val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -148,8 +149,9 @@ class WidgetConfigSecurityTest {
     @Test
     fun widgetConfig_rejectsCrossWidgetAppWidgetId_withResultCanceled() {
         val trackedId = registerWidget(TrackedItemsWidgetReceiver::class.java)
-        val intent = Intent(context, WidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, trackedId)
+        val intent =
+            Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, trackedId)
 
         val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -167,8 +169,9 @@ class WidgetConfigSecurityTest {
         runBlocking { userPreferencesDataStore.clearWidgetRepo(widgetId) }
         lockApp()
 
-        val intent = Intent(context, WidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -193,8 +196,9 @@ class WidgetConfigSecurityTest {
         val widgetId = registerWidget(RepoSpotlightWidgetReceiver::class.java)
         runBlocking { userPreferencesDataStore.setPrivacyScreenEnabled(true) }
 
-        val intent = Intent(context, WidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -223,8 +227,9 @@ class WidgetConfigSecurityTest {
         val widgetId = registerWidget(RepoSpotlightWidgetReceiver::class.java)
         appLockManager.unlock()
 
-        val intent = Intent(context, WidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -250,8 +255,9 @@ class WidgetConfigSecurityTest {
 
     @Test
     fun trackedWidgetConfig_rejectsForgedAppWidgetId_withResultCanceled() {
-        val intent = Intent(context, TrackedWidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 1)
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 1)
 
         val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -271,8 +277,9 @@ class WidgetConfigSecurityTest {
         }
         lockApp()
 
-        val intent = Intent(context, TrackedWidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -296,8 +303,9 @@ class WidgetConfigSecurityTest {
         val widgetId = registerWidget(TrackedItemsWidgetReceiver::class.java)
         runBlocking { userPreferencesDataStore.setPrivacyScreenEnabled(true) }
 
-        val intent = Intent(context, TrackedWidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -319,8 +327,9 @@ class WidgetConfigSecurityTest {
         }
         appLockManager.unlock()
 
-        val intent = Intent(context, TrackedWidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
         val activity = controller.get()
@@ -348,9 +357,10 @@ class WidgetConfigSecurityTest {
     private fun registerWidget(providerClass: Class<out AppWidgetProvider>): Int {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val shadowManager = Shadows.shadowOf(appWidgetManager)
-        val info = AppWidgetProviderInfo().apply {
-            this.provider = ComponentName(context, providerClass)
-        }
+        val info =
+            AppWidgetProviderInfo().apply {
+                this.provider = ComponentName(context, providerClass)
+            }
         shadowManager.addInstalledProvider(info)
         return shadowManager.createWidget(providerClass, android.R.layout.simple_list_item_1)
     }

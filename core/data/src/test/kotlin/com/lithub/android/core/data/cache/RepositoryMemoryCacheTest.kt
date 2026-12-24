@@ -95,7 +95,7 @@ class RepositoryMemoryCacheTest {
     }
 
     @Test
-    fun `getOrFetchResult serves fresh cache, falls back to stale on passive failure, and surfaces forceRefresh failure`() =
+    fun `getOrFetchResult serves fresh cache, falls back to stale on passive failure, surfaces forceRefresh error`() =
         runBlocking {
             var now = 10_000L
             val memoryCache = RepositoryMemoryCache(clock = { now })

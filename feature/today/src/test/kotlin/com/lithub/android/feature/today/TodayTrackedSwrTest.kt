@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodayTrackedSwrTest {
-
     private fun sampleItem(number: Int) = TrackedItemSummary(
         owner = "alice",
         repo = "lithub",
@@ -26,11 +25,12 @@ class TodayTrackedSwrTest {
     @Test
     fun freshCacheHit_showsItemsImmediatelyAndSkipsNetwork() {
         val cached = listOf(sampleItem(1))
-        val transition = resolveTrackedCacheTransition(
-            snapshot = TrackedItemsCacheSnapshot(items = cached, updatedAtEpochMs = 1_000L, isFresh = true),
-            currentVisibleItems = null,
-            forceRefresh = false,
-        )
+        val transition =
+            resolveTrackedCacheTransition(
+                snapshot = TrackedItemsCacheSnapshot(items = cached, updatedAtEpochMs = 1_000L, isFresh = true),
+                currentVisibleItems = null,
+                forceRefresh = false,
+            )
 
         assertEquals(TrackedCacheAction.SHOW_FRESH_SKIP_NETWORK, transition.action)
         assertEquals(cached, transition.items)
@@ -42,11 +42,12 @@ class TodayTrackedSwrTest {
     @Test
     fun staleCacheHit_showsCachedItemsImmediatelyAndRevalidatesInBackground() {
         val cached = listOf(sampleItem(2))
-        val transition = resolveTrackedCacheTransition(
-            snapshot = TrackedItemsCacheSnapshot(items = cached, updatedAtEpochMs = 100L, isFresh = false),
-            currentVisibleItems = null,
-            forceRefresh = false,
-        )
+        val transition =
+            resolveTrackedCacheTransition(
+                snapshot = TrackedItemsCacheSnapshot(items = cached, updatedAtEpochMs = 100L, isFresh = false),
+                currentVisibleItems = null,
+                forceRefresh = false,
+            )
 
         assertEquals(TrackedCacheAction.SHOW_STALE_AND_REVALIDATE, transition.action)
         assertEquals(cached, transition.items)
@@ -57,11 +58,12 @@ class TodayTrackedSwrTest {
 
     @Test
     fun coldCacheMiss_setsLoadingTrueAndFetches() {
-        val transition = resolveTrackedCacheTransition(
-            snapshot = null,
-            currentVisibleItems = null,
-            forceRefresh = false,
-        )
+        val transition =
+            resolveTrackedCacheTransition(
+                snapshot = null,
+                currentVisibleItems = null,
+                forceRefresh = false,
+            )
 
         assertEquals(TrackedCacheAction.COLD_MISS_LOAD, transition.action)
         assertNull(transition.items)
@@ -73,11 +75,12 @@ class TodayTrackedSwrTest {
     @Test
     fun forceRefresh_bypassesFreshCacheWithoutWipingVisibleItems() {
         val visible = listOf(sampleItem(3))
-        val transition = resolveTrackedCacheTransition(
-            snapshot = TrackedItemsCacheSnapshot(items = visible, updatedAtEpochMs = 2_000L, isFresh = true),
-            currentVisibleItems = visible,
-            forceRefresh = true,
-        )
+        val transition =
+            resolveTrackedCacheTransition(
+                snapshot = TrackedItemsCacheSnapshot(items = visible, updatedAtEpochMs = 2_000L, isFresh = true),
+                currentVisibleItems = visible,
+                forceRefresh = true,
+            )
 
         assertEquals(TrackedCacheAction.FORCE_REFRESH_KEEP_VISIBLE, transition.action)
         assertEquals(visible, transition.items)
