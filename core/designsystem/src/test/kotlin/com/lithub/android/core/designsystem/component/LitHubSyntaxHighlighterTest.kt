@@ -1,15 +1,26 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeTheme
 import dev.snipme.highlights.model.SyntaxLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 class LitHubSyntaxHighlighterTest {
 
@@ -380,5 +391,191 @@ class LitHubSyntaxHighlighterTest {
         assertEquals(Color(0xFF4D9375), darkKeywords[CodeTheme.VITESSE.ordinal])
         assertEquals(Color(0xFFBB9AF7), darkKeywords[CodeTheme.TOKYO_NIGHT.ordinal])
         assertEquals(Color(0xFFDA702C), darkKeywords[CodeTheme.FLEXOKI.ordinal])
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RememberHighlightedCodeLinesTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `cache hit returns highlighted lines synchronously on first composition frame`() {
+        val lines = listOf(
+            "val cacheHitSample = \"LitHub\"",
+            "fun cachedHelper(): Int = 42",
+        )
+        val expected = LitHubSyntaxHighlighter.highlightLines(
+            code = lines.joinToString("\n"),
+            language = "kotlin",
+            isDark = true,
+            codeTheme = CodeTheme.VITESSE,
+        )
+        assertTrue(expected[0].spanStyles.isNotEmpty())
+
+        val observedFrames = mutableListOf<List<AnnotatedString>>()
+        composeRule.setContent {
+            LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
+                val highlighted = rememberHighlightedCodeLines(
+                    lines = lines,
+                    languageOrFileName = "CacheHitSample.kt",
+                )
+                observedFrames += highlighted
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("Expected at least one composition frame", observedFrames.isNotEmpty())
+        assertEquals(expected, observedFrames.first())
+        assertEquals(expected, observedFrames.last())
+    }
+
+    @Test
+    fun `cache miss starts with plain lines and updates asynchronously on Dispatchers Default`() {
+        val lines = listOf(
+            "val asyncMissSample = \"LitHub\"",
+            "fun uncachedCompute(): Int = 99",
+        )
+        val joined = lines.joinToString("\n")
+        assertNull(
+            "Test fixture must start uncached",
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joined,
+                language = "kotlin",
+                isDark = true,
+                codeTheme = CodeTheme.VITESSE,
+            ),
+        )
+
+        val observedFrames = mutableListOf<List<AnnotatedString>>()
+        var latestLines: List<AnnotatedString> = emptyList()
+
+        composeRule.setContent {
+            LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
+                val highlighted = rememberHighlightedCodeLines(
+                    lines = lines,
+                    languageOrFileName = "AsyncMissSample.kt",
+                )
+                observedFrames += highlighted
+                latestLines = highlighted
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            latestLines.size == 2 && latestLines[0].spanStyles.isNotEmpty()
+        }
+
+        assertEquals(lines, observedFrames.first().map { it.text })
+        assertTrue(
+            "Expected initial frame on cache miss to be plain text",
+            observedFrames.first().all { it.spanStyles.isEmpty() },
+        )
+
+        val darkKeyword = Color(0xFF4D9375)
+        assertTrue(
+            "Expected 'val' keyword to be highlighted after async completion, got ${latestLines[0].spanStyles}",
+            latestLines[0].spanStyles.any {
+                it.item.color == darkKeyword && latestLines[0].text.substring(it.start, it.end) == "val"
+            },
+        )
+        assertNotNull(
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joined,
+                language = "kotlin",
+                isDark = true,
+                codeTheme = CodeTheme.VITESSE,
+            ),
+        )
+    }
+
+    @Test
+    fun `empty input returns empty list immediately without background work`() {
+        val observedFrames = mutableListOf<List<AnnotatedString>>()
+
+        composeRule.setContent {
+            LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
+                val highlighted = rememberHighlightedCodeLines(
+                    lines = emptyList(),
+                    languageOrFileName = "EmptySample.kt",
+                )
+                observedFrames += highlighted
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(observedFrames.isNotEmpty())
+        assertTrue(observedFrames.all { it.isEmpty() })
+    }
+
+    @Test
+    fun `theme changes serve warm cache hits synchronously and compute misses asynchronously`() {
+        val lines = listOf("val themeSwitchSample = \"LitHub\"")
+        val joined = lines.joinToString("\n")
+        val prewarmedTokyoDark = LitHubSyntaxHighlighter.highlightLines(
+            code = joined,
+            language = "kotlin",
+            isDark = true,
+            codeTheme = CodeTheme.TOKYO_NIGHT,
+        )
+        assertNull(
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joined,
+                language = "kotlin",
+                isDark = false,
+                codeTheme = CodeTheme.TOKYO_NIGHT,
+            ),
+        )
+
+        var darkTheme by mutableStateOf(true)
+        var codeTheme by mutableStateOf(CodeTheme.VITESSE)
+        var latestLines: List<AnnotatedString> = emptyList()
+        val framesAfterTokyoDarkSwitch = mutableListOf<List<AnnotatedString>>()
+        var recordingTokyoDarkFrames = false
+
+        composeRule.setContent {
+            LitHubTheme(darkTheme = darkTheme, codeTheme = codeTheme) {
+                val highlighted = rememberHighlightedCodeLines(
+                    lines = lines,
+                    languageOrFileName = "ThemeSwitchSample.kt",
+                )
+                latestLines = highlighted
+                if (recordingTokyoDarkFrames) {
+                    framesAfterTokyoDarkSwitch += highlighted
+                }
+            }
+        }
+
+        // Wait for initial Vitesse dark highlight
+        val vitesseDarkKeyword = Color(0xFF4D9375)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            latestLines.firstOrNull()?.spanStyles?.any { it.item.color == vitesseDarkKeyword } == true
+        }
+
+        // Switch to pre-warmed Tokyo Night dark: must return cached spans on the very first frame
+        composeRule.runOnIdle {
+            recordingTokyoDarkFrames = true
+            codeTheme = CodeTheme.TOKYO_NIGHT
+        }
+        composeRule.waitForIdle()
+        assertTrue(framesAfterTokyoDarkSwitch.isNotEmpty())
+        assertEquals(prewarmedTokyoDark, framesAfterTokyoDarkSwitch.first())
+
+        // Switch to uncached Tokyo Night light: must compute asynchronously and update colors
+        val tokyoLightKeyword = Color(0xFF9854F1)
+        composeRule.runOnIdle {
+            recordingTokyoDarkFrames = false
+            darkTheme = false
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            latestLines.firstOrNull()?.spanStyles?.any { it.item.color == tokyoLightKeyword } == true
+        }
+        assertTrue(
+            latestLines[0].spanStyles.any {
+                it.item.color == tokyoLightKeyword && latestLines[0].text.substring(it.start, it.end) == "val"
+            },
+        )
     }
 }

@@ -68,7 +68,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,11 +111,11 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.model.PendingPullRequestReview
@@ -127,7 +126,6 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -144,12 +142,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -1150,7 +1146,6 @@ private fun DiffHunkCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
-    val codeTheme = LocalCodeTheme.current
 
     val threadsBySideLine = remember(hunkThreads) {
         buildThreadsBySideLine(hunkThreads)
@@ -1179,43 +1174,11 @@ private fun DiffHunkCard(
     val normalizedLines = remember(visibleLines) {
         normalizeDiffLinesForHighlighting(visibleLines)
     }
-    val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
-    val inferredLanguage = remember(fileName) { LitHubSyntaxHighlighter.inferLanguage(fileName) }
-    val cachedHighlightedLines = remember(joinedCode, inferredLanguage, isDark, codeTheme) {
-        if (normalizedLines.isEmpty()) {
-            emptyList()
-        } else {
-            LitHubSyntaxHighlighter.getCachedHighlightedLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
-    val plainLines = remember(normalizedLines) { normalizedLines.map(::AnnotatedString) }
-    val highlightedHunkLines by produceState(
-        initialValue = cachedHighlightedLines ?: plainLines,
-        joinedCode,
-        inferredLanguage,
-        isDark,
-        codeTheme,
-    ) {
-        if (cachedHighlightedLines != null) {
-            value = cachedHighlightedLines
-            return@produceState
-        }
-        value = plainLines
-        if (normalizedLines.isEmpty()) return@produceState
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
+    val highlightedHunkLines = rememberHighlightedCodeLines(
+        lines = normalizedLines,
+        languageOrFileName = fileName,
+        isDark = isDark,
+    )
 
     val composerRange = remember(activeComposerLine, composerStartLine) {
         activeComposerLine?.let { end ->
@@ -1324,11 +1287,11 @@ private fun DiffHunkCard(
         segments.forEach { segment ->
             when (segment) {
                 is HunkSegment.CodeRun -> {
-                    val runHighlighted = remember(highlightedHunkLines, plainLines, segment) {
+                    val runHighlighted = remember(highlightedHunkLines, normalizedLines, segment) {
                         List(segment.lines.size) { offset ->
                             val idx = segment.startIndex + offset
                             highlightedHunkLines.getOrElse(idx) {
-                                plainLines.getOrElse(idx) { AnnotatedString(segment.lines[offset].content) }
+                                AnnotatedString(normalizedLines.getOrElse(idx) { segment.lines[offset].content })
                             }
                         }.toImmutableList()
                     }
