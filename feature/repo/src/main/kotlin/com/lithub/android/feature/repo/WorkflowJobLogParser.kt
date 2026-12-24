@@ -243,6 +243,24 @@ internal fun buildVisibleLogRows(
     return rows
 }
 
+internal fun findVisibleLogRowIndex(
+    visibleRows: List<VisibleLogRow>,
+    targetOriginalLineIndex: Int,
+): Int? {
+    var low = 0
+    var high = visibleRows.lastIndex
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        val midOriginalIndex = visibleRows[mid].originalLineIndex
+        when {
+            midOriginalIndex < targetOriginalLineIndex -> low = mid + 1
+            midOriginalIndex > targetOriginalLineIndex -> high = mid - 1
+            else -> return mid
+        }
+    }
+    return null
+}
+
 private class OpenGroupBuilder(
     val groupId: Int,
     val headerLineIndex: Int,
