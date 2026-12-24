@@ -20,16 +20,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
-
-private val DefaultHideThreshold = 56.dp
-private val DefaultShowThreshold = 44.dp
 
 /**
  * 1:1 finger-coupled scroll-driven header/chrome visibility controller for Zen Mode.
@@ -151,10 +146,6 @@ class ZenScrollChromeState internal constructor(
 @Composable
 fun rememberZenScrollChromeState(
     enabled: Boolean,
-    @Suppress("UNUSED_PARAMETER")
-    hideThresholdPx: Float = with(LocalDensity.current) { DefaultHideThreshold.toPx() },
-    @Suppress("UNUSED_PARAMETER")
-    showThresholdPx: Float = with(LocalDensity.current) { DefaultShowThreshold.toPx() },
 ): ZenScrollChromeState {
     val reducedMotion = LitHubTheme.reducedMotion
     val state = remember {
@@ -273,32 +264,5 @@ fun ZenAutoHideHeader(
                 }
             }
         }
-    }
-}
-
-/**
- * Legacy boolean overload retained for compatibility while callers migrate to the
- * 1:1 finger-coupled [ZenScrollChromeState] overload.
- */
-@Composable
-fun ZenAutoHideHeader(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val reducedMotion = LitHubTheme.reducedMotion
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = LitHubMotion.expandEnter(
-            expandFrom = Alignment.Top,
-            reducedMotion = reducedMotion,
-        ),
-        exit = LitHubMotion.collapseExit(
-            shrinkTowards = Alignment.Top,
-            reducedMotion = reducedMotion,
-        ),
-    ) {
-        content()
     }
 }

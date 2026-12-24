@@ -115,12 +115,6 @@ class LitHubTransitionOriginTracker {
         return originsByKey[key] ?: lastOrigin
     }
 
-    fun removeOrigin(key: Any?) {
-        if (key != null) {
-            originsByKey.remove(key)
-        }
-    }
-
     fun clear() {
         originsByKey.clear()
         lastOrigin = LitHubTransitionOrigin()

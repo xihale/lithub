@@ -227,7 +227,7 @@ class PrReviewSubmissionTest {
             assertEquals("REQUEST_CHANGES", repo.submittedReviews[0].event)
             assertEquals("Please guard the retry loop.", repo.submittedReviews[0].body)
             assertFalse(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("", vm.reviewSummaryDraft.value)
         } finally {
             collector.cancel()
             scope.cancel()
@@ -258,13 +258,13 @@ class PrReviewSubmissionTest {
             assertEquals(1, repo.submittedReviews.size)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             assertEquals(DiffReviewSubmitOption.REQUEST_CHANGES, vm.uiState.value.selectedReviewOption)
-            assertEquals("Guard token refresh", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Guard token refresh", vm.reviewSummaryDraft.value)
 
             gate.complete(Result.failure(IOException("Network unavailable")))
 
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("Guard token refresh", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Guard token refresh", vm.reviewSummaryDraft.value)
             assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             collector.cancel()

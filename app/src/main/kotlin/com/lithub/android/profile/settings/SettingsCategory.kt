@@ -2,10 +2,6 @@ package com.lithub.android.profile.settings
 
 import androidx.annotation.StringRes
 import com.lithub.android.R
-import com.lithub.android.core.model.CacheStorageStats
-import com.lithub.android.core.model.CodeTheme
-import com.lithub.android.core.model.ThemeMode
-import com.lithub.android.core.model.ZenModeConfig
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -271,12 +267,6 @@ object SettingsFormatters {
         else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
     }
 
-    fun themeModeLabel(mode: ThemeMode): String = when (mode) {
-        ThemeMode.SYSTEM -> "System"
-        ThemeMode.LIGHT -> "Light"
-        ThemeMode.DARK -> "Dark"
-    }
-
     fun languageLabel(tag: String): String = when {
         tag.startsWith("zh", ignoreCase = true) -> "中文"
         tag.startsWith("en", ignoreCase = true) -> "English"
@@ -304,160 +294,10 @@ object SettingsFormatters {
         else -> "Auto"
     }
 
-    fun contrastLabel(contrastKey: String): String = when (contrastKey.uppercase()) {
-        "MEDIUM" -> "Medium"
-        "HIGH" -> "High"
-        else -> "Standard"
-    }
-
-    fun startTabLabel(tabKey: String): String = when (tabKey.uppercase()) {
-        "INBOX" -> "Inbox"
-        "EXPLORE" -> "Explore"
-        "PROFILE" -> "Profile"
-        else -> "Today"
-    }
-
-    fun zenModeSummary(config: ZenModeConfig): String = when {
-        !config.enabled -> "Off"
-        config.activePillarCount == 4 -> "On · All 4 pillars active"
-        config.activePillarCount == 0 -> "On · No pillars enabled"
-        else -> "On · ${config.activePillarCount} of 4 pillars"
-    }
-
     fun codeFontSizeLabel(codeFontSizeSp: Int): String = when (codeFontSizeSp.coerceIn(11, 18)) {
         in 11..12 -> "Small text"
         in 13..14 -> "Medium text"
         in 15..16 -> "Large text"
         else -> "Extra-large text"
     }
-
-    fun appearanceAndReadingSummary(
-        themeMode: ThemeMode,
-        codeTheme: CodeTheme,
-        codeFontSizeSp: Int,
-        pureBlackDarkMode: Boolean = false,
-        appLanguageTag: String = "",
-    ): String = buildList {
-        add(themeModeLabel(themeMode))
-        if (pureBlackDarkMode && themeMode != ThemeMode.LIGHT) add("Pure Black")
-        add(codeTheme.label)
-        add(codeFontSizeLabel(codeFontSizeSp))
-        if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
-    }.joinToString(" · ")
-
-    fun appearanceSummary(
-        themeMode: ThemeMode,
-        pureBlackDarkMode: Boolean,
-        dynamicColor: Boolean,
-        appLanguageTag: String,
-        hideStatusBar: Boolean = false,
-    ): String = buildList {
-        add(themeModeLabel(themeMode))
-        if (pureBlackDarkMode) add("Pure Black")
-        if (dynamicColor) add("Dynamic Color")
-        if (hideStatusBar) add("Status bar hidden")
-        if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
-    }.joinToString(" · ")
-
-    fun readingSummary(
-        codeTheme: CodeTheme,
-        codeFontSizeSp: Int,
-        svgAdaptationKey: String,
-        codeWordWrapDefault: Boolean,
-    ): String = buildList {
-        add(codeTheme.label)
-        add(codeFontSizeLabel(codeFontSizeSp))
-        if (svgAdaptationKey.equals("OFF", ignoreCase = true)) {
-            add("Original diagrams")
-        } else {
-            add("Dark-mode diagrams")
-        }
-        if (codeWordWrapDefault) add("Word wrap")
-    }.joinToString(" · ")
-
-    fun syncAndStorageSummary(
-        backgroundSyncEnabled: Boolean,
-        backgroundSyncIntervalMinutes: Int,
-        pendingActionsCount: Int,
-        stats: CacheStorageStats,
-    ): String = buildList {
-        if (backgroundSyncEnabled) {
-            add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
-        } else {
-            add("Manual sync")
-        }
-        if (pendingActionsCount > 0) {
-            add("$pendingActionsCount pending")
-        }
-        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
-    }.joinToString(" · ")
-
-    fun syncSummary(
-        backgroundSyncEnabled: Boolean,
-        backgroundSyncIntervalMinutes: Int,
-        pendingActionsCount: Int,
-    ): String = buildList {
-        if (backgroundSyncEnabled) {
-            add("Every ${syncIntervalLabel(backgroundSyncIntervalMinutes)}")
-        } else {
-            add("Manual sync")
-        }
-        if (pendingActionsCount > 0) {
-            add("$pendingActionsCount pending")
-        }
-    }.joinToString(" · ")
-
-    fun networkSummary(
-        dohEnabled: Boolean,
-        sniDisguiseEnabled: Boolean,
-        activeHost: String,
-    ): String = buildList {
-        when {
-            dohEnabled && sniDisguiseEnabled -> {
-                add("Encrypted DNS")
-                add("Connection privacy")
-            }
-            dohEnabled -> add("Encrypted DNS")
-            sniDisguiseEnabled -> add("Connection privacy")
-            else -> add("Standard connection")
-        }
-        add(activeHost.ifBlank { "github.com" })
-    }.joinToString(" · ")
-
-    fun privacySummary(
-        biometricLockEnabled: Boolean,
-        biometricLockTimeoutSeconds: Int,
-        privacyScreenEnabled: Boolean,
-    ): String = buildList {
-        if (biometricLockEnabled) {
-            add("Biometric lock (${biometricTimeoutLabel(biometricLockTimeoutSeconds)})")
-        } else {
-            add("App lock off")
-        }
-        if (privacyScreenEnabled) add("Screenshots blocked")
-    }.joinToString(" · ")
-
-    fun storageSummary(
-        stats: CacheStorageStats,
-        cachedRepoCount: Int,
-    ): String = buildList {
-        add("${formatCacheBytes(stats.totalDiskBytes)} saved")
-        if (cachedRepoCount > 0) add("$cachedRepoCount repos")
-    }.joinToString(" · ")
-
-    fun accountsSummary(
-        activeAccountLogin: String?,
-        accountCount: Int,
-        savedRepliesCount: Int,
-    ): String = buildList {
-        if (!activeAccountLogin.isNullOrBlank()) {
-            add("@$activeAccountLogin")
-        }
-        if (accountCount > 1) {
-            add("$accountCount accounts")
-        }
-        if (savedRepliesCount > 0) {
-            add("$savedRepliesCount saved ${if (savedRepliesCount == 1) "reply" else "replies"}")
-        }
-    }.joinToString(" · ").ifBlank { "Manage accounts & saved replies" }
 }
