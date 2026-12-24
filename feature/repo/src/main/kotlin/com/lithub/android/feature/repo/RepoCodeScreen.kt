@@ -130,6 +130,7 @@ import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1328,6 +1329,8 @@ private fun CodeFileViewer(
 }
 
 
+private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CodeFinderSheet(
@@ -1344,17 +1347,17 @@ private fun CodeFinderSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shouldFilterSync = state.allFilePaths.size <= 200 || state.fileQuery.isBlank()
-    val syncFilteredPaths = remember(state.allFilePaths, state.fileQuery, shouldFilterSync) {
+    val shouldFilterSync = state.indexedFilePaths.size <= 200 || state.fileQuery.isBlank()
+    val syncFilteredPaths = remember(state.indexedFilePaths, state.fileQuery, shouldFilterSync) {
         if (shouldFilterSync) {
-            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+            filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
         } else {
             emptyList()
         }
     }
     val filteredPaths by produceState(
         initialValue = syncFilteredPaths,
-        state.allFilePaths,
+        state.indexedFilePaths,
         state.fileQuery,
         shouldFilterSync,
     ) {
@@ -1362,8 +1365,9 @@ private fun CodeFinderSheet(
             value = syncFilteredPaths
             return@produceState
         }
+        delay(CODE_FINDER_FILTER_DEBOUNCE_MS)
         value = withContext(Dispatchers.Default) {
-            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+            filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
         }
     }
 
