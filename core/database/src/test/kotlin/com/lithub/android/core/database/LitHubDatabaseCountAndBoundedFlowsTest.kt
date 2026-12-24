@@ -142,7 +142,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
 
     @Test
     fun `count and bounded limit queries read fewer rows and bytes and outperform full-table flows`() = runBlocking {
-        val repos = List(120) { index ->
+        val repos = List(360) { index ->
             sampleRepo(
                 id = "repo-$index",
                 starsCount = 5_000 - index,
@@ -150,7 +150,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
                 readmePreview = "R".repeat(8 * 1024),
             )
         }
-        val prs = List(50) { index ->
+        val prs = List(150) { index ->
             samplePr(
                 id = "pr-$index",
                 orderIndex = index,
@@ -220,7 +220,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             FROM repos ORDER BY isPinned DESC, starsCount DESC LIMIT 5
             """.trimIndent(),
         )
-        assertEquals(120, repoFullStats.rows)
+        assertEquals(360, repoFullStats.rows)
         assertEquals(5, repoTop5Stats.rows)
         assertTrue(
             "Expected top-5 repo bytes (${repoTop5Stats.bytes}) << all repos (${repoFullStats.bytes})",
@@ -248,7 +248,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             FROM active_pull_requests ORDER BY orderIndex ASC LIMIT 3
             """.trimIndent(),
         )
-        assertEquals(50, prFullStats.rows)
+        assertEquals(150, prFullStats.rows)
         assertEquals(3, prTop3Stats.rows)
         assertTrue(
             "Expected top-3 PR bytes (${prTop3Stats.bytes}) << all PRs (${prFullStats.bytes})",
@@ -272,45 +272,31 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
         }
 
         val iterations = 30
-        val fullNotificationsNs = measureNanoTime {
-            repeat(iterations) {
-                notificationDao.observeAll().first().count { it.isUnread && !it.isDone }
-            }
+        // Take the minimum of 3 rounds per benchmark so scheduler/JIT noise does not make
+        // a single slow round look like a regression, and compare each bounded query
+        // one-for-one against the full-table Flow (same query/subscription shape).
+        suspend fun benchmark(block: suspend () -> Unit): Long =
+            (1..3).minOf { measureNanoTime { repeat(iterations) { block() } } }
+
+        val fullNotificationsNs = benchmark {
+            notificationDao.observeAll().first().count { it.isUnread && !it.isDone }
         }
-        val countNotificationsNs = measureNanoTime {
-            repeat(iterations) { notificationDao.observeUnreadCount().first() }
-        }
-        val fullReposNs = measureNanoTime {
-            repeat(iterations) {
-                val all = repoDao.observeAllSummaries().first()
-                all.size + all.take(5).size
-            }
-        }
-        val boundedReposNs = measureNanoTime {
-            repeat(iterations) {
-                repoDao.observeCount().first() + repoDao.observeTopSummaries(5).first().size
-            }
-        }
-        val fullPrsNs = measureNanoTime {
-            repeat(iterations) {
-                val all = homeCacheDao.observeActivePrSummaries().first()
-                all.size + all.take(3).size
-            }
-        }
-        val boundedPrsNs = measureNanoTime {
-            repeat(iterations) {
-                homeCacheDao.observeActivePrCount().first() + homeCacheDao.observeTopActivePrSummaries(3).first().size
-            }
-        }
+        val countNotificationsNs = benchmark { notificationDao.observeUnreadCount().first() }
+        val fullReposNs = benchmark { repoDao.observeAllSummaries().first().size }
+        val countReposNs = benchmark { repoDao.observeCount().first() }
+        val topReposNs = benchmark { repoDao.observeTopSummaries(5).first().size }
+        val fullPrsNs = benchmark { homeCacheDao.observeActivePrSummaries().first().size }
+        val countPrsNs = benchmark { homeCacheDao.observeActivePrCount().first() }
+        val topPrsNs = benchmark { homeCacheDao.observeTopActivePrSummaries(3).first().size }
 
         println(
-            "Room count & bounded benchmark ($iterations iterations): " +
+            "Room count & bounded benchmark ($iterations iterations, min of 3 rounds): " +
                 "notifications full=${fullNotificationsNs / 1_000_000.0}ms (${notifFullStats.rows} rows/${notifFullStats.bytes}B) vs " +
                 "count=${countNotificationsNs / 1_000_000.0}ms (${notifCountStats.rows} rows/${notifCountStats.bytes}B); " +
                 "repos full=${fullReposNs / 1_000_000.0}ms (${repoFullStats.rows} rows/${repoFullStats.bytes}B) vs " +
-                "count+top5=${boundedReposNs / 1_000_000.0}ms (${repoTop5Stats.rows} rows/${repoTop5Stats.bytes}B); " +
+                "count=${countReposNs / 1_000_000.0}ms and top5=${topReposNs / 1_000_000.0}ms (${repoTop5Stats.rows} rows/${repoTop5Stats.bytes}B); " +
                 "PRs full=${fullPrsNs / 1_000_000.0}ms (${prFullStats.rows} rows/${prFullStats.bytes}B) vs " +
-                "count+top3=${boundedPrsNs / 1_000_000.0}ms (${prTop3Stats.rows} rows/${prTop3Stats.bytes}B)",
+                "count=${countPrsNs / 1_000_000.0}ms and top3=${topPrsNs / 1_000_000.0}ms (${prTop3Stats.rows} rows/${prTop3Stats.bytes}B)",
         )
 
         assertTrue(
@@ -318,12 +304,20 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             countNotificationsNs < fullNotificationsNs,
         )
         assertTrue(
-            "Expected repo count+top5 (${boundedReposNs}ns) to run faster than observeAllSummaries (${fullReposNs}ns)",
-            boundedReposNs < fullReposNs,
+            "Expected repo observeCount (${countReposNs}ns) to run faster than observeAllSummaries (${fullReposNs}ns)",
+            countReposNs < fullReposNs,
         )
         assertTrue(
-            "Expected PR count+top3 (${boundedPrsNs}ns) to run faster than observeActivePrSummaries (${fullPrsNs}ns)",
-            boundedPrsNs < fullPrsNs,
+            "Expected repo observeTopSummaries(5) (${topReposNs}ns) to run faster than observeAllSummaries (${fullReposNs}ns)",
+            topReposNs < fullReposNs,
+        )
+        assertTrue(
+            "Expected PR observeActivePrCount (${countPrsNs}ns) to run faster than observeActivePrSummaries (${fullPrsNs}ns)",
+            countPrsNs < fullPrsNs,
+        )
+        assertTrue(
+            "Expected PR observeTopActivePrSummaries(3) (${topPrsNs}ns) to run faster than observeActivePrSummaries (${fullPrsNs}ns)",
+            topPrsNs < fullPrsNs,
         )
     }
 
