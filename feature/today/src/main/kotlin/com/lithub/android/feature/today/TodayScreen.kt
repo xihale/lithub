@@ -1,6 +1,6 @@
 package com.lithub.android.feature.today
 
-import androidx.compose.animation.AnimatedContent
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1092,13 +1092,13 @@ fun TodayScreen(
             dismissHandlesExit = true,
             onBack = viewModel::closeFollowingFeed,
         ) {
-            AnimatedContent(
+            LitHubAnimatedContent(
                 targetState = followingFeedState.isOpen,
-                transitionSpec = {
+                transitionSpec = { reducedMotion ->
                     if (targetState) {
-                        LitHubMotion.screenPushTransform(fromTabsHost = true)
+                        LitHubMotion.screenPushTransform(fromTabsHost = true, reducedMotion = reducedMotion)
                     } else {
-                        LitHubMotion.screenPopTransform(toTabsHost = true)
+                        LitHubMotion.screenPopTransform(toTabsHost = true, reducedMotion = reducedMotion)
                     }
                 },
                 label = "today_following_feed_subpage",

@@ -1,7 +1,8 @@
 package com.lithub.android.profile.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -77,6 +79,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
@@ -507,9 +510,10 @@ fun <T> SettingsSegmentedRow(
     ) {
         options.forEach { (value, label) ->
             val isSelected = selected == value
+            val segmentColorSpec = LitHubMotion.colorSpec()
             val bgColor by animateColorAsState(
                 targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = segmentColorSpec,
                 label = "settingsSegmentBg_$label",
             )
             val textColor by animateColorAsState(
@@ -519,7 +523,7 @@ fun <T> SettingsSegmentedRow(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = segmentColorSpec,
                 label = "settingsSegmentText_$label",
             )
             Surface(
@@ -596,17 +600,21 @@ fun SettingsMagneticDurationSliderRow(
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                AnimatedContent(
+                LitHubAnimatedContent(
                     targetState = previewStop.label,
-                    transitionSpec = {
-                        (
-                            fadeIn(LitHubMotion.FastFloatEffectsSpec) +
-                                slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }
-                            ) togetherWith
+                    transitionSpec = { reducedMotion ->
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
                             (
-                                fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
-                                    slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 }
-                                )
+                                fadeIn(LitHubMotion.FastFloatEffectsSpec) +
+                                    slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }
+                                ) togetherWith
+                                (
+                                    fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
+                                        slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 }
+                                    )
+                        }
                     },
                     label = "durationSliderLabel_$accessibilityLabel",
                 ) { label ->
@@ -673,26 +681,29 @@ fun SettingsMagneticSlider(
     val animatedPosition by animateFloatAsState(
         targetValue = targetPosition,
         animationSpec =
-        if (isDragging) {
-            spring(dampingRatio = 0.78f, stiffness = 2200f)
-        } else {
-            LitHubMotion.FastFloatSpatialSpec
-        },
+        LitHubMotion.specOrSnap(
+            if (isDragging) {
+                spring(dampingRatio = 0.78f, stiffness = 2200f)
+            } else {
+                LitHubMotion.FastFloatSpatialSpec
+            },
+        ),
         label = "magneticSliderPosition",
     )
+    val handleSpatialSpec = LitHubMotion.spatialSpec<Dp>(fast = true)
     val handleWidth by animateDpAsState(
         targetValue = if (isDragging) 3.5.dp else 4.5.dp,
-        animationSpec = LitHubMotion.fastSpatialSpec(),
+        animationSpec = handleSpatialSpec,
         label = "magneticSliderHandleWidth",
     )
     val handleHeight by animateDpAsState(
         targetValue = if (isDragging) 28.dp else 22.dp,
-        animationSpec = LitHubMotion.fastSpatialSpec(),
+        animationSpec = handleSpatialSpec,
         label = "magneticSliderHandleHeight",
     )
     val handleGap by animateDpAsState(
         targetValue = if (isDragging) 6.dp else 5.dp,
-        animationSpec = LitHubMotion.fastSpatialSpec(),
+        animationSpec = handleSpatialSpec,
         label = "magneticSliderHandleGap",
     )
 
@@ -883,7 +894,7 @@ fun SettingsMagneticSlider(
                         val isActive = stopIndex == displayIndex
                         val labelColor by animateColorAsState(
                             targetValue = if (isActive) primaryColor else extended.textTertiary,
-                            animationSpec = LitHubMotion.ColorSpec,
+                            animationSpec = LitHubMotion.colorSpec(),
                             label = "axisLabelColor_${stop.shortLabel}",
                         )
                         Box(

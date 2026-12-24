@@ -6,8 +6,7 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -2629,7 +2628,7 @@ internal fun DetailCommentCard(
         } else {
             resolvedSurface
         },
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360)),
         label = highlightLabel,
     )
 
@@ -2750,8 +2749,8 @@ internal fun ZenImmersiveRevealPill(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = LitHubMotion.fadeEnter(),
+        exit = LitHubMotion.fadeExit(),
         modifier = modifier
             .navigationBarsPadding()
             .padding(end = 12.dp, bottom = 12.dp),

@@ -1,15 +1,10 @@
 package com.lithub.android.feature.pr
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.rememberSplineBasedDecay
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.ScrollState
@@ -293,14 +288,14 @@ fun DiffReviewScreen(
                 else -> "empty"
             }
 
-            AnimatedContent(
+            LitHubAnimatedContent(
                 targetState = contentTargetKey,
                 modifier = Modifier.weight(1f),
-                transitionSpec = {
+                transitionSpec = { reducedMotion ->
                     if (initialState == "loading" || targetState == "loading") {
-                        LitHubMotion.skeletonToContentTransform()
+                        LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
                     } else {
-                        LitHubMotion.tabSwitchTransform(0)
+                        LitHubMotion.tabSwitchTransform(0, reducedMotion = reducedMotion)
                     }
                 },
                 label = "diffFileSwitch",
@@ -695,7 +690,7 @@ private fun DiffStickyHeader(
 ) {
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
-    val colorSpec = LitHubMotion.ColorSpec
+    val colorSpec = LitHubMotion.colorSpec()
     val viewedIconTint by animateColorAsState(
         targetValue = if (isViewed) {
             MaterialTheme.colorScheme.primary
@@ -856,8 +851,8 @@ private fun DiffStickyHeader(
             // Quiet hairline-separated tab strip matching Write / Preview editor chrome
             AnimatedVisibility(
                 visible = !compactMode,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(

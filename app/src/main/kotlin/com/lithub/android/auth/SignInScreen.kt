@@ -7,14 +7,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -280,15 +282,15 @@ fun SignInScreen(
 
                             Spacer(modifier = Modifier.height(36.dp))
 
-                            AnimatedContent(
+                            LitHubAnimatedContent(
                                 targetState = SignInStageState(
                                     authState = uiState.authState,
                                     isSubmitting = uiState.isSubmitting,
                                     errorMessage =
                                     authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
                                 ),
-                                transitionSpec = {
-                                    LitHubMotion.skeletonToContentTransform()
+                                transitionSpec = { reducedMotion ->
+                                    LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
                                 },
                                 contentKey = { stage ->
                                     when {
@@ -776,10 +778,7 @@ private fun DeviceApprovalCard(
     }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val motionScheme = MaterialTheme.motionScheme
-    val fastEffectsColorSpec = motionScheme.fastEffectsSpec<Color>()
-    val fastEffectsFloatSpec = motionScheme.fastEffectsSpec<Float>()
-    val fastSpatialFloatSpec = motionScheme.fastSpatialSpec<Float>()
+    val fastEffectsColorSpec = LitHubMotion.colorSpec()
     var copied by remember(state.userCode) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -840,8 +839,8 @@ private fun DeviceApprovalCard(
             )
             androidx.compose.animation.AnimatedVisibility(
                 visible = copied,
-                enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
-                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                enter = LitHubMotion.fadeEnter(),
+                exit = LitHubMotion.fadeExit(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -873,23 +872,27 @@ private fun DeviceApprovalCard(
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
-                AnimatedContent(
+                LitHubAnimatedContent(
                     targetState = copied,
-                    transitionSpec = {
-                        (
-                            fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
-                                initialScale =
-                                0.85f,
-                                animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                            )
-                            ) togetherWith
+                    transitionSpec = { reducedMotion ->
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
                             (
-                                fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
-                                    targetScale =
+                                fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
+                                    initialScale =
                                     0.85f,
                                     animationSpec = LitHubMotion.FastFloatSpatialSpec,
                                 )
-                                )
+                                ) togetherWith
+                                (
+                                    fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
+                                        targetScale =
+                                        0.85f,
+                                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                                    )
+                                    )
+                        }
                     },
                     label = "copy-button-content",
                 ) { isCopied ->

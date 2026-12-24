@@ -9,8 +9,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -86,6 +84,7 @@ import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.AmoledBlack
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
@@ -379,8 +378,8 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
             // Top translucent chrome bar
             AnimatedVisibility(
                 visible = showChrome && dismissProgress < 0.05f,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = LitHubMotion.fadeEnter(),
+                exit = LitHubMotion.fadeExit(),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Row(
@@ -502,8 +501,8 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
             // Bottom zoom indicator & reset pill (shown when zoomed in)
             AnimatedVisibility(
                 visible = showChrome && currentScale > 1.02f && dismissProgress < 0.05f,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = LitHubMotion.fadeEnter(),
+                exit = LitHubMotion.fadeExit(),
                 modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
