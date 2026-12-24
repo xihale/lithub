@@ -4,10 +4,6 @@ import javax.inject.Qualifier
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
-annotation class GitHubClientId
-
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
 annotation class GitHubOAuthRetrofit
 
 interface OAuthClientIdProvider {

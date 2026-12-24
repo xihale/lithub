@@ -55,7 +55,6 @@ class TodayRepoSubscriptionTest {
 
         val observeAllReposCalls = AtomicInteger(0)
         val observeAllReposSubscriptions = AtomicInteger(0)
-        val observePinnedReposCalls = AtomicInteger(0)
 
         val repo = Proxy.newProxyInstance(
             LitHubRepository::class.java.classLoader,
@@ -65,10 +64,6 @@ class TodayRepoSubscriptionTest {
                 "observeAllRepos" -> {
                     observeAllReposCalls.incrementAndGet()
                     allReposState.onStart { observeAllReposSubscriptions.incrementAndGet() }
-                }
-                "observePinnedRepos" -> {
-                    observePinnedReposCalls.incrementAndGet()
-                    throw AssertionError("TodayViewModel must not subscribe to observePinnedRepos()")
                 }
                 "observePinnedRepoIds" -> pinnedIdsState
                 "observeActivePullRequests" -> flowOf(emptyList<PullRequestDetail>())
@@ -91,7 +86,6 @@ class TodayRepoSubscriptionTest {
 
         assertEquals(1, observeAllReposCalls.get())
         assertEquals(1, observeAllReposSubscriptions.get())
-        assertEquals(0, observePinnedReposCalls.get())
         assertEquals(listOf("3", "1"), state.pinnedRepos.map { it.id })
         assertTrue(state.pinnedRepos.all { it.isPinned })
         assertEquals(listOf("3", "1"), state.displayRepos.map { it.id })

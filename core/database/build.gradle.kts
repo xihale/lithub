@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.lithub.android.core.database"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         minSdk = 26

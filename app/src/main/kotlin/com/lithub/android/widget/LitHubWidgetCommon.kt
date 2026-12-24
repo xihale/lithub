@@ -64,7 +64,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
@@ -78,11 +80,26 @@ internal interface LitHubWidgetEntryPoint {
 object LitHubWidgetUpdater {
     suspend fun updateAll(context: Context) {
         val appContext = context.applicationContext
-        runCatching { LitHubSummaryWidget().updateAll(appContext) }
-        runCatching { ContributionHeatmapWidget().updateAll(appContext) }
-        runCatching { ContributionStreakWidget().updateAll(appContext) }
-        runCatching { RepoSpotlightWidget().updateAll(appContext) }
-        runCatching { TrackedItemsWidget().updateAll(appContext) }
+        updateAllWidgetsConcurrently(
+            listOf(
+                { LitHubSummaryWidget().updateAll(appContext) },
+                { ContributionHeatmapWidget().updateAll(appContext) },
+                { ContributionStreakWidget().updateAll(appContext) },
+                { RepoSpotlightWidget().updateAll(appContext) },
+                { TrackedItemsWidget().updateAll(appContext) },
+            ),
+        )
+    }
+
+    internal suspend fun updateAllWidgetsConcurrently(
+        updaters: List<suspend () -> Unit>,
+    ) = coroutineScope {
+        updaters.forEach { updater ->
+            launch {
+                runCatching { updater() }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
     }
 }
 
@@ -206,31 +223,81 @@ internal suspend fun loadContributionCalendarSnapshot(
     }
 }
 
+internal suspend fun refreshAllWidgets(
+    readCachedUserLogin: suspend () -> String?,
+    refreshAll: suspend () -> Result<Unit>,
+    resolveAccountKey: suspend (login: String) -> String,
+    fetchForceRefreshedCalendar: suspend (login: String) -> Result<ContributionCalendar>,
+    saveCachedCalendar: suspend (accountKey: String, calendar: ContributionCalendar) -> Unit,
+    updateWidgets: suspend () -> Unit,
+) {
+    suspend fun fetchAndCacheCalendar(login: String) {
+        val accountKey = resolveAccountKey(login)
+        fetchForceRefreshedCalendar(login).onSuccess { calendar ->
+            saveCachedCalendar(accountKey, calendar)
+        }
+    }
+
+    runCatching {
+        val initialLogin = readCachedUserLogin()?.takeIf { it.isNotBlank() }
+        coroutineScope {
+            launch {
+                runCatching { refreshAll() }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+            if (initialLogin != null) {
+                launch {
+                    runCatching { fetchAndCacheCalendar(initialLogin) }
+                        .onFailure { if (it is CancellationException) throw it }
+                }
+            }
+        }
+        if (initialLogin == null) {
+            val refreshedLogin = readCachedUserLogin()?.takeIf { it.isNotBlank() }
+            if (refreshedLogin != null) {
+                runCatching { fetchAndCacheCalendar(refreshedLogin) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+    }.onFailure { if (it is CancellationException) throw it }
+
+    updateWidgets()
+}
+
 class RefreshAllWidgetsAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
         glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
-        runCatching {
-            val entryPoint = EntryPointAccessors.fromApplication(
+        val entryPoint = runCatching {
+            EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 LitHubWidgetEntryPoint::class.java,
             )
-            val repository = entryPoint.repository()
-            val preferences = entryPoint.preferences()
-            repository.refreshAll(force = true)
-            val user = preferences.cachedUserFlow.firstOrNull()
-            if (user != null && user.login.isNotBlank()) {
-                val accountKey = resolveWidgetAccountKey(preferences, user.login)
-                repository.withForceRefresh {
-                    repository.getUserContributionCalendar(user.login)
-                }.onSuccess { calendar ->
-                    preferences.saveCachedContributionCalendarEntry(accountKey, calendar)
-                }
-            }
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+        if (entryPoint == null) {
+            LitHubWidgetUpdater.updateAll(context)
+            return
         }
-        LitHubWidgetUpdater.updateAll(context)
+
+        val repository = entryPoint.repository()
+        val preferences = entryPoint.preferences()
+        refreshAllWidgets(
+            readCachedUserLogin = { preferences.cachedUserFlow.firstOrNull()?.login },
+            refreshAll = { repository.refreshAll(force = true) },
+            resolveAccountKey = { login -> resolveWidgetAccountKey(preferences, login) },
+            fetchForceRefreshedCalendar = { login ->
+                repository.withForceRefresh {
+                    repository.getUserContributionCalendar(login)
+                }
+            },
+            saveCachedCalendar = { accountKey, calendar ->
+                preferences.saveCachedContributionCalendarEntry(accountKey, calendar)
+            },
+            updateWidgets = { LitHubWidgetUpdater.updateAll(context) },
+        )
     }
 }
 

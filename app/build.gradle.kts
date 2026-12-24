@@ -76,6 +76,39 @@ fun resolveConfigProperty(localKey: String, envKey: String): String =
         ?: providers.environmentVariable(envKey).orNull
         ?: ""
 
+fun resolveVersionInput(propertyKey: String, envKey: String): String? =
+    providers.gradleProperty(propertyKey).orNull?.takeUnless { it.isBlank() }
+        ?: providers.environmentVariable(envKey).orNull?.takeUnless { it.isBlank() }
+
+fun resolveVersionCode(defaultValue: Int): Int {
+    val rawValue = resolveVersionInput("lithub.versionCode", "LITHUB_VERSION_CODE")
+        ?: return defaultValue
+    val trimmed = rawValue.trim()
+    val parsed = trimmed.toIntOrNull()
+    if (parsed == null || parsed <= 0) {
+        throw GradleException(
+            "Invalid versionCode '$trimmed' from lithub.versionCode / LITHUB_VERSION_CODE. " +
+                "Expected a positive 32-bit integer (1..${Int.MAX_VALUE})."
+        )
+    }
+    return parsed
+}
+
+fun resolveVersionName(defaultValue: String): String {
+    val rawValue = resolveVersionInput("lithub.versionName", "LITHUB_VERSION_NAME")
+        ?: return defaultValue
+    if (rawValue.any { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
+        throw GradleException(
+            "Invalid versionName from lithub.versionName / LITHUB_VERSION_NAME: " +
+                "must not contain control characters or newlines."
+        )
+    }
+    return rawValue.trim()
+}
+
+val appVersionCode = resolveVersionCode(defaultValue = 1)
+val appVersionName = resolveVersionName(defaultValue = "0.0.1-beta.1")
+
 val githubClientId = resolveConfigProperty("lithub.github.clientId", "LITHUB_GITHUB_CLIENT_ID")
     .trim()
     .replace("\\", "\\\\")
@@ -108,14 +141,14 @@ val allowDebugReleaseSigning = providers
 
 android {
     namespace = "com.lithub.android"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "com.lithub.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1-beta.1"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
@@ -271,4 +304,5 @@ dependencies {
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

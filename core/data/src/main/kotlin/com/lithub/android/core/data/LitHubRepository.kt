@@ -83,7 +83,6 @@ data class NotificationBatchResult(
 }
 
 interface LitHubRepository {
-    fun observePinnedRepos(): Flow<List<RepoSummary>>
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
     suspend fun setPinnedRepoIds(ids: List<String>) {}
     suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
@@ -170,7 +169,6 @@ interface LitHubRepository {
         description: String = "",
         isPrivate: Boolean = false,
     ): Result<UserStarList> = Result.failure(UnsupportedOperationException("Creating star lists not supported"))
-    suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
     suspend fun toggleNotificationSaved(notificationId: String)
     suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
         notificationIds.distinct().forEach { toggleNotificationSaved(it) }
@@ -290,7 +288,6 @@ interface LitHubRepository {
     ): Result<IssueDetail>
     suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment>
     suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>>
-    suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit>
     suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit>
     suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean>
     suspend fun updatePullRequest(
@@ -301,9 +298,8 @@ interface LitHubRepository {
         state: String? = null,
     ): Result<PullRequestDetail>
     suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>>
-    suspend fun muteNotificationThread(threadId: String): Result<Unit>
     suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) { muteNotificationThread(it) }
+        unsupportedNotificationBatch(threadIds, "Mute notification threads not supported")
 
     // --- Triage Metadata & PR Draft / Review Threads ---
     suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>>
@@ -553,11 +549,8 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Paged user following not supported"))
 
     // --- Inbox Remote Done / Unsubscribe / Background Sync ---
-    suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> =
-        markNotificationDoneResult(threadId)
-
     suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) { markNotificationDoneRemote(it) }
+        unsupportedNotificationBatch(threadIds, "Mark notifications done remotely not supported")
 
     suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unmark notification done not supported"))
@@ -993,15 +986,19 @@ interface LitHubRepository {
 
     fun observePendingActions(): Flow<List<OfflinePendingAction>> = flowOf(emptyList())
 
-    suspend fun enqueuePendingAction(
-        actionType: String,
-        targetKey: String,
-        payloadJson: String,
-        accountLogin: String? = null,
-    ): Result<Long> =
-        Result.failure(UnsupportedOperationException("Offline pending actions not supported"))
-
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
+}
+
+private fun unsupportedNotificationBatch(
+    ids: List<String>,
+    message: String,
+): NotificationBatchResult {
+    val uniqueCount = ids.distinct().size
+    if (uniqueCount == 0) return NotificationBatchResult()
+    return NotificationBatchResult(
+        failedCount = uniqueCount,
+        lastError = UnsupportedOperationException(message),
+    )
 }
 
 private suspend fun runFallbackNotificationBatch(

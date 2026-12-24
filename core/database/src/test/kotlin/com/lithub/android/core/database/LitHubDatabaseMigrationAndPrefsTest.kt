@@ -356,6 +356,68 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
+    fun `MIGRATION_8_9 rebuilds repos and active_pull_requests with NOCASE collation and adds missing indexes`() {
+        assertEquals(8, LitHubDatabase.MIGRATION_8_9.startVersion)
+        assertEquals(9, LitHubDatabase.MIGRATION_8_9.endVersion)
+
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_8_9.migrate(fakeDb)
+
+        assertEquals(15, executedSql.size)
+        assertTrue(executedSql[0].contains("CREATE TABLE IF NOT EXISTS `repos_new`"))
+        assertTrue(executedSql[0].contains("`owner` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[0].contains("`name` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[1].contains("INSERT INTO `repos_new`"))
+        assertEquals("DROP TABLE `repos`", executedSql[2])
+        assertEquals("ALTER TABLE `repos_new` RENAME TO `repos`", executedSql[3])
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)",
+            executedSql[4],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)",
+            executedSql[5],
+        )
+
+        assertTrue(executedSql[6].contains("CREATE TABLE IF NOT EXISTS `active_pull_requests_new`"))
+        assertTrue(executedSql[6].contains("`repoFullName` TEXT NOT NULL COLLATE NOCASE"))
+        assertTrue(executedSql[7].contains("INSERT INTO `active_pull_requests_new`"))
+        assertEquals("DROP TABLE `active_pull_requests`", executedSql[8])
+        assertEquals("ALTER TABLE `active_pull_requests_new` RENAME TO `active_pull_requests`", executedSql[9])
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)",
+            executedSql[10],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)",
+            executedSql[11],
+        )
+
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)",
+            executedSql[12],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)",
+            executedSql[13],
+        )
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)",
+            executedSql[14],
+        )
+    }
+
+    @Test
     fun `UserPreferencesDataStore appearance and modern platform preferences default, persist, and normalize`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

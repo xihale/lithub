@@ -225,6 +225,108 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun usersPagination_appendsAndDeduplicatesByLogin() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.USERS)
+            vm.submitQuery("android")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("org-1"), page1State.users.map { it.login })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("org-1", "org-2"), page2State.users.map { it.login })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun issuesPagination_mapsAppendsAndDeduplicatesById() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.ISSUES)
+            vm.submitQuery("navigation")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("issue-1"), page1State.issues.map { it.id })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("issue-1", "issue-2"), page2State.issues.map { it.id })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun pullRequestsPagination_mapsAppendsDeduplicatesAndPreservesExistingOnEmptyPage() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.PULL_REQUESTS)
+            vm.submitQuery("compose")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(listOf("pr-1"), page1State.pullRequests.map { it.id })
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(listOf("pr-1", "pr-2"), page2State.pullRequests.map { it.id })
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.error)
+            assertNull(page2State.loadMoreError)
+            assertTrue(page2State.hasSearched)
+
+            // Verify empty incoming page on append keeps existing items unchanged
+            repo.returnEmptyNextPrPage = true
+            vm.submitQuery("compose-empty")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.currentPage == 1 }
+            assertEquals(listOf("pr-1"), vm.uiState.value.pullRequests.map { it.id })
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+            assertEquals(listOf("pr-1"), vm.uiState.value.pullRequests.map { it.id })
+            assertFalse(vm.uiState.value.hasNextPage)
+            assertNull(vm.uiState.value.loadMoreError)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
     fun buildTrendingQuery_formatsDefaultAndTopicQueries() {
         assertEquals(SearchViewModel.TRENDING_QUERY, buildTrendingQuery(null))
         val kotlinTopic = ExploreTopicsCatalog.all.first { it.id == "kotlin" }
@@ -663,6 +765,7 @@ private class FakeSearchRepository : LitHubRepository {
     var failNextRepoPage: Boolean = false
     var failNextRepoCall: Boolean = false
     var failNextTopicsPage: Int? = null
+    var returnEmptyNextPrPage: Boolean = false
     var repoPagedCallCount: Int = 0
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
@@ -772,15 +875,33 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<UserSummary>> {
         lastUserQuery = query
+        val type = if (query.contains("type:org")) "Organization" else "User"
+        val items = if (page == 1) {
+            listOf(
+                UserSummary(
+                    login = "org-1",
+                    avatarUrl = "",
+                    type = type,
+                ),
+            )
+        } else {
+            listOf(
+                // Overlap page-1 login to verify deduplication
+                UserSummary(
+                    login = "org-1",
+                    avatarUrl = "",
+                    type = type,
+                ),
+                UserSummary(
+                    login = "org-$page",
+                    avatarUrl = "",
+                    type = type,
+                ),
+            )
+        }
         return Result.success(
             PagedResult(
-                items = listOf(
-                    UserSummary(
-                        login = "org-$page",
-                        avatarUrl = "",
-                        type = if (query.contains("type:org")) "Organization" else "User",
-                    ),
-                ),
+                items = items,
                 page = page,
                 hasNextPage = page < 2,
             ),
@@ -796,19 +917,44 @@ private class FakeSearchRepository : LitHubRepository {
     ): Result<PagedResult<IssueSummary>> {
         lastIssueQuery = query
         lastIssueSort = sort
+        val items = if (page == 1) {
+            listOf(
+                IssueSummary(
+                    id = "issue-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 1,
+                    title = "Issue 1",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+            )
+        } else {
+            listOf(
+                // Overlap page-1 issue to verify deduplication after mapping
+                IssueSummary(
+                    id = "issue-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 1,
+                    title = "Issue 1",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+                IssueSummary(
+                    id = "issue-$page",
+                    owner = "lithub",
+                    repo = "android",
+                    number = page,
+                    title = "Issue $page",
+                    state = "OPEN",
+                    author = "alice",
+                ),
+            )
+        }
         return Result.success(
             PagedResult(
-                items = listOf(
-                    IssueSummary(
-                        id = "issue-$page",
-                        owner = "lithub",
-                        repo = "android",
-                        number = page,
-                        title = "Issue $page",
-                        state = "OPEN",
-                        author = "alice",
-                    ),
-                ),
+                items = items,
                 page = page,
                 hasNextPage = page < 2,
             ),
@@ -821,9 +967,36 @@ private class FakeSearchRepository : LitHubRepository {
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> = Result.success(
-        PagedResult(
-            items = listOf(
+    ): Result<PagedResult<IssueSummary>> {
+        val items = when {
+            page == 1 -> listOf(
+                IssueSummary(
+                    id = "pr-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 101,
+                    title = "PR 1",
+                    state = "OPEN",
+                    author = "bob",
+                    isPullRequest = true,
+                ),
+            )
+            returnEmptyNextPrPage -> {
+                returnEmptyNextPrPage = false
+                emptyList()
+            }
+            else -> listOf(
+                // Overlap page-1 PR to verify deduplication after mapping
+                IssueSummary(
+                    id = "pr-1",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 101,
+                    title = "PR 1",
+                    state = "OPEN",
+                    author = "bob",
+                    isPullRequest = true,
+                ),
                 IssueSummary(
                     id = "pr-$page",
                     owner = "lithub",
@@ -834,11 +1007,16 @@ private class FakeSearchRepository : LitHubRepository {
                     author = "bob",
                     isPullRequest = true,
                 ),
+            )
+        }
+        return Result.success(
+            PagedResult(
+                items = items,
+                page = page,
+                hasNextPage = page < 2,
             ),
-            page = page,
-            hasNextPage = page < 2,
-        ),
-    )
+        )
+    }
 
     override suspend fun searchCodePaged(
         query: String,
@@ -929,7 +1107,6 @@ private class FakeSearchRepository : LitHubRepository {
     }
 
     // --- Unused LitHubRepository members ---
-    override fun observePinnedRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeAllRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
     override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> = flowOf(null)
     override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = flowOf(emptyList())
@@ -944,7 +1121,6 @@ private class FakeSearchRepository : LitHubRepository {
     override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
     override suspend fun setCodeTheme(theme: CodeTheme) {}
     override suspend fun toggleStar(owner: String, name: String) {}
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun toggleNotificationSaved(notificationId: String) {}
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
@@ -994,12 +1170,10 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
     override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
     override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> = TODO()
-    override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
     override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
     override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
     override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
     override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
     override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = TODO()
     override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = TODO()
     override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> = TODO()
