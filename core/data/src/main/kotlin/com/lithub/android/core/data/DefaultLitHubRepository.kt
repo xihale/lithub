@@ -13,6 +13,7 @@ import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.OfflinePendingActionEntity
+import com.lithub.android.core.database.OfflinePendingActionStatusUpdate
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SavedReplyEntity
@@ -148,6 +149,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -169,6 +171,8 @@ import timber.log.Timber
 import dagger.Lazy
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Collections
+import java.util.Locale
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -5437,40 +5441,97 @@ class DefaultLitHubRepository private constructor(
         )
     }
 
-    override suspend fun replayPendingActions(): Result<Int> = runCatching {
-        val dao = offlinePendingActionDao ?: return@runCatching 0
-        val activeLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-            ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
-        val pending = dao.getByStatus(OfflinePendingAction.STATUS_PENDING)
-        var replayedCount = 0
-
-        for (action in pending) {
-            if (activeLogin != null &&
-                action.accountLogin.isNotBlank() &&
-                !action.accountLogin.equals(activeLogin, ignoreCase = true)
-            ) {
-                continue
-            }
-            val result = runCatching {
-                replaySinglePendingAction(action)
-            }
-            if (result.isSuccess) {
-                dao.deleteById(action.id)
-                replayedCount++
+    override suspend fun replayPendingActions(): Result<Int> {
+        val dao = offlinePendingActionDao ?: return Result.success(0)
+        return try {
+            val activeLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
+                ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
+            val pending = if (activeLogin != null) {
+                val trimmedLogin = activeLogin.trim()
+                val candidateLogins = listOf(
+                    trimmedLogin,
+                    trimmedLogin.lowercase(Locale.ROOT),
+                    trimmedLogin.uppercase(Locale.ROOT),
+                    "",
+                ).distinct()
+                dao.getByAccountLoginsAndStatus(
+                    accountLogins = candidateLogins,
+                    status = OfflinePendingAction.STATUS_PENDING,
+                )
             } else {
-                val error = result.exceptionOrNull()
-                if (error is CancellationException) throw error
-                Timber.w(error, "Failed to replay offline action id=%d type=%s", action.id, action.actionType)
-                val nextRetry = action.retryCount + 1
-                val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
-                    OfflinePendingAction.STATUS_FAILED
-                } else {
-                    OfflinePendingAction.STATUS_PENDING
-                }
-                dao.updateStatus(id = action.id, status = nextStatus, retryCount = nextRetry)
+                dao.getByStatus(OfflinePendingAction.STATUS_PENDING)
+            }.filter { action ->
+                activeLogin == null ||
+                    action.accountLogin.isBlank() ||
+                    action.accountLogin.equals(activeLogin, ignoreCase = true)
             }
+
+            if (pending.isEmpty()) return Result.success(0)
+
+            val groupedActions = pending
+                .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
+                .groupBy { normalizeOfflineActionTargetKey(it.targetKey) }
+
+            val succeededIds = Collections.synchronizedList(mutableListOf<Long>())
+            val statusUpdates = Collections.synchronizedList(mutableListOf<OfflinePendingActionStatusUpdate>())
+            val semaphore = Semaphore(MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS)
+
+            try {
+                coroutineScope {
+                    groupedActions.values.map { group ->
+                        async {
+                            for (action in group) {
+                                semaphore.withPermit {
+                                    try {
+                                        replaySinglePendingAction(action)
+                                        succeededIds.add(action.id)
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Throwable) {
+                                        Timber.w(
+                                            error,
+                                            "Failed to replay offline action id=%d type=%s",
+                                            action.id,
+                                            action.actionType,
+                                        )
+                                        val nextRetry = action.retryCount + 1
+                                        val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
+                                            OfflinePendingAction.STATUS_FAILED
+                                        } else {
+                                            OfflinePendingAction.STATUS_PENDING
+                                        }
+                                        statusUpdates.add(
+                                            OfflinePendingActionStatusUpdate(
+                                                id = action.id,
+                                                status = nextStatus,
+                                                retryCount = nextRetry,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                val idsToDelete = synchronized(succeededIds) { succeededIds.toList() }
+                val updatesToPersist = synchronized(statusUpdates) { statusUpdates.toList() }
+                if (idsToDelete.isNotEmpty() || updatesToPersist.isNotEmpty()) {
+                    withContext(NonCancellable) {
+                        dao.reconcileReplayResults(
+                            deleteIds = idsToDelete,
+                            statusUpdates = updatesToPersist,
+                        )
+                    }
+                }
+            }
+
+            Result.success(synchronized(succeededIds) { succeededIds.size })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
-        replayedCount
     }
 
     private suspend fun replaySinglePendingAction(action: OfflinePendingActionEntity) {
@@ -5479,9 +5540,10 @@ class DefaultLitHubRepository private constructor(
             ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
             ?: JsonObject(emptyMap())
 
+        val normalizedTargetKey = action.targetKey.trim()
         when (action.actionType) {
             OfflinePendingAction.ACTION_ISSUE_COMMENT -> {
-                val targetParts = action.targetKey.split("#")
+                val targetParts = normalizedTargetKey.split("#")
                 val repoPair = splitRepoFullName(targetParts.firstOrNull().orEmpty())
                 val owner = payload["owner"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: repoPair?.first
@@ -5498,7 +5560,7 @@ class DefaultLitHubRepository private constructor(
             }
 
             OfflinePendingAction.ACTION_STAR_REPO -> {
-                val repoPair = splitRepoFullName(action.targetKey)
+                val repoPair = splitRepoFullName(normalizedTargetKey)
                 val owner = payload["owner"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: repoPair?.first
                     ?: error("Missing owner for STAR_REPO")
@@ -5513,7 +5575,7 @@ class DefaultLitHubRepository private constructor(
                 val notificationId = payload["notificationId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: payload["threadId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: payload["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: action.targetKey.takeIf { it.isNotBlank() }
+                    ?: normalizedTargetKey.takeIf { it.isNotBlank() }
                     ?: error("Missing notificationId for MARK_NOTIFICATION_READ")
                 markNotificationReadResult(notificationId).getOrThrow()
             }
@@ -6637,7 +6699,11 @@ private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
 private const val META_REFRESH_ALL = "refresh_all"
 private const val MAX_OFFLINE_ACTION_RETRIES = 5
+internal const val MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS = 4
 internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
+
+private fun normalizeOfflineActionTargetKey(targetKey: String): String =
+    targetKey.trim().lowercase(Locale.ROOT)
 
 private fun <K, V> Map<K, V>.trimToTailRatio(ratio: Double): Map<K, V> {
     val safeRatio = ratio.coerceIn(0.0, 1.0)

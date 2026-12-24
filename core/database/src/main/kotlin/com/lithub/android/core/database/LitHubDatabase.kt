@@ -1,5 +1,6 @@
 package com.lithub.android.core.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -15,6 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
+private const val OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE = 500
 
 @Entity(
     tableName = "repos",
@@ -25,8 +27,8 @@ private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
 )
 data class RepoEntity(
     @PrimaryKey val id: String,
-    val owner: String,
-    val name: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val owner: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
     val description: String,
     val primaryLanguage: String,
     val languageColorHex: Long,
@@ -268,11 +270,12 @@ interface NotificationDao {
     tableName = "active_pull_requests",
     indices = [
         Index(value = ["orderIndex"]),
+        Index(value = ["repoFullName", "number"]),
     ],
 )
 data class ActivePrEntity(
     @PrimaryKey val id: String,
-    val repoFullName: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val repoFullName: String,
     val number: Int,
     val title: String,
     val body: String,
@@ -499,6 +502,7 @@ interface HomeCacheDao {
     tableName = "search_history",
     indices = [
         Index(value = ["query", "scope"], unique = true),
+        Index(value = ["updatedAtMs"]),
     ],
 )
 data class SearchHistoryEntity(
@@ -566,6 +570,12 @@ data class OfflinePendingActionEntity(
     val createdAtMs: Long,
 )
 
+data class OfflinePendingActionStatusUpdate(
+    val id: Long,
+    val status: String,
+    val retryCount: Int,
+)
+
 @Dao
 interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions ORDER BY createdAtMs ASC, id ASC")
@@ -577,14 +587,60 @@ interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions WHERE status = :status ORDER BY createdAtMs ASC, id ASC")
     suspend fun getByStatus(status: String = "PENDING"): List<OfflinePendingActionEntity>
 
+    @Query(
+        """
+        SELECT * FROM offline_pending_actions
+        WHERE accountLogin IN (:accountLogins) AND status = :status
+        ORDER BY createdAtMs ASC, id ASC
+        """,
+    )
+    suspend fun getByAccountLoginsAndStatus(
+        accountLogins: List<String>,
+        status: String = "PENDING",
+    ): List<OfflinePendingActionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: OfflinePendingActionEntity): Long
 
     @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, retryCount: Int)
 
+    @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id IN (:ids)")
+    suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int)
+
     @Query("DELETE FROM offline_pending_actions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM offline_pending_actions WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Transaction
+    suspend fun reconcileReplayResults(
+        deleteIds: List<Long>,
+        statusUpdates: List<OfflinePendingActionStatusUpdate>,
+    ) {
+        if (deleteIds.isNotEmpty()) {
+            deleteIds.chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+                deleteByIds(chunk)
+            }
+        }
+        if (statusUpdates.isNotEmpty()) {
+            statusUpdates
+                .groupBy { it.status to it.retryCount }
+                .forEach { (statusAndRetry, group) ->
+                    val (status, retryCount) = statusAndRetry
+                    group.map { it.id }
+                        .chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE)
+                        .forEach { chunk ->
+                            updateStatusByIds(
+                                ids = chunk,
+                                status = status,
+                                retryCount = retryCount,
+                            )
+                        }
+                }
+        }
+    }
 
     @Query("DELETE FROM offline_pending_actions")
     suspend fun deleteAll()
@@ -610,7 +666,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
@@ -853,6 +909,108 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `notifications` ADD COLUMN `subjectUrl` TEXT")
                 db.execSQL("ALTER TABLE `notifications` ADD COLUMN `latestCommentUrl` TEXT")
+            }
+        }
+
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `repos_new` (
+                        `id` TEXT NOT NULL,
+                        `owner` TEXT NOT NULL COLLATE NOCASE,
+                        `name` TEXT NOT NULL COLLATE NOCASE,
+                        `description` TEXT NOT NULL,
+                        `primaryLanguage` TEXT NOT NULL,
+                        `languageColorHex` INTEGER NOT NULL,
+                        `starsCount` INTEGER NOT NULL,
+                        `forksCount` INTEGER NOT NULL,
+                        `openIssuesCount` INTEGER NOT NULL,
+                        `openPrsCount` INTEGER NOT NULL,
+                        `defaultBranch` TEXT NOT NULL,
+                        `isStarred` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isPrivate` INTEGER NOT NULL,
+                        `updatedAtRelative` TEXT NOT NULL,
+                        `readmePreview` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `repos_new` (
+                        `id`, `owner`, `name`, `description`, `primaryLanguage`,
+                        `languageColorHex`, `starsCount`, `forksCount`, `openIssuesCount`,
+                        `openPrsCount`, `defaultBranch`, `isStarred`, `isPinned`,
+                        `isPrivate`, `updatedAtRelative`, `readmePreview`
+                    )
+                    SELECT
+                        `id`, `owner`, `name`, `description`, `primaryLanguage`,
+                        `languageColorHex`, `starsCount`, `forksCount`, `openIssuesCount`,
+                        `openPrsCount`, `defaultBranch`, `isStarred`, `isPinned`,
+                        `isPrivate`, `updatedAtRelative`, `readmePreview`
+                    FROM `repos`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `repos`")
+                db.execSQL("ALTER TABLE `repos_new` RENAME TO `repos`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_pull_requests_new` (
+                        `id` TEXT NOT NULL,
+                        `repoFullName` TEXT NOT NULL COLLATE NOCASE,
+                        `number` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `authorLogin` TEXT NOT NULL,
+                        `authorAvatarUrl` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `sourceBranch` TEXT NOT NULL,
+                        `targetBranch` TEXT NOT NULL,
+                        `createdAtRelative` TEXT NOT NULL,
+                        `additions` INTEGER NOT NULL,
+                        `deletions` INTEGER NOT NULL,
+                        `changedFilesCount` INTEGER NOT NULL,
+                        `checksPassed` INTEGER NOT NULL,
+                        `checksTotal` INTEGER NOT NULL,
+                        `checksStatus` TEXT NOT NULL,
+                        `labelsJoined` TEXT NOT NULL,
+                        `isDraft` INTEGER NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `active_pull_requests_new` (
+                        `id`, `repoFullName`, `number`, `title`, `body`,
+                        `authorLogin`, `authorAvatarUrl`, `state`, `sourceBranch`,
+                        `targetBranch`, `createdAtRelative`, `additions`, `deletions`,
+                        `changedFilesCount`, `checksPassed`, `checksTotal`, `checksStatus`,
+                        `labelsJoined`, `isDraft`, `orderIndex`
+                    )
+                    SELECT
+                        `id`, `repoFullName`, `number`, `title`, `body`,
+                        `authorLogin`, `authorAvatarUrl`, `state`, `sourceBranch`,
+                        `targetBranch`, `createdAtRelative`, `additions`, `deletions`,
+                        `changedFilesCount`, `checksPassed`, `checksTotal`, `checksStatus`,
+                        `labelsJoined`, `isDraft`, `orderIndex`
+                    FROM `active_pull_requests`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `active_pull_requests`")
+                db.execSQL("ALTER TABLE `active_pull_requests_new` RENAME TO `active_pull_requests`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)")
             }
         }
     }

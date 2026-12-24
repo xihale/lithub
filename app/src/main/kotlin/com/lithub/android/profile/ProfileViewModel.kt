@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,14 +174,19 @@ internal class ProfileRemoteSectionLoader(
     val state: StateFlow<ProfileRemoteSectionsSnapshot> = _state.asStateFlow()
 
     private val generation = AtomicLong(0L)
+    private val activeFetchLogin = AtomicReference<String?>(null)
     private var fetchAllJob: Job? = null
     private var profileDetailJob: Job? = null
     private var calendarJob: Job? = null
     private var pinnedReposJob: Job? = null
     private var recentEventsJob: Job? = null
 
+    fun isFetching(login: String): Boolean =
+        fetchAllJob?.isActive == true && activeFetchLogin.get().equals(login, ignoreCase = true)
+
     fun clear(isSignedOut: Boolean = false) {
         generation.incrementAndGet()
+        activeFetchLogin.set(null)
         cancelJobs()
         val resetState = if (isSignedOut) LoadState.Empty else LoadState.Loading
         _state.value = ProfileRemoteSectionsSnapshot(
@@ -204,6 +210,7 @@ internal class ProfileRemoteSectionLoader(
                 isLoadingActivity = true,
             )
         }
+        activeFetchLogin.set(login)
         val job = scope.launch {
             try {
                 coroutineScope {
@@ -214,6 +221,7 @@ internal class ProfileRemoteSectionLoader(
                 }
             } finally {
                 if (currentGeneration == generation.get()) {
+                    activeFetchLogin.set(null)
                     _state.update { it.copy(isLoadingActivity = false) }
                 }
             }
@@ -434,6 +442,9 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     private val dnsSnapshotFlow: StateFlow<DnsOptimizationSnapshot>,
     private val customScope: CoroutineScope?,
     private val computeDispatcher: CoroutineDispatcher,
+    private val widgetUpdater: suspend () -> Unit = {
+        appContext?.let { LitHubWidgetUpdater.updateAll(it) }
+    },
 ) : ViewModel() {
 
     @Inject
@@ -528,7 +539,7 @@ class ProfileViewModel @VisibleForTesting internal constructor(
                 .collectLatest { (_, login) ->
                     if (login.isNullOrBlank()) {
                         clearRemoteProfileData(isSignedOut = true)
-                    } else {
+                    } else if (!remoteLoader.isFetching(login)) {
                         clearRemoteProfileData(isSignedOut = false)
                         fetchRemoteProfileData(login)
                     }
@@ -537,8 +548,7 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     }
 
     private suspend fun updateWidgets() {
-        val ctx = appContext ?: return
-        LitHubWidgetUpdater.updateAll(ctx)
+        widgetUpdater()
     }
 
     private fun clearRemoteProfileData(isSignedOut: Boolean = false) {
@@ -567,15 +577,6 @@ class ProfileViewModel @VisibleForTesting internal constructor(
     fun retryRecentEvents() {
         val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
         remoteLoader.retryRecentEvents(login)
-    }
-
-    fun retryAllProfileSections() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
-            ?: uiState.value.activeAccountLogin?.takeIf { it.isNotBlank() }
-            ?: return
-        scope.launch {
-            fetchRemoteProfileData(login)
-        }
     }
 
     private val metaBundleFlow = combine(
@@ -768,14 +769,35 @@ class ProfileViewModel @VisibleForTesting internal constructor(
                     stepLabel = "Fetching notifications, PRs, and repos…",
                     progress = 25,
                 )
-                val result = repository.refreshAll()
+                val initialLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
+                val result = coroutineScope {
+                    val refreshDeferred = async {
+                        try {
+                            repository.refreshAll()
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            Result.failure(t)
+                        }
+                    }
+                    if (initialLogin != null) {
+                        launch {
+                            fetchRemoteProfileData(initialLogin)
+                        }
+                    }
+                    refreshDeferred.await()
+                }
                 liveUpdateManager?.showSyncProgress(
                     stepLabel = "Refreshing profile activity…",
                     progress = 75,
                 )
-                val login = uiState.value.signedInUser?.login
-                if (!login.isNullOrBlank()) {
-                    fetchRemoteProfileData(login)
+                if (initialLogin == null) {
+                    val refreshedLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
+                        ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                            ?.takeIf { it.isNotBlank() }
+                    if (refreshedLogin != null) {
+                        fetchRemoteProfileData(refreshedLogin)
+                    }
                 }
                 updateWidgets()
                 liveUpdateManager?.showSyncProgress(

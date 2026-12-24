@@ -76,7 +76,18 @@ class Phase4WaveAContractTest {
         override fun observeCount(): Flow<Int> = items.map { it.size }
 
         override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> =
-            items.value.filter { it.status == status }.sortedBy { it.createdAtMs }
+            items.value.filter { it.status == status }
+                .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
+
+        override suspend fun getByAccountLoginsAndStatus(
+            accountLogins: List<String>,
+            status: String,
+        ): List<OfflinePendingActionEntity> {
+            val allowed = accountLogins.toSet()
+            return items.value
+                .filter { it.status == status && it.accountLogin in allowed }
+                .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
+        }
 
         override suspend fun insert(entity: OfflinePendingActionEntity): Long {
             val id = if (entity.id == 0L) nextId++ else entity.id
@@ -90,8 +101,20 @@ class Phase4WaveAContractTest {
             }
         }
 
+        override suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int) {
+            val idSet = ids.toSet()
+            items.value = items.value.map {
+                if (it.id in idSet) it.copy(status = status, retryCount = retryCount) else it
+            }
+        }
+
         override suspend fun deleteById(id: Long) {
             items.value = items.value.filterNot { it.id == id }
+        }
+
+        override suspend fun deleteByIds(ids: List<Long>) {
+            val idSet = ids.toSet()
+            items.value = items.value.filterNot { it.id in idSet }
         }
 
         override suspend fun deleteAll() {

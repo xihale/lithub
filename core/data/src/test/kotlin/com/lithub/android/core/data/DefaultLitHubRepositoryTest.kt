@@ -2524,9 +2524,15 @@ class DefaultLitHubRepositoryTest {
                 return pendingActionState.map { it.size }
             }
             override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = emptyList()
+            override suspend fun getByAccountLoginsAndStatus(
+                accountLogins: List<String>,
+                status: String,
+            ): List<OfflinePendingActionEntity> = emptyList()
             override suspend fun insert(entity: OfflinePendingActionEntity): Long = 1L
             override suspend fun updateStatus(id: Long, status: String, retryCount: Int) = Unit
+            override suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int) = Unit
             override suspend fun deleteById(id: Long) = Unit
+            override suspend fun deleteByIds(ids: List<Long>) = Unit
             override suspend fun deleteAll() { pendingActionState.value = emptyList() }
         }
 

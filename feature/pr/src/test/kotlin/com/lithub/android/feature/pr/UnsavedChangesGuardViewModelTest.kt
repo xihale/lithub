@@ -374,7 +374,7 @@ class UnsavedChangesGuardViewModelTest {
             // Clean dismiss closes immediately
             vm.openEditComment(comment)
             assertEquals(202L, vm.uiState.value.editingCommentId)
-            assertFalse(vm.uiState.value.hasUnsavedCommentEdit)
+            assertFalse(vm.hasUnsavedCommentEdit.value)
             vm.requestDismissEditComment()
             assertNull(vm.uiState.value.editingCommentId)
             assertFalse(vm.uiState.value.showEditCommentDiscardDialog)
@@ -382,16 +382,16 @@ class UnsavedChangesGuardViewModelTest {
             // Dirty edit triggers dialog, keep editing preserves text, discard closes
             vm.openEditComment(comment)
             vm.updateEditCommentDraft("PR comment updated")
-            assertTrue(vm.uiState.value.hasUnsavedCommentEdit)
+            assertTrue(vm.hasUnsavedCommentEdit.value)
             vm.requestDismissEditComment()
             assertTrue(vm.uiState.value.showEditCommentDiscardDialog)
             vm.keepEditingComment()
             assertFalse(vm.uiState.value.showEditCommentDiscardDialog)
-            assertEquals("PR comment updated", vm.uiState.value.editCommentDraft)
+            assertEquals("PR comment updated", vm.editCommentDraft.value)
 
             vm.dismissEditComment()
             assertNull(vm.uiState.value.editingCommentId)
-            assertFalse(vm.uiState.value.hasUnsavedCommentEdit)
+            assertFalse(vm.hasUnsavedCommentEdit.value)
 
             // Save blocks dismiss while in-flight and resets on success
             vm.openEditComment(comment)
@@ -404,7 +404,7 @@ class UnsavedChangesGuardViewModelTest {
             updateCommentGate.complete(Result.success(comment.copy(body = "Saved PR comment")))
             assertFalse(vm.uiState.value.isSavingCommentEdit)
             assertNull(vm.uiState.value.editingCommentId)
-            assertFalse(vm.uiState.value.hasUnsavedCommentEdit)
+            assertFalse(vm.hasUnsavedCommentEdit.value)
         } finally {
             collector.cancel()
             scope.cancel()
