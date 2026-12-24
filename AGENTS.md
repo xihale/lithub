@@ -6,7 +6,11 @@ This guide documents the required toolchain, local environment setup, Git hook g
 
 ### Required Toolchain
 - **JDK 21**: All Kotlin/Android modules target Java/JVM 21 (`jvmToolchain(21)` in `app/build.gradle.kts` and `core/model/build.gradle.kts`).
-- **Android SDK**: `compileSdk = 37`, `minSdk = 26`, `targetSdk = 36`.
+- **Android SDK Platform**: **Android 16 (API 36)** (`platforms;android-36`).
+  - `compileSdk = 36` (defined once in `gradle/libs.versions.toml` as `compileSdk = "36"` and referenced via `libs.versions.compileSdk.get().toInt()` in all 11 Android modules), `minSdk = 26`, `targetSdk = 36`.
+  - **Android Gradle Plugin**: `8.13.2` (officially supports up to `compileSdk = 36`).
+  - Do **not** raise `compileSdk` above 36 or add `android.suppressUnsupportedCompileSdk` to `gradle.properties` without upgrading AGP and ensuring standard CI runners provide the corresponding Android platform.
+  - When updating AndroidX, Jetpack, or third-party Android dependencies in `gradle/libs.versions.toml`, verify every AAR's `minCompileSdk` is `<= 36` via `checkDebugAarMetadata`.
 - **Gradle Wrapper**: Always use `./gradlew` (Gradle 8.13).
 - **Gradle Configuration Cache**: Enabled by default in `gradle.properties` (`org.gradle.configuration-cache=true`, `org.gradle.configuration-cache.parallel=true`). Keep custom Gradle tasks configuration-cache compatible (avoid `Project` references during task execution).
 
@@ -18,7 +22,7 @@ cp local.properties.example local.properties
 ```
 
 Properties in `local.properties`:
-- `sdk.dir`: Path to your local Android SDK (if `ANDROID_HOME` is not set).
+- `sdk.dir`: Path to your local Android SDK (if `ANDROID_HOME` is not set). It must include `platforms/android-36`.
 - `lithub.github.clientId`: GitHub OAuth App Client ID (or set environment variable `LITHUB_GITHUB_CLIENT_ID`).
 
 Never commit `local.properties` or any keystore files (`*.jks`, `*.keystore`).
@@ -66,9 +70,9 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 ## 4. Local Verification Commands
 
 ### Debug Builds
-- Assemble the debug APK:
+- Assemble the debug APK (verifies all 12 modules and AAR metadata):
   ```bash
-  ./gradlew :app:assembleDebug
+  ./gradlew assembleDebug
   ```
 - Fast Kotlin compilation check for `:app` and its dependencies:
   ```bash

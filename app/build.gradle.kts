@@ -139,7 +139,7 @@ val allowDebugReleaseSigning = providers
 
 android {
     namespace = "com.lithub.android"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "com.lithub.android"

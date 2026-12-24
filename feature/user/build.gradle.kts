@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.lithub.android.feature.user"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         minSdk = 26
