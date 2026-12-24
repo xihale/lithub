@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -640,12 +642,12 @@ internal fun trackedKindDisplayLabel(context: Context, kind: TrackedItemKind): S
 }
 
 internal fun tabIntent(context: Context, tab: String): Intent {
-    return Intent(Intent.ACTION_VIEW, Uri.parse("lithub://tab/$tab"), context, MainActivity::class.java)
+    return Intent(Intent.ACTION_VIEW, "lithub://tab/$tab".toUri(), context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 }
 
 internal fun githubUrlIntent(context: Context, url: String): Intent {
-    return Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java)
+    return Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 }
 
@@ -921,7 +923,7 @@ object LitHubWidgetLogic {
         val safeW = widthPx.coerceAtLeast(safeCols * 4)
         val safeH = heightPx.coerceAtLeast(rows * 4)
 
-        val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val levelColors = if (isDark) {
             LitHubWidgetColors.DarkHeatmapArgb
@@ -981,7 +983,7 @@ object LitHubWidgetLogic {
         val safeW = widthPx.coerceAtLeast(count * 8)
         val safeH = heightPx.coerceAtLeast(12)
 
-        val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val palette = if (isDark) {
             LitHubWidgetColors.DarkRhythmArgb

@@ -348,6 +348,15 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        trimMemoryCaches(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        trimMemoryCaches(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
+    }
+
+    private fun trimMemoryCaches(level: Int) {
         repositoryMemoryCache.get().trimMemory(level)
         // Only trim the singleton repository if it has already been instantiated; never force
         // eager construction from a lifecycle callback.
@@ -367,11 +376,6 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 }
             }
         }
-    }
-
-    override fun onLowMemory() {
-        super.onLowMemory()
-        onTrimMemory(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

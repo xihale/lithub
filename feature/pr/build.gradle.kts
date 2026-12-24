@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.lithub.kotlin.strict)
+    alias(libs.plugins.lithub.android.lint)
 }
 
 android {
@@ -21,10 +23,6 @@ android {
 
     androidResources {
         enable = true
-    }
-
-    lint {
-        error += "MissingTranslation"
     }
 
     buildFeatures {

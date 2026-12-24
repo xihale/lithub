@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -185,7 +186,7 @@ class LitHubSyncWorker @AssistedInject constructor(
     private fun buildPendingIntent(requestCode: Int, deepLinkUri: String): PendingIntent {
         val intent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse(deepLinkUri),
+            deepLinkUri.toUri(),
             applicationContext,
             MainActivity::class.java,
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

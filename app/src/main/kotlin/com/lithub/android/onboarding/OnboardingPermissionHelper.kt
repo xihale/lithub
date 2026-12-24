@@ -15,6 +15,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.biometric.BiometricManager
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 
 /**
  * Snapshot of current system-level permission and capability states shown on onboarding.
@@ -117,7 +118,7 @@ object OnboardingPermissionHelper {
     @SuppressLint("BatteryLife")
     fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
         val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
+            data = "package:${context.packageName}".toUri()
         }
         if (launchIntent(context, requestIntent)) return true
         val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)

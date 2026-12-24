@@ -365,7 +365,7 @@ class DiffReviewViewModelTest {
             perPage: Int,
         ): Result<PagedResult<DiffFile>> = pagedResult
 
-        override suspend fun getDiffFiles(repoFullName: String, prNumber: Int): List<DiffFile> = fallbackFiles
+        override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = fallbackFiles
 
         override suspend fun getPullRequestCommits(
             repoFullName: String,
