@@ -546,7 +546,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             checkLogsJob?.cancel()
             repoSettingsJob?.cancel()
             val snapshot = prSnapshots[next]
-            prKey.value = next
             _commentDraft.value = ""
             _reviewSummaryDraft.value = ""
             _editCommentDraft.value = ""
@@ -554,8 +553,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             _mergeCommitTitle.value = ""
             _mergeCommitMessage.value = ""
             localState.update {
-                PrLocalOverrides(loadedPr = snapshot, isLoading = false)
+                PrLocalOverrides(
+                    loadedPr = snapshot,
+                    isLoading = false,
+                    isLoadingRepoSettings = true,
+                )
             }
+            prKey.value = next
             pendingReviewObserveJob = scope.launch {
                 repository.observePendingPullRequestReview(repoFullName, prNumber)
                     .drop(1)

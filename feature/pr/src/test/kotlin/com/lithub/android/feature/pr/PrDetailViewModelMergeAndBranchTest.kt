@@ -60,7 +60,7 @@ class PrDetailViewModelMergeAndBranchTest {
         val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+            harness.awaitBoundWithRepoSettings()
 
             harness.vm.openMergeSheet()
             harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
@@ -126,7 +126,7 @@ class PrDetailViewModelMergeAndBranchTest {
         )
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+            harness.awaitBoundWithRepoSettings()
 
             harness.vm.openMergeSheet()
             harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
@@ -151,7 +151,7 @@ class PrDetailViewModelMergeAndBranchTest {
         val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+            harness.awaitBoundWithRepoSettings()
 
             harness.vm.openMergeSheet()
             harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
@@ -186,7 +186,7 @@ class PrDetailViewModelMergeAndBranchTest {
         val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+            harness.awaitBoundWithRepoSettings()
 
             harness.vm.openMergeSheet()
             harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
@@ -222,7 +222,7 @@ class PrDetailViewModelMergeAndBranchTest {
         val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
         try {
             harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+            harness.awaitBoundWithRepoSettings()
 
             assertTrue(harness.vm.uiState.value.canDeleteHeadBranch)
             harness.vm.requestDeleteHeadBranch()
@@ -269,7 +269,7 @@ class PrDetailViewModelMergeAndBranchTest {
             )
             try {
                 harness.vm.bind(pr.repoFullName, pr.number)
-                harness.awaitState { it.pr != null && !it.isLoadingRepoSettings }
+                harness.awaitBoundWithRepoSettings()
 
                 harness.vm.requestDeleteHeadBranch()
                 harness.awaitState { it.isDeleteBranchDialogOpen }
@@ -364,9 +364,15 @@ class PrDetailViewModelMergeAndBranchTest {
         val mergeCalls: MutableList<MergeCall>,
         val deleteBranchCalls: MutableList<DeleteBranchCall>,
         val repoSettingsCalls: AtomicInteger,
+        private val repoSettingsCompleted: CompletableDeferred<Unit>,
     ) {
         private val collectorJob = scope.launch {
             vm.uiState.collect { }
+        }
+
+        suspend fun awaitBoundWithRepoSettings(timeoutMs: Long = 2_000L) {
+            withTimeout(timeoutMs) { repoSettingsCompleted.await() }
+            awaitState(timeoutMs) { it.pr != null && !it.isLoadingRepoSettings }
         }
 
         suspend fun awaitState(timeoutMs: Long = 2_000L, predicate: (PrDetailUiState) -> Boolean) {
@@ -396,6 +402,7 @@ class PrDetailViewModelMergeAndBranchTest {
         val mergeCalls = mutableListOf<MergeCall>()
         val deleteBranchCalls = mutableListOf<DeleteBranchCall>()
         val repoSettingsCalls = AtomicInteger(0)
+        val repoSettingsCompleted = CompletableDeferred<Unit>()
         val prFlow = MutableStateFlow<PullRequestDetail?>(pr)
         val trackedFlow = MutableStateFlow<List<TrackedItemKey>>(emptyList())
 
@@ -423,6 +430,7 @@ class PrDetailViewModelMergeAndBranchTest {
                 repoSettingsCalls.incrementAndGet()
                 repoSettingsStarted?.complete(Unit)
                 repoSettingsGate?.await()
+                repoSettingsCompleted.complete(Unit)
                 return repoSettingsResult
             }
             override suspend fun mergePullRequest(
@@ -487,7 +495,7 @@ class PrDetailViewModelMergeAndBranchTest {
             authRepository = authRepo,
             externalScope = testScope,
         )
-        return Harness(vm, testScope, mergeCalls, deleteBranchCalls, repoSettingsCalls)
+        return Harness(vm, testScope, mergeCalls, deleteBranchCalls, repoSettingsCalls, repoSettingsCompleted)
     }
 
     private fun samplePr(
