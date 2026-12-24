@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1532,9 +1533,12 @@ internal fun LockConversationDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(LitHubControlShape)
-                            .clickable(enabled = !isSubmitting, role = Role.RadioButton) {
-                                selectedReason = option.apiValue
-                            }
+                            .selectable(
+                                selected = isSelected,
+                                enabled = !isSubmitting,
+                                role = Role.RadioButton,
+                                onClick = { selectedReason = option.apiValue },
+                            )
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2928,7 +2932,7 @@ internal fun CommentFullscreenComposer(
                             fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
+                        modifier = Modifier.selectable(selected = !isPreview, role = Role.Tab) { isPreview = false },
                     )
                     Text(
                         text = stringResource(R.string.pr_tab_preview),
@@ -2936,7 +2940,7 @@ internal fun CommentFullscreenComposer(
                             fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                        modifier = Modifier.selectable(selected = isPreview, role = Role.Tab) { isPreview = true },
                     )
                 }
                 LitHubHairlineDivider()

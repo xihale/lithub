@@ -45,6 +45,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -673,7 +675,7 @@ fun DiffReviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DiffStickyHeader(
+internal fun DiffStickyHeader(
     file: DiffFile?,
     fileIndex: Int,
     totalFiles: Int,
@@ -824,10 +826,10 @@ private fun DiffStickyHeader(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
                         .clip(LitHubControlShape)
-                        .clickable(
+                        .toggleable(
+                            value = isViewed,
                             role = Role.Checkbox,
-                            onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
-                            onClick = onToggleViewed,
+                            onValueChange = { onToggleViewed() },
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -890,7 +892,7 @@ private fun DiffStickyHeader(
                                     color = segmentTextColor,
                                     modifier = Modifier
                                         .clip(LitHubControlShape)
-                                        .clickable(role = Role.Tab) { onSelectDiffMode(mode) }
+                                        .selectable(selected = selected, role = Role.Tab) { onSelectDiffMode(mode) }
                                         .padding(vertical = 4.dp),
                                 )
                             }
@@ -912,14 +914,17 @@ private fun DiffStickyHeader(
                             Row(
                                 modifier = Modifier
                                     .clip(LitHubControlShape)
-                                    .clickable(onClick = onToggleRangeSelect)
+                                    .toggleable(
+                                        value = isSelectingRange,
+                                        onValueChange = { onToggleRangeSelect() },
+                                    )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.AddComment,
-                                    contentDescription = stringResource(R.string.pr_select_line_range_cd),
+                                    contentDescription = null,
                                     tint = rangeContentColor,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -935,14 +940,17 @@ private fun DiffStickyHeader(
                             Row(
                                 modifier = Modifier
                                     .clip(LitHubControlShape)
-                                    .clickable(onClick = onToggleWrap)
+                                    .toggleable(
+                                        value = wrapLines,
+                                        onValueChange = { onToggleWrap() },
+                                    )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
-                                    contentDescription = stringResource(R.string.pr_toggle_line_wrap_cd),
+                                    contentDescription = null,
                                     tint = wrapContentColor,
                                     modifier = Modifier.size(14.dp),
                                 )
