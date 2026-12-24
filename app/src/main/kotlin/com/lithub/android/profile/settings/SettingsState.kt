@@ -4,6 +4,8 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.ZenModeConfig
 
 /**
@@ -97,4 +99,6 @@ data class SettingsCallbacks(
     val onToggleZenImmersiveReading: (Boolean) -> Unit = {},
     val onToggleZenFocusFiltering: (Boolean) -> Unit = {},
     val onApplyZenPreset: (ZenModeConfig) -> Unit = {},
+    val onSavePendingTrackedPreset: suspend (TrackedFilter, TrackedItemKind) -> Unit = { _, _ -> },
+    val onClearPendingTrackedPreset: suspend () -> Unit = {},
 )

@@ -172,6 +172,9 @@ class UserPreferencesDataStore internal constructor(
         val PKCE_CREATED_AT_EPOCH_MS = longPreferencesKey("pkce_created_at_epoch_ms")
         val WIDGET_CONTRIBUTION_CACHE = stringPreferencesKey("widget_contribution_cache")
         val WIDGET_SPOTLIGHT_REPO_INDEX = intPreferencesKey("widget_spotlight_repo_index")
+        val WIDGET_PENDING_TRACKED_FILTER = stringPreferencesKey("widget_pending_tracked_filter")
+        val WIDGET_PENDING_TRACKED_KIND = stringPreferencesKey("widget_pending_tracked_kind")
+        val WIDGET_PENDING_TRACKED_CREATED_AT_MS = longPreferencesKey("widget_pending_tracked_created_at_ms")
         val VIEWER_STAR_LISTS_CACHE_JSON = stringPreferencesKey("viewer_star_lists_cache_json")
         val REPO_NODE_IDS_CACHE_JSON = stringPreferencesKey("repo_node_ids_cache_json")
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
@@ -667,6 +670,66 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.widgetTrackedKindKey(appWidgetId))
             prefs.remove(Keys.widgetTrackedReposKey(appWidgetId))
             prefs.remove(Keys.widgetTrackedCacheKey(appWidgetId))
+        }
+    }
+
+    override suspend fun savePendingTrackedWidgetPreset(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        createdAtEpochMs: Long,
+    ) {
+        val effectiveKind =
+            if (filter == com.lithub.android.core.model.TrackedFilter.REVIEW_REQUESTED) {
+                com.lithub.android.core.model.TrackedItemKind.PR
+            } else {
+                kind
+            }
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_PENDING_TRACKED_FILTER] = filter.storageKey
+            prefs[Keys.WIDGET_PENDING_TRACKED_KIND] = effectiveKind.storageKey
+            prefs[Keys.WIDGET_PENDING_TRACKED_CREATED_AT_MS] = createdAtEpochMs
+        }
+    }
+
+    override suspend fun consumePendingTrackedWidgetPreset(
+        ttlMs: Long,
+        nowMs: Long,
+    ): PendingTrackedWidgetPreset? {
+        var result: PendingTrackedWidgetPreset? = null
+        dataStore.edit { prefs ->
+            val rawFilter = prefs[Keys.WIDGET_PENDING_TRACKED_FILTER]
+            val rawKind = prefs[Keys.WIDGET_PENDING_TRACKED_KIND]
+            val createdAt = prefs[Keys.WIDGET_PENDING_TRACKED_CREATED_AT_MS] ?: 0L
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_FILTER)
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_KIND)
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_CREATED_AT_MS)
+            if (!rawFilter.isNullOrBlank() && !rawKind.isNullOrBlank() && createdAt > 0L) {
+                val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(rawFilter)
+                val kind =
+                    if (filter == com.lithub.android.core.model.TrackedFilter.REVIEW_REQUESTED) {
+                        com.lithub.android.core.model.TrackedItemKind.PR
+                    } else {
+                        com.lithub.android.core.model.TrackedItemKind.fromStorageKey(rawKind)
+                    }
+                val candidate =
+                    PendingTrackedWidgetPreset(
+                        filter = filter,
+                        kind = kind,
+                        createdAtEpochMs = createdAt,
+                    )
+                if (candidate.isFresh(ttlMs = ttlMs, nowMs = nowMs)) {
+                    result = candidate
+                }
+            }
+        }
+        return result
+    }
+
+    override suspend fun clearPendingTrackedWidgetPreset() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_FILTER)
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_KIND)
+            prefs.remove(Keys.WIDGET_PENDING_TRACKED_CREATED_AT_MS)
         }
     }
 

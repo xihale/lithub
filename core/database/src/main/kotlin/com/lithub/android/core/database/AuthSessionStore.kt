@@ -715,6 +715,19 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun clearWidgetTrackedConfig(appWidgetId: Int) {}
 
+    suspend fun savePendingTrackedWidgetPreset(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        createdAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+
+    suspend fun consumePendingTrackedWidgetPreset(
+        ttlMs: Long = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PendingTrackedWidgetPreset? = null
+
+    suspend fun clearPendingTrackedWidgetPreset() {}
+
     fun observeZenModeConfig(): Flow<ZenModeConfig> = kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
 
     suspend fun setZenModeConfig(config: ZenModeConfig) {}
@@ -771,6 +784,19 @@ data class WidgetTrackedCacheEntry(
 
     companion object {
         const val DEFAULT_TTL_MS = 15L * 60_000L
+    }
+}
+
+data class PendingTrackedWidgetPreset(
+    val filter: com.lithub.android.core.model.TrackedFilter,
+    val kind: com.lithub.android.core.model.TrackedItemKind,
+    val createdAtEpochMs: Long,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        createdAtEpochMs > 0L && (nowMs - createdAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 2L * 60_000L
     }
 }
 
