@@ -850,3 +850,11 @@ data class UpdateRepoSettingsRequest(
     val allowRebaseMerge: Boolean? = null,
     val deleteBranchOnMerge: Boolean? = null,
 )
+
+@Serializable
+data class RawRepoFile(
+    val path: String,
+    val sha: String,
+    val contentUtf8: String,
+)
+
