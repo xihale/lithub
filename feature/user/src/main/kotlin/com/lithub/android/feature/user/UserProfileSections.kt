@@ -56,7 +56,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -77,7 +76,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -113,9 +111,9 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
-import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
@@ -125,7 +123,6 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -138,8 +135,6 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------
 // Hero Card & Skeleton
@@ -2355,7 +2350,6 @@ private fun GistInlineCodeBlock(
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
-    val codeTheme = LocalCodeTheme.current
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
@@ -2374,11 +2368,14 @@ private fun GistInlineCodeBlock(
     val content = file.content
     val languageHint = file.filename.ifBlank { file.language }
     val normalizedLines = remember(content) {
-        content
-            ?.replace("\r\n", "\n")
-            ?.replace('\r', '\n')
-            ?.split('\n')
-            .orEmpty()
+        if (content.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            content
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .split('\n')
+        }
     }
     val visibleLines = remember(normalizedLines, showAllLines) {
         if (showAllLines || normalizedLines.size <= GIST_INITIAL_VISIBLE_LINES) {
@@ -2388,29 +2385,11 @@ private fun GistInlineCodeBlock(
         }
     }
     val hasMoreLines = !showAllLines && normalizedLines.size > GIST_INITIAL_VISIBLE_LINES
-    val joinedVisible = remember(visibleLines) { visibleLines.joinToString("\n") }
-    val plainLines = remember(visibleLines) { visibleLines.map(::AnnotatedString) }
-    val highlightedLines by produceState(
-        initialValue = plainLines,
-        joinedVisible,
-        languageHint,
-        isDark,
-        codeTheme,
-    ) {
-        if (joinedVisible.isEmpty()) {
-            value = emptyList()
-            return@produceState
-        }
-        value = plainLines
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedVisible,
-                language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
-    }
+    val highlightedLines = rememberHighlightedCodeLines(
+        lines = visibleLines,
+        languageOrFileName = languageHint,
+        isDark = isDark,
+    )
 
     val gutterDigits = remember(visibleLines.size) { kotlin.math.max(2, visibleLines.size.toString().length) }
     val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
