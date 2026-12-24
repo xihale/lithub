@@ -33,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -887,17 +889,37 @@ class TodayViewModel @VisibleForTesting internal constructor(
         if (feedLocalState.value.isRefreshing) return
         scope.launch {
             feedLocalState.update { it.copy(isRefreshing = true, error = null) }
-            val refreshResult = repository.refreshAll(force = true)
             loadTrackedItems(
                 filter = currentTrackedFilter,
                 kind = currentTrackedKind,
                 delayMs = 0L,
                 forceRefresh = true,
             )
-            repository.withForceRefresh {
-                repository.getReceivedEvents()
-            }.onSuccess { events ->
-                feedLocalState.update { it.copy(followingEvents = events) }
+            val refreshResult = coroutineScope {
+                val refreshDeferred = async {
+                    try {
+                        repository.refreshAll(force = true)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                }
+                launch {
+                    val eventsResult = try {
+                        repository.withForceRefresh {
+                            repository.getReceivedEvents()
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                    eventsResult.onSuccess { events ->
+                        feedLocalState.update { it.copy(followingEvents = events) }
+                    }
+                }
+                refreshDeferred.await()
             }
             refreshResult
                 .onSuccess {
