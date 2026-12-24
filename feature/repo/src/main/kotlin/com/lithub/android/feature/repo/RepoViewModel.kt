@@ -16,6 +16,7 @@ import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
@@ -142,6 +143,8 @@ data class RepoCodeBrowserState(
     val targetStartLine: Int? = null,
     val targetEndLine: Int? = null,
     val targetLineRequestId: Int = 0,
+    val resolvedInitialPath: String? = null,
+    val fallbackExternalUrl: String? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
@@ -668,22 +671,45 @@ class RepoViewModel internal constructor(
         when (destination) {
             RepoInitialDestination.Overview -> Unit
             is RepoInitialDestination.CodeBrowser -> {
-                val ref = destination.ref?.trim()?.ifBlank { null }
+                val initialTail = destination.refAndPath?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }
+                val cachedMatch = initialTail?.let { tail ->
+                    matchLongestRefPrefix(
+                        refAndPath = tail,
+                        candidates = cachedBranchesAndTags(),
+                        requireNonEmptyPath = false,
+                    )
+                }
+                val ref = cachedMatch?.first ?: destination.ref?.trim()?.ifBlank { null }
+                val path = cachedMatch?.second ?: destination.path.orEmpty()
                 if (ref != null) {
                     localOverrides.update { it.copy(activeBranch = ref) }
                 }
-                openCodeBrowser(initialPath = destination.path.orEmpty(), refOverride = ref)
+                openCodeBrowser(
+                    initialPath = path,
+                    refOverride = ref,
+                    rawRefAndPath = if (cachedMatch == null) initialTail else null,
+                )
             }
             is RepoInitialDestination.CodeViewer -> {
-                val ref = destination.ref.trim().ifBlank { null }
+                val initialTail = destination.refAndPath?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }
+                val cachedMatch = initialTail?.let { tail ->
+                    matchLongestRefPrefix(
+                        refAndPath = tail,
+                        candidates = cachedBranchesAndTags(),
+                        requireNonEmptyPath = true,
+                    )
+                }
+                val ref = cachedMatch?.first ?: destination.ref.trim().ifBlank { null }
+                val path = cachedMatch?.second ?: destination.path
                 if (ref != null) {
                     localOverrides.update { it.copy(activeBranch = ref) }
                 }
                 openCodeFile(
-                    path = destination.path,
+                    path = path,
                     refOverride = ref,
                     startLine = destination.startLine,
                     endLine = destination.endLine,
+                    rawRefAndPath = if (cachedMatch == null) initialTail else null,
                 )
             }
             is RepoInitialDestination.CommitDetail -> {
@@ -1536,7 +1562,81 @@ class RepoViewModel internal constructor(
 
     // --- Code Browser ---
 
-    fun openCodeBrowser(initialPath: String = "", refOverride: String? = null) {
+    fun consumeCodeBrowserFallbackUrl() {
+        sheetStates.update {
+            if (it.codeBrowser.fallbackExternalUrl == null) {
+                it
+            } else {
+                it.copy(codeBrowser = it.codeBrowser.copy(fallbackExternalUrl = null))
+            }
+        }
+    }
+
+    private fun cachedBranchesAndTags(): List<RepoBranchItem> {
+        val sheet = sheetStates.value.branchSheet
+        return if (sheet.branches.isEmpty() && sheet.tags.isEmpty()) {
+            emptyList()
+        } else {
+            sheet.branches + sheet.tags
+        }
+    }
+
+    private suspend fun fetchBranchesAndTagsForRefResolution(key: RepoKey): List<RepoBranchItem>? = coroutineScope {
+        val branchesDeferred = async { repository.getRepoBranches(key.owner, key.name) }
+        val tagsDeferred = async { repository.getRepoTags(key.owner, key.name) }
+        val branchesResult = branchesDeferred.await()
+        val tagsResult = tagsDeferred.await()
+        if (repoKey.value != key) return@coroutineScope null
+
+        val branches = branchesResult.getOrNull()
+        val tags = tagsResult.getOrNull()
+        if (branches != null || tags != null) {
+            sheetStates.update {
+                it.copy(
+                    branchSheet = it.branchSheet.copy(
+                        branches = branches?.toImmutableList() ?: it.branchSheet.branches,
+                        tags = tags?.toImmutableList() ?: it.branchSheet.tags,
+                    ),
+                )
+            }
+        }
+        if (branchesResult.isFailure && tagsResult.isFailure) {
+            return@coroutineScope null
+        }
+        (branches ?: sheetStates.value.branchSheet.branches) + (tags ?: sheetStates.value.branchSheet.tags)
+    }
+
+    private fun matchLongestRefPrefix(
+        refAndPath: String,
+        candidates: List<RepoBranchItem>,
+        requireNonEmptyPath: Boolean,
+    ): Pair<String, String>? {
+        val cleanTail = refAndPath.trim().trim('/')
+        if (cleanTail.isEmpty() || candidates.isEmpty()) return null
+        val bestMatch = candidates
+            .asSequence()
+            .map { it.name.trim().trim('/') }
+            .filter { name ->
+                if (name.isEmpty()) {
+                    false
+                } else if (requireNonEmptyPath) {
+                    cleanTail.startsWith("$name/") && cleanTail.length > name.length + 1
+                } else {
+                    cleanTail == name || cleanTail.startsWith("$name/")
+                }
+            }
+            .maxByOrNull { it.length }
+            ?: return null
+        val remainingPath = if (cleanTail == bestMatch) "" else cleanTail.removePrefix("$bestMatch/")
+        return bestMatch to remainingPath
+    }
+
+    fun openCodeBrowser(
+        initialPath: String = "",
+        refOverride: String? = null,
+        rawRefAndPath: String? = null,
+    ) {
+        val cleanInitial = initialPath.trim().trim('/')
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.CODE,
@@ -1545,18 +1645,26 @@ class RepoViewModel internal constructor(
                     selectedFileSize = 0L,
                     targetStartLine = null,
                     targetEndLine = null,
+                    resolvedInitialPath = if (rawRefAndPath == null) cleanInitial else it.codeBrowser.resolvedInitialPath,
+                    fallbackExternalUrl = null,
                     errorMessage = null,
                 ),
             )
         }
-        loadDirectory(initialPath, refOverride = refOverride)
+        loadDirectory(initialPath, refOverride = refOverride, rawRefAndPath = rawRefAndPath)
     }
 
-    fun openCodeFile(path: String, refOverride: String? = null, startLine: Int? = null, endLine: Int? = null) {
+    fun openCodeFile(
+        path: String,
+        refOverride: String? = null,
+        startLine: Int? = null,
+        endLine: Int? = null,
+        rawRefAndPath: String? = null,
+    ) {
         val key = repoKey.value ?: return
         val cleanPath = path.trim().trim('/')
         if (cleanPath.isEmpty()) {
-            openCodeBrowser(initialPath = "", refOverride = refOverride)
+            openCodeBrowser(initialPath = "", refOverride = refOverride, rawRefAndPath = rawRefAndPath)
             return
         }
         val normalizedStart = startLine?.takeIf { it > 0 }
@@ -1585,6 +1693,7 @@ class RepoViewModel internal constructor(
                             targetStartLine = normalizedStart,
                             targetEndLine = normalizedEnd,
                             targetLineRequestId = nextTargetRequestId,
+                            fallbackExternalUrl = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1616,6 +1725,7 @@ class RepoViewModel internal constructor(
                                 targetStartLine = normalizedStart,
                                 targetEndLine = normalizedEnd,
                                 targetLineRequestId = nextTargetRequestId,
+                                fallbackExternalUrl = null,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1637,6 +1747,7 @@ class RepoViewModel internal constructor(
                                 targetStartLine = normalizedStart,
                                 targetEndLine = normalizedEnd,
                                 targetLineRequestId = nextTargetRequestId,
+                                fallbackExternalUrl = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1645,6 +1756,39 @@ class RepoViewModel internal constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    val cleanTail = rawRefAndPath?.trim()?.trim('/')
+                    var fallbackUrl: String? = null
+                    if (cleanTail != null && '/' in cleanTail && GitHubErrorFormatter.isNotFoundError(error)) {
+                        val candidates = fetchBranchesAndTagsForRefResolution(key)
+                        if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                        if (candidates != null) {
+                            val resolved = matchLongestRefPrefix(
+                                refAndPath = cleanTail,
+                                candidates = candidates,
+                                requireNonEmptyPath = true,
+                            )
+                            if (resolved != null && resolved.first != branch) {
+                                localOverrides.update { it.copy(activeBranch = resolved.first) }
+                                openCodeFile(
+                                    path = resolved.second,
+                                    refOverride = resolved.first,
+                                    startLine = normalizedStart,
+                                    endLine = normalizedEnd,
+                                    rawRefAndPath = null,
+                                )
+                                return@launchLatest
+                            }
+                            if (resolved == null) {
+                                fallbackUrl = GitHubUrlBuilder.blobUrlFromTail(
+                                    owner = key.owner,
+                                    repo = key.name,
+                                    refAndPath = cleanTail,
+                                    startLine = normalizedStart,
+                                    endLine = normalizedEnd,
+                                )
+                            }
+                        }
+                    }
                     sheetStates.update {
                         it.copy(
                             activeSubpage = RepoActiveSubpage.CODE,
@@ -1652,6 +1796,7 @@ class RepoViewModel internal constructor(
                                 currentPath = parentPath,
                                 selectedFile = cachedFile,
                                 selectedFileSize = 0L,
+                                fallbackExternalUrl = fallbackUrl,
                                 isLoading = false,
                                 errorMessage = GitHubErrorFormatter.classify(error),
                             ),
@@ -1673,7 +1818,12 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun loadDirectory(path: String, refOverride: String? = null, fallbackToRootOnNotFound: Boolean = false) {
+    fun loadDirectory(
+        path: String,
+        refOverride: String? = null,
+        fallbackToRootOnNotFound: Boolean = false,
+        rawRefAndPath: String? = null,
+    ) {
         val key = repoKey.value ?: return
         val branch = refOverride?.ifBlank { null }
             ?: localOverrides.value.activeBranch?.ifBlank { null }
@@ -1693,6 +1843,7 @@ class RepoViewModel internal constructor(
                             selectedFileSize = 0L,
                             targetStartLine = null,
                             targetEndLine = null,
+                            fallbackExternalUrl = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1723,6 +1874,7 @@ class RepoViewModel internal constructor(
                                 selectedFileSize = 0L,
                                 targetStartLine = null,
                                 targetEndLine = null,
+                                fallbackExternalUrl = null,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1744,6 +1896,7 @@ class RepoViewModel internal constructor(
                                 selectedFileSize = 0L,
                                 targetStartLine = null,
                                 targetEndLine = null,
+                                fallbackExternalUrl = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1752,6 +1905,43 @@ class RepoViewModel internal constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    val cleanTail = rawRefAndPath?.trim()?.trim('/')
+                    var fallbackUrl: String? = null
+                    if (cleanTail != null && '/' in cleanTail && GitHubErrorFormatter.isNotFoundError(error)) {
+                        val candidates = fetchBranchesAndTagsForRefResolution(key)
+                        if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                        if (candidates != null) {
+                            val resolved = matchLongestRefPrefix(
+                                refAndPath = cleanTail,
+                                candidates = candidates,
+                                requireNonEmptyPath = false,
+                            )
+                            if (resolved != null && resolved.first != branch) {
+                                localOverrides.update { it.copy(activeBranch = resolved.first) }
+                                sheetStates.update {
+                                    it.copy(
+                                        codeBrowser = it.codeBrowser.copy(
+                                            resolvedInitialPath = resolved.second,
+                                        ),
+                                    )
+                                }
+                                loadDirectory(
+                                    path = resolved.second,
+                                    refOverride = resolved.first,
+                                    fallbackToRootOnNotFound = false,
+                                    rawRefAndPath = null,
+                                )
+                                return@launchLatest
+                            }
+                            if (resolved == null) {
+                                fallbackUrl = GitHubUrlBuilder.treeUrlFromTail(
+                                    owner = key.owner,
+                                    repo = key.name,
+                                    refAndPath = cleanTail,
+                                )
+                            }
+                        }
+                    }
                     if (fallbackToRootOnNotFound &&
                         cleanPath.isNotEmpty() &&
                         GitHubErrorFormatter.isNotFoundError(error)
@@ -1773,6 +1963,7 @@ class RepoViewModel internal constructor(
                                 entries = cachedEntries ?: persistentListOf(),
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                fallbackExternalUrl = fallbackUrl,
                                 isLoading = false,
                                 errorMessage = GitHubErrorFormatter.classify(error),
                             ),

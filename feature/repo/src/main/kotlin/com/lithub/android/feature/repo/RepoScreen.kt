@@ -127,6 +127,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.WorkflowRunItem
@@ -145,12 +146,17 @@ private data class PendingDownloadConflict(
 
 sealed interface RepoInitialDestination {
     data object Overview : RepoInitialDestination
-    data class CodeBrowser(val ref: String? = null, val path: String? = null) : RepoInitialDestination
+    data class CodeBrowser(
+        val ref: String? = null,
+        val path: String? = null,
+        val refAndPath: String? = null,
+    ) : RepoInitialDestination
     data class CodeViewer(
         val ref: String,
         val path: String,
         val startLine: Int? = null,
         val endLine: Int? = null,
+        val refAndPath: String? = null,
     ) : RepoInitialDestination
     data class CommitDetail(val sha: String) : RepoInitialDestination
     data class Actions(val runId: Long? = null) : RepoInitialDestination
@@ -319,6 +325,13 @@ fun RepoOverviewScreen(
     val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, openUrl) {
         { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
     }
+    val fallbackExternalUrl = uiState.codeBrowser.fallbackExternalUrl
+    LaunchedEffect(fallbackExternalUrl) {
+        if (!fallbackExternalUrl.isNullOrBlank()) {
+            viewModel.consumeCodeBrowserFallbackUrl()
+            openExternalUrl(fallbackExternalUrl)
+        }
+    }
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -343,8 +356,9 @@ fun RepoOverviewScreen(
     val isAtPullRequestsExit = isDirectPullRequests && !uiState.pullRequestsSheet.isComposerOpen
     val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
     val isDirectCodeBrowser = initialDestination is RepoInitialDestination.CodeBrowser
-    val directCodeBrowserPath = (initialDestination as? RepoInitialDestination.CodeBrowser)
-        ?.path.orEmpty().trim().trim('/')
+    val directCodeBrowserPath = uiState.codeBrowser.resolvedInitialPath
+        ?: (initialDestination as? RepoInitialDestination.CodeBrowser)
+            ?.path.orEmpty().trim().trim('/')
     val isAtCodeExit = when {
         isDirectCodeViewer -> true
         isDirectCodeBrowser ->
@@ -589,15 +603,17 @@ fun RepoOverviewScreen(
 
                 else -> {
                     val baseRawImageUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
-                        "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${uiState.activeBranch}/"
+                        GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, uiState.activeBranch)
                     }
                     val baseWebUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
-                        "https://github.com/${repo.owner}/${repo.name}/blob/${uiState.activeBranch}/"
+                        GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, uiState.activeBranch)
                     }
                     val readmeBlocks = rememberParsedMarkdown(
                         markdown = uiState.effectiveReadme,
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
+                        repoRootRawImageUrl = baseRawImageUrl,
+                        repoRootWebUrl = baseWebUrl,
                     )
                     val readmeDetailsState = rememberMarkdownDetailsState(
                         repo.owner,
@@ -829,6 +845,7 @@ fun RepoOverviewScreen(
                                         refOverride = directCodeViewer.ref,
                                         startLine = directCodeViewer.startLine,
                                         endLine = directCodeViewer.endLine,
+                                        rawRefAndPath = directCodeViewer.refAndPath,
                                     )
                                 } else {
                                     viewModel.retryCodeBrowser()
@@ -837,7 +854,7 @@ fun RepoOverviewScreen(
                             onRefresh = {
                                 viewModel.refreshCodeBrowser(
                                     directFilePath = directCodeViewer?.path,
-                                    directRef = directCodeViewer?.ref,
+                                    directRef = uiState.activeBranch.ifBlank { directCodeViewer?.ref },
                                 )
                             },
                             onCopyFile = { content ->
@@ -1119,7 +1136,14 @@ fun RepoOverviewScreen(
                                             val branch = repo?.defaultBranch?.ifBlank { uiState.activeBranch }
                                                 ?: uiState.activeBranch
                                             if (onOpenUrl !== DefaultOpenUrl && branch.isNotBlank()) {
-                                                openUrl("https://github.com/$resolvedOwner/$resolvedName/blob/$branch/$cleanPath")
+                                                openUrl(
+                                                    GitHubUrlBuilder.blobUrl(
+                                                        owner = resolvedOwner,
+                                                        repo = resolvedName,
+                                                        ref = branch,
+                                                        path = cleanPath,
+                                                    ),
+                                                )
                                             } else {
                                                 viewModel.openWorkflowYaml(cleanPath)
                                             }
