@@ -123,6 +123,10 @@ class MainActivitySecurityTest {
             userPreferencesDataStore.setOpenLinksInCustomTabs(true)
             userPreferencesDataStore.setReducedMotionEnabled(false)
         }
+        // Fully drain the main looper after Activity destruction so Compose's singleton
+        // AndroidUiDispatcher.Main clears its pending trampoline/frame dispatch flags before
+        // Robolectric resets the Looper queue for subsequent tests.
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test
@@ -150,9 +154,9 @@ class MainActivitySecurityTest {
             assertTrue(observeUnreadCountCalls.get() > 0)
             assertNull(activity.intent.data)
         } finally {
-            authStateFlow.value = AuthState.SignedOut
+            lockApp()
             drainMainLooper()
-            controller.destroy()
+            controller.pause().stop().destroy()
         }
     }
 
@@ -184,7 +188,7 @@ class MainActivitySecurityTest {
             assertEquals(Uri.parse("https://example.com/external"), started.data)
             assertEquals("com.example.browser", started.`package`)
         } finally {
-            controller.destroy()
+            controller.pause().stop().destroy()
         }
     }
 
@@ -221,7 +225,7 @@ class MainActivitySecurityTest {
             drainMainLooper()
             assertEquals(1, pkceCompleteCalls.size)
         } finally {
-            controller.destroy()
+            controller.pause().stop().destroy()
         }
     }
 
@@ -252,7 +256,7 @@ class MainActivitySecurityTest {
                 activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE,
             )
         } finally {
-            controller.destroy()
+            controller.pause().stop().destroy()
         }
     }
 
