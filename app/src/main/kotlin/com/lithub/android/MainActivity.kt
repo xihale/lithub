@@ -618,13 +618,19 @@ class MainActivity : AppCompatActivity() {
             _pendingDeepLinkRoute.value = parsedRoute
             return
         }
+        val fallbackUrl = GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+            rawUrl = rawUrl,
+            configuredWebBaseUrl = userPreferencesDataStore.get().webBaseUrl,
+        ) ?: return
+        if (appLockManager.lockState.value != AppLockState.Unlocked) return
         lifecycleScope.launch {
             val useCustomTabs = runCatching {
                 userPreferencesDataStore.get().openLinksInCustomTabs.first()
             }.getOrDefault(true)
+            if (appLockManager.lockState.value != AppLockState.Unlocked) return@launch
             val opened = openUrl(
                 context = this@MainActivity,
-                rawUrl = rawUrl,
+                rawUrl = fallbackUrl,
                 useCustomTabs = useCustomTabs,
             )
             if (!opened) {
