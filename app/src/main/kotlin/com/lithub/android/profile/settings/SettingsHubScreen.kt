@@ -382,6 +382,9 @@ private fun categorySummary(category: SettingsCategory, state: SettingsDisplaySt
             if (state.pendingActionsCount > 0) {
                 add(stringResource(R.string.settings_summary_pending_count, state.pendingActionsCount))
             }
+            if (state.failedActionsCount > 0) {
+                add(stringResource(R.string.settings_summary_failed_count, state.failedActionsCount))
+            }
             add(SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes))
             if (state.cachedRepoCount > 0) {
                 add(stringResource(R.string.settings_summary_cached_repos, state.cachedRepoCount))
@@ -444,7 +447,10 @@ private fun categorySummary(category: SettingsCategory, state: SettingsDisplaySt
 @Composable
 private fun categoryBadge(category: SettingsCategory, state: SettingsDisplayState): String? = when (category) {
     SettingsCategory.ZEN -> if (state.zenMode.enabled) stringResource(R.string.common_on) else null
-    SettingsCategory.SYNC_STORAGE -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
+    SettingsCategory.SYNC_STORAGE -> {
+        val total = state.pendingActionsCount + state.failedActionsCount
+        if (total > 0) "$total" else null
+    }
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
     else -> null
 }

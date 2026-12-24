@@ -3,6 +3,7 @@ package com.lithub.android.profile.settings
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsOptimizationSnapshot
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 
@@ -30,6 +31,8 @@ data class SettingsDisplayState(
     val isSyncing: Boolean,
     val isReplayingPending: Boolean,
     val pendingActionsCount: Int,
+    val failedActionsCount: Int = 0,
+    val offlineQueueActions: List<OfflinePendingAction> = emptyList(),
     val cachedRepoCount: Int,
     val cachedPrCount: Int,
     val unreadNotificationCount: Int,
@@ -74,6 +77,10 @@ data class SettingsCallbacks(
     val onToggleBackgroundSync: (Boolean) -> Unit,
     val onSelectBackgroundSyncInterval: (Int) -> Unit,
     val onReplayPendingActions: () -> Unit,
+    val onRetryFailedAction: (Long) -> Unit = {},
+    val onRetryAllFailedActions: () -> Unit = {},
+    val onDiscardOfflineAction: (Long) -> Unit = {},
+    val onDiscardAllFailedActions: () -> Unit = {},
     val onSyncNow: () -> Unit,
     val onToggleDoh: (Boolean) -> Unit,
     val onToggleSniDisguise: (Boolean) -> Unit,

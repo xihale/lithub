@@ -211,6 +211,7 @@
     <string name="settings_summary_sync_every">每 %1$s</string>
     <string name="settings_summary_background_off">后台同步已关闭</string>
     <string name="settings_summary_pending_count">%1$d 项待处理</string>
+    <string name="settings_summary_failed_count">%1$d 项失败</string>
     <string name="settings_summary_doh_on">DoH 已开启</string>
     <string name="settings_summary_doh_off">DoH 已关闭</string>
     <string name="settings_summary_sni_on">SNI 已开启</string>
@@ -273,6 +274,7 @@
     <string name="settings_syncing">正在同步…</string>
     <string name="settings_sync_now">立即同步</string>
     <string name="settings_replay_pending">重放待处理操作</string>
+    <string name="settings_section_offline_queue">离线队列</string>
 
     <string name="settings_section_node_updates">节点更新</string>
     <string name="settings_optimizing_nodes">正在优选节点…</string>

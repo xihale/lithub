@@ -123,6 +123,22 @@ object GitHubErrorFormatter {
         return false
     }
 
+    /**
+     * Returns true when [error] represents a transient connectivity or server outage
+     * (offline, timeout, generic I/O failure, or HTTP 5xx) that is safe to queue for
+     * background offline replay. Permanent errors (401, 403, 404, 422, etc.) return false.
+     */
+    fun isTransientNetworkFailure(error: Throwable?): Boolean = when (classify(error)) {
+        GitHubError.NoInternet,
+        GitHubError.Timeout,
+        GitHubError.NetworkError,
+        GitHubError.ServerUnavailable,
+        -> true
+        else -> false
+    }
+
+    fun isTimeoutFailure(error: Throwable?): Boolean = classify(error) == GitHubError.Timeout
+
     fun isOAuthAppRestrictionError(error: Throwable?): Boolean = extractOAuthAppRestrictionMessage(error) != null
 
     private fun extractOAuthAppRestrictionMessage(error: Throwable?): String? {

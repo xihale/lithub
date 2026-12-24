@@ -4,6 +4,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.DefaultAuthRepository
 import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.OfflineSyncTrigger
 import com.lithub.android.core.data.cache.ImageCacheCleaner
 import com.lithub.android.core.model.TokenRefresher
 import dagger.Binds
@@ -30,4 +31,7 @@ abstract class DataModule {
 
     @BindsOptionalOf
     abstract fun bindOptionalImageCacheCleaner(): ImageCacheCleaner
+
+    @BindsOptionalOf
+    abstract fun bindOptionalOfflineSyncTrigger(): OfflineSyncTrigger
 }

@@ -203,6 +203,7 @@ import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
 import com.lithub.android.profile.settings.SavedRepliesScreen
+import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsRouteScreen
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
@@ -1124,8 +1125,18 @@ private fun LitHubAppShell(
     val onOpenSearch = remember(pushDetail) {
         { pushDetail(LitHubRoute.Search()) }
     }
+    var settingsInitialCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     val onOpenSettings = remember(pushDetail) {
-        { pushDetail(LitHubRoute.Settings) }
+        {
+            settingsInitialCategory = null
+            pushDetail(LitHubRoute.Settings)
+        }
+    }
+    val onOpenSyncSettings = remember(pushDetail) {
+        {
+            settingsInitialCategory = SettingsCategory.SYNC_STORAGE
+            pushDetail(LitHubRoute.Settings)
+        }
     }
     val onOpenSavedReplies = remember(pushDetail) {
         { pushDetail(LitHubRoute.SavedReplies) }
@@ -1453,6 +1464,7 @@ private fun LitHubAppShell(
                             onIssueCommentClick = { owner, repo, number, targetCommentId ->
                                 pushDetail(IssueDetailRoute(owner, repo, number, targetCommentId))
                             },
+                            onOpenSyncSettings = onOpenSyncSettings,
                         )
                         TopLevelTab.EXPLORE -> SearchScreen(
                             onOpenRepo = onOpenRepo,
@@ -1746,6 +1758,7 @@ private fun LitHubAppShell(
                                 onUserClick = onOpenUser,
                                 onRepoClick = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
+                                onOpenSyncSettings = onOpenSyncSettings,
                             )
                         }
                     }
@@ -1797,6 +1810,7 @@ private fun LitHubAppShell(
                                 onOpenSavedReplies = onOpenSavedReplies,
                                 onOpenUrl = onOpenUrl,
                                 onAddAccount = onAddAccount,
+                                initialCategory = settingsInitialCategory,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .windowInsetsPadding(topSafeInsets)

@@ -178,4 +178,37 @@ class GitHubErrorFormatterTest {
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(null))
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException()))
     }
+
+    @Test
+    fun `distinguishes transient network failures from permanent HTTP errors`() {
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(UnknownHostException("api.github.com")))
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(ConnectException("Failed to connect")))
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(SocketTimeoutException("timeout")))
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(IOException("stream reset")))
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(httpException(500)))
+        assertTrue(GitHubErrorFormatter.isTransientNetworkFailure(httpException(503)))
+
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(401)))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(403)))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(403, mapOf("X-RateLimit-Remaining" to "0"))))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(404)))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(422)))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(429)))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(SSLHandshakeException("handshake failed")))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(IllegalStateException("Validation error")))
+        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(null))
+    }
+
+    @Test
+    fun `detects timeout failures including wrapped causes`() {
+        assertTrue(GitHubErrorFormatter.isTimeoutFailure(SocketTimeoutException("read timed out")))
+        assertTrue(
+            GitHubErrorFormatter.isTimeoutFailure(
+                IOException("Wrapped timeout", SocketTimeoutException("read timed out")),
+            ),
+        )
+        assertFalse(GitHubErrorFormatter.isTimeoutFailure(UnknownHostException("api.github.com")))
+        assertFalse(GitHubErrorFormatter.isTimeoutFailure(httpException(503)))
+        assertFalse(GitHubErrorFormatter.isTimeoutFailure(null))
+    }
 }

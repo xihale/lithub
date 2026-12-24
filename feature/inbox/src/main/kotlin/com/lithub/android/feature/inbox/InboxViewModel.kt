@@ -11,6 +11,8 @@ import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedException
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.isHighSignalFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -125,6 +128,8 @@ data class InboxUiState(
     val snackbarActionLabel: String? = null,
     val snackbarEventId: Long = 0L,
     val notificationPromptDismissed: Boolean = false,
+    val pendingOfflineCount: Int = 0,
+    val failedOfflineCount: Int = 0,
 ) {
     val isEmpty: Boolean
         get() = !isLoading && error == null && newNotifications.isEmpty() && earlierNotifications.isEmpty()
@@ -218,17 +223,23 @@ internal constructor(
     @Volatile
     private var latestItemsById: Map<String, NotificationItem> = emptyMap()
 
+    private val offlineActionsFlow =
+        runCatching { repository.observePendingActions() }.getOrElse { flowOf(emptyList()) }
+
     val uiState: StateFlow<InboxUiState> =
         combine(
             combine(
                 repository.observeNotifications(),
                 repository.observeInboxNotificationPromptDismissed(),
-            ) { items, promptDismissed -> items to promptDismissed },
+                offlineActionsFlow,
+            ) { items, promptDismissed, offlineActions ->
+                Triple(items, promptDismissed, offlineActions)
+            },
             filterState,
             pendingState,
             selectionState,
             combine(statusState, paginationState, ::Pair),
-        ) { (allItems, promptDismissed), filters, pending, selection, (status, pagination) ->
+        ) { (allItems, promptDismissed, offlineActions), filters, pending, selection, (status, pagination) ->
             latestItemsById = allItems.associateBy { it.id }
 
             val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
@@ -341,6 +352,8 @@ internal constructor(
                 snackbarActionLabel = status.snackbarActionLabel,
                 snackbarEventId = status.snackbarEventId,
                 notificationPromptDismissed = promptDismissed,
+                pendingOfflineCount = offlineActions.count { it.status == OfflinePendingAction.STATUS_PENDING },
+                failedOfflineCount = offlineActions.count { it.status == OfflinePendingAction.STATUS_FAILED },
             )
         }.flowOn(computeDispatcher)
             .distinctUntilChanged()
@@ -455,8 +468,12 @@ internal constructor(
             repository
                 .markNotificationReadResult(notificationId)
                 .onFailure { error ->
-                    statusState.update {
-                        it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
+                    if (error is OfflineActionQueuedException) {
+                        emitTransientSnackbar("Marked read locally · queued to sync when online")
+                    } else {
+                        statusState.update {
+                            it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
+                        }
                     }
                 }
         }
@@ -814,11 +831,25 @@ internal constructor(
             val result = action(ids)
             selectionState.value = InboxSelectionState()
             when {
-                result.failedCount == 0 ->
+                result.failedCount == 0 && result.queuedCount == 0 ->
                     statusState.update {
                         it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
                     }
-                result.succeededCount == 0 ->
+                result.failedCount == 0 && result.succeededCount == 0 && result.queuedCount > 0 ->
+                    statusState.update {
+                        it.copy(
+                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} to sync when online",
+                            snackbarError = null,
+                        )
+                    }
+                result.failedCount == 0 && result.queuedCount > 0 ->
+                    statusState.update {
+                        it.copy(
+                            snackbarMessage = "Marked ${result.succeededCount} read · ${result.queuedCount} queued for sync",
+                            snackbarError = null,
+                        )
+                    }
+                result.succeededCount == 0 && result.queuedCount == 0 ->
                     statusState.update {
                         it.copy(
                             snackbarError = GitHubErrorFormatter.classify(result.lastError),
@@ -828,7 +859,7 @@ internal constructor(
                 else ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = partialMessage(result.succeededCount, result.failedCount),
+                            snackbarMessage = partialMessage(result.succeededCount + result.queuedCount, result.failedCount),
                             snackbarError = null,
                         )
                     }

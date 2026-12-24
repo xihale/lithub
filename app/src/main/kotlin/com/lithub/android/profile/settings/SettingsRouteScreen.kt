@@ -32,6 +32,7 @@ fun SettingsRouteScreen(
     onOpenUrl: (String) -> Unit,
     onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    initialCategory: SettingsCategory? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,6 +52,7 @@ fun SettingsRouteScreen(
     Box(modifier = modifier.fillMaxSize()) {
         SettingsNavigationHost(
             state = uiState.displayState,
+            initialCategory = initialCategory,
             callbacks =
             SettingsCallbacks(
                 onBack = onBack,
@@ -71,6 +73,10 @@ fun SettingsRouteScreen(
                 onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                 onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
                 onReplayPendingActions = viewModel::replayPendingActions,
+                onRetryFailedAction = viewModel::retryFailedAction,
+                onRetryAllFailedActions = viewModel::retryAllFailedActions,
+                onDiscardOfflineAction = viewModel::discardOfflineAction,
+                onDiscardAllFailedActions = viewModel::discardAllFailedActions,
                 onSyncNow = viewModel::syncNow,
                 onToggleDoh = viewModel::setDohEnabled,
                 onToggleSniDisguise = viewModel::setSniDisguiseEnabled,

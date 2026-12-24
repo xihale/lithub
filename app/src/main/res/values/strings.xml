@@ -211,6 +211,7 @@
     <string name="settings_summary_sync_every">Every %1$s</string>
     <string name="settings_summary_background_off">Background off</string>
     <string name="settings_summary_pending_count">%1$d pending</string>
+    <string name="settings_summary_failed_count">%1$d failed</string>
     <string name="settings_summary_doh_on">DoH on</string>
     <string name="settings_summary_doh_off">DoH off</string>
     <string name="settings_summary_sni_on">SNI on</string>
@@ -273,6 +274,7 @@
     <string name="settings_syncing">Syncing…</string>
     <string name="settings_sync_now">Sync now</string>
     <string name="settings_replay_pending">Replay pending actions</string>
+    <string name="settings_section_offline_queue">Offline Queue</string>
 
     <string name="settings_section_node_updates">Node Updates</string>
     <string name="settings_optimizing_nodes">Optimizing nodes…</string>

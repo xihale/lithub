@@ -6,6 +6,8 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedException
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PagedResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1320,6 +1322,14 @@ class InboxViewModelTest {
             if (notificationId in failingIds) {
                 return Result.failure(IllegalStateException("Failed $notificationId"))
             }
+            if (notificationId in queuedIds) {
+                itemsFlow.update { list ->
+                    list.map { if (it.id == notificationId) it.copy(isUnread = false) else it }
+                }
+                return Result.failure(
+                    OfflineActionQueuedException(OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ),
+                )
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = false) else it }
             }
@@ -1328,10 +1338,32 @@ class InboxViewModelTest {
 
         override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult {
             markReadBatchCallCount++
+            val uniqueIds = notificationIds.distinct()
+            val queued = uniqueIds.filter { it in queuedIds }
+            if (queued.isNotEmpty()) {
+                markReadCalls += uniqueIds
+                val succeeded = uniqueIds.filter { it !in failingIds && it !in queuedIds }
+                val failed = uniqueIds.filter { it in failingIds }
+                val applied = (succeeded + queued).toSet()
+                itemsFlow.update { list ->
+                    list.map { if (it.id in applied) it.copy(isUnread = false) else it }
+                }
+                return NotificationBatchResult(
+                    succeededIds = succeeded,
+                    queuedIds = queued,
+                    failedCount = failed.size,
+                    lastError = failed.lastOrNull()?.let { IllegalStateException("Failed $it") },
+                )
+            }
             return runFakeBatch(notificationIds, markReadCalls) { item ->
                 item.copy(isUnread = false)
             }
         }
+
+        val queuedIds = mutableSetOf<String>()
+        val offlineActionsFlow = MutableStateFlow<List<OfflinePendingAction>>(emptyList())
+
+        override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlineActionsFlow
 
         override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> {
             markUnreadCalls += notificationId
@@ -1392,6 +1424,58 @@ class InboxViewModelTest {
             set(value) {
                 nextRefreshResult = value
             }
+    }
+
+    @Test
+    fun offlineQueueFeedback_surfacesCountsAndQueuedSnackbars() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val repo = harness.repo
+
+            repo.offlineActionsFlow.value = listOf(
+                OfflinePendingAction(
+                    id = 1L,
+                    accountLogin = "octocat",
+                    actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                    targetKey = "1",
+                    payloadJson = "{}",
+                    status = OfflinePendingAction.STATUS_PENDING,
+                    retryCount = 0,
+                    createdAtMs = 10L,
+                ),
+                OfflinePendingAction(
+                    id = 2L,
+                    accountLogin = "octocat",
+                    actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                    targetKey = "acme/app",
+                    payloadJson = """{"starred":true}""",
+                    status = OfflinePendingAction.STATUS_FAILED,
+                    retryCount = 5,
+                    createdAtMs = 20L,
+                ),
+            )
+            assertEquals(1, vm.uiState.value.pendingOfflineCount)
+            assertEquals(1, vm.uiState.value.failedOfflineCount)
+
+            repo.queuedIds += "1"
+            vm.markRead("1")
+            assertEquals(
+                "Marked read locally · queued to sync when online",
+                vm.uiState.value.snackbarMessage,
+            )
+
+            repo.queuedIds += "3"
+            vm.toggleSelection("1")
+            vm.toggleSelection("3")
+            vm.batchMarkRead()
+            assertEquals(
+                "Queued 2 notifications to sync when online",
+                vm.uiState.value.snackbarMessage,
+            )
+        } finally {
+            harness.close()
+        }
     }
 
     companion object {

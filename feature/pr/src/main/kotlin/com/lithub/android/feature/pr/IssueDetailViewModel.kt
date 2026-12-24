@@ -10,6 +10,8 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.OfflineActionQueuedException
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -90,6 +93,8 @@ data class IssueDetailUiState(
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
     val isTracked: Boolean = false,
+    val queuedCommentsCount: Int = 0,
+    val failedOfflineActionsCount: Int = 0,
     val snackbarMessage: String? = null,
     val snackbarError: GitHubError? = null,
 ) {
@@ -137,6 +142,7 @@ class IssueDetailViewModel internal constructor(
     private var reactionsJob: Job? = null
     private var triageLoadJob: Job? = null
     private var trackedJob: Job? = null
+    private var latestOfflineActions: List<OfflinePendingAction> = emptyList()
 
     init {
         scope.launch {
@@ -144,6 +150,38 @@ class IssueDetailViewModel internal constructor(
                 val login = (auth as? AuthState.SignedIn)?.user?.login
                 _uiState.update { it.copy(currentUserLogin = login) }
             }
+        }
+        scope.launch {
+            runCatching { repository.observePendingActions() }
+                .getOrElse { flowOf(emptyList()) }
+                .collect { actions ->
+                    latestOfflineActions = actions
+                    updateOfflineQueueIndicators(actions)
+                }
+        }
+    }
+
+    private fun updateOfflineQueueIndicators(actions: List<OfflinePendingAction>) {
+        _uiState.update { current ->
+            val targetKey = if (current.owner.isNotBlank() && current.repo.isNotBlank() && current.issueNumber > 0) {
+                "${current.owner}/${current.repo}#${current.issueNumber}".lowercase()
+            } else {
+                null
+            }
+            val queuedForIssue = if (targetKey != null) {
+                actions.count { action ->
+                    action.status == OfflinePendingAction.STATUS_PENDING &&
+                        action.actionType == OfflinePendingAction.ACTION_ISSUE_COMMENT &&
+                        action.targetKey.trim().lowercase() == targetKey
+                }
+            } else {
+                0
+            }
+            val failedTotal = actions.count { it.status == OfflinePendingAction.STATUS_FAILED }
+            current.copy(
+                queuedCommentsCount = queuedForIssue,
+                failedOfflineActionsCount = failedTotal,
+            )
         }
     }
 
@@ -218,6 +256,7 @@ class IssueDetailViewModel internal constructor(
                 )
             }
         }
+        updateOfflineQueueIndicators(latestOfflineActions)
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         loadReactions(owner, repo, issueNumber, isRefresh = false)
@@ -970,11 +1009,34 @@ class IssueDetailViewModel internal constructor(
                     refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                 }
                 .onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            isPostingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
-                        )
+                    if (error is OfflineActionQueuedException) {
+                        val queuedMessage = if (error.isTimeout) {
+                            "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
+                        } else {
+                            "Offline — comment queued and will post when online"
+                        }
+                        _uiState.update { current ->
+                            if (current.owner != state.owner ||
+                                current.repo != state.repo ||
+                                current.issueNumber != state.issueNumber
+                            ) {
+                                return@update current.copy(isPostingComment = false)
+                            }
+                            current.copy(
+                                commentDraft = "",
+                                isPostingComment = false,
+                                snackbarMessage = queuedMessage,
+                                snackbarError = null,
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isPostingComment = false,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbarMessage = null,
+                            )
+                        }
                     }
                 }
         }
