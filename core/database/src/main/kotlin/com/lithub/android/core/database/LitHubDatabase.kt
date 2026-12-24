@@ -350,6 +350,7 @@ data class FollowingEventEntity(
     val summary: String,
     val createdAt: String,
     val orderIndex: Int,
+    val targetJson: String? = null,
 )
 
 @Entity(tableName = "cache_metadata")
@@ -661,7 +662,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -1028,6 +1029,12 @@ abstract class LitHubDatabase :
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)")
+            }
+        }
+
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `following_events` ADD COLUMN `targetJson` TEXT")
             }
         }
     }

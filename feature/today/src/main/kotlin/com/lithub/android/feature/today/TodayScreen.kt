@@ -126,6 +126,7 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.dispatchTarget
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +134,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun TodayScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
     onOpenSearch: () -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
     onUserClick: (String) -> Unit = {},
@@ -150,6 +156,40 @@ fun TodayScreen(
     val listState = rememberLazyListState()
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
+
+    val onOpenEvent = remember(
+        onOpenRepo,
+        onOpenPr,
+        onOpenPrComment,
+        onOpenIssue,
+        onOpenIssueComment,
+        onOpenRelease,
+        onOpenCommit,
+        onOpenDiscussions,
+    ) {
+        { event: GitHubEventItem ->
+            event.dispatchTarget(
+                onOpenRepo = onOpenRepo,
+                onOpenPr = { repoFullName, number, commentId ->
+                    if (onOpenPrComment != null) {
+                        onOpenPrComment(repoFullName, number, commentId)
+                    } else {
+                        onOpenPr(repoFullName, number)
+                    }
+                },
+                onOpenIssue = { owner, repo, number, commentId ->
+                    if (onOpenIssueComment != null) {
+                        onOpenIssueComment(owner, repo, number, commentId)
+                    } else {
+                        onOpenIssue(owner, repo, number)
+                    }
+                },
+                onOpenRelease = onOpenRelease,
+                onOpenCommit = onOpenCommit,
+                onOpenDiscussions = onOpenDiscussions,
+            )
+        }
+    }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -988,13 +1028,8 @@ fun TodayScreen(
                                     val onActorClick = remember(event.actorLogin, onUserClick) {
                                         { onUserClick(event.actorLogin) }
                                     }
-                                    val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                                        {
-                                            val parts = event.repoFullName.split("/")
-                                            if (parts.size == 2) {
-                                                onOpenRepo(parts[0], parts[1])
-                                            }
-                                        }
+                                    val onRepoClick = remember(event, onOpenEvent) {
+                                        { onOpenEvent(event) }
                                     }
                                     val onLongClick = remember(event, viewModel) {
                                         { viewModel.openEventMuteSheet(event) }
@@ -1112,7 +1147,7 @@ fun TodayScreen(
                         onLoadMore = viewModel::loadMoreFollowingEvents,
                         onOpenFilters = viewModel::openFollowingFilterSheet,
                         onMuteEvent = viewModel::openEventMuteSheet,
-                        onOpenRepo = onOpenRepo,
+                        onOpenEvent = onOpenEvent,
                         onUserClick = onUserClick,
                     )
                 }
@@ -1145,7 +1180,7 @@ private fun FollowingActivitySubpage(
     onLoadMore: () -> Unit,
     onOpenFilters: () -> Unit,
     onMuteEvent: (GitHubEventItem) -> Unit,
-    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenEvent: (GitHubEventItem) -> Unit,
     onUserClick: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -1283,13 +1318,8 @@ private fun FollowingActivitySubpage(
                             val onActorClick = remember(event.actorLogin, onUserClick) {
                                 { onUserClick(event.actorLogin) }
                             }
-                            val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                                {
-                                    val parts = event.repoFullName.split("/")
-                                    if (parts.size == 2) {
-                                        onOpenRepo(parts[0], parts[1])
-                                    }
-                                }
+                            val onRepoClick = remember(event, onOpenEvent) {
+                                { onOpenEvent(event) }
                             }
                             val onLongClick = remember(event, onMuteEvent) {
                                 { onMuteEvent(event) }

@@ -299,15 +299,37 @@ data class GitHubSearchIssuesResponseDto(
 )
 
 @Serializable
-data class GitHubEventNumberRefDto(val number: Int? = null)
+data class GitHubEventNumberRefDto(
+    val number: Int? = null,
+    @SerialName("pull_request") val pullRequest: JsonObject? = null,
+)
+
+@Serializable
+data class GitHubEventCommentRefDto(val id: Long? = null)
+
+@Serializable
+data class GitHubEventReleaseRefDto(
+    val id: Long? = null,
+    @SerialName("tag_name") val tagName: String? = null,
+)
+
+@Serializable
+data class GitHubEventDiscussionRefDto(
+    val number: Int? = null,
+    val title: String? = null,
+)
 
 @Serializable
 data class GitHubEventPayloadDto(
     val action: String? = null,
     val ref: String? = null,
     @SerialName("ref_type") val refType: String? = null,
+    val head: String? = null,
     @SerialName("pull_request") val pullRequest: GitHubEventNumberRefDto? = null,
     val issue: GitHubEventNumberRefDto? = null,
+    val comment: GitHubEventCommentRefDto? = null,
+    val release: GitHubEventReleaseRefDto? = null,
+    val discussion: GitHubEventDiscussionRefDto? = null,
 )
 
 @Serializable

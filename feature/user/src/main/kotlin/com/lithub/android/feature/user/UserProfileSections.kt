@@ -921,6 +921,7 @@ internal fun LazyListScope.overviewTabItems(
     onRetryEvents: () -> Unit,
     onViewAllRepos: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
+    onEventClick: ((GitHubEventItem) -> Unit)? = null,
 ) {
     val isShowingPinned = pinnedRepos.isNotEmpty()
     val showcaseRepos = if (isShowingPinned) pinnedRepos else popularRepos
@@ -1039,6 +1040,7 @@ internal fun LazyListScope.overviewTabItems(
                     ProfileActivityRow(
                         event = event,
                         onRepoClick = onRepoClick,
+                        onEventClick = onEventClick,
                     )
                     if (index < events.lastIndex) {
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -1054,6 +1056,7 @@ fun ProfileActivityRow(
     event: GitHubEventItem,
     onRepoClick: (owner: String, repo: String) -> Unit,
     modifier: Modifier = Modifier,
+    onEventClick: ((GitHubEventItem) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val repoParts = remember(event.repoFullName) {
@@ -1071,7 +1074,9 @@ fun ProfileActivityRow(
             .fillMaxWidth()
             .then(
                 if (repoParts != null) {
-                    Modifier.clickable { onRepoClick(repoParts.first, repoParts.second) }
+                    Modifier.clickable {
+                        onEventClick?.invoke(event) ?: onRepoClick(repoParts.first, repoParts.second)
+                    }
                 } else {
                     Modifier
                 },

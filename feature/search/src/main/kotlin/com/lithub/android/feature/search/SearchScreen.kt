@@ -159,6 +159,7 @@ fun SearchScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeViewer: ((owner: String, repo: String, ref: String, path: String, startLine: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -172,6 +173,7 @@ fun SearchScreen(
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenCommit = onOpenCommit,
+        onOpenCodeViewer = onOpenCodeViewer,
         initialQuery = initialQuery,
         autoFocusSearch = autoFocusSearch,
         isStandaloneSearch = isStandaloneSearch,
@@ -189,6 +191,7 @@ fun SearchCodeScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeViewer: ((owner: String, repo: String, ref: String, path: String, startLine: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -651,6 +654,25 @@ fun SearchCodeScreen(
                                 } else {
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar("Unable to open commit ${commit.shortSha}")
+                                    }
+                                }
+                            },
+                            onOpenCodeMatch = { match ->
+                                dismissKeyboard()
+                                val parts = match.repoFullName.split("/")
+                                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                    viewModel.recordCurrentSearchHistory()
+                                    val path = match.filePath.trim()
+                                    if (path.isNotBlank() && onOpenCodeViewer != null) {
+                                        onOpenCodeViewer(
+                                            parts[0],
+                                            parts[1],
+                                            "",
+                                            path,
+                                            match.lineNumber.takeIf { it > 0 },
+                                        )
+                                    } else {
+                                        onOpenRepo(parts[0], parts[1])
                                     }
                                 }
                             },
@@ -2430,6 +2452,7 @@ private fun ActiveSearchResultsPane(
     onIssueClick: (IssueSearchItem) -> Unit,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
     onOpenCommit: (CommitSearchResult) -> Unit,
+    onOpenCodeMatch: (CodeSearchMatch) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -2692,12 +2715,7 @@ private fun ActiveSearchResultsPane(
                                     ) {
                                         CodeMatchResultCard(
                                             match = match,
-                                            onClick = {
-                                                val parts = match.repoFullName.split("/")
-                                                if (parts.size == 2) {
-                                                    onOpenRepo(parts[0], parts[1])
-                                                }
-                                            },
+                                            onClick = { onOpenCodeMatch(match) },
                                         )
                                         if (index < uiState.codeMatches.lastIndex) {
                                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)

@@ -435,6 +435,27 @@ data class UserSummary(
 )
 
 @Serializable
+sealed interface EventTarget {
+    @Serializable
+    data class PullRequest(val number: Int, val commentId: Long? = null) : EventTarget
+
+    @Serializable
+    data class Issue(val number: Int, val commentId: Long? = null) : EventTarget
+
+    @Serializable
+    data class Release(val releaseId: Long? = null, val tagName: String? = null) : EventTarget
+
+    @Serializable
+    data class Commit(val sha: String) : EventTarget
+
+    @Serializable
+    data class Discussion(val number: Int? = null) : EventTarget
+
+    @Serializable
+    data object Repository : EventTarget
+}
+
+@Serializable
 data class GitHubEventItem(
     val id: String,
     val type: String,
@@ -443,7 +464,69 @@ data class GitHubEventItem(
     val repoFullName: String,
     val summary: String,
     val createdAt: String = "",
+    val target: EventTarget = EventTarget.Repository,
 )
+
+fun GitHubEventItem.repoOwnerAndName(): Pair<String, String>? {
+    val slash = repoFullName.indexOf('/')
+    if (slash <= 0 || slash >= repoFullName.lastIndex) return null
+    val owner = repoFullName.substring(0, slash).trim()
+    val repo = repoFullName.substring(slash + 1).trim()
+    if (owner.isEmpty() || repo.isEmpty()) return null
+    return owner to repo
+}
+
+fun GitHubEventItem.dispatchTarget(
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
+) {
+    val (owner, repo) = repoOwnerAndName() ?: return
+    when (val resolvedTarget = target) {
+        is EventTarget.PullRequest -> {
+            if (onOpenPr != null && resolvedTarget.number > 0) {
+                onOpenPr("$owner/$repo", resolvedTarget.number, resolvedTarget.commentId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Issue -> {
+            if (onOpenIssue != null && resolvedTarget.number > 0) {
+                onOpenIssue(owner, repo, resolvedTarget.number, resolvedTarget.commentId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Release -> {
+            if (
+                onOpenRelease != null &&
+                (resolvedTarget.releaseId != null || !resolvedTarget.tagName.isNullOrBlank())
+            ) {
+                onOpenRelease(owner, repo, resolvedTarget.tagName, resolvedTarget.releaseId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Commit -> {
+            if (onOpenCommit != null && resolvedTarget.sha.isNotBlank()) {
+                onOpenCommit(owner, repo, resolvedTarget.sha)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Discussion -> {
+            if (onOpenDiscussions != null) {
+                onOpenDiscussions(owner, repo)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        EventTarget.Repository -> onOpenRepo(owner, repo)
+    }
+}
 
 @Serializable
 data class ContributionDay(val date: String, val count: Int, val level: Int)

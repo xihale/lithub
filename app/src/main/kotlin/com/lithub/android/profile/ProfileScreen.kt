@@ -93,6 +93,7 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
+import com.lithub.android.core.model.dispatchTarget
 import com.lithub.android.feature.user.ProfileActivityRow
 import com.lithub.android.feature.user.ProfileHeroHeader
 import com.lithub.android.feature.user.UserProfileHeroSkeleton
@@ -109,6 +110,11 @@ fun ProfileScreen(
     ) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
     onOpenInbox: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onAddAccount: () -> Unit = {},
@@ -120,6 +126,33 @@ fun ProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showAccountSwitcher by rememberSaveable { mutableStateOf(false) }
+
+    val onOpenEvent = remember(
+        onOpenRepo,
+        onOpenPr,
+        onOpenPrComment,
+        onOpenIssue,
+        onOpenRelease,
+        onOpenCommit,
+        onOpenDiscussions,
+    ) {
+        { event: GitHubEventItem ->
+            event.dispatchTarget(
+                onOpenRepo = onOpenRepo,
+                onOpenPr = { repoFullName, number, commentId ->
+                    if (onOpenPrComment != null) {
+                        onOpenPrComment(repoFullName, number, commentId)
+                    } else {
+                        onOpenPr(repoFullName, number)
+                    }
+                },
+                onOpenIssue = onOpenIssue,
+                onOpenRelease = onOpenRelease,
+                onOpenCommit = onOpenCommit,
+                onOpenDiscussions = onOpenDiscussions,
+            )
+        }
+    }
 
     val signedInUser = uiState.signedInUser
     val zenMode = LitHubTheme.zenMode
@@ -338,7 +371,7 @@ fun ProfileScreen(
                                                 recentEventsState = eventsState,
                                                 onRetryCalendar = viewModel::retryContributionCalendar,
                                                 onRetryEvents = viewModel::retryRecentEvents,
-                                                onOpenRepo = onOpenRepo,
+                                                onOpenEvent = onOpenEvent,
                                             )
                                         }
                                     }
@@ -605,7 +638,7 @@ private fun ProfileActivityBand(
     recentEventsState: LoadState<List<GitHubEventItem>>,
     onRetryCalendar: () -> Unit,
     onRetryEvents: () -> Unit,
-    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenEvent: (GitHubEventItem) -> Unit,
 ) {
     CleanSurfaceBand {
         when (calendarState) {
@@ -658,12 +691,7 @@ private fun ProfileActivityBand(
                     previewEvents.forEach { event ->
                         CompactActivityRow(
                             event = event,
-                            onClick = {
-                                val parts = event.repoFullName.split("/")
-                                if (parts.size == 2) {
-                                    onOpenRepo(parts[0], parts[1])
-                                }
-                            },
+                            onClick = { onOpenEvent(event) },
                         )
                     }
                 }
@@ -675,12 +703,7 @@ private fun ProfileActivityBand(
                     previewEvents.forEach { event ->
                         CompactActivityRow(
                             event = event,
-                            onClick = {
-                                val parts = event.repoFullName.split("/")
-                                if (parts.size == 2) {
-                                    onOpenRepo(parts[0], parts[1])
-                                }
-                            },
+                            onClick = { onOpenEvent(event) },
                         )
                     }
                 }

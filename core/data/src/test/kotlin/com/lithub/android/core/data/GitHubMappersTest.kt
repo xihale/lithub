@@ -1,15 +1,21 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.EventTarget
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.network.GitHubCommitAuthorDto
 import com.lithub.android.core.network.GitHubCommitDto
 import com.lithub.android.core.network.GitHubCommitInnerDto
+import com.lithub.android.core.network.GitHubEventCommentRefDto
+import com.lithub.android.core.network.GitHubEventDiscussionRefDto
 import com.lithub.android.core.network.GitHubEventDto
 import com.lithub.android.core.network.GitHubEventNumberRefDto
 import com.lithub.android.core.network.GitHubEventPayloadDto
+import com.lithub.android.core.network.GitHubEventReleaseRefDto
 import com.lithub.android.core.network.GitHubEventRepoDto
 import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubGistFileDto
@@ -833,5 +839,189 @@ class GitHubMappersTest {
             NotificationReason.OTHER,
             baseEntity.copy(reason = "LEGACY_OR_FUTURE_REASON").toModel().reason,
         )
+    }
+
+    @Test
+    fun `toGitHubEventItem populates typed EventTarget for all supported event types`() {
+        val baseRepo = GitHubEventRepoDto(name = "octocat/hello-world")
+        val baseActor = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/a.png")
+
+        val prEvent = GitHubEventDto(
+            id = "pr-1",
+            type = "PullRequestEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(action = "opened", pullRequest = GitHubEventNumberRefDto(number = 42)),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.PullRequest(number = 42), prEvent.target)
+
+        val prReviewEvent = GitHubEventDto(
+            id = "pr-review-1",
+            type = "PullRequestReviewEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 43)),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.PullRequest(number = 43), prReviewEvent.target)
+
+        val prReviewCommentEvent = GitHubEventDto(
+            id = "pr-comment-1",
+            type = "PullRequestReviewCommentEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(
+                pullRequest = GitHubEventNumberRefDto(number = 44),
+                comment = GitHubEventCommentRefDto(id = 9001L),
+            ),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.PullRequest(number = 44, commentId = 9001L), prReviewCommentEvent.target)
+
+        val issueEvent = GitHubEventDto(
+            id = "issue-1",
+            type = "IssuesEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(action = "opened", issue = GitHubEventNumberRefDto(number = 12)),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Issue(number = 12), issueEvent.target)
+
+        val issueCommentEvent = GitHubEventDto(
+            id = "issue-comment-1",
+            type = "IssueCommentEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(
+                issue = GitHubEventNumberRefDto(number = 13),
+                comment = GitHubEventCommentRefDto(id = 555L),
+            ),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Issue(number = 13, commentId = 555L), issueCommentEvent.target)
+
+        val prIssueCommentEvent = GitHubEventDto(
+            id = "issue-comment-pr",
+            type = "IssueCommentEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(
+                issue = GitHubEventNumberRefDto(number = 14, pullRequest = JsonObject(emptyMap())),
+                comment = GitHubEventCommentRefDto(id = 556L),
+            ),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.PullRequest(number = 14, commentId = 556L), prIssueCommentEvent.target)
+
+        val releaseEvent = GitHubEventDto(
+            id = "rel-1",
+            type = "ReleaseEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(
+                release = GitHubEventReleaseRefDto(id = 777L, tagName = "v2.1.0"),
+            ),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Release(releaseId = 777L, tagName = "v2.1.0"), releaseEvent.target)
+
+        val pushEvent = GitHubEventDto(
+            id = "push-1",
+            type = "PushEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(ref = "refs/heads/main", head = "deadbeef1234567890"),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Commit(sha = "deadbeef1234567890"), pushEvent.target)
+
+        val discussionEvent = GitHubEventDto(
+            id = "disc-1",
+            type = "DiscussionEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(
+                action = "created",
+                discussion = GitHubEventDiscussionRefDto(number = 5, title = "Roadmap"),
+            ),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Discussion(number = 5), discussionEvent.target)
+        assertEquals("created discussion #5 in octocat/hello-world", discussionEvent.summary)
+    }
+
+    @Test
+    fun `toGitHubEventItem falls back to Repository for repo-level events and null payloads`() {
+        val baseRepo = GitHubEventRepoDto(name = "octocat/hello-world")
+        val baseActor = GitHubOwnerDto(login = "alice")
+
+        listOf("WatchEvent", "ForkEvent", "CreateEvent", "DeleteEvent", "PublicEvent").forEach { type ->
+            val item = GitHubEventDto(id = type, type = type, actor = baseActor, repo = baseRepo).toGitHubEventItem()
+            assertEquals("Expected Repository target for $type", EventTarget.Repository, item.target)
+        }
+
+        listOf(
+            "PullRequestEvent",
+            "PullRequestReviewEvent",
+            "PullRequestReviewCommentEvent",
+            "IssuesEvent",
+            "IssueCommentEvent",
+            "ReleaseEvent",
+            "PushEvent",
+            "DiscussionEvent",
+        ).forEach { type ->
+            val item = GitHubEventDto(
+                id = "null-$type",
+                type = type,
+                actor = baseActor,
+                repo = baseRepo,
+                payload = null,
+            ).toGitHubEventItem()
+            assertEquals("Expected Repository fallback for null payload $type", EventTarget.Repository, item.target)
+        }
+
+        val zeroShaPush = GitHubEventDto(
+            id = "zero-push",
+            type = "PushEvent",
+            actor = baseActor,
+            repo = baseRepo,
+            payload = GitHubEventPayloadDto(head = "0000000000000000000000000000000000000000"),
+        ).toGitHubEventItem()
+        assertEquals(EventTarget.Repository, zeroShaPush.target)
+    }
+
+    @Test
+    fun `FollowingEventEntity round-trips EventTarget and handles null or corrupt targetJson safely`() {
+        val targets = listOf(
+            EventTarget.PullRequest(number = 10, commentId = 200L),
+            EventTarget.Issue(number = 11, commentId = null),
+            EventTarget.Release(releaseId = 300L, tagName = "v1.0.0"),
+            EventTarget.Commit(sha = "abcdef123456"),
+            EventTarget.Discussion(number = 4),
+            EventTarget.Repository,
+        )
+
+        targets.forEachIndexed { idx, target ->
+            val item = GitHubEventItem(
+                id = "evt-$idx",
+                type = "TestEvent",
+                actorLogin = "octocat",
+                repoFullName = "octocat/hello-world",
+                summary = "did something",
+                createdAt = "2m",
+                target = target,
+            )
+            val entity = item.toFollowingEventEntity(orderIndex = idx)
+            assertEquals(target, entity.toModel().target)
+        }
+
+        val legacyRow = FollowingEventEntity(
+            id = "legacy-1",
+            type = "PullRequestEvent",
+            actorLogin = "octocat",
+            actorAvatarUrl = "",
+            repoFullName = "octocat/hello-world",
+            summary = "opened pull request #1",
+            createdAt = "1h",
+            orderIndex = 0,
+            targetJson = null,
+        )
+        assertEquals(EventTarget.Repository, legacyRow.toModel().target)
+
+        val corruptRow = legacyRow.copy(id = "corrupt-1", targetJson = "{not-valid-json")
+        assertEquals(EventTarget.Repository, corruptRow.toModel().target)
     }
 }

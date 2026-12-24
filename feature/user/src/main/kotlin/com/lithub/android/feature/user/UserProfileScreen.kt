@@ -58,6 +58,8 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.dispatchTarget
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -70,6 +72,11 @@ fun UserProfileScreen(
     onBack: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
     onUserClick: (username: String) -> Unit,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
     onOpenUrl: (String) -> Unit = {},
     initialTab: UserProfileTab = UserProfileTab.OVERVIEW,
     initialSocialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
@@ -86,6 +93,26 @@ fun UserProfileScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
+
+    val onEventClick = remember(
+        onRepoClick,
+        onOpenPr,
+        onOpenIssue,
+        onOpenRelease,
+        onOpenCommit,
+        onOpenDiscussions,
+    ) {
+        { event: GitHubEventItem ->
+            event.dispatchTarget(
+                onOpenRepo = onRepoClick,
+                onOpenPr = onOpenPr,
+                onOpenIssue = onOpenIssue,
+                onOpenRelease = onOpenRelease,
+                onOpenCommit = onOpenCommit,
+                onOpenDiscussions = onOpenDiscussions,
+            )
+        }
+    }
 
     val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
@@ -434,6 +461,7 @@ fun UserProfileScreen(
                                 onRetryEvents = viewModel::retryEvents,
                                 onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
                                 onRepoClick = onRepoClick,
+                                onEventClick = onEventClick,
                             )
 
                             UserProfileTab.REPOSITORIES -> repositoriesTabItems(
