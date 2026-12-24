@@ -349,6 +349,128 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `rejects expanded GitHub platform reserved paths across 1-segment, 2-segment, and mixed-case urls`() {
+        val newlyReservedPaths =
+            listOf(
+                "stars",
+                "watching",
+                "dashboard",
+                "advisories",
+                "site",
+                "solutions",
+                "resources",
+                "gist",
+                "gists",
+                "import",
+                "session",
+                "password_reset",
+                "why-github",
+                "mobile",
+                "desktop",
+                "cli",
+                "education",
+                "open-source",
+                "blog",
+                "status",
+            )
+        for (reserved in newlyReservedPaths) {
+            assertNull("Expected null for /$reserved", GitHubDeepLinkParser.parse("https://github.com/$reserved"))
+            assertNull(
+                "Expected null for /$reserved/sub",
+                GitHubDeepLinkParser.parse("https://github.com/$reserved/sub"),
+            )
+            val upper = reserved.uppercase()
+            assertNull("Expected null for /$upper", GitHubDeepLinkParser.parse("https://github.com/$upper"))
+            val mixed = reserved.replaceFirstChar { it.uppercaseChar() }
+            assertNull(
+                "Expected null for /$mixed/GHSA-1234",
+                GitHubDeepLinkParser.parse("https://github.com/$mixed/GHSA-1234"),
+            )
+        }
+    }
+
+    @Test
+    fun `rejects invalid owner and org segments while preserving valid profiles`() {
+        val invalidOwners =
+            listOf(
+                "robots.txt",
+                "favicon.ico",
+                "foo_bar",
+                "-leading",
+                "trailing-",
+                "double--hyphen",
+                "a".repeat(40),
+                "bad%20owner",
+                "bad\$owner",
+            )
+        for (owner in invalidOwners) {
+            assertNull("Expected null for /$owner", GitHubDeepLinkParser.parse("https://github.com/$owner"))
+            assertNull(
+                "Expected null for /$owner/repo",
+                GitHubDeepLinkParser.parse("https://github.com/$owner/repo"),
+            )
+            assertNull(
+                "Expected null for /orgs/$owner",
+                GitHubDeepLinkParser.parse("https://github.com/orgs/$owner"),
+            )
+        }
+
+        val maxLenOwner = "a".repeat(39)
+        assertEquals(
+            UserProfileRoute(username = "a"),
+            GitHubDeepLinkParser.parse("https://github.com/a"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "my-org-1"),
+            GitHubDeepLinkParser.parse("https://github.com/my-org-1"),
+        )
+        assertEquals(
+            UserProfileRoute(username = maxLenOwner),
+            GitHubDeepLinkParser.parse("https://github.com/$maxLenOwner"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "my-org-1"),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/my-org-1"),
+        )
+    }
+
+    @Test
+    fun `rejects invalid repository segments while allowing valid dots and underscores`() {
+        val invalidRepos =
+            listOf(
+                ".",
+                "..",
+                "bad%20repo",
+                "bad\$repo",
+                "a".repeat(101),
+            )
+        for (repo in invalidRepos) {
+            assertNull(
+                "Expected null for /octocat/$repo",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo"),
+            )
+            assertNull(
+                "Expected null for /octocat/$repo/issues/1",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo/issues/1"),
+            )
+        }
+
+        val maxLenRepo = "r".repeat(100)
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "my.repo_name"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/my.repo_name"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = ".github"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/.github"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = maxLenRepo),
+            GitHubDeepLinkParser.parse("https://github.com/owner/$maxLenRepo"),
+        )
+    }
+
+    @Test
     fun `parses notifications and search routes`() {
         assertEquals(
             LitHubRoute.Inbox,
