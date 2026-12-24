@@ -118,7 +118,12 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
-private data class SignInStageState(val authState: AuthState, val isSubmitting: Boolean, val errorMessage: String?)
+private data class SignInStageState(
+    val authState: AuthState,
+    val isSubmitting: Boolean,
+    val error: GitHubError?,
+    val errorMessage: String?,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -174,9 +179,14 @@ fun SignInScreen(
     }
 
     val noBrowserMessage = stringResource(R.string.signin_no_browser)
+    val authStateError = (uiState.authState as? AuthState.Error)?.error
     val authStateErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
         state.error?.asString() ?: state.message
     }
+    val activeTypedError = authStateError ?: uiState.error
+    val activeErrorMessage = activeTypedError?.asString()
+        ?: authStateErrorMessage?.takeIf { it.isNotBlank() }
+        ?: uiState.errorMessage
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -284,8 +294,8 @@ fun SignInScreen(
                                 targetState = SignInStageState(
                                     authState = uiState.authState,
                                     isSubmitting = uiState.isSubmitting,
-                                    errorMessage =
-                                    authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
+                                    error = activeTypedError,
+                                    errorMessage = activeErrorMessage,
                                 ),
                                 transitionSpec = {
                                     LitHubMotion.skeletonToContentTransform()
@@ -355,16 +365,15 @@ fun SignInScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            val errorBannerMessage = stage.errorMessage
-                                            if (!errorBannerMessage.isNullOrBlank()) {
+                                            val typedError = (authState as? AuthState.Error)?.error ?: stage.error
+                                            val resolvedErrorMessage = typedError?.asString() ?: stage.errorMessage
+                                            if (!resolvedErrorMessage.isNullOrBlank()) {
                                                 val extended = LitHubTheme.extendedColors
-                                                val typedError = (authState as? AuthState.Error)?.error
                                                 val isSessionExpired = typedError == GitHubError.SessionExpired ||
-                                                    errorBannerMessage.contains("expired", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("session", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("sign in again", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("401", ignoreCase = true)
-                                                val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
+                                                    resolvedErrorMessage.contains("expired", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("session", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("sign in again", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("401", ignoreCase = true)
                                                 val bannerAccent = if (isSessionExpired) {
                                                     extended.amber
                                                 } else {

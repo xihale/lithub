@@ -4,6 +4,7 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.designsystem.component.toLocalizedErrorMessage
 
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
 
 import androidx.compose.ui.res.stringResource
 
@@ -270,7 +271,7 @@ fun RepoOverviewScreen(
                                 is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
                                 is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
                                 is DownloadEnqueueResult.AlreadyRunning -> "Already downloading ${outcome.task.fileName}"
-                                is DownloadEnqueueResult.Failed -> outcome.message
+                                is DownloadEnqueueResult.Failed -> outcome.reason.resolve(context)
                                 is DownloadEnqueueResult.Conflict -> return@launch
                             }
                             snackbarHostState.showSnackbar(message)

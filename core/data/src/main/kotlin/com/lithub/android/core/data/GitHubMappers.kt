@@ -28,6 +28,7 @@ import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
@@ -1185,6 +1186,30 @@ internal fun JsonObject.extractGraphQlErrorMessage(): String? {
         ?.let { runCatching { it.jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
         ?.takeIf { it.isNotBlank() }
         ?: "GraphQL request failed"
+}
+
+internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
+    val errors = (this["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() } ?: return null
+    val firstObj = errors.firstOrNull()?.let { runCatching { it.jsonObject }.getOrNull() }
+    val rawMessage = firstObj?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: "GraphQL request failed"
+    val errorType = firstObj?.get("type")?.jsonPrimitive?.contentOrNull?.uppercase()
+    val classified = when {
+        GitHubErrorFormatter.isOAuthAppRestrictionError(IllegalStateException(rawMessage)) ->
+            GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+        errorType == "NOT_FOUND" -> GitHubError.NotFound
+        errorType == "FORBIDDEN" -> GitHubError.Forbidden
+        errorType == "RATE_LIMITED" -> GitHubError.RateLimited
+        else -> {
+            val formatted = GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+            if (formatted is GitHubError.CustomMessage || formatted == GitHubError.Unknown) {
+                GitHubError.ServerUnavailable
+            } else {
+                formatted
+            }
+        }
+    }
+    return classified to rawMessage
 }
 
 internal fun JsonObject.parsePullRequestReviewThreads(): List<PullRequestReviewThread> {

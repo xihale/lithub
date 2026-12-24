@@ -124,6 +124,7 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.DownloadErrorReason
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.IssueSummary
@@ -2740,7 +2741,13 @@ private fun ReleaseAssetRow(
                         "Paused · ${activeTask.progressPercent}% · $sizePart"
                     }
                     DownloadStatus.FAILED -> {
-                        "Failed · ${activeTask.errorMessage ?: "Tap to retry"}"
+                        val reason = activeTask.errorReason
+                        val detail = if (reason != null && reason != DownloadErrorReason.UNKNOWN) {
+                            reason.asString()
+                        } else {
+                            stringResource(R.string.repo_tap_to_retry)
+                        }
+                        stringResource(R.string.repo_download_failed_reason, detail)
                     }
                     DownloadStatus.COMPLETED -> {
                         val size = activeTask.totalBytes.takeIf { it > 0L }
