@@ -64,6 +64,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -77,10 +79,24 @@ internal interface LitHubWidgetEntryPoint {
     fun preferences(): UserPreferencesDataStore
 }
 
+data class WidgetRefreshResult(
+    val succeeded: Int,
+    val failed: Int,
+) {
+    val total: Int
+        get() = succeeded + failed
+    val isFullSuccess: Boolean
+        get() = failed == 0
+    val isPartialFailure: Boolean
+        get() = succeeded > 0 && failed > 0
+    val isTotalFailure: Boolean
+        get() = succeeded == 0 && failed > 0
+}
+
 object LitHubWidgetUpdater {
-    suspend fun updateAll(context: Context) {
+    suspend fun updateAll(context: Context): WidgetRefreshResult {
         val appContext = context.applicationContext
-        updateAllWidgetsConcurrently(
+        return updateAllWidgetsConcurrently(
             listOf(
                 { LitHubSummaryWidget().updateAll(appContext) },
                 { ContributionHeatmapWidget().updateAll(appContext) },
@@ -93,13 +109,26 @@ object LitHubWidgetUpdater {
 
     internal suspend fun updateAllWidgetsConcurrently(
         updaters: List<suspend () -> Unit>,
-    ) = coroutineScope {
-        updaters.forEach { updater ->
-            launch {
-                runCatching { updater() }
-                    .onFailure { if (it is CancellationException) throw it }
-            }
-        }
+    ): WidgetRefreshResult = coroutineScope {
+        val outcomes =
+            updaters
+                .map { updater ->
+                    async {
+                        try {
+                            updater()
+                            true
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Throwable) {
+                            false
+                        }
+                    }
+                }.awaitAll()
+        val succeeded = outcomes.count { it }
+        WidgetRefreshResult(
+            succeeded = succeeded,
+            failed = outcomes.size - succeeded,
+        )
     }
 }
 

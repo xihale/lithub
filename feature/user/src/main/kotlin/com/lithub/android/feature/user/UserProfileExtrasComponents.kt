@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +42,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 
-import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -58,6 +64,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GistSummary
@@ -80,22 +87,42 @@ internal fun GistEditorDialog(
     val isEdit = existingGist != null
     val initialFile = existingGist?.files?.firstOrNull()
     val originalFilename = initialFile?.filename
+    val initialDescription = existingGist?.description.orEmpty()
+    val initialFilename = originalFilename.orEmpty()
+    val initialContent = initialFile?.content.orEmpty()
+    val initialIsPublic = existingGist?.isPublic ?: true
 
-    var description by remember(existingGist?.id) {
-        mutableStateOf(existingGist?.description.orEmpty())
+    var description by rememberSaveable(existingGist?.id) {
+        mutableStateOf(initialDescription)
     }
-    var filename by remember(existingGist?.id, originalFilename) {
-        mutableStateOf(originalFilename.orEmpty())
+    var filename by rememberSaveable(existingGist?.id, originalFilename) {
+        mutableStateOf(initialFilename)
     }
-    var content by remember(existingGist?.id, initialFile?.content) {
-        mutableStateOf(initialFile?.content.orEmpty())
+    var content by rememberSaveable(existingGist?.id, initialFile?.content) {
+        mutableStateOf(initialContent)
     }
-    var isPublic by remember(existingGist?.id) {
-        mutableStateOf(existingGist?.isPublic ?: true)
+    var isPublic by rememberSaveable(existingGist?.id) {
+        mutableStateOf(initialIsPublic)
     }
+
+    val hasUnsavedChanges = description != initialDescription ||
+        filename != initialFilename ||
+        content != initialContent ||
+        (!isEdit && isPublic != initialIsPublic)
+
+    val guard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onConfirmExit = onDismiss,
+        interceptSystemBack = false,
+    )
 
     LitHubAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
+        properties = DialogProperties(
+            dismissOnBackPress = !isSubmitting,
+            dismissOnClickOutside = !isSubmitting,
+        ),
         title = {
             Text(
                 text = stringResource(if (isEdit) R.string.user_edit_gist else R.string.user_new_gist),
@@ -191,7 +218,7 @@ internal fun GistEditorDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = guard::requestExit,
                 enabled = !isSubmitting,
             ) {
                 Text(stringResource(R.string.user_action_cancel))
@@ -208,11 +235,10 @@ internal fun DeleteGistConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
-    LitHubConfirmationDialog(
+    LitHubDestructiveConfirmDialog(
         title = stringResource(R.string.user_delete_gist_title),
         message = stringResource(R.string.user_delete_gist_message, label),
         confirmLabel = stringResource(R.string.user_action_delete),
-        isDestructive = true,
         isLoading = isDeleting,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
@@ -234,22 +260,35 @@ internal fun LazyListScope.orgMembersTabItems(
     onLoadMore: () -> Unit,
     onUserClick: (String) -> Unit,
 ) {
-    when {
-        isLoading && members.isEmpty() -> {
+    val membersSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = members.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+    if (membersSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "org_members_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
+    when (membersSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "org_members_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 6, showDividers = false)
             }
         }
-        errorMessage != null && members.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "org_members_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        members.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "org_members_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_members_title),
@@ -259,7 +298,9 @@ internal fun LazyListScope.orgMembersTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = members,
                 key = { _, user -> "org_member_${user.login}" },
@@ -291,14 +332,28 @@ internal fun LazyListScope.orgMembersTabItems(
 }
 
 internal fun LazyListScope.orgTeamsTabItems(
+    orgLogin: String,
     teams: ImmutableList<OrgTeamSummary>,
     isLoading: Boolean,
     errorMessage: GitHubError?,
     isScopeMissing: Boolean,
     onRetry: () -> Unit,
 ) {
+    val teamsSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = teams.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+    if (teamsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "org_teams_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
     when {
-        isLoading && teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.LOADING -> {
             item(key = "org_teams_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
@@ -314,16 +369,16 @@ internal fun LazyListScope.orgTeamsTabItems(
                 )
             }
         }
-        errorMessage != null && teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "org_teams_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        teams.isEmpty() -> {
+        teamsSectionState == LitHubLoadableSectionState.EMPTY -> {
             item(key = "org_teams_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_teams_title),
@@ -344,7 +399,7 @@ internal fun LazyListScope.orgTeamsTabItems(
                         .fillMaxWidth()
                         .animateItem(),
                 ) {
-                    OrgTeamRow(team = team)
+                    OrgTeamRow(orgLogin = orgLogin, team = team)
                     if (index < teams.lastIndex) {
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
@@ -354,12 +409,22 @@ internal fun LazyListScope.orgTeamsTabItems(
     }
 }
 
+internal fun buildOrgTeamUrl(orgLogin: String, teamSlug: String): String? {
+    val org = orgLogin.trim()
+    val slug = teamSlug.trim()
+    if (org.isEmpty() || slug.isEmpty()) return null
+    return "https://github.com/orgs/$org/teams/$slug"
+}
+
 @Composable
-private fun OrgTeamRow(
+internal fun OrgTeamRow(
+    orgLogin: String,
     team: OrgTeamSummary,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val teamUrl = buildOrgTeamUrl(orgLogin = orgLogin, teamSlug = team.slug)
     val rawPrivacy = team.privacy?.trim().orEmpty()
     val privacyLabel = when (rawPrivacy.lowercase()) {
         "secret" -> stringResource(R.string.user_badge_secret)
@@ -371,6 +436,13 @@ private fun OrgTeamRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (teamUrl != null && externalUrlOpener != null) {
+                    Modifier.clickable { externalUrlOpener(teamUrl) }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

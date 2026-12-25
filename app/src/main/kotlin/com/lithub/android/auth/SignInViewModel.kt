@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ data class SignInUiState(
     val configuredClientId: String = "",
     val statusMessage: String? = null,
     val isSubmitting: Boolean = false,
+    val error: GitHubError? = null,
     val errorMessage: String? = null,
 )
 
@@ -44,16 +46,26 @@ internal constructor(
 
     private val statusMessage = MutableStateFlow<String?>(null)
     private val isSubmitting = MutableStateFlow(false)
+    private val uiError = MutableStateFlow<GitHubError?>(null)
     private val errorMessage = MutableStateFlow<String?>(null)
 
     init {
         scope.launch {
+            authRepository.secondaryAuthGitHubErrors.collect { typedError ->
+                uiError.value = typedError
+                errorMessage.value = null
+            }
+        }
+        scope.launch {
             authRepository.secondaryAuthErrors.collect { message ->
-                errorMessage.value = message
+                if (uiError.value == null) {
+                    errorMessage.value = message
+                }
             }
         }
         scope.launch {
             authRepository.signInCompletions.collect {
+                uiError.value = null
                 errorMessage.value = null
             }
         }
@@ -65,14 +77,15 @@ internal constructor(
             authRepository.configuredClientId,
             statusMessage,
             isSubmitting,
-            errorMessage,
-        ) { authState, clientId, message, submitting, error ->
+            combine(uiError, errorMessage) { typedError, message -> typedError to message },
+        ) { authState, clientId, message, submitting, (typedError, fallbackMessage) ->
             SignInUiState(
                 authState = authState,
                 configuredClientId = clientId,
                 statusMessage = message,
                 isSubmitting = submitting,
-                errorMessage = error,
+                error = typedError,
+                errorMessage = fallbackMessage,
             )
         }.stateIn(
             scope = scope,
@@ -82,14 +95,16 @@ internal constructor(
 
     fun startDeviceFlow(clientIdOverride: String? = null) {
         scope.launch {
+            uiError.value = null
             errorMessage.value = null
             authRepository.startDeviceFlow(clientIdOverride).onFailure { error ->
-                errorMessage.value = GitHubErrorFormatter.format(error)
+                uiError.value = GitHubErrorFormatter.classify(error)
             }
         }
     }
 
     fun cancelDeviceFlow() {
+        uiError.value = null
         errorMessage.value = null
         isSubmitting.value = false
         authRepository.cancelDeviceFlow()
@@ -97,6 +112,7 @@ internal constructor(
 
     fun launchPkceAuth(clientIdOverride: String? = null, onUriReady: (String) -> Unit) {
         scope.launch {
+            uiError.value = null
             errorMessage.value = null
             statusMessage.value = null
             val uri = authRepository.buildPkceAuthUri(clientIdOverride)
@@ -104,6 +120,7 @@ internal constructor(
                 onUriReady(uri)
             } else if (
                 authRepository.authState.value !is AuthState.Error &&
+                uiError.value == null &&
                 errorMessage.value == null &&
                 statusMessage.value == null
             ) {
@@ -114,11 +131,12 @@ internal constructor(
 
     fun signInWithPersonalAccessToken(token: String) {
         scope.launch {
+            uiError.value = null
             errorMessage.value = null
             isSubmitting.value = true
             try {
                 authRepository.signInWithPersonalAccessToken(token).onFailure { error ->
-                    errorMessage.value = GitHubErrorFormatter.format(error)
+                    uiError.value = GitHubErrorFormatter.classify(error)
                 }
             } finally {
                 isSubmitting.value = false
@@ -128,11 +146,12 @@ internal constructor(
 
     fun signInWithEnterprisePat(host: String, token: String) {
         scope.launch {
+            uiError.value = null
             errorMessage.value = null
             isSubmitting.value = true
             try {
                 authRepository.signInWithEnterprisePat(host = host, token = token).onFailure { error ->
-                    errorMessage.value = GitHubErrorFormatter.format(error)
+                    uiError.value = GitHubErrorFormatter.classify(error)
                 }
             } finally {
                 isSubmitting.value = false
@@ -156,6 +175,7 @@ internal constructor(
     }
 
     fun clearError() {
+        uiError.value = null
         errorMessage.value = null
     }
 }

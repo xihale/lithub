@@ -1,6 +1,7 @@
 package com.lithub.android.download
 
 import android.content.Context
+import com.lithub.android.core.data.download.ChecksumMismatchException
 import com.lithub.android.core.data.download.DownloadFileNameSanitizer
 import com.lithub.android.core.data.download.DownloadProgressSnapshot
 import com.lithub.android.core.data.download.FileDownloadController
@@ -10,6 +11,7 @@ import com.lithub.android.core.database.DownloadTaskEntity
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadDigestParser
 import com.lithub.android.core.model.DownloadEnqueueResult
+import com.lithub.android.core.model.DownloadErrorReason
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,10 +36,18 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLException
 
 @Singleton
 class AndroidFileDownloadController
@@ -126,11 +136,17 @@ constructor(
 
         val rawUrl = url.trim()
         if (rawUrl.isBlank()) {
-            return DownloadEnqueueResult.Failed("Download URL is unavailable.")
+            return DownloadEnqueueResult.Failed(
+                message = "Download URL is unavailable.",
+                reason = DownloadErrorReason.INSECURE_URL,
+            )
         }
         val trimmedUrl =
             validateHttpsDownloadUrl(rawUrl)
-                ?: return DownloadEnqueueResult.Failed("Only HTTPS download URLs are supported.")
+                ?: return DownloadEnqueueResult.Failed(
+                    message = "Only HTTPS download URLs are supported.",
+                    reason = DownloadErrorReason.INSECURE_URL,
+                )
 
         val normalizedSha256 = DownloadDigestParser.normalizeSha256(expectedSha256)
         val sanitizedName = DownloadFileNameSanitizer.sanitize(fileName)
@@ -459,7 +475,8 @@ constructor(
             }
         } catch (error: Throwable) {
             withContext(NonCancellable) {
-                Timber.w(error, "Download failed for task %s", taskId)
+                val reason = classifyDownloadError(error)
+                Timber.w(error, "Download failed for task %s (reason=%s)", taskId, reason)
                 clearLiveProgress(taskId)
                 activeTasks.remove(taskId)
                 control.mutex.withLock {
@@ -468,9 +485,8 @@ constructor(
                     }
                     control.pendingCommand = PendingCommand.NONE
                 }
-                val message = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
                 val now = System.currentTimeMillis()
-                downloadDao.updateTaskStatus(taskId, DownloadStatus.FAILED.name, message, now)
+                downloadDao.updateTaskStatus(taskId, DownloadStatus.FAILED.name, reason.name, now)
                 val failed = downloadDao.getTask(taskId)?.toModel(null)
                 if (failed != null) {
                     dispatchNotificationUpdate(failed)
@@ -553,32 +569,116 @@ constructor(
         liveProgress.update { it - taskId }
     }
 
-    private fun DownloadTaskEntity.toModel(snapshot: DownloadProgressSnapshot?): DownloadTask {
-        val parsedStatus =
-            runCatching { DownloadStatus.valueOf(status) }
-                .getOrDefault(DownloadStatus.FAILED)
-        return DownloadTask(
-            id = id,
-            url = url,
-            resolvedUrl = resolvedUrl,
-            fileName = fileName,
-            totalBytes = snapshot?.totalBytes ?: totalBytes,
-            downloadedBytes = snapshot?.downloadedBytes ?: downloadedBytes,
-            speedBytesPerSec = snapshot?.speedBytesPerSec ?: 0L,
-            threadCount = snapshot?.threadCount ?: threadCount,
-            supportsRange = snapshot?.supportsRange ?: supportsRange,
-            expectedSha256 = expectedSha256,
-            status = parsedStatus,
-            errorMessage = errorMessage,
-            savedUri = savedUri,
-            notificationId = notificationId,
-            createdAtMs = createdAtMs,
-            updatedAtMs = updatedAtMs,
-        )
-    }
+    private fun DownloadTaskEntity.toModel(snapshot: DownloadProgressSnapshot?): DownloadTask =
+        toDownloadTask(this, snapshot)
 
     companion object {
         private const val STAGING_DIR_NAME = "downloads_staging"
+        private const val MAX_CAUSE_DEPTH = 6
+        private val HTTP_STATUS_REGEX = Regex("""(?i)\bHTTP\s+\d{3}\b""")
+        private val CHECKSUM_MARKERS = listOf("SHA-256", "checksum")
+        private val STORAGE_MARKERS =
+            listOf(
+                "MediaStore",
+                "ENOSPC",
+                "No space left",
+                "Read-only file system",
+                "Permission denied",
+            )
+        private val INSECURE_URL_MARKERS = listOf("Only HTTPS", "non-HTTPS", "Invalid download URL")
+        private val TRUNCATED_STREAM_MARKERS = listOf("Truncated chunk", "Truncated stream")
+
+        internal fun toDownloadTask(
+            entity: DownloadTaskEntity,
+            snapshot: DownloadProgressSnapshot? = null,
+        ): DownloadTask {
+            val parsedStatus =
+                runCatching { DownloadStatus.valueOf(entity.status) }
+                    .getOrDefault(DownloadStatus.FAILED)
+            val parsedErrorReason =
+                if (parsedStatus == DownloadStatus.FAILED) {
+                    DownloadErrorReason.fromStorageValue(entity.errorMessage) ?: DownloadErrorReason.UNKNOWN
+                } else {
+                    null
+                }
+            return DownloadTask(
+                id = entity.id,
+                url = entity.url,
+                resolvedUrl = entity.resolvedUrl,
+                fileName = entity.fileName,
+                totalBytes = snapshot?.totalBytes ?: entity.totalBytes,
+                downloadedBytes = snapshot?.downloadedBytes ?: entity.downloadedBytes,
+                speedBytesPerSec = snapshot?.speedBytesPerSec ?: 0L,
+                threadCount = snapshot?.threadCount ?: entity.threadCount,
+                supportsRange = snapshot?.supportsRange ?: entity.supportsRange,
+                expectedSha256 = entity.expectedSha256,
+                status = parsedStatus,
+                errorReason = parsedErrorReason,
+                errorMessage = null,
+                savedUri = entity.savedUri,
+                notificationId = entity.notificationId,
+                createdAtMs = entity.createdAtMs,
+                updatedAtMs = entity.updatedAtMs,
+            )
+        }
+
+        internal fun classifyDownloadError(error: Throwable): DownloadErrorReason {
+            val chain =
+                buildList {
+                    var current: Throwable? = error
+                    var depth = 0
+                    while (current != null && depth < MAX_CAUSE_DEPTH) {
+                        add(current)
+                        current = current.cause
+                        depth++
+                    }
+                }
+            val typeReason = classifyByExceptionType(chain)
+            val messageReason =
+                chain
+                    .mapNotNull { it.message?.trim()?.takeIf { msg -> msg.isNotEmpty() } }
+                    .firstNotNullOfOrNull(::classifyByErrorMessage)
+            return typeReason
+                ?: messageReason
+                ?: if (chain.any { it is IOException }) {
+                    DownloadErrorReason.NETWORK_UNAVAILABLE
+                } else {
+                    DownloadErrorReason.UNKNOWN
+                }
+        }
+
+        private fun classifyByExceptionType(chain: List<Throwable>): DownloadErrorReason? = when {
+            chain.any { it is ChecksumMismatchException } -> DownloadErrorReason.CHECKSUM_MISMATCH
+            chain.any {
+                it is DownloadStorageException ||
+                    it is FileNotFoundException ||
+                    it is SecurityException
+            } -> DownloadErrorReason.STORAGE_ERROR
+            chain.any { it is SocketTimeoutException || it is InterruptedIOException } ->
+                DownloadErrorReason.TIMEOUT
+            chain.any {
+                it is UnknownHostException ||
+                    it is ConnectException ||
+                    it is NoRouteToHostException ||
+                    it is SSLException
+            } -> DownloadErrorReason.NETWORK_UNAVAILABLE
+            else -> null
+        }
+
+        private fun classifyByErrorMessage(msg: String): DownloadErrorReason? = when {
+            CHECKSUM_MARKERS.any { msg.contains(it, ignoreCase = true) } ->
+                DownloadErrorReason.CHECKSUM_MISMATCH
+            STORAGE_MARKERS.any { msg.contains(it, ignoreCase = true) } ->
+                DownloadErrorReason.STORAGE_ERROR
+            INSECURE_URL_MARKERS.any { msg.contains(it, ignoreCase = true) } ->
+                DownloadErrorReason.INSECURE_URL
+            HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                msg.contains("Range Not Satisfiable", ignoreCase = true) ->
+                DownloadErrorReason.SERVER_ERROR
+            TRUNCATED_STREAM_MARKERS.any { msg.contains(it, ignoreCase = true) } ->
+                DownloadErrorReason.NETWORK_UNAVAILABLE
+            else -> null
+        }
 
         internal fun validateHttpsDownloadUrl(rawUrl: String): String? {
             val trimmed = rawUrl.trim()

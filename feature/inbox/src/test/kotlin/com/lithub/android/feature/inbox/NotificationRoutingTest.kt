@@ -1,7 +1,10 @@
 package com.lithub.android.feature.inbox
 
+import com.lithub.android.core.model.NotificationCommentKind
+import com.lithub.android.core.model.NotificationDestination
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.resolveNotificationDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -90,7 +93,7 @@ class NotificationRoutingTest {
     }
 
     @Test
-    fun `pull request notification ignores pulls review comment id for timeline scroll`() {
+    fun `pull request notification extracts pulls review comment id and kind`() {
         val dest =
             resolveNotificationDestination(
                 notification(
@@ -104,9 +107,14 @@ class NotificationRoutingTest {
             NotificationDestination.PullRequest(
                 repoFullName = "xihale/easytier-android",
                 number = 12,
-                targetCommentId = null,
+                targetCommentId = 555111L,
+                commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
             ),
             dest,
+        )
+        assertEquals(
+            "https://github.com/xihale/easytier-android/pull/12#discussion_r555111",
+            dest?.toDeepLinkUri(),
         )
     }
 
@@ -145,7 +153,7 @@ class NotificationRoutingTest {
     }
 
     @Test
-    fun `discussion notification routes to web url when number present`() {
+    fun `discussion notification routes to native discussion detail when number present`() {
         val dest =
             resolveNotificationDestination(
                 notification(
@@ -154,10 +162,100 @@ class NotificationRoutingTest {
                 ),
             )
         assertEquals(
-            NotificationDestination.ExternalUrl(
-                url = "https://github.com/xihale/easytier-android/discussions/7",
+            NotificationDestination.Discussion(
+                owner = "xihale",
+                repo = "easytier-android",
+                number = 7,
             ),
             dest,
+        )
+    }
+
+    @Test
+    fun `workflow run, security alert, and repository invitation resolve specific targets`() {
+        assertEquals(
+            NotificationDestination.WorkflowRun(
+                owner = "xihale",
+                repo = "easytier-android",
+                runId = 777888L,
+            ),
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "WorkflowRun",
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/actions/runs/777888",
+                ),
+            ),
+        )
+        assertEquals(
+            NotificationDestination.Actions(owner = "xihale", repo = "easytier-android"),
+            resolveNotificationDestination(notification(subjectType = "WorkflowRun")),
+        )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://github.com/xihale/easytier-android/security/dependabot"),
+            resolveNotificationDestination(notification(subjectType = "RepositoryVulnerabilityAlert")),
+        )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://github.com/xihale/easytier-android/security/dependabot"),
+            resolveNotificationDestination(notification(subjectType = "RepositoryDependabotAlertsThread")),
+        )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://github.com/xihale/easytier-android/invitations"),
+            resolveNotificationDestination(notification(subjectType = "RepositoryInvitation")),
+        )
+    }
+
+    @Test
+    fun `discussion notification uses subjectNumber when subjectUrl missing`() {
+        val dest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Discussion",
+                    subjectNumber = 19,
+                    subjectUrl = null,
+                ),
+            )
+        assertEquals(
+            NotificationDestination.Discussion(
+                owner = "xihale",
+                repo = "easytier-android",
+                number = 19,
+            ),
+            dest,
+        )
+    }
+
+    @Test
+    fun `discussion notification falls back to repository when number missing or invalid`() {
+        val missingNumber =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Discussion",
+                    subjectNumber = null,
+                    subjectUrl = null,
+                ),
+            )
+        assertEquals(
+            NotificationDestination.Repository(
+                owner = "xihale",
+                repo = "easytier-android",
+            ),
+            missingNumber,
+        )
+
+        val zeroNumber =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Discussion",
+                    subjectNumber = 0,
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/discussions/0",
+                ),
+            )
+        assertEquals(
+            NotificationDestination.Repository(
+                owner = "xihale",
+                repo = "easytier-android",
+            ),
+            zeroNumber,
         )
     }
 

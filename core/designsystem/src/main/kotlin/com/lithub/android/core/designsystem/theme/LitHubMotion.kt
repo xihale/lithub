@@ -1,5 +1,8 @@
 package com.lithub.android.core.designsystem.theme
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -9,6 +12,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -21,8 +25,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -140,6 +148,58 @@ object LitHubMotion {
     @Suppress("UNCHECKED_CAST")
     fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = DefaultFloatEffectsSpec as FiniteAnimationSpec<T>
 
+    private val SnapSpec: FiniteAnimationSpec<Any?> = snap()
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> snapSpec(): FiniteAnimationSpec<T> = SnapSpec as FiniteAnimationSpec<T>
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> specOrSnap(
+        spec: FiniteAnimationSpec<T>,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): FiniteAnimationSpec<T> = if (reducedMotion) snapSpec() else spec
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> spatialSpec(
+        fast: Boolean = false,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): FiniteAnimationSpec<T> =
+        if (reducedMotion) {
+            snapSpec()
+        } else if (fast) {
+            fastSpatialSpec()
+        } else {
+            defaultSpatialSpec()
+        }
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> effectsSpec(
+        fast: Boolean = true,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): FiniteAnimationSpec<T> =
+        if (reducedMotion) {
+            snapSpec()
+        } else if (fast) {
+            fastEffectsSpec()
+        } else {
+            defaultEffectsSpec()
+        }
+
+    @Composable
+    @ReadOnlyComposable
+    fun colorSpec(
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): FiniteAnimationSpec<Color> = if (reducedMotion) snapSpec() else ColorSpec
+
+    @Composable
+    @ReadOnlyComposable
+    fun pressScaleSpec(
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): FiniteAnimationSpec<Float> = if (reducedMotion) snapSpec() else PressScaleSpec
+
     // --- Shared Transition Presets ---
 
     val ReducedMotionFadeSpec: FiniteAnimationSpec<Float> = tween(
@@ -150,7 +210,7 @@ object LitHubMotion {
     /**
      * Smooth, non-jarring skeleton -> loaded content crossfade.
      */
-    fun skeletonToContentTransform(reducedMotion: Boolean = false): ContentTransform =
+    fun skeletonToContentTransform(reducedMotion: Boolean): ContentTransform =
         if (reducedMotion) {
             ContentTransform(
                 targetContentEnter = EnterTransition.None,
@@ -171,7 +231,7 @@ object LitHubMotion {
      */
     fun tabSwitchTransform(
         direction: Int = 0,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean,
     ): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
@@ -202,9 +262,11 @@ object LitHubMotion {
     /**
      * Crisp vertical expand/collapse for inline sections, diffs, and details cards.
      */
+    @Composable
+    @ReadOnlyComposable
     fun expandEnter(
         expandFrom: Alignment.Vertical = Alignment.Top,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
     ): EnterTransition =
         if (reducedMotion) {
             fadeIn(ReducedMotionFadeSpec)
@@ -216,9 +278,11 @@ object LitHubMotion {
                 )
         }
 
+    @Composable
+    @ReadOnlyComposable
     fun collapseExit(
         shrinkTowards: Alignment.Vertical = Alignment.Top,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
     ): ExitTransition =
         if (reducedMotion) {
             fadeOut(ReducedMotionFadeSpec)
@@ -231,9 +295,71 @@ object LitHubMotion {
         }
 
     /**
+     * Minimal fade enter/exit for chrome bars, badges, and subtle inline controls.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun fadeEnter(
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): EnterTransition =
+        if (reducedMotion) {
+            fadeIn(ReducedMotionFadeSpec)
+        } else {
+            fadeIn(FastFloatEffectsSpec)
+        }
+
+    @Composable
+    @ReadOnlyComposable
+    fun fadeExit(
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): ExitTransition =
+        if (reducedMotion) {
+            fadeOut(ReducedMotionFadeSpec)
+        } else {
+            fadeOut(ExitFloatEffectsSpec)
+        }
+
+    /**
+     * Subtle scale + fade enter/exit for status dots and inline icon actions.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun scaleFadeEnter(
+        initialScale: Float = 0f,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): EnterTransition =
+        if (reducedMotion) {
+            fadeIn(ReducedMotionFadeSpec)
+        } else {
+            fadeIn(FastFloatEffectsSpec) +
+                scaleIn(
+                    initialScale = initialScale,
+                    animationSpec = FastFloatSpatialSpec,
+                )
+        }
+
+    @Composable
+    @ReadOnlyComposable
+    fun scaleFadeExit(
+        targetScale: Float = 0f,
+        reducedMotion: Boolean = LitHubTheme.reducedMotion,
+    ): ExitTransition =
+        if (reducedMotion) {
+            fadeOut(ReducedMotionFadeSpec)
+        } else {
+            fadeOut(ExitFloatEffectsSpec) +
+                scaleOut(
+                    targetScale = targetScale,
+                    animationSpec = FastFloatSpatialSpec,
+                )
+        }
+
+    /**
      * Subtle scale + fade for overlays, lock screens, and floating panels.
      */
-    fun overlayExit(reducedMotion: Boolean = false): ExitTransition =
+    @Composable
+    @ReadOnlyComposable
+    fun overlayExit(reducedMotion: Boolean = LitHubTheme.reducedMotion): ExitTransition =
         if (reducedMotion) {
             fadeOut(ReducedMotionFadeSpec)
         } else {
@@ -244,14 +370,18 @@ object LitHubMotion {
     /**
      * Bottom navigation bar reveal/hide synchronized with detail navigation.
      */
-    fun bottomBarEnter(reducedMotion: Boolean = false): EnterTransition =
+    @Composable
+    @ReadOnlyComposable
+    fun bottomBarEnter(reducedMotion: Boolean = LitHubTheme.reducedMotion): EnterTransition =
         if (reducedMotion) {
             fadeIn(ReducedMotionFadeSpec)
         } else {
             slideInVertically(DefaultOffsetSpatialSpec) { it } + fadeIn(FastFloatEffectsSpec)
         }
 
-    fun bottomBarExit(reducedMotion: Boolean = false): ExitTransition =
+    @Composable
+    @ReadOnlyComposable
+    fun bottomBarExit(reducedMotion: Boolean = LitHubTheme.reducedMotion): ExitTransition =
         if (reducedMotion) {
             fadeOut(ReducedMotionFadeSpec)
         } else {
@@ -266,7 +396,7 @@ object LitHubMotion {
      */
     fun screenPushTransform(
         fromTabsHost: Boolean,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean,
     ): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
@@ -308,7 +438,7 @@ object LitHubMotion {
      */
     fun screenPopTransform(
         toTabsHost: Boolean,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean,
     ): ContentTransform {
         if (reducedMotion) {
             return ContentTransform(
@@ -365,7 +495,7 @@ object LitHubMotion {
     fun predictivePopTransform(
         isLeftEdge: Boolean,
         toTabsHost: Boolean,
-        reducedMotion: Boolean = false,
+        reducedMotion: Boolean,
     ): ContentTransform {
         val linearFloatSpec = tween<Float>(
             durationMillis = PredictiveBackDurationMs,
@@ -411,4 +541,65 @@ object LitHubMotion {
             sizeTransform = null,
         )
     }
+}
+
+/**
+ * Captures [LitHubTheme.reducedMotion] in composition so non-composable transition lambdas
+ * (such as `AnimatedContent` and `NavDisplay`) always honor the active reduced-motion setting.
+ */
+@Immutable
+class LitHubMotionTransitions(
+    val reducedMotion: Boolean,
+) {
+    fun skeletonToContent(): ContentTransform =
+        LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
+
+    fun tabSwitch(direction: Int = 0): ContentTransform =
+        LitHubMotion.tabSwitchTransform(direction = direction, reducedMotion = reducedMotion)
+
+    fun screenPush(fromTabsHost: Boolean): ContentTransform =
+        LitHubMotion.screenPushTransform(fromTabsHost = fromTabsHost, reducedMotion = reducedMotion)
+
+    fun screenPop(toTabsHost: Boolean): ContentTransform =
+        LitHubMotion.screenPopTransform(toTabsHost = toTabsHost, reducedMotion = reducedMotion)
+
+    fun predictivePop(isLeftEdge: Boolean, toTabsHost: Boolean): ContentTransform =
+        LitHubMotion.predictivePopTransform(
+            isLeftEdge = isLeftEdge,
+            toTabsHost = toTabsHost,
+            reducedMotion = reducedMotion,
+        )
+}
+
+@Composable
+fun rememberLitHubMotionTransitions(
+    reducedMotion: Boolean = LitHubTheme.reducedMotion,
+): LitHubMotionTransitions = remember(reducedMotion) { LitHubMotionTransitions(reducedMotion) }
+
+/**
+ * Theme-aware [AnimatedContent] wrapper that captures [LitHubTheme.reducedMotion] in composition
+ * and forwards it to [transitionSpec] so non-composable transition lambdas cannot silently omit it.
+ */
+@Composable
+fun <S> LitHubAnimatedContent(
+    targetState: S,
+    modifier: Modifier = Modifier,
+    transitionSpec: AnimatedContentTransitionScope<S>.(reducedMotion: Boolean) -> ContentTransform = { reducedMotion ->
+        LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
+    },
+    contentAlignment: Alignment = Alignment.TopStart,
+    label: String = "LitHubAnimatedContent",
+    contentKey: (targetState: S) -> Any? = { it },
+    content: @Composable AnimatedContentScope.(targetState: S) -> Unit,
+) {
+    val reducedMotion = LitHubTheme.reducedMotion
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        transitionSpec = { transitionSpec(reducedMotion) },
+        contentAlignment = contentAlignment,
+        label = label,
+        contentKey = contentKey,
+        content = content,
+    )
 }

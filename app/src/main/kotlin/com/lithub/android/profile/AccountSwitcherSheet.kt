@@ -26,7 +26,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +57,12 @@ fun AccountSwitcherSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
-    var pendingRemovalAccount by remember { mutableStateOf<StoredAccount?>(null) }
+    var pendingRemovalAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val targetRemovalAccount = pendingRemovalAccount
+    val targetRemovalAccount =
+        pendingRemovalAccountKey?.let { key ->
+            accounts.firstOrNull { it.accountKey == key }
+        }
     if (targetRemovalAccount != null) {
         val isTargetActive =
             if (!activeAccountKey.isNullOrBlank()) {
@@ -80,13 +83,13 @@ fun AccountSwitcherSheet(
             message = copy.message,
             confirmLabel = copy.confirmLabel,
             onConfirm = {
-                pendingRemovalAccount = null
+                pendingRemovalAccountKey = null
                 if (accounts.size <= 1) {
                     onDismiss()
                 }
                 onRemoveAccount(targetRemovalAccount.login, targetRemovalAccount.host)
             },
-            onDismiss = { pendingRemovalAccount = null },
+            onDismiss = { pendingRemovalAccountKey = null },
         )
     }
 
@@ -219,7 +222,7 @@ fun AccountSwitcherSheet(
                         )
                     }
                     IconButton(
-                        onClick = { pendingRemovalAccount = account },
+                        onClick = { pendingRemovalAccountKey = account.accountKey },
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Logout,

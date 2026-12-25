@@ -54,6 +54,10 @@ subprojects {
     }
 }
 
+dependencies {
+    detektPlugins(project(":detekt-rules"))
+}
+
 detekt {
     buildUponDefaultConfig = true
     allRules = false
@@ -74,6 +78,25 @@ tasks.withType<Detekt>().configureEach {
         txt.required.set(false)
         sarif.required.set(true)
     }
+}
+
+val composeUiSourceDirs =
+    subprojects
+        .filter { it.path == ":app" || it.path == ":core:designsystem" || it.path.startsWith(":feature:") }
+        .map { it.file("src/main/kotlin") }
+
+tasks.register<Detekt>("detektTouchTargets") {
+    group = "verification"
+    description = "Runs the DESIGN.md §4.2 Sub48dpClickableControl Detekt guardrail on Compose UI sources."
+    buildUponDefaultConfig = false
+    allRules = false
+    config.setFrom(files("$rootDir/config/detekt/touch-targets.yml"))
+    setSource(files(composeUiSourceDirs))
+    include("**/*.kt")
+    exclude("**/build/**")
+    parallel = true
+    ignoreFailures = false
+    autoCorrect = false
 }
 
 tasks.withType<DetektCreateBaselineTask>().configureEach {

@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.PullRequestReviewThread
@@ -210,5 +211,129 @@ class DiffHunkHighlightSliceTest {
                 "capped200Ms=${"%.2f".format(cappedDurationMs)}, " +
                 "cachedReentryMs=${"%.4f".format(cacheLookupMs)}",
         )
+    }
+
+    @Test
+    fun `split view left pane context line highlights only left cell and matches composer and suggestions`() {
+        val lines = listOf(
+            DiffLine(oldLineNumber = 10, newLineNumber = 20, content = "val a = 1", type = DiffLineType.CONTEXT),
+            DiffLine(oldLineNumber = 11, newLineNumber = null, content = "val removed = 2", type = DiffLineType.DELETE),
+            DiffLine(oldLineNumber = null, newLineNumber = 21, content = "val added = 3", type = DiffLineType.ADD),
+            DiffLine(oldLineNumber = 12, newLineNumber = 22, content = "val b = 4", type = DiffLineType.CONTEXT),
+        )
+        val contextLine = lines[0]
+
+        // Unified mode default still maps CONTEXT to RIGHT with newLineNumber
+        assertEquals("RIGHT" to 20, diffLineSideAndNumber(contextLine))
+        // Split left-pane sideOverride maps CONTEXT to LEFT with oldLineNumber
+        assertEquals("LEFT" to 10, diffLineSideAndNumber(contextLine, sideOverride = "LEFT"))
+        assertEquals("RIGHT" to 20, diffLineSideAndNumber(contextLine, sideOverride = "RIGHT"))
+
+        // Left-pane highlight matches only LEFT cell and not RIGHT cell
+        assertTrue(
+            isDiffLineHighlighted(
+                line = contextLine,
+                composerRange = 10..12,
+                composerSide = "LEFT",
+                rangeAnchorLine = null,
+                rangeAnchorSide = "RIGHT",
+                sideOverride = "LEFT",
+            ),
+        )
+        assertFalse(
+            isDiffLineHighlighted(
+                line = contextLine,
+                composerRange = 10..12,
+                composerSide = "LEFT",
+                rangeAnchorLine = null,
+                rangeAnchorSide = "RIGHT",
+                sideOverride = "RIGHT",
+            ),
+        )
+
+        // Range anchor on LEFT context line highlights only LEFT cell
+        assertTrue(
+            isDiffLineHighlighted(
+                line = contextLine,
+                composerRange = null,
+                composerSide = "RIGHT",
+                rangeAnchorLine = 10,
+                rangeAnchorSide = "LEFT",
+                sideOverride = "LEFT",
+            ),
+        )
+        assertFalse(
+            isDiffLineHighlighted(
+                line = contextLine,
+                composerRange = null,
+                composerSide = "RIGHT",
+                rangeAnchorLine = 10,
+                rangeAnchorSide = "LEFT",
+                sideOverride = "RIGHT",
+            ),
+        )
+
+        // Composer placement matches CONTEXT line on LEFT using oldLineNumber
+        assertTrue(diffLineMatchesComposer(contextLine, activeComposerLine = 10, composerSide = "LEFT"))
+        assertFalse(diffLineMatchesComposer(contextLine, activeComposerLine = 20, composerSide = "LEFT"))
+        assertTrue(diffLineMatchesComposer(contextLine, activeComposerLine = 20, composerSide = "RIGHT"))
+
+        // Suggestion extraction pulls matching LEFT lines (CONTEXT + DELETE, excluding ADD)
+        assertEquals(
+            listOf("val a = 1", "val removed = 2", "val b = 4"),
+            selectDiffLinesForRange(lines, composerRange = 10..12, composerSide = "LEFT"),
+        )
+        // Suggestion extraction pulls matching RIGHT lines (CONTEXT + ADD, excluding DELETE)
+        assertEquals(
+            listOf("val a = 1", "val added = 3", "val b = 4"),
+            selectDiffLinesForRange(lines, composerRange = 20..22, composerSide = "RIGHT"),
+        )
+    }
+
+    @Test
+    fun `left pane context composer beyond cap expands capped hunk`() {
+        val hunkLines = List(300) { idx ->
+            DiffLine(
+                oldLineNumber = idx + 1,
+                newLineNumber = idx + 101,
+                content = "line $idx",
+                type = DiffLineType.CONTEXT,
+            )
+        }
+        assertTrue(
+            hasDiffHunkActivityBeyondCap(
+                lines = hunkLines,
+                threadsBySideLine = emptyMap(),
+                activeComposerLine = 250,
+                composerSide = "LEFT",
+            ),
+        )
+        assertFalse(
+            hasDiffHunkActivityBeyondCap(
+                lines = hunkLines,
+                threadsBySideLine = emptyMap(),
+                activeComposerLine = 250,
+                composerSide = "RIGHT",
+            ),
+        )
+    }
+
+    @Test
+    fun `empty hunk reason classifies renamed binary deleted added and truncated files`() {
+        fun file(status: String, additions: Int = 0, deletions: Int = 0) = DiffFile(
+            path = "src/Sample.bin",
+            fileName = "Sample.bin",
+            status = status,
+            additions = additions,
+            deletions = deletions,
+            hunks = emptyList(),
+        )
+
+        assertEquals(EmptyDiffHunkReason.RENAMED, resolveEmptyDiffHunkReason(file("renamed")))
+        assertEquals(EmptyDiffHunkReason.COPIED, resolveEmptyDiffHunkReason(file("copied")))
+        assertEquals(EmptyDiffHunkReason.DELETED, resolveEmptyDiffHunkReason(file("removed", deletions = 12)))
+        assertEquals(EmptyDiffHunkReason.ADDED, resolveEmptyDiffHunkReason(file("added")))
+        assertEquals(EmptyDiffHunkReason.BINARY_OR_NO_CHANGES, resolveEmptyDiffHunkReason(file("modified")))
+        assertEquals(EmptyDiffHunkReason.UNAVAILABLE, resolveEmptyDiffHunkReason(file("modified", additions = 500, deletions = 20)))
     }
 }
