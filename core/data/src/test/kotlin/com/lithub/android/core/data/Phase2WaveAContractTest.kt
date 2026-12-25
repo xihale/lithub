@@ -508,6 +508,8 @@ class Phase2WaveAContractTest {
                 name = "Detekt",
                 status = "completed",
                 conclusion = "failure",
+                detailsUrl = "https://github.com/octocat/hello/actions/runs/55512345/job/888",
+                htmlUrl = "https://github.com/octocat/hello/runs/888",
                 app = GitHubCheckRunAppDto(slug = "github-actions"),
                 output = GitHubCheckRunOutputDto(title = "2 issues", summary = "Lint errors found"),
             ),
@@ -517,6 +519,7 @@ class Phase2WaveAContractTest {
         assertEquals("github-actions", summary.runs[0].appSlug)
         assertEquals("2 issues", summary.runs[0].outputTitle)
         assertEquals("Lint errors found", summary.runs[0].outputSummary)
+        assertEquals(55512345L, summary.runs[0].workflowRunId)
 
         val api = fakeApi { method, _ ->
             when (method) {
@@ -542,6 +545,54 @@ class Phase2WaveAContractTest {
         assertEquals("failure", annotations[0].annotationLevel)
         assertEquals("Unused variable", annotations[0].message)
         assertEquals("Detekt: UnusedPrivateMember", annotations[0].title)
+    }
+
+    @Test
+    fun `toCheckSummary extracts workflowRunId from detailsUrl or htmlUrl and returns null when absent`() {
+        val summary = listOf(
+            GitHubCheckRunDto(
+                id = 1L,
+                name = "From detailsUrl",
+                status = "completed",
+                conclusion = "failure",
+                detailsUrl = "https://github.com/octocat/hello/actions/runs/9001/job/101",
+                htmlUrl = "https://github.com/octocat/hello/runs/1",
+                app = GitHubCheckRunAppDto(slug = "github-actions"),
+            ),
+            GitHubCheckRunDto(
+                id = 2L,
+                name = "Fallback htmlUrl",
+                status = "completed",
+                conclusion = "success",
+                detailsUrl = null,
+                htmlUrl = "https://github.com/octocat/hello/actions/runs/9002/job/102",
+                app = GitHubCheckRunAppDto(slug = "github-actions"),
+            ),
+            GitHubCheckRunDto(
+                id = 3L,
+                name = "Missing URLs",
+                status = "completed",
+                conclusion = "failure",
+                detailsUrl = null,
+                htmlUrl = null,
+                app = GitHubCheckRunAppDto(slug = "github-actions"),
+            ),
+            GitHubCheckRunDto(
+                id = 4L,
+                name = "External CI",
+                status = "completed",
+                conclusion = "failure",
+                detailsUrl = "https://circleci.com/gh/octocat/hello/42",
+                htmlUrl = "https://github.com/octocat/hello/runs/4",
+                app = GitHubCheckRunAppDto(slug = "circleci"),
+            ),
+        ).toCheckSummary()
+
+        assertEquals(4, summary.runs.size)
+        assertEquals(9001L, summary.runs[0].workflowRunId)
+        assertEquals(9002L, summary.runs[1].workflowRunId)
+        assertNull(summary.runs[2].workflowRunId)
+        assertNull(summary.runs[3].workflowRunId)
     }
 
     @Test

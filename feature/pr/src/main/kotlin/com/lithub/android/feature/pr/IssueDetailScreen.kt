@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,7 +96,9 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
@@ -188,6 +192,13 @@ fun IssueDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = onBack,
+        interceptSystemBack = !explicitImmersiveActive,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
@@ -199,10 +210,21 @@ fun IssueDetailScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -217,7 +239,7 @@ fun IssueDetailScreen(
                 state = scrollChromeState,
                 forceHidden = explicitImmersiveActive,
             ) {
-            Box(modifier = Modifier.statusBarsPadding()) {
+            Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
                 val extendedTopBar = LitHubTheme.extendedColors
                 val viewerCanEdit = uiState.issue?.viewerCanEdit == true
                 val isLocked = uiState.issue?.locked == true
@@ -229,7 +251,7 @@ fun IssueDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestExit,
                     onRepoClick = { onRepoClick(owner, repo) },
                     onCopyRef = {
                         val ref = "$owner/$repo#$issueNumber"
@@ -397,7 +419,7 @@ fun IssueDetailScreen(
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                     )
-                    val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
+                    val issueBodyDetailsState = rememberMarkdownDetailsState(owner, repo, issueNumber)
                     val collapseLowSignal = zenMode.isMinimalistUiActive
                     val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
                         partitionDetailTimeline(
@@ -425,6 +447,7 @@ fun IssueDetailScreen(
                         timelineHasMore = uiState.timelineHasMore,
                         isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
                         isLoadingTimeline = uiState.isLoadingTimeline,
+                        timelineLoadMoreError = uiState.timelineLoadMoreError,
                         onMarkScrolled = { hasScrolledToTargetComment = true },
                         onHighlightedCommentChange = { highlightedCommentId = it },
                         getHighlightedCommentId = { highlightedCommentId },
@@ -481,6 +504,11 @@ fun IssueDetailScreen(
                                 baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = issueBodyDetailsState,
+                                onTaskCheckboxToggle = if (issue.viewerCanEdit) {
+                                    viewModel::toggleIssueTaskCheckbox
+                                } else {
+                                    null
+                                },
                             )
                         }
 
@@ -514,12 +542,16 @@ fun IssueDetailScreen(
                             timelineEventsExpanded = timelineEventsExpanded,
                             timelineHasMore = uiState.timelineHasMore,
                             isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                            timelineError = uiState.timelineError,
+                            timelineLoadMoreError = uiState.timelineLoadMoreError,
                             keys = IssueDetailTimelineKeys,
                             isPullRequest = false,
                             fallbackCloseReason = if (!uiState.isOpen) issue.stateReason else null,
                             onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                            onRetryTimeline = viewModel::retryTimeline,
                             onToggleCommentReaction = viewModel::toggleCommentReaction,
+                            onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
                             onReplyClick = viewModel::startReply,
                             onQuoteReplyClick = viewModel::quoteReply,
                             onEditCommentClick = viewModel::openEditComment,
