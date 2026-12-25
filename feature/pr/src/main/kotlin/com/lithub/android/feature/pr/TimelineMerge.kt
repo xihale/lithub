@@ -11,10 +11,8 @@ internal data class TimelineTailMergeResult(
     val timelineHasMore: Boolean,
 )
 
-internal fun resolveTimelineTailTargetPage(
-    timelineCurrentPage: Int,
-    timelineLastPage: Int?,
-): Int = timelineLastPage ?: timelineCurrentPage.coerceAtLeast(1)
+internal fun resolveTimelineTailTargetPage(timelineCurrentPage: Int, timelineLastPage: Int?): Int =
+    timelineLastPage ?: timelineCurrentPage.coerceAtLeast(1)
 
 internal suspend fun fetchTimelineTailPage(
     repository: LitHubRepository,
@@ -22,10 +20,9 @@ internal suspend fun fetchTimelineTailPage(
     repo: String,
     number: Int,
     targetPage: Int,
-): Result<PagedResult<PrTimelineEvent>> =
-    repository.withForceRefresh {
-        repository.getIssueTimelinePaged(owner, repo, number, page = targetPage)
-    }
+): Result<PagedResult<PrTimelineEvent>> = repository.withForceRefresh {
+    repository.getIssueTimelinePaged(owner, repo, number, page = targetPage)
+}
 
 internal fun mergeTimelineTailPage(
     existingEvents: List<PrTimelineEvent>,

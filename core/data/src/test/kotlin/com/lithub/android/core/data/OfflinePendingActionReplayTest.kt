@@ -31,14 +31,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
@@ -138,18 +138,19 @@ class OfflinePendingActionReplayTest {
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
         override fun observeCount(): Flow<Int> = state.map { it.size }
-        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
-            state.map { list ->
-                list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
-                    .take(limit)
-                    .map { it.toSummaryProjection() }
-            }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> = state.map { list ->
+            list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
+                .take(limit)
+                .map { it.toSummaryProjection() }
+        }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner.equals(owner, true) && it.name.equals(name, true) } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? =
             state.value.firstOrNull { it.owner.equals(owner, true) && it.name.equals(name, true) }
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
         override suspend fun toggleStar(repoId: String) {
             state.value = state.value.map { repo ->
                 if (repo.id == repoId) {
@@ -164,7 +165,9 @@ class OfflinePendingActionReplayTest {
             }
         }
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class StubNotificationDao : NotificationDao {
@@ -172,7 +175,9 @@ class OfflinePendingActionReplayTest {
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { !it.isDone && it.isUnread } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+            state.value = notifications
+        }
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
@@ -194,7 +199,9 @@ class OfflinePendingActionReplayTest {
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class RecordingSyncTrigger : OfflineSyncTrigger {
@@ -217,9 +224,7 @@ class OfflinePendingActionReplayTest {
         return HttpException(Response.error<Any>("{}".toResponseBody("application/json".toMediaType()), rawResponse))
     }
 
-    private class FakePreferences(
-        activeLogin: String? = "octocat",
-    ) : UserPreferencesStore {
+    private class FakePreferences(activeLogin: String? = "octocat") : UserPreferencesStore {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
         override val cachedUserFlow = MutableStateFlow<GitHubUser?>(
             activeLogin?.let { GitHubUser(login = it, name = it, avatarUrl = "") },
@@ -233,7 +238,9 @@ class OfflinePendingActionReplayTest {
         override suspend fun getAccessToken(): String? = "ghp_test"
         override suspend fun setAccessToken(token: String?) = Unit
         override suspend fun setOAuthClientId(clientId: String?) = Unit
-        override suspend fun setCachedUser(user: GitHubUser?) { cachedUserFlow.value = user }
+        override suspend fun setCachedUser(user: GitHubUser?) {
+            cachedUserFlow.value = user
+        }
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
         override suspend fun clearAuthSession() = Unit
@@ -242,7 +249,12 @@ class OfflinePendingActionReplayTest {
     private fun suspendingApi(
         onStarRepo: suspend (owner: String, repo: String) -> Unit = { _, _ -> },
         onUnstarRepo: suspend (owner: String, repo: String) -> Unit = { _, _ -> },
-        onCreateIssueComment: suspend (owner: String, repo: String, number: Int, body: String) -> GitHubIssueCommentDto = { _, _, _, body ->
+        onCreateIssueComment: suspend (
+            owner: String,
+            repo: String,
+            number: Int,
+            body: String,
+        ) -> GitHubIssueCommentDto = { _, _, _, body ->
             GitHubIssueCommentDto(
                 id = 1L,
                 body = body,
@@ -282,7 +294,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `distinct targetKeys replay in bounded parallel with one batched Room write and lower latency`() = runBlocking(Dispatchers.Default) {
+    fun `distinct targetKeys replay in bounded parallel with one batched write`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
@@ -350,7 +362,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `same normalized targetKey executes strictly in FIFO order while unrelated targets run concurrently`() = runBlocking(Dispatchers.Default) {
+    fun `same targetKey runs FIFO while unrelated targets run concurrently`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val sameTargetOrder = Collections.synchronizedList(mutableListOf<String>())
         val sameTargetInFlight = AtomicInteger(0)
@@ -448,7 +460,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `account scoping includes unscoped rows, excludes other accounts, and falls back to getByStatus when signed out`() = runBlocking(Dispatchers.Default) {
+    fun `account scoping includes unscoped rows and falls back to getByStatus`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val replayedRepos = Collections.synchronizedList(mutableListOf<String>())
         val api = suspendingApi(
@@ -522,7 +534,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `retry thresholds and STATUS_FAILED transitions persist in bulk without skipping subsequent same-target actions`() = runBlocking(Dispatchers.Default) {
+    fun `retry thresholds and STATUS_FAILED persist without skipping same target`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val api = suspendingApi(
             onCreateIssueComment = { _, _, _, body ->
@@ -595,7 +607,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `cancellation mid-replay flushes already-succeeded actions before rethrowing CancellationException`() = runBlocking(Dispatchers.Default) {
+    fun `cancellation mid-replay flushes succeeded actions before rethrowing`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val fastDone = CompletableDeferred<Unit>()
         val slowStarted = CompletableDeferred<Unit>()
@@ -667,7 +679,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `setRepoStarred coalesces repeated offline toggles and keeps optimistic local state`() = runBlocking(Dispatchers.Default) {
+    fun `setRepoStarred coalesces offline toggles and keeps optimistic state`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val repoDao = StubRepoDao()
         val trigger = RecordingSyncTrigger()
@@ -743,7 +755,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `permanent HTTP errors do not enqueue star, notification read, or comment actions`() = runBlocking(Dispatchers.Default) {
+    fun `permanent HTTP errors do not enqueue star, read, or comment actions`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val trigger = RecordingSyncTrigger()
         val api = suspendingApi(
@@ -769,7 +781,7 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
-    fun `markNotificationReadResult and batch enqueue on transient failure and preserve optimistic read state`() = runBlocking(Dispatchers.Default) {
+    fun `markNotificationReadResult and batch enqueue on failure keep read state`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val notificationDao = StubNotificationDao()
         val trigger = RecordingSyncTrigger()
@@ -990,7 +1002,8 @@ class OfflinePendingActionReplayTest {
         repo.discardPendingAction(pendingToDiscard).getOrThrow()
         assertTrue(dao.items.value.none { it.id == pendingToDiscard })
 
-        // Retry all failed actions (scoped to active account only) -> replays failed2, leaves otherAccountFailed untouched
+        // Retry all failed actions (scoped to active account only) -> replays failed2,
+        // leaves otherAccountFailed untouched
         val retriedCount = repo.retryAllFailedActions().getOrThrow()
         assertEquals(1, retriedCount)
         assertTrue(dao.items.value.none { it.id == failed2 })

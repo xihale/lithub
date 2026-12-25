@@ -171,7 +171,8 @@ class MainActivitySecurityTest {
             val activity = controller.get()
             drainMainLooper()
 
-            val externalIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/octocat/hello-world/invitations"))
+            val externalIntent =
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/octocat/hello-world/invitations"))
             controller.newIntent(externalIntent)
             drainMainLooper()
 

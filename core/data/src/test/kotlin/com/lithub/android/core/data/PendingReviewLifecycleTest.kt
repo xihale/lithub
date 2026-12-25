@@ -39,10 +39,14 @@ class PendingReviewLifecycleTest {
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
         override suspend fun toggleStar(repoId: String) = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
@@ -50,7 +54,9 @@ class PendingReviewLifecycleTest {
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override fun observeUnreadCount(): Flow<Int> = MutableStateFlow(0)
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+            state.value = notifications
+        }
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun markDoneIds(ids: List<String>) = Unit
@@ -62,13 +68,13 @@ class PendingReviewLifecycleTest {
         override suspend fun markUnreadIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
-    private class FakePreferences(
-        var token: String? = "ghp_test",
-        userLogin: String? = "reviewer1",
-    ) : UserPreferencesStore {
+    private class FakePreferences(var token: String? = "ghp_test", userLogin: String? = "reviewer1") :
+        UserPreferencesStore {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
         override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(
             userLogin?.let {
@@ -87,12 +93,16 @@ class PendingReviewLifecycleTest {
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) { this.token = token }
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
         override suspend fun setCachedUser(user: GitHubUser?) = Unit
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() { token = null }
+        override suspend fun clearAuthSession() {
+            token = null
+        }
     }
 
     private fun fakeApi(handler: (methodName: String, args: Array<Any?>?) -> Any?): GitHubApiService =
@@ -383,7 +393,9 @@ class PendingReviewLifecycleTest {
 
         assertTrue(repository.getPendingPullRequestReview("octocat", "hello-world", 42).getOrNull() == null)
         assertTrue(repository.startPendingPullRequestReview("octocat", "hello-world", 42).isFailure)
-        assertTrue(repository.submitPendingPullRequestReview("octocat/hello-world", 42, "PRR_1", "APPROVE", "").isFailure)
+        assertTrue(
+            repository.submitPendingPullRequestReview("octocat/hello-world", 42, "PRR_1", "APPROVE", "").isFailure,
+        )
         assertTrue(repository.deletePendingPullRequestReview("octocat/hello-world", 42, "PRR_1").isFailure)
         assertFalse(repository.startPendingPullRequestReview("octocat", "hello-world", 42).isSuccess)
     }

@@ -38,7 +38,7 @@ class LitHubDatabaseIndexPlanTest {
     }
 
     @Test
-    fun `MIGRATION_8_9 preserves rows, keeps case-insensitive lookups, and enables indexed query plans`() = runBlocking {
+    fun `MIGRATION_8_9 preserves rows, case-insensitive lookups, and indexed query plans`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "migration_8_9_test_${UUID.randomUUID()}.db"
         val dbFile = context.getDatabasePath(dbName)
@@ -47,7 +47,8 @@ class LitHubDatabaseIndexPlanTest {
         try {
             createV8DatabaseFile(dbFile)
 
-            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback so schema mismatches fail fast.
+            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback
+            // so schema mismatches fail fast.
             val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
                 .addMigrations(
                     LitHubDatabase.MIGRATION_8_9,
@@ -116,7 +117,7 @@ class LitHubDatabaseIndexPlanTest {
     }
 
     @Test
-    fun `MIGRATION_9_10 preserves following_events rows with null targetJson and supports writing targetJson`() = runBlocking {
+    fun `MIGRATION_9_10 preserves following_events with null targetJson and supports writing it`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "migration_9_10_test_${UUID.randomUUID()}.db"
         val dbFile = context.getDatabasePath(dbName)
@@ -194,7 +195,13 @@ class LitHubDatabaseIndexPlanTest {
             try {
                 createV8Schema(v8Sqlite)
                 seedRawV8Tables(v8Sqlite, rowCount)
-                seedDatabase(v9Db, repoCount = rowCount, prCount = rowCount, historyCount = rowCount, downloadCount = rowCount)
+                seedDatabase(
+                    v9Db,
+                    repoCount = rowCount,
+                    prCount = rowCount,
+                    historyCount = rowCount,
+                    downloadCount = rowCount,
+                )
 
                 val v9Readable = v9Db.openHelper.readableDatabase
 
@@ -204,7 +211,10 @@ class LitHubDatabaseIndexPlanTest {
                     "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1",
                     arrayOf("OWNER-350", "REPO-350"),
                 )
-                assertFalse("v8 repos query should bypass BINARY index: $v8RepoPlan", v8RepoPlan.contains("USING INDEX"))
+                assertFalse(
+                    "v8 repos query should bypass BINARY index: $v8RepoPlan",
+                    v8RepoPlan.contains("USING INDEX"),
+                )
 
                 val v8PrPlan = explainQueryPlan(
                     v8Sqlite,
@@ -218,14 +228,20 @@ class LitHubDatabaseIndexPlanTest {
                     "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20",
                     emptyArray(),
                 )
-                assertTrue("v8 search_history should require temp B-tree sort: $v8HistoryPlan", v8HistoryPlan.contains("TEMP B-TREE"))
+                assertTrue(
+                    "v8 search_history should require temp B-tree sort: $v8HistoryPlan",
+                    v8HistoryPlan.contains("TEMP B-TREE"),
+                )
 
                 val v8DownloadAllPlan = explainQueryPlan(
                     v8Sqlite,
                     "SELECT * FROM download_tasks ORDER BY createdAtMs DESC",
                     emptyArray(),
                 )
-                assertTrue("v8 download_tasks observeAll should require temp B-tree sort: $v8DownloadAllPlan", v8DownloadAllPlan.contains("TEMP B-TREE"))
+                assertTrue(
+                    "v8 download_tasks observeAll should require temp B-tree sort: $v8DownloadAllPlan",
+                    v8DownloadAllPlan.contains("TEMP B-TREE"),
+                )
 
                 // Verify v9 uses indexes for all queries.
                 assertIndexedQueryPlans(v9Readable)
@@ -233,7 +249,8 @@ class LitHubDatabaseIndexPlanTest {
                 // Warmup + measure before (v8) vs after (v9) timings.
                 val iterations = 50
                 val repoSql = "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1"
-                val prSql = "SELECT * FROM active_pull_requests WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1"
+                val prSql = "SELECT * FROM active_pull_requests " +
+                    "WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1"
                 val historySql = "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20"
                 val dlAllSql = "SELECT * FROM download_tasks ORDER BY createdAtMs DESC"
                 val dlStatusSql = "SELECT * FROM download_tasks WHERE status IN (?, ?) ORDER BY createdAtMs ASC"
@@ -363,7 +380,8 @@ class LitHubDatabaseIndexPlanTest {
             arrayOf("QUEUED"),
         )
         assertTrue(
-            "Expected single-status download_tasks query to use index_download_tasks_status_createdAtMs, got: $downloadSingleStatusPlan",
+            "Expected single-status download_tasks query to use " +
+                "index_download_tasks_status_createdAtMs, got: $downloadSingleStatusPlan",
             downloadSingleStatusPlan.contains("USING INDEX index_download_tasks_status_createdAtMs"),
         )
         assertFalse(
@@ -382,11 +400,7 @@ class LitHubDatabaseIndexPlanTest {
         )
     }
 
-    private fun explainQueryPlan(
-        db: SupportSQLiteDatabase,
-        sql: String,
-        bindArgs: Array<Any>,
-    ): String {
+    private fun explainQueryPlan(db: SupportSQLiteDatabase, sql: String, bindArgs: Array<Any>): String {
         val details = mutableListOf<String>()
         db.query("EXPLAIN QUERY PLAN $sql", bindArgs).use { cursor ->
             val detailIdx = cursor.getColumnIndex("detail").takeIf { it >= 0 } ?: (cursor.columnCount - 1)
@@ -397,11 +411,7 @@ class LitHubDatabaseIndexPlanTest {
         return details.joinToString(" | ")
     }
 
-    private fun explainQueryPlan(
-        db: SQLiteDatabase,
-        sql: String,
-        bindArgs: Array<String>,
-    ): String {
+    private fun explainQueryPlan(db: SQLiteDatabase, sql: String, bindArgs: Array<String>): String {
         val details = mutableListOf<String>()
         db.rawQuery("EXPLAIN QUERY PLAN $sql", bindArgs).use { cursor ->
             val detailIdx = cursor.getColumnIndex("detail").takeIf { it >= 0 } ?: (cursor.columnCount - 1)
@@ -561,8 +571,12 @@ class LitHubDatabaseIndexPlanTest {
                 """.trimIndent(),
             )
             db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('room', 'repos', 1000)")
-            db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('kotlin', 'repos', 2000)")
-            db.execSQL("INSERT INTO `saved_replies` (`title`, `body`, `updatedAtMs`) VALUES ('LGTM', 'Looks good!', 3000)")
+            db.execSQL(
+                "INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('kotlin', 'repos', 2000)",
+            )
+            db.execSQL(
+                "INSERT INTO `saved_replies` (`title`, `body`, `updatedAtMs`) VALUES ('LGTM', 'Looks good!', 3000)",
+            )
             db.execSQL(
                 """
                 INSERT INTO `activity_events` VALUES (
@@ -624,7 +638,10 @@ class LitHubDatabaseIndexPlanTest {
             )
             """.trimIndent(),
         )
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_isDone_isUnread` ON `notifications` (`isDone`, `isUnread`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notifications_isDone_isUnread` " +
+                "ON `notifications` (`isDone`, `isUnread`)",
+        )
 
         db.execSQL(
             """
@@ -642,7 +659,10 @@ class LitHubDatabaseIndexPlanTest {
             )
             """.trimIndent(),
         )
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` " +
+                "ON `active_pull_requests` (`orderIndex`)",
+        )
 
         db.execSQL(
             """
@@ -666,7 +686,9 @@ class LitHubDatabaseIndexPlanTest {
             )
             """.trimIndent(),
         )
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` (`orderIndex`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` (`orderIndex`)",
+        )
 
         db.execSQL(
             """
@@ -684,7 +706,10 @@ class LitHubDatabaseIndexPlanTest {
             )
             """.trimIndent(),
         )
-        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` (`query`, `scope`)")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` " +
+                "ON `search_history` (`query`, `scope`)",
+        )
 
         db.execSQL(
             """
@@ -707,7 +732,8 @@ class LitHubDatabaseIndexPlanTest {
             """.trimIndent(),
         )
         db.execSQL(
-            "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
+            "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` " +
+                "ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
         )
 
         db.execSQL(
@@ -726,7 +752,10 @@ class LitHubDatabaseIndexPlanTest {
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_url` ON `download_tasks` (`url`)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON `download_tasks` (`status`, `updatedAtMs`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` " +
+                "ON `download_tasks` (`status`, `updatedAtMs`)",
+        )
 
         db.execSQL(
             """
@@ -742,7 +771,10 @@ class LitHubDatabaseIndexPlanTest {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_chunks_taskId` ON `download_chunks` (`taskId`)")
 
         db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES(42, '91236a8a3759958cab89cf1c861fa67c')")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id, identity_hash) " +
+                "VALUES(42, '91236a8a3759958cab89cf1c861fa67c')",
+        )
     }
 
     private fun seedRawV8Tables(db: SQLiteDatabase, rowCount: Int) {
@@ -752,10 +784,21 @@ class LitHubDatabaseIndexPlanTest {
             for (i in 0 until rowCount) {
                 db.execSQL(
                     "INSERT INTO `repos` VALUES (?, ?, ?, ?, 'Kotlin', 0, ?, ?, 1, 1, 'main', 0, ?, 0, '1h ago', ?)",
-                    arrayOf<Any>("repo-$i", "Owner-$i", "Repo-$i", "Desc $i", i, i / 2, if (i < 3) 1 else 0, "README $i"),
+                    arrayOf<Any>(
+                        "repo-$i",
+                        "Owner-$i",
+                        "Repo-$i",
+                        "Desc $i",
+                        i,
+                        i / 2,
+                        if (i < 3) 1 else 0,
+                        "README $i",
+                    ),
                 )
                 db.execSQL(
-                    "INSERT INTO `active_pull_requests` VALUES (?, ?, ?, ?, ?, 'octocat', 'https://example.com/a.png', 'OPEN', ?, 'main', '1h ago', 10, 2, 1, 1, 1, 'SUCCESS', '', 0, ?)",
+                    "INSERT INTO `active_pull_requests` VALUES (?, ?, ?, ?, ?, 'octocat', " +
+                        "'https://example.com/a.png', 'OPEN', ?, 'main', '1h ago', " +
+                        "10, 2, 1, 1, 1, 'SUCCESS', '', 0, ?)",
                     arrayOf<Any>("pr-$i", "Owner/Repo-$i", i, "PR #$i", "Body $i", "feat-$i", i),
                 )
                 db.execSQL(
@@ -763,7 +806,8 @@ class LitHubDatabaseIndexPlanTest {
                     arrayOf<Any>("query-$i", 1_000L + i),
                 )
                 db.execSQL(
-                    "INSERT INTO `download_tasks` VALUES (?, ?, NULL, ?, ?, NULL, 'application/octet-stream', NULL, NULL, 1024, 0, 1, 1, NULL, 0, ?, NULL, ?, ?, ?)",
+                    "INSERT INTO `download_tasks` VALUES (?, ?, NULL, ?, ?, NULL, 'application/octet-stream', " +
+                        "NULL, NULL, 1024, 0, 1, 1, NULL, 0, ?, NULL, ?, ?, ?)",
                     arrayOf<Any>(
                         "dl-$i",
                         "https://example.com/file-$i.apk",

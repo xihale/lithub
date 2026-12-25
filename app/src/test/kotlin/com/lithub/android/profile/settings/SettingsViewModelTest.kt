@@ -8,9 +8,7 @@ import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
-import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflinePendingAction
-import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.profile.AccountPreferencesSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
-import java.time.DayOfWeek
 
 class SettingsViewModelTest {
 
@@ -116,7 +113,9 @@ class SettingsViewModelTest {
         override suspend fun discardAllFailedActions(): Result<Int> {
             discardAllFailedCalls++
             val failedCount = offlineActionsFlow.value.count { it.status == OfflinePendingAction.STATUS_FAILED }
-            offlineActionsFlow.value = offlineActionsFlow.value.filterNot { it.status == OfflinePendingAction.STATUS_FAILED }
+            offlineActionsFlow.value = offlineActionsFlow.value.filterNot {
+                it.status == OfflinePendingAction.STATUS_FAILED
+            }
             return Result.success(failedCount)
         }
 
@@ -155,7 +154,7 @@ class SettingsViewModelTest {
     )
 
     @Test
-    fun `switchAccount and removeAccount set plain-language statusMessage and skip callbacks when repository returns false`() {
+    fun `switchAccount and removeAccount set statusMessage and skip callbacks when repository returns false`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(

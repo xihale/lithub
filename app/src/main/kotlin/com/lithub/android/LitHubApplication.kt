@@ -48,7 +48,10 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltAndroidApp
-class LitHubApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
+class LitHubApplication :
+    Application(),
+    SingletonImageLoader.Factory,
+    Configuration.Provider {
 
     @Inject
     lateinit var okHttpClient: Lazy<OkHttpClient>
@@ -86,6 +89,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     private var imageLoaderInitialized = false
 
     private val startedActivityCount = AtomicInteger(0)
+
     @Volatile
     private var backgroundedAtMs = 0L
     private val lastPreconnectMs = AtomicLong(0L)
@@ -102,7 +106,9 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         okHttpClient.get().newBuilder()
             .cache(null)
             .authenticator(okhttp3.Authenticator.NONE)
-            .connectionPool(ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
+            .connectionPool(
+                ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES),
+            )
             .dispatcher(
                 Dispatcher().apply {
                     maxRequests = IMAGE_MAX_REQUESTS
@@ -175,7 +181,9 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             }
             val dnsAutoEnabled = runCatching { prefs.getDnsAutoRefreshEnabled() }.getOrDefault(true)
             val dnsAutoInterval = runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }
-                .getOrDefault(com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+                .getOrDefault(
+                    com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+                )
             if (prefs.isDohEnabled && dnsAutoEnabled) {
                 dnsOptimizationScheduler.get().schedulePeriodicRefresh(
                     intervalMinutes = dnsAutoInterval,
@@ -396,35 +404,33 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         }
     }
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader {
-        return ImageLoader.Builder(context)
-            .crossfade(true)
-            .memoryCache {
-                val cacheBytes = (Runtime.getRuntime().maxMemory() * MEMORY_CACHE_PERCENT)
-                    .toLong()
-                    .coerceAtMost(MEMORY_CACHE_MAX_BYTES)
-                MemoryCache.Builder()
-                    .maxSizeBytes(cacheBytes)
-                    .weakReferencesEnabled(false)
-                    .build()
-            }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR))
-                    .maxSizeBytes(DISK_CACHE_MAX_BYTES)
-                    .build()
-            }
-            .components {
-                add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
-                add(
-                    OkHttpNetworkFetcherFactory(
-                        callFactory = { imageOkHttpClient },
-                    ),
-                )
-            }
-            .build()
-            .also { imageLoaderInitialized = true }
-    }
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
+        .crossfade(true)
+        .memoryCache {
+            val cacheBytes = (Runtime.getRuntime().maxMemory() * MEMORY_CACHE_PERCENT)
+                .toLong()
+                .coerceAtMost(MEMORY_CACHE_MAX_BYTES)
+            MemoryCache.Builder()
+                .maxSizeBytes(cacheBytes)
+                .weakReferencesEnabled(false)
+                .build()
+        }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR))
+                .maxSizeBytes(DISK_CACHE_MAX_BYTES)
+                .build()
+        }
+        .components {
+            add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
+            add(
+                OkHttpNetworkFetcherFactory(
+                    callFactory = { imageOkHttpClient },
+                ),
+            )
+        }
+        .build()
+        .also { imageLoaderInitialized = true }
 
     internal companion object {
         private const val MEMORY_CACHE_PERCENT = 0.15

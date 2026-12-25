@@ -133,10 +133,14 @@ class Phase4WaveAContractTest {
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-        override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
+        override suspend fun upsertAll(repos: List<RepoEntity>) {
+            state.value = repos
+        }
         override suspend fun toggleStar(repoId: String) = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
@@ -144,7 +148,9 @@ class Phase4WaveAContractTest {
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
-        override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
+        override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+            state.value = notifications
+        }
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
@@ -156,13 +162,13 @@ class Phase4WaveAContractTest {
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
-        override suspend fun deleteAll() { state.value = emptyList() }
+        override suspend fun deleteAll() {
+            state.value = emptyList()
+        }
     }
 
-    private class FakePreferences(
-        var token: String? = "ghp_test",
-        activeLogin: String? = "octocat",
-    ) : UserPreferencesStore {
+    private class FakePreferences(var token: String? = "ghp_test", activeLogin: String? = "octocat") :
+        UserPreferencesStore {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
         override val cachedUserFlow = MutableStateFlow<GitHubUser?>(
             activeLogin?.let { GitHubUser(login = it, name = it, avatarUrl = "") },
@@ -174,12 +180,18 @@ class Phase4WaveAContractTest {
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
         override suspend fun getAccessToken(): String? = token
-        override suspend fun setAccessToken(token: String?) { this.token = token }
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
         override suspend fun setOAuthClientId(clientId: String?) = Unit
-        override suspend fun setCachedUser(user: GitHubUser?) { cachedUserFlow.value = user }
+        override suspend fun setCachedUser(user: GitHubUser?) {
+            cachedUserFlow.value = user
+        }
         override suspend fun getPendingPkceSession(): PendingPkceSession? = null
         override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
-        override suspend fun clearAuthSession() { token = null }
+        override suspend fun clearAuthSession() {
+            token = null
+        }
 
         var lastHost: String = StoredAccount.DEFAULT_HOST
         var lastApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL
@@ -204,11 +216,10 @@ class Phase4WaveAContractTest {
             handler(method.name, args)
         } as GitHubApiService
 
-    private fun fakeOAuthApi(): GitHubOAuthApi =
-        Proxy.newProxyInstance(
-            GitHubOAuthApi::class.java.classLoader,
-            arrayOf(GitHubOAuthApi::class.java),
-        ) { _, _, _ -> throw UnsupportedOperationException() } as GitHubOAuthApi
+    private fun fakeOAuthApi(): GitHubOAuthApi = Proxy.newProxyInstance(
+        GitHubOAuthApi::class.java.classLoader,
+        arrayOf(GitHubOAuthApi::class.java),
+    ) { _, _, _ -> throw UnsupportedOperationException() } as GitHubOAuthApi
 
     @Test
     fun `saved replies CRUD persists and deletes cleanly`() = runBlocking {

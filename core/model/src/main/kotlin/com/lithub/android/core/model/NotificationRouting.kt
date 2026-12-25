@@ -21,13 +21,8 @@ sealed interface NotificationDestination {
             "https://github.com/$repoFullName/pull/$number${formatCommentFragment(targetCommentId, commentKind)}"
     }
 
-    data class Discussion(
-        val owner: String,
-        val repo: String,
-        val number: Int,
-    ) : NotificationDestination {
-        override fun toDeepLinkUri(): String =
-            "https://github.com/$owner/$repo/discussions/$number"
+    data class Discussion(val owner: String, val repo: String, val number: Int) : NotificationDestination {
+        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/discussions/$number"
     }
 
     data class Issue(
@@ -102,7 +97,9 @@ fun resolveNotificationDestination(item: NotificationItem): NotificationDestinat
         "repositoryvulnerabilityalert",
         "repositorydependabotalertsthread",
         -> NotificationDestination.ExternalUrl(url = "https://github.com/$owner/$repo/security/dependabot")
-        "repositoryinvitation" -> NotificationDestination.ExternalUrl(url = "https://github.com/$owner/$repo/invitations")
+        "repositoryinvitation" -> NotificationDestination.ExternalUrl(
+            url = "https://github.com/$owner/$repo/invitations",
+        )
         else -> NotificationDestination.Repository(owner = owner, repo = repo)
     }
 }

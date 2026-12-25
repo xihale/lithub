@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -610,11 +608,7 @@ internal fun NewIssueComposerFlow(
 }
 
 @Composable
-internal fun ComposerWritePreviewToggle(
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun ComposerWritePreviewToggle(selectedTab: Int, onSelectTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     LitHubSegmentedControl(
         options = listOf("Write", "Preview"),
         selectedIndex = selectedTab,
@@ -856,12 +850,7 @@ private fun IssueTemplateChooserContent(
 }
 
 @Composable
-private fun TemplateChooserRow(
-    title: String,
-    subtitle: String,
-    badge: String,
-    onClick: () -> Unit,
-) {
+private fun TemplateChooserRow(title: String, subtitle: String, badge: String, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
@@ -913,11 +902,7 @@ private fun TemplateChooserRow(
 }
 
 @Composable
-private fun MalformedTemplateRow(
-    template: IssueTemplate.Malformed,
-    onEditRaw: () -> Unit,
-    onOpenBlank: () -> Unit,
-) {
+private fun MalformedTemplateRow(template: IssueTemplate.Malformed, onEditRaw: () -> Unit, onOpenBlank: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Column(
         modifier = Modifier

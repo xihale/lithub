@@ -17,9 +17,8 @@ import java.lang.reflect.Proxy
 
 class SavedRepliesViewModelTest {
 
-    private class FakeSavedRepliesRepository(
-        initialSavedReplies: List<SavedReply> = emptyList(),
-    ) : LitHubRepository by unimplementedRepo {
+    private class FakeSavedRepliesRepository(initialSavedReplies: List<SavedReply> = emptyList()) :
+        LitHubRepository by unimplementedRepo {
         val savedRepliesFlow = MutableStateFlow(initialSavedReplies)
         val savedCalls = mutableListOf<Pair<String, String>>()
         val deletedIds = mutableListOf<Long>()
@@ -32,11 +31,7 @@ class SavedRepliesViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun saveSavedReply(
-            title: String,
-            body: String,
-            id: Long,
-        ): Result<Long> {
+        override suspend fun saveSavedReply(title: String, body: String, id: Long): Result<Long> {
             savedCalls += title to body
             val nextId = (savedRepliesFlow.value.maxOfOrNull { it.id } ?: 0L) + 1L
             savedRepliesFlow.value = savedRepliesFlow.value + SavedReply(
@@ -71,7 +66,10 @@ class SavedRepliesViewModelTest {
 
             assertEquals(listOf(42L), fakeRepo.deletedIds)
             assertEquals(original, vm.uiState.value.pendingUndoSavedReply)
-            assertNull("Should not emit duplicate statusMessage when undo snackbar is shown", vm.uiState.value.statusMessage)
+            assertNull(
+                "Should not emit duplicate statusMessage when undo snackbar is shown",
+                vm.uiState.value.statusMessage,
+            )
             assertTrue(vm.uiState.value.savedReplies.isEmpty())
 
             vm.undoDeleteSavedReply()

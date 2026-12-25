@@ -11,8 +11,8 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
-import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.ReleaseItem
+import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.CoroutineScope

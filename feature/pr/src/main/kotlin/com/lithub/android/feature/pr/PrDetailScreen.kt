@@ -1,17 +1,10 @@
 package com.lithub.android.feature.pr
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,21 +15,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -68,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -76,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -99,65 +88,55 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
-import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.resolve
-import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
-import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
-import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.LitHubTouchTarget
-import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubMenuShape
-import com.lithub.android.core.designsystem.theme.LitHubPillShape
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
-import com.lithub.android.core.designsystem.component.formatRelativeTime
-import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMenuShape
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import com.lithub.android.core.designsystem.theme.LocalCodeTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.ComposerSuggestion
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.SavedReply
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -282,540 +261,584 @@ fun PrDetailScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollChromeState.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            ZenAutoHideHeader(
-                state = scrollChromeState,
-                forceHidden = explicitImmersiveActive,
-            ) {
-            Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
-                val extendedTopBar = LitHubTheme.extendedColors
-                val hasChecks = (pr?.checks?.total ?: 0) > 0
-                val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
-                val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
-                val isLocked = pr?.locked == true
-                ThreadDetailTopBar(
-                    repoFullName = effectiveRepo,
-                    number = effectiveNumber,
-                    hasEntity = pr != null,
-                    entityLabel = "pull request",
-                    isTracked = uiState.isTracked,
-                    showImmersiveToggle = zenMode.isImmersiveReadingActive,
-                    onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = commentDraftGuard::requestExit,
-                    onRepoClick = {
-                        val parts = effectiveRepo.split("/")
-                        if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                            onRepoClick(parts[0], parts[1])
-                        }
-                    },
-                    onCopyRef = {
-                        val ref = "$effectiveRepo#$effectiveNumber"
-                        copyToClipboard("Pull request reference", ref, "Copied $ref")
-                    },
-                    onOpenInBrowser = {
-                        val prUrl = "https://github.com/$effectiveRepo/pull/$effectiveNumber"
-                        externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
-                    },
-                    onToggleTracked = viewModel::toggleTracked,
-                ) { dismiss ->
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = extendedTopBar.hairline,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                    LitHubDropdownMenuItem(
-                        text = stringResource(R.string.pr_open_diff_review),
-                        leadingIcon = LitHubIcons.Code,
-                        onClick = {
-                            dismiss()
-                            onOpenDiff(effectiveRepo, effectiveNumber)
-                        },
-                    )
-                    LitHubDropdownMenuItem(
-                        text = stringResource(R.string.pr_view_commits),
-                        leadingIcon = LitHubIcons.Commit,
-                        onClick = {
-                            dismiss()
-                            viewModel.openCommitsSheet()
-                        },
-                    )
-                    if (hasChecks) {
-                        LitHubDropdownMenuItem(
-                            text = stringResource(R.string.pr_toggle_ci_checks),
-                            leadingIcon = LitHubIcons.CheckCircleOutline,
-                            onClick = {
-                                dismiss()
-                                viewModel.toggleChecksExpanded()
-                            },
-                        )
-                    }
-                    val hasLifecycleActions = canMerge || canClose || uiState.canToggleDraft
-                    if (uiState.canEditPr || hasLifecycleActions || uiState.canTriage) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = extendedTopBar.hairline,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-                    }
-                    if (uiState.canEditPr) {
-                        LitHubDropdownMenuItem(
-                            text = stringResource(R.string.pr_edit_pr),
-                            leadingIcon = LitHubIcons.Edit,
-                            onClick = {
-                                dismiss()
-                                viewModel.openEditPrSheet()
-                            },
-                        )
-                    }
-                    if (uiState.canToggleDraft) {
-                        LitHubDropdownMenuItem(
-                            text = stringResource(
-                                if (uiState.effectiveIsDraft) R.string.pr_mark_ready_review else R.string.pr_convert_to_draft,
-                            ),
-                            leadingIcon = if (uiState.effectiveIsDraft) LitHubIcons.CheckCircleOutline else LitHubIcons.EditNote,
-                            enabled = !uiState.isUpdatingDraft,
-                            onClick = {
-                                dismiss()
-                                viewModel.toggleDraftState()
-                            },
-                        )
-                    }
-                    if (canMerge) {
-                        LitHubDropdownMenuItem(
-                            text = stringResource(R.string.pr_merge_pr_ellipsis),
-                            leadingIcon = LitHubIcons.GitMerge,
-                            onClick = {
-                                dismiss()
-                                viewModel.openMergeSheet()
-                            },
-                        )
-                    }
-                    if (canClose) {
-                        val closing = uiState.effectivePrState != PrState.CLOSED
-                        LitHubDropdownMenuItem(
-                            text = stringResource(if (closing) R.string.pr_close_pr else R.string.pr_reopen_pr),
-                            leadingIcon = if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                            destructive = closing,
-                            enabled = !uiState.isUpdatingState,
-                            onClick = {
-                                dismiss()
-                                if (closing) {
-                                    viewModel.openClosePrDialog()
-                                } else {
-                                    viewModel.togglePullRequestState()
-                                }
-                            },
-                        )
-                    }
-                    if (uiState.canTriage) {
-                        LitHubDropdownMenuItem(
-                            text = stringResource(
-                                if (isLocked) R.string.pr_unlock_conversation else R.string.pr_lock_conversation_ellipsis,
-                            ),
-                            leadingIcon = LitHubIcons.Key,
-                            enabled = !uiState.isUpdatingLock,
-                            onClick = {
-                                dismiss()
-                                if (isLocked) viewModel.unlockPullRequest() else viewModel.openLockDialog()
-                            },
-                        )
-                    }
-                }
-            }
-            }
-        },
-        snackbarHost = {
-            if (uiState.selectedCheckRun == null) {
-                LitHubSnackbarHost(
-                    hostState = snackbarHostState,
-                    windowInsets = if (pr == null || hideBottomChrome) {
-                        WindowInsets.navigationBars
-                    } else {
-                        WindowInsets(0, 0, 0, 0)
-                    },
-                )
-            }
-        },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = pr != null && !hideBottomChrome,
-                enter = LitHubMotion.bottomBarEnter(),
-                exit = LitHubMotion.bottomBarExit(),
-            ) {
-                val dockPr = pr ?: lastNonNullPr
-                if (dockPr != null) {
-                    val isOpen = uiState.effectivePrState == PrState.OPEN
-                    PrDetailActionFloatingDock(
-                        viewModel = viewModel,
-                        isPosting = uiState.isPostingComment,
-                        focusRequester = commentFocusRequester,
-                        cursorToStartRequestId = uiState.commentCursorToStartId,
-                        additions = dockPr.additions,
-                        deletions = dockPr.deletions,
-                        changedFilesCount = dockPr.changedFilesCount,
-                        viewerCanMerge = dockPr.viewerCanMerge && isOpen,
-                        viewerCanReview = (dockPr.viewerCanReview || uiState.hasPendingReview) && isOpen,
-                        isViewerAuthor = dockPr.isViewerAuthor,
-                        reviewDecision = uiState.reviewDecision,
-                        hasPendingReview = uiState.hasPendingReview,
-                        pendingCommentCount = uiState.pendingCommentCount,
-                        onExpand = { isCommentFullscreen = true },
-                        onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
-                        savedReplies = savedReplies,
-                        onOpenSavedRepliesSettings = onOpenSavedReplies,
-                        suggestions = composerAutocomplete.suggestions,
-                        isLoadingSuggestions = composerAutocomplete.isLoading,
-                        onTriggerChanged = onComposerTriggerChanged,
-                    )
-                }
-            }
-        },
-    ) { innerPadding ->
-        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val stableBottomPadding = navBarBottom + 96.dp
-        val contentState = when {
-            pr != null -> "content"
-            uiState.errorMessage != null -> "error"
-            uiState.isLoading -> "loading"
-            else -> "pending"
-        }
-
-        LitHubAnimatedContent(
-            targetState = contentState,
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
-            transitionSpec = { reducedMotion ->
-                LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
+                .nestedScroll(scrollChromeState.nestedScrollConnection),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ZenAutoHideHeader(
+                    state = scrollChromeState,
+                    forceHidden = explicitImmersiveActive,
+                ) {
+                    Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
+                        val extendedTopBar = LitHubTheme.extendedColors
+                        val hasChecks = (pr?.checks?.total ?: 0) > 0
+                        val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
+                        val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
+                        val isLocked = pr?.locked == true
+                        ThreadDetailTopBar(
+                            repoFullName = effectiveRepo,
+                            number = effectiveNumber,
+                            hasEntity = pr != null,
+                            entityLabel = "pull request",
+                            isTracked = uiState.isTracked,
+                            showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                            onEnterImmersive = { isExplicitImmersive = true },
+                            onBack = commentDraftGuard::requestExit,
+                            onRepoClick = {
+                                val parts = effectiveRepo.split("/")
+                                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                    onRepoClick(parts[0], parts[1])
+                                }
+                            },
+                            onCopyRef = {
+                                val ref = "$effectiveRepo#$effectiveNumber"
+                                copyToClipboard("Pull request reference", ref, "Copied $ref")
+                            },
+                            onOpenInBrowser = {
+                                val prUrl = "https://github.com/$effectiveRepo/pull/$effectiveNumber"
+                                externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
+                            },
+                            onToggleTracked = viewModel::toggleTracked,
+                        ) { dismiss ->
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = extendedTopBar.hairline,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_open_diff_review),
+                                leadingIcon = LitHubIcons.Code,
+                                onClick = {
+                                    dismiss()
+                                    onOpenDiff(effectiveRepo, effectiveNumber)
+                                },
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_view_commits),
+                                leadingIcon = LitHubIcons.Commit,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.openCommitsSheet()
+                                },
+                            )
+                            if (hasChecks) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(R.string.pr_toggle_ci_checks),
+                                    leadingIcon = LitHubIcons.CheckCircleOutline,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.toggleChecksExpanded()
+                                    },
+                                )
+                            }
+                            val hasLifecycleActions = canMerge || canClose || uiState.canToggleDraft
+                            if (uiState.canEditPr || hasLifecycleActions || uiState.canTriage) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = extendedTopBar.hairline,
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                            }
+                            if (uiState.canEditPr) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(R.string.pr_edit_pr),
+                                    leadingIcon = LitHubIcons.Edit,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.openEditPrSheet()
+                                    },
+                                )
+                            }
+                            if (uiState.canToggleDraft) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(
+                                        if (uiState.effectiveIsDraft) {
+                                            R.string.pr_mark_ready_review
+                                        } else {
+                                            R.string.pr_convert_to_draft
+                                        },
+                                    ),
+                                    leadingIcon = if (uiState.effectiveIsDraft) {
+                                        LitHubIcons.CheckCircleOutline
+                                    } else {
+                                        LitHubIcons.EditNote
+                                    },
+                                    enabled = !uiState.isUpdatingDraft,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.toggleDraftState()
+                                    },
+                                )
+                            }
+                            if (canMerge) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(R.string.pr_merge_pr_ellipsis),
+                                    leadingIcon = LitHubIcons.GitMerge,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.openMergeSheet()
+                                    },
+                                )
+                            }
+                            if (canClose) {
+                                val closing = uiState.effectivePrState != PrState.CLOSED
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(if (closing) R.string.pr_close_pr else R.string.pr_reopen_pr),
+                                    leadingIcon = if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                                    destructive = closing,
+                                    enabled = !uiState.isUpdatingState,
+                                    onClick = {
+                                        dismiss()
+                                        if (closing) {
+                                            viewModel.openClosePrDialog()
+                                        } else {
+                                            viewModel.togglePullRequestState()
+                                        }
+                                    },
+                                )
+                            }
+                            if (uiState.canTriage) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(
+                                        if (isLocked) {
+                                            R.string.pr_unlock_conversation
+                                        } else {
+                                            R.string.pr_lock_conversation_ellipsis
+                                        },
+                                    ),
+                                    leadingIcon = LitHubIcons.Key,
+                                    enabled = !uiState.isUpdatingLock,
+                                    onClick = {
+                                        dismiss()
+                                        if (isLocked) viewModel.unlockPullRequest() else viewModel.openLockDialog()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             },
-            label = "prDetailContent",
-        ) { target ->
-            when (target) {
-                "pending" -> {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-
-                "loading" -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = 0.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                        ),
-                    ) {
-                        item(key = "pr-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
-                    }
-                }
-
-                "error" -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LitHubErrorState(
-                            error = uiState.errorMessage ?: GitHubError.Unknown,
-                            title = stringResource(R.string.pr_unavailable_title),
-                            onRetry = viewModel::refresh,
-                        )
-                    }
-                }
-
-                else -> {
-                    val loadedPr = pr ?: return@LitHubAnimatedContent
-                    val baseRawImageUrl = remember(loadedPr.repoFullName) {
-                        loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                            "https://raw.githubusercontent.com/$it/HEAD/"
-                        }
-                    }
-                    val baseWebUrl = remember(loadedPr.repoFullName) {
-                        loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                            "https://github.com/$it/blob/HEAD/"
-                        }
-                    }
-                    val prBodySegments = remember(loadedPr.body) {
-                        parsePrMarkdownSegments(loadedPr.body)
-                    }
-                    val hasPrBodySuggestions = remember(prBodySegments) {
-                        prBodySegments.any { it is PrMarkdownSegment.Suggestion }
-                    }
-                    val prBodyBlocks = rememberParsedMarkdown(
-                        markdown = if (hasPrBodySuggestions) "" else loadedPr.body,
-                        baseRawImageUrl = baseRawImageUrl,
-                        baseWebUrl = baseWebUrl,
+            snackbarHost = {
+                if (uiState.selectedCheckRun == null) {
+                    LitHubSnackbarHost(
+                        hostState = snackbarHostState,
+                        windowInsets = if (pr == null || hideBottomChrome) {
+                            WindowInsets.navigationBars
+                        } else {
+                            WindowInsets(0, 0, 0, 0)
+                        },
                     )
-                    val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.repoFullName, loadedPr.number)
-
-                    val collapseLowSignal = zenMode.isMinimalistUiActive
-                    val timelinePartition = remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
-                        partitionDetailTimeline(
-                            timelineEvents = uiState.timelineEvents,
-                            comments = loadedPr.comments,
-                            collapseLowSignal = collapseLowSignal,
-                            dedupeClosedAfterMerged = true,
+                }
+            },
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = pr != null && !hideBottomChrome,
+                    enter = LitHubMotion.bottomBarEnter(),
+                    exit = LitHubMotion.bottomBarExit(),
+                ) {
+                    val dockPr = pr ?: lastNonNullPr
+                    if (dockPr != null) {
+                        val isOpen = uiState.effectivePrState == PrState.OPEN
+                        PrDetailActionFloatingDock(
+                            viewModel = viewModel,
+                            isPosting = uiState.isPostingComment,
+                            focusRequester = commentFocusRequester,
+                            cursorToStartRequestId = uiState.commentCursorToStartId,
+                            additions = dockPr.additions,
+                            deletions = dockPr.deletions,
+                            changedFilesCount = dockPr.changedFilesCount,
+                            viewerCanMerge = dockPr.viewerCanMerge && isOpen,
+                            viewerCanReview = (dockPr.viewerCanReview || uiState.hasPendingReview) && isOpen,
+                            isViewerAuthor = dockPr.isViewerAuthor,
+                            reviewDecision = uiState.reviewDecision,
+                            hasPendingReview = uiState.hasPendingReview,
+                            pendingCommentCount = uiState.pendingCommentCount,
+                            onExpand = { isCommentFullscreen = true },
+                            onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
+                            savedReplies = savedReplies,
+                            onOpenSavedRepliesSettings = onOpenSavedReplies,
+                            suggestions = composerAutocomplete.suggestions,
+                            isLoadingSuggestions = composerAutocomplete.isLoading,
+                            onTriggerChanged = onComposerTriggerChanged,
                         )
                     }
-                    val displayEvents = timelinePartition.displayEvents
+                }
+            },
+        ) { innerPadding ->
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val stableBottomPadding = navBarBottom + 96.dp
+            val contentState = when {
+                pr != null -> "content"
+                uiState.errorMessage != null -> "error"
+                uiState.isLoading -> "loading"
+                else -> "pending"
+            }
 
-                    LitHubPullToRefreshBox(
-                        isRefreshing = uiState.isRefreshing,
-                        onRefresh = viewModel::refresh,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        DetailTimelineEffects(
-                            targetCommentId = targetCommentId,
-                            timelinePartition = timelinePartition,
-                            comments = loadedPr.comments,
-                            timelineEventsExpanded = timelineEventsExpanded,
-                            hasScrolledToTargetComment = hasScrolledToTargetComment,
-                            listState = listState,
-                            timelineHasMore = uiState.timelineHasMore,
-                            isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
-                            isLoadingTimeline = uiState.isLoadingTimeline,
-                            timelineLoadMoreError = uiState.timelineLoadMoreError,
-                            onMarkScrolled = { hasScrolledToTargetComment = true },
-                            onHighlightedCommentChange = { highlightedCommentId = it },
-                            getHighlightedCommentId = { highlightedCommentId },
-                            onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
-                        )
+            LitHubAnimatedContent(
+                targetState = contentState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
+                transitionSpec = { reducedMotion ->
+                    LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
+                },
+                label = "prDetailContent",
+            ) { target ->
+                when (target) {
+                    "pending" -> {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+
+                    "loading" -> {
                         LazyColumn(
-                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 0.dp,
-                                bottom = stableBottomPadding,
+                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            if (uiState.errorMessage != null) {
-                                item(key = "pr-error-banner", contentType = "error-banner") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f))
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                            item(key = "pr-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
+                        }
+                    }
+
+                    "error" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubErrorState(
+                                error = uiState.errorMessage ?: GitHubError.Unknown,
+                                title = stringResource(R.string.pr_unavailable_title),
+                                onRetry = viewModel::refresh,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val loadedPr = pr ?: return@LitHubAnimatedContent
+                        val baseRawImageUrl = remember(loadedPr.repoFullName) {
+                            loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                "https://raw.githubusercontent.com/$it/HEAD/"
+                            }
+                        }
+                        val baseWebUrl = remember(loadedPr.repoFullName) {
+                            loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                "https://github.com/$it/blob/HEAD/"
+                            }
+                        }
+                        val prBodySegments = remember(loadedPr.body) {
+                            parsePrMarkdownSegments(loadedPr.body)
+                        }
+                        val hasPrBodySuggestions = remember(prBodySegments) {
+                            prBodySegments.any { it is PrMarkdownSegment.Suggestion }
+                        }
+                        val prBodyBlocks = rememberParsedMarkdown(
+                            markdown = if (hasPrBodySuggestions) "" else loadedPr.body,
+                            baseRawImageUrl = baseRawImageUrl,
+                            baseWebUrl = baseWebUrl,
+                        )
+                        val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.repoFullName, loadedPr.number)
+
+                        val collapseLowSignal = zenMode.isMinimalistUiActive
+                        val timelinePartition = remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
+                            partitionDetailTimeline(
+                                timelineEvents = uiState.timelineEvents,
+                                comments = loadedPr.comments,
+                                collapseLowSignal = collapseLowSignal,
+                                dedupeClosedAfterMerged = true,
+                            )
+                        }
+                        val displayEvents = timelinePartition.displayEvents
+
+                        LitHubPullToRefreshBox(
+                            isRefreshing = uiState.isRefreshing,
+                            onRefresh = viewModel::refresh,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            DetailTimelineEffects(
+                                targetCommentId = targetCommentId,
+                                timelinePartition = timelinePartition,
+                                comments = loadedPr.comments,
+                                timelineEventsExpanded = timelineEventsExpanded,
+                                hasScrolledToTargetComment = hasScrolledToTargetComment,
+                                listState = listState,
+                                timelineHasMore = uiState.timelineHasMore,
+                                isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                                isLoadingTimeline = uiState.isLoadingTimeline,
+                                timelineLoadMoreError = uiState.timelineLoadMoreError,
+                                onMarkScrolled = { hasScrolledToTargetComment = true },
+                                onHighlightedCommentChange = { highlightedCommentId = it },
+                                getHighlightedCommentId = { highlightedCommentId },
+                                onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                            )
+                            val onPrBodyAnchorClick = rememberMarkdownAnchorNavigator(
+                                listState = listState,
+                                blocks = prBodyBlocks,
+                                keyPrefix = "pr-body",
+                                headerItemCount = {
+                                    var count = 2 // pr-header + pr-description-top-spacer
+                                    if (uiState.errorMessage != null) count++
+                                    if (loadedPr.locked) count++
+                                    if (uiState.reviewerSummaries.isNotEmpty()) count++
+                                    if (
+                                        uiState.pendingReview != null &&
+                                        uiState.effectivePrState == PrState.OPEN
                                     ) {
-                                        Text(
-                                            text = uiState.errorMessage?.asString().orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LitHubTheme.extendedColors.coral,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = viewModel::refresh) {
-                                            Text(stringResource(R.string.pr_action_retry))
+                                        count++
+                                    }
+                                    if (loadedPr.checks.total > 0) count++
+                                    count
+                                },
+                                detailsState = prBodyDetailsState,
+                            )
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    top = 0.dp,
+                                    bottom = stableBottomPadding,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
+                                if (uiState.errorMessage != null) {
+                                    item(key = "pr-error-banner", contentType = "error-banner") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f),
+                                                )
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = uiState.errorMessage?.asString().orEmpty(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = LitHubTheme.extendedColors.coral,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = viewModel::refresh) {
+                                                Text(stringResource(R.string.pr_action_retry))
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            item(key = "pr-header", contentType = "pr-header") {
-                                PrHeaderBlock(
-                                    pr = loadedPr,
-                                    effectiveState = uiState.effectivePrState,
-                                    reviewDecision = uiState.reviewDecision,
-                                    canTriage = uiState.canTriage,
-                                    canDeleteHeadBranch = uiState.canDeleteHeadBranch,
-                                    isDeletingHeadBranch = uiState.isDeletingHeadBranch,
-                                    isHeadBranchDeleted = uiState.isHeadBranchDeleted,
-                                    onUserClick = onUserClick,
-                                    onOpenCommits = viewModel::openCommitsSheet,
-                                    onEditTriage = viewModel::openTriagePicker,
-                                    onRequestDeleteBranch = viewModel::requestDeleteHeadBranch,
-                                )
-                            }
-
-                            if (loadedPr.locked) {
-                                item(key = "pr-locked-banner", contentType = "locked-banner") {
-                                    LockedConversationBanner(lockReason = loadedPr.activeLockReason)
-                                }
-                            }
-
-                            if (uiState.reviewerSummaries.isNotEmpty()) {
-                                item(key = "pr-reviewers-summary", contentType = "reviewers-summary") {
-                                    PrReviewersSummaryStrip(
-                                        reviews = uiState.reviewerSummaries,
+                                item(key = "pr-header", contentType = "pr-header") {
+                                    PrHeaderBlock(
+                                        pr = loadedPr,
+                                        effectiveState = uiState.effectivePrState,
+                                        reviewDecision = uiState.reviewDecision,
+                                        canTriage = uiState.canTriage,
+                                        canDeleteHeadBranch = uiState.canDeleteHeadBranch,
+                                        isDeletingHeadBranch = uiState.isDeletingHeadBranch,
+                                        isHeadBranchDeleted = uiState.isHeadBranchDeleted,
                                         onUserClick = onUserClick,
+                                        onOpenCommits = viewModel::openCommitsSheet,
+                                        onEditTriage = viewModel::openTriagePicker,
+                                        onRequestDeleteBranch = viewModel::requestDeleteHeadBranch,
                                     )
                                 }
-                            }
 
-                            val activePendingReview = uiState.pendingReview
-                            if (activePendingReview != null && uiState.effectivePrState == PrState.OPEN) {
-                                item(key = "pr-pending-review-banner", contentType = "pending-review-banner") {
-                                    PendingReviewBanner(
-                                        pendingReview = activePendingReview,
-                                        onOpenReviewSheet = { viewModel.openReviewSheet() },
-                                    )
-                                }
-                            }
-
-                            if (loadedPr.checks.total > 0) {
-                                item(key = "ci-checks", contentType = "ci-checks") {
-                                    PrChecksCard(
-                                        summary = loadedPr.checks,
-                                        checkRuns = uiState.checkRuns,
-                                        expanded = uiState.checksExpanded,
-                                        rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
-                                        onToggleExpand = viewModel::toggleChecksExpanded,
-                                        onCheckClick = viewModel::openCheckRunDetail,
-                                        onRerunFailedJobs = { runId ->
-                                            viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true)
-                                        },
-                                    )
-                                }
-                            }
-
-                            if (loadedPr.body.isBlank()) {
-                                item(key = "pr-description-empty", contentType = "pr-description") {
-                                    Text(
-                                        text = stringResource(R.string.pr_no_description),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = LitHubTheme.extendedColors.textTertiary,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                                    )
-                                }
-                            } else {
-                                item(key = "pr-description-top-spacer", contentType = "spacer") {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                }
-                                val onPrBodyTaskCheckboxToggle: ((Int, Boolean) -> Unit)? =
-                                    if (loadedPr.viewerCanClose || loadedPr.viewerCanWrite) {
-                                        viewModel::togglePullRequestTaskCheckbox
-                                    } else {
-                                        null
+                                if (loadedPr.locked) {
+                                    item(key = "pr-locked-banner", contentType = "locked-banner") {
+                                        LockedConversationBanner(lockReason = loadedPr.activeLockReason)
                                     }
-                                if (hasPrBodySuggestions) {
-                                    prMarkdownWithSuggestionsItems(
-                                        segments = prBodySegments,
-                                        keyPrefix = "pr-body",
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        contentHorizontalPadding = 16.dp,
-                                        onLinkClick = onOpenUrl,
-                                        onUserClick = onUserClick,
-                                        onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
-                                    )
+                                }
+
+                                if (uiState.reviewerSummaries.isNotEmpty()) {
+                                    item(key = "pr-reviewers-summary", contentType = "reviewers-summary") {
+                                        PrReviewersSummaryStrip(
+                                            reviews = uiState.reviewerSummaries,
+                                            onUserClick = onUserClick,
+                                        )
+                                    }
+                                }
+
+                                val activePendingReview = uiState.pendingReview
+                                if (activePendingReview != null && uiState.effectivePrState == PrState.OPEN) {
+                                    item(key = "pr-pending-review-banner", contentType = "pending-review-banner") {
+                                        PendingReviewBanner(
+                                            pendingReview = activePendingReview,
+                                            onOpenReviewSheet = { viewModel.openReviewSheet() },
+                                        )
+                                    }
+                                }
+
+                                if (loadedPr.checks.total > 0) {
+                                    item(key = "ci-checks", contentType = "ci-checks") {
+                                        PrChecksCard(
+                                            summary = loadedPr.checks,
+                                            checkRuns = uiState.checkRuns,
+                                            expanded = uiState.checksExpanded,
+                                            rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
+                                            onToggleExpand = viewModel::toggleChecksExpanded,
+                                            onCheckClick = viewModel::openCheckRunDetail,
+                                            onRerunFailedJobs = { runId ->
+                                                viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true)
+                                            },
+                                        )
+                                    }
+                                }
+
+                                if (loadedPr.body.isBlank()) {
+                                    item(key = "pr-description-empty", contentType = "pr-description") {
+                                        Text(
+                                            text = stringResource(R.string.pr_no_description),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = LitHubTheme.extendedColors.textTertiary,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                        )
+                                    }
                                 } else {
-                                    litHubMarkdownItems(
-                                        blocks = prBodyBlocks,
-                                        keyPrefix = "pr-body",
-                                        onLinkClick = onOpenUrl,
-                                        onUserClick = onUserClick,
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        detailsState = prBodyDetailsState,
-                                        onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
+                                    item(key = "pr-description-top-spacer", contentType = "spacer") {
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                    }
+                                    val onPrBodyTaskCheckboxToggle: ((Int, Boolean) -> Unit)? =
+                                        if (loadedPr.viewerCanClose || loadedPr.viewerCanWrite) {
+                                            viewModel::togglePullRequestTaskCheckbox
+                                        } else {
+                                            null
+                                        }
+                                    if (hasPrBodySuggestions) {
+                                        prMarkdownWithSuggestionsItems(
+                                            segments = prBodySegments,
+                                            keyPrefix = "pr-body",
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            contentHorizontalPadding = 16.dp,
+                                            onLinkClick = onOpenUrl,
+                                            onUserClick = onUserClick,
+                                            onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
+                                        )
+                                    } else {
+                                        litHubMarkdownItems(
+                                            blocks = prBodyBlocks,
+                                            keyPrefix = "pr-body",
+                                            onLinkClick = onOpenUrl,
+                                            onUserClick = onUserClick,
+                                            onAnchorClick = onPrBodyAnchorClick,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            detailsState = prBodyDetailsState,
+                                            onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
+                                        )
+                                    }
+                                }
+
+                                item(key = "pr-description-reactions", contentType = "pr-description-reactions") {
+                                    CommentReactionBar(
+                                        reactions = uiState.descriptionReactions,
+                                        viewerReactions = uiState.descriptionViewerReactions,
+                                        onToggleReaction = viewModel::toggleDescriptionReaction,
+                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                                     )
                                 }
-                            }
 
-                            item(key = "pr-description-reactions", contentType = "pr-description-reactions") {
-                                CommentReactionBar(
-                                    reactions = uiState.descriptionReactions,
-                                    viewerReactions = uiState.descriptionViewerReactions,
-                                    onToggleReaction = viewModel::toggleDescriptionReaction,
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                                item(key = "pr-description-bottom-spacer", contentType = "spacer") {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
+
+                                item(key = "pr-comments-header", contentType = "comments-header") {
+                                    val showActivityOnly = loadedPr.comments.isEmpty() && displayEvents.isNotEmpty()
+                                    LitHubCommentSectionHeader(
+                                        title = stringResource(
+                                            if (showActivityOnly) {
+                                                R.string.pr_section_activity
+                                            } else {
+                                                R.string.pr_section_discussion
+                                            },
+                                        ),
+                                        count = if (showActivityOnly) displayEvents.size else loadedPr.comments.size,
+                                        modifier = Modifier.padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 18.dp,
+                                            bottom = 10.dp,
+                                        ),
+                                    )
+                                }
+
+                                detailTimelineItems(
+                                    partition = timelinePartition,
+                                    comments = loadedPr.comments,
+                                    threadAuthor = loadedPr.authorLogin,
+                                    currentUserLogin = uiState.currentUserLogin,
+                                    currentRepoFullName = loadedPr.repoFullName,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
+                                    highlightedCommentId = highlightedCommentId,
+                                    timelineEventsExpanded = timelineEventsExpanded,
+                                    timelineHasMore = uiState.timelineHasMore,
+                                    isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                                    timelineError = uiState.timelineError,
+                                    timelineLoadMoreError = uiState.timelineLoadMoreError,
+                                    keys = PrDetailTimelineKeys,
+                                    isPullRequest = true,
+                                    showPendingSyncBadge = true,
+                                    codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
+                                    onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
+                                    onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                                    onRetryTimeline = viewModel::retryTimeline,
+                                    onToggleCommentReaction = viewModel::toggleCommentReaction,
+                                    onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
+                                    onReplyClick = { author -> viewModel.openCommentSheet(replyTo = author) },
+                                    onQuoteReplyClick = viewModel::quoteReply,
+                                    onEditCommentClick = viewModel::openEditComment,
+                                    onDeleteCommentClick = viewModel::requestDeleteComment,
+                                    onEmptyCommentsClick = { commentFocusRequester.requestFocus() },
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
                                 )
                             }
-
-                            item(key = "pr-description-bottom-spacer", contentType = "spacer") {
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-
-                            item(key = "pr-comments-header", contentType = "comments-header") {
-                                val showActivityOnly = loadedPr.comments.isEmpty() && displayEvents.isNotEmpty()
-                                LitHubCommentSectionHeader(
-                                    title = stringResource(
-                                        if (showActivityOnly) R.string.pr_section_activity else R.string.pr_section_discussion,
-                                    ),
-                                    count = if (showActivityOnly) displayEvents.size else loadedPr.comments.size,
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
-                                )
-                            }
-
-                            detailTimelineItems(
-                                partition = timelinePartition,
-                                comments = loadedPr.comments,
-                                threadAuthor = loadedPr.authorLogin,
-                                currentUserLogin = uiState.currentUserLogin,
-                                currentRepoFullName = loadedPr.repoFullName,
-                                baseRawImageUrl = baseRawImageUrl,
-                                baseWebUrl = baseWebUrl,
-                                highlightedCommentId = highlightedCommentId,
-                                timelineEventsExpanded = timelineEventsExpanded,
-                                timelineHasMore = uiState.timelineHasMore,
-                                isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
-                                timelineError = uiState.timelineError,
-                                timelineLoadMoreError = uiState.timelineLoadMoreError,
-                                keys = PrDetailTimelineKeys,
-                                isPullRequest = true,
-                                showPendingSyncBadge = true,
-                                codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
-                                onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
-                                onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
-                                onRetryTimeline = viewModel::retryTimeline,
-                                onToggleCommentReaction = viewModel::toggleCommentReaction,
-                                onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
-                                onReplyClick = { author -> viewModel.openCommentSheet(replyTo = author) },
-                                onQuoteReplyClick = viewModel::quoteReply,
-                                onEditCommentClick = viewModel::openEditComment,
-                                onDeleteCommentClick = viewModel::requestDeleteComment,
-                                onEmptyCommentsClick = { commentFocusRequester.requestFocus() },
-                                onUserClick = onUserClick,
-                                onOpenUrl = onOpenUrl,
-                            )
                         }
                     }
                 }
             }
         }
-    }
 
-    ZenImmersiveRevealPill(
-        visible = explicitImmersiveActive,
-        onReveal = { isExplicitImmersive = false },
-        modifier = Modifier.align(Alignment.BottomEnd),
-    )
-
-    uiState.selectedCheckRun?.let { selectedCheck ->
-        val checkUrl = if (selectedCheck.checkRunId > 0L) {
-            "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
-        } else {
-            "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
-        }
-        CheckRunDetailSheet(
-            check = selectedCheck,
-            externalUrl = checkUrl,
-            annotations = uiState.checkAnnotations,
-            isLoadingAnnotations = uiState.isLoadingCheckAnnotations,
-            annotationsError = uiState.checkAnnotationsError,
-            jobLogs = uiState.checkJobLogs,
-            jobLogsTruncated = uiState.checkJobLogsTruncated,
-            isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
-            jobLogsError = uiState.checkJobLogsError,
-            rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
-            snackbarHostState = snackbarHostState,
-            onRetry = viewModel::retryCheckRunDetail,
-            onOpenUrl = onOpenUrl,
-            onLogsCopied = viewModel::onCheckLogsCopied,
-            onRerunFailedJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true) },
-            onRerunAllJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = false) },
-            onDismiss = viewModel::dismissCheckRunDetail,
+        ZenImmersiveRevealPill(
+            visible = explicitImmersiveActive,
+            onReveal = { isExplicitImmersive = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
         )
-    }
+
+        uiState.selectedCheckRun?.let { selectedCheck ->
+            val checkUrl = if (selectedCheck.checkRunId > 0L) {
+                "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
+            } else {
+                "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
+            }
+            CheckRunDetailSheet(
+                check = selectedCheck,
+                externalUrl = checkUrl,
+                annotations = uiState.checkAnnotations,
+                isLoadingAnnotations = uiState.isLoadingCheckAnnotations,
+                annotationsError = uiState.checkAnnotationsError,
+                jobLogs = uiState.checkJobLogs,
+                jobLogsTruncated = uiState.checkJobLogsTruncated,
+                isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
+                jobLogsError = uiState.checkJobLogsError,
+                rerunningWorkflowRunId = uiState.rerunningWorkflowRunId,
+                snackbarHostState = snackbarHostState,
+                onRetry = viewModel::retryCheckRunDetail,
+                onOpenUrl = onOpenUrl,
+                onLogsCopied = viewModel::onCheckLogsCopied,
+                onRerunFailedJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true) },
+                onRerunAllJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = false) },
+                onDismiss = viewModel::dismissCheckRunDetail,
+            )
+        }
     }
 
     if (isCommentFullscreen) {
@@ -1067,11 +1090,7 @@ private fun PrDetailCommentFullscreenComposer(
 }
 
 @Composable
-private fun EditPullRequestBottomSheet(
-    viewModel: PrDetailViewModel,
-    isSaving: Boolean,
-    showDiscardDialog: Boolean,
-) {
+private fun EditPullRequestBottomSheet(viewModel: PrDetailViewModel, isSaving: Boolean, showDiscardDialog: Boolean) {
     val titleDraft by viewModel.editPrTitleDraft.collectAsStateWithLifecycle()
     val bodyDraft by viewModel.editPrBodyDraft.collectAsStateWithLifecycle()
     val hasUnsavedChanges by viewModel.hasUnsavedPrEdit.collectAsStateWithLifecycle()
@@ -1472,7 +1491,13 @@ private fun PrHeaderBlock(
                 )
             }
 
-            if (pr.labels.isNotEmpty() || pr.assignees.isNotEmpty() || !pr.milestone.isNullOrBlank() || pr.requestedReviewers.isNotEmpty() || canTriage) {
+            if (
+                pr.labels.isNotEmpty() ||
+                pr.assignees.isNotEmpty() ||
+                !pr.milestone.isNullOrBlank() ||
+                pr.requestedReviewers.isNotEmpty() ||
+                canTriage
+            ) {
                 TriageMetadataSection(
                     labels = pr.labels,
                     assignees = pr.assignees,
@@ -1570,7 +1595,9 @@ private fun PrChecksCard(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription = stringResource(if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd),
+                contentDescription = stringResource(
+                    if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd,
+                ),
                 tint = extended.textTertiary,
                 modifier = Modifier
                     .size(16.dp)
@@ -1637,10 +1664,7 @@ private fun PrChecksCard(
 }
 
 @Composable
-private fun CheckRunRow(
-    item: PrCheckRunItem,
-    onClick: () -> Unit,
-) {
+private fun CheckRunRow(item: PrCheckRunItem, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val (icon, tint) = when (item.status) {
         CheckStatus.PASSING -> LitHubIcons.CheckCircle to extended.emerald
@@ -1778,8 +1802,14 @@ internal fun PrActionFloatingDock(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = if (changedFilesCount > 0) stringResource(R.string.pr_files_count, changedFilesCount) else stringResource(R.string.pr_files_label),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
+                            text = if (changedFilesCount > 0) {
+                                stringResource(R.string.pr_files_count, changedFilesCount)
+                            } else {
+                                stringResource(R.string.pr_files_label)
+                            },
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.Medium)
+                                .tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -1806,7 +1836,11 @@ internal fun PrActionFloatingDock(
                         reviewDecision == PrReviewAction.APPROVE -> stringResource(R.string.pr_status_approved)
                         else -> stringResource(R.string.pr_review_label)
                     }
-                    val targetTint = if (!isMergePrimary && !hasPendingReview && reviewDecision == PrReviewAction.APPROVE) {
+                    val targetTint = if (
+                        !isMergePrimary &&
+                        !hasPendingReview &&
+                        reviewDecision == PrReviewAction.APPROVE
+                    ) {
                         extended.emerald
                     } else {
                         MaterialTheme.colorScheme.primary
@@ -2016,14 +2050,20 @@ private fun PrMergeBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent)
+                                .background(
+                                    if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent,
+                                )
                                 .clickable(enabled = !isMerging) { onSelectMethod(method) }
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = if (selected) LitHubIcons.CheckCircle else LitHubIcons.RadioButtonUnchecked,
+                                imageVector = if (selected) {
+                                    LitHubIcons.CheckCircle
+                                } else {
+                                    LitHubIcons.RadioButtonUnchecked
+                                },
                                 contentDescription = null,
                                 tint = if (selected) extended.purple else extended.textTertiary,
                                 modifier = Modifier.size(20.dp),
@@ -2184,7 +2224,11 @@ internal fun PrCommitsBottomSheet(
                         },
                         title = {
                             Text(
-                                text = if (commits.isEmpty()) stringResource(R.string.pr_commits_title) else stringResource(R.string.pr_commits_count, commits.size),
+                                text = if (commits.isEmpty()) {
+                                    stringResource(R.string.pr_commits_title)
+                                } else {
+                                    stringResource(R.string.pr_commits_count, commits.size)
+                                },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,

@@ -30,11 +30,7 @@ object FollowingFeedProcessor {
     private val TARGET_NUMBER_REGEX = Regex("""#(\d+)""")
     private val PUSH_BRANCH_REGEX = Regex("""pushed to\s+(\S+)\s+in\s+""", RegexOption.IGNORE_CASE)
 
-    private class SortableEvent(
-        val event: GitHubEventItem,
-        val createdAtEpochMillis: Long,
-        val numericId: Long,
-    )
+    private class SortableEvent(val event: GitHubEventItem, val createdAtEpochMillis: Long, val numericId: Long)
 
     private val SORTABLE_EVENT_COMPARATOR = Comparator<SortableEvent> { a, b ->
         val timeComparison = b.createdAtEpochMillis.compareTo(a.createdAtEpochMillis)

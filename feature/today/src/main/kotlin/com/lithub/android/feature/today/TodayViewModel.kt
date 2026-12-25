@@ -19,7 +19,6 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.TrackedFilter
-import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +31,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -300,7 +298,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val initialTrackedDelayMs: Long = 350L,
     private val initialFollowingDelayMs: Long = 450L,
-    private val followingFeedProcessor: (List<GitHubEventItem>, FollowingFeedPreferences) -> List<FollowingEventDisplayItem> =
+    private val followingFeedProcessor: (
+        List<GitHubEventItem>,
+        FollowingFeedPreferences,
+    ) -> List<FollowingEventDisplayItem> =
         FollowingFeedProcessor::process,
 ) : ViewModel() {
 

@@ -144,12 +144,11 @@ data class RepoActionsSheetState(
             !eventFilter.isNullOrBlank() ||
             !actorFilter.isNullOrBlank()
 
-    internal fun matchesFilters(other: RepoActionsSheetState): Boolean =
-        workflowIdFilter == other.workflowIdFilter &&
-            branchFilter == other.branchFilter &&
-            statusFilter == other.statusFilter &&
-            eventFilter == other.eventFilter &&
-            actorFilter == other.actorFilter
+    internal fun matchesFilters(other: RepoActionsSheetState): Boolean = workflowIdFilter == other.workflowIdFilter &&
+        branchFilter == other.branchFilter &&
+        statusFilter == other.statusFilter &&
+        eventFilter == other.eventFilter &&
+        actorFilter == other.actorFilter
 }
 
 @Immutable
@@ -726,10 +725,7 @@ class RepoViewModel internal constructor(
             initialValue = RepoUiState(),
         )
 
-    private data class PendingUnstarUndo(
-        val key: RepoKey,
-        val mutationVersion: Long,
-    )
+    private data class PendingUnstarUndo(val key: RepoKey, val mutationVersion: Long)
 
     private var appliedInitialDestination: Pair<RepoKey, RepoInitialDestination>? = null
     private var starMutationVersion: Long = 0L
@@ -932,7 +928,9 @@ class RepoViewModel internal constructor(
                 current.copy(
                     isRefreshing = false,
                     loadedRepo = loaded ?: current.loadedRepo,
-                    branchReadmeError = if (loaded != null && (activeBranch == null || activeBranch == loaded.defaultBranch)) {
+                    branchReadmeError = if (loaded != null &&
+                        (activeBranch == null || activeBranch == loaded.defaultBranch)
+                    ) {
                         null
                     } else {
                         current.branchReadmeError
@@ -1889,11 +1887,7 @@ class RepoViewModel internal constructor(
         return bestMatch to remainingPath
     }
 
-    fun openCodeBrowser(
-        initialPath: String = "",
-        refOverride: String? = null,
-        rawRefAndPath: String? = null,
-    ) {
+    fun openCodeBrowser(initialPath: String = "", refOverride: String? = null, rawRefAndPath: String? = null) {
         val cleanInitial = initialPath.trim().trim('/')
         sheetStates.update {
             it.copy(
@@ -1903,7 +1897,13 @@ class RepoViewModel internal constructor(
                     selectedFileSize = 0L,
                     targetStartLine = null,
                     targetEndLine = null,
-                    resolvedInitialPath = if (rawRefAndPath == null) cleanInitial else it.codeBrowser.resolvedInitialPath,
+                    resolvedInitialPath = if (rawRefAndPath ==
+                        null
+                    ) {
+                        cleanInitial
+                    } else {
+                        it.codeBrowser.resolvedInitialPath
+                    },
                     fallbackExternalUrl = null,
                     errorMessage = null,
                 ),
@@ -2589,14 +2589,18 @@ class RepoViewModel internal constructor(
     fun setIssuesLabelFilter(label: String?) {
         val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.issuesSheet.labelFilter == normalized) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(labelFilter = normalized, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(issuesSheet = it.issuesSheet.copy(labelFilter = normalized, loadMoreError = null))
+        }
         loadIssues()
     }
 
     fun setIssuesAuthorFilter(author: String?) {
         val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.issuesSheet.authorFilter == normalized) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(authorFilter = normalized, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(issuesSheet = it.issuesSheet.copy(authorFilter = normalized, loadMoreError = null))
+        }
         loadIssues()
     }
 
@@ -3246,34 +3250,44 @@ class RepoViewModel internal constructor(
         ) {
             return
         }
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state, loadMoreError = null))
+        }
         loadPullRequests(state)
     }
 
     fun setPullRequestsSearchQuery(query: String) {
         val current = sheetStates.value.pullRequestsSheet
         if (current.searchQuery == query) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(searchQuery = query, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(searchQuery = query, loadMoreError = null))
+        }
         loadPullRequests(debounceMs = 300L)
     }
 
     fun setPullRequestsLabelFilter(label: String?) {
         val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.pullRequestsSheet.labelFilter == normalized) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(labelFilter = normalized, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(labelFilter = normalized, loadMoreError = null))
+        }
         loadPullRequests()
     }
 
     fun setPullRequestsAuthorFilter(author: String?) {
         val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.pullRequestsSheet.authorFilter == normalized) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(authorFilter = normalized, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(authorFilter = normalized, loadMoreError = null))
+        }
         loadPullRequests()
     }
 
     fun setPullRequestsSortOption(sort: RepoIssueSort) {
         if (sheetStates.value.pullRequestsSheet.sortOption == sort) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(sortOption = sort, loadMoreError = null)) }
+        sheetStates.update {
+            it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(sortOption = sort, loadMoreError = null))
+        }
         loadPullRequests()
     }
 
@@ -3788,11 +3802,7 @@ class RepoViewModel internal constructor(
 
     // --- Compare Refs Subpage ---
 
-    fun openCompare(
-        baseRef: String? = null,
-        headRef: String? = null,
-        returnSubpage: RepoActiveSubpage? = null,
-    ) {
+    fun openCompare(baseRef: String? = null, headRef: String? = null, returnSubpage: RepoActiveSubpage? = null) {
         val defaultBranch = uiState.value.repo?.defaultBranch?.ifBlank { "main" }
             ?: localOverrides.value.loadedRepo?.defaultBranch?.ifBlank { "main" }
             ?: "main"
@@ -4834,11 +4844,7 @@ class RepoViewModel internal constructor(
 
     // --- Releases Sheet ---
 
-    fun openReleasesSheet(
-        highlightTag: String? = null,
-        releaseId: Long? = null,
-        selectLatest: Boolean = false,
-    ) {
+    fun openReleasesSheet(highlightTag: String? = null, releaseId: Long? = null, selectLatest: Boolean = false) {
         val current = sheetStates.value.releasesSheet
         val effectiveTag = highlightTag ?: current.highlightedTag
         val matchedExisting = releaseId?.let { targetId ->
@@ -5164,7 +5170,9 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key) return@onSuccess
                     sheetStates.update { sheet ->
                         val ordered = prioritizeReleaseByTag(paged.items, sheet.releasesSheet.highlightedTag)
-                        val autoLatest = if (sheet.releasesSheet.selectLatestPending && sheet.releasesSheet.selectedRelease == null) {
+                        val autoLatest = if (sheet.releasesSheet.selectLatestPending &&
+                            sheet.releasesSheet.selectedRelease == null
+                        ) {
                             ordered.firstOrNull { !it.isDraft && !it.isPrerelease }
                                 ?: ordered.firstOrNull { !it.isDraft }
                         } else {
@@ -5176,7 +5184,8 @@ class RepoViewModel internal constructor(
                                 selectedRelease = autoLatest ?: sheet.releasesSheet.selectedRelease,
                                 highlightedTag = autoLatest?.tagName ?: sheet.releasesSheet.highlightedTag,
                                 selectLatestPending = false,
-                                autoSelectedLatestReleaseId = autoLatest?.id ?: sheet.releasesSheet.autoSelectedLatestReleaseId,
+                                autoSelectedLatestReleaseId =
+                                autoLatest?.id ?: sheet.releasesSheet.autoSelectedLatestReleaseId,
                                 isLoading = false,
                                 isRefreshing = false,
                                 page = paged.page,

@@ -47,10 +47,7 @@ val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
     SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
 )
 
-fun nearestSyncIntervalIndex(
-    minutes: Int,
-    stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS,
-): Int {
+fun nearestSyncIntervalIndex(minutes: Int, stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS): Int {
     if (stops.isEmpty()) return 0
     val clamped = minutes.coerceAtLeast(15)
     var bestIndex = 0
@@ -86,10 +83,7 @@ val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> = listOf(
  * Maps any persisted timeout in seconds to the nearest preset stop index.
  * Ties prefer the shorter (more secure) timeout.
  */
-fun nearestBiometricTimeoutIndex(
-    seconds: Int,
-    stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS,
-): Int {
+fun nearestBiometricTimeoutIndex(seconds: Int, stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS): Int {
     if (stops.isEmpty()) return 0
     val clamped = seconds.coerceAtLeast(0)
     var bestIndex = 0
@@ -110,11 +104,7 @@ fun nearestBiometricTimeoutIndex(
  * pulled onto the notch; outside, it smoothly eases to the midpoint (0.5) so
  * adjacent intervals join continuously without jumps.
  */
-fun magneticDetentPosition(
-    rawIndex: Float,
-    stopCount: Int,
-    snapRadius: Float = 0.22f,
-): Float {
+fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 0.22f): Float {
     if (stopCount <= 1) return 0f
     val maxIndex = (stopCount - 1).toFloat()
     val clamped = rawIndex.coerceIn(0f, maxIndex)

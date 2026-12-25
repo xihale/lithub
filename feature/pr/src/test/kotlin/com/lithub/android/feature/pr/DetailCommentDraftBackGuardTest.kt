@@ -265,10 +265,8 @@ class DetailCommentDraftBackGuardTest {
             number: Int,
         ): Result<PendingPullRequestReview?> = Result.success(null)
 
-        override suspend fun getRepoSettings(
-            owner: String,
-            repo: String,
-        ): Result<RepoSettings> = Result.failure(UnsupportedOperationException("Not needed"))
+        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
+            Result.failure(UnsupportedOperationException("Not needed"))
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
     }

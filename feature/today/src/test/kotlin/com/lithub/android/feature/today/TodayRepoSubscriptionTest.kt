@@ -10,7 +10,6 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -93,19 +92,18 @@ class TodayRepoSubscriptionTest {
         assertEquals(listOf("1", "2", "3"), state.allRepos.map { it.id })
     }
 
-    private fun sampleRepo(id: String, name: String, stars: Int): RepoSummary =
-        RepoSummary(
-            id = id,
-            owner = "xihale",
-            name = name,
-            description = "desc",
-            primaryLanguage = "Kotlin",
-            languageColorHex = 0xFFA97BFFL,
-            starsCount = stars,
-            forksCount = 1,
-            openIssuesCount = 0,
-            openPrsCount = 0,
-            isPinned = false,
-            readmePreview = "",
-        )
+    private fun sampleRepo(id: String, name: String, stars: Int): RepoSummary = RepoSummary(
+        id = id,
+        owner = "xihale",
+        name = name,
+        description = "desc",
+        primaryLanguage = "Kotlin",
+        languageColorHex = 0xFFA97BFFL,
+        starsCount = stars,
+        forksCount = 1,
+        openIssuesCount = 0,
+        openPrsCount = 0,
+        isPinned = false,
+        readmePreview = "",
+    )
 }
