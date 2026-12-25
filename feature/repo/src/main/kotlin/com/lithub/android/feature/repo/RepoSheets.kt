@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -98,9 +99,12 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -148,12 +152,20 @@ private fun RepoMicroTag(
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .clip(LitHubControlShape)
             .background(containerColor)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -192,6 +204,7 @@ internal fun StarListsSheet(
     var newListDescription by remember { mutableStateOf("") }
     var newListPrivate by remember { mutableStateOf(false) }
     var listToDelete by remember { mutableStateOf<UserStarList?>(null) }
+    var showUnstarConfirmDialog by remember { mutableStateOf(false) }
     val extended = LitHubTheme.extendedColors
 
     LitHubModalBottomSheet(
@@ -426,7 +439,13 @@ internal fun StarListsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TextButton(
-                    onClick = onUnstar,
+                    onClick = {
+                        if (state.requiresUnstarConfirmation) {
+                            showUnstarConfirmDialog = true
+                        } else {
+                            onUnstar()
+                        }
+                    },
                     enabled = !state.isSaving,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -484,6 +503,40 @@ internal fun StarListsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { listToDelete = null }) {
+                    Text(stringResource(R.string.repo_action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showUnstarConfirmDialog) {
+        val listCount = state.initialListIds.size
+        val warningText = if (state.isLoading) {
+            "Star Lists are still loading. Removing your star from $repoFullName " +
+                "will also remove it from any Star Lists it belongs to."
+        } else {
+            val listWord = if (listCount == 1) "Star List" else "Star Lists"
+            "Removing your star from $repoFullName will also remove it from $listCount $listWord."
+        }
+        LitHubAlertDialog(
+            onDismissRequest = { showUnstarConfirmDialog = false },
+            title = { Text("Remove star?") },
+            text = { Text(warningText) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUnstarConfirmDialog = false
+                        onUnstar()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Remove star")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnstarConfirmDialog = false }) {
                     Text(stringResource(R.string.repo_action_cancel))
                 }
             },
@@ -892,22 +945,36 @@ internal fun BranchTagSwitcherSheet(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingBranches else state.isLoadingTags
             val items = if (state.selectedTab == 0) state.branches else state.tags
+            val branchErrorText = state.errorMessage?.asString()
+            val branchSectionState = resolveLoadableSectionState(
+                isLoading = isLoading,
+                isEmpty = items.isEmpty(),
+                errorMessage = branchErrorText,
+            )
 
-            when {
-                isLoading && items.isEmpty() -> {
+            if (branchSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = branchErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (branchSectionState) {
+                LitHubLoadableSectionState.LOADING -> {
                     LitHubListSkeleton(itemCount = 4)
                 }
 
-                state.errorMessage != null && items.isEmpty() -> {
+                LitHubLoadableSectionState.ERROR_EMPTY -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubErrorState(
-                            error = state.errorMessage,
+                            error = state.errorMessage ?: GitHubError.Unknown,
                             onRetry = onRetry,
                         )
                     }
                 }
 
-                items.isEmpty() -> {
+                LitHubLoadableSectionState.EMPTY -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
                             title = if (state.selectedTab == 0) "No branches found" else "No tags found",
@@ -921,7 +988,9 @@ internal fun BranchTagSwitcherSheet(
                     }
                 }
 
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
                             modifier = Modifier
@@ -1126,7 +1195,6 @@ internal fun RepoIssuesScreen(
         isLoadingMore = state.isLoadingMore,
         loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingIssue,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1137,7 +1205,6 @@ internal fun RepoIssuesScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_issue" },
@@ -1436,74 +1503,40 @@ private fun NewIssueComposerContent(
         bodyFocusRequester.requestFocus()
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Issue",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { onSubmit(title.trim(), bodyValue.text) },
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = "Create",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
+    val hasUnsavedChanges = title.isNotBlank() || bodyValue.text.isNotBlank()
+
+    LitHubComposerScaffold(
+        title = "New Issue",
+        subtitle = repoFullName,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
+        showTopDivider = true,
+        actions = {
+            TextButton(
+                onClick = { onSubmit(title.trim(), bodyValue.text) },
+                enabled = canSubmit,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        text = "Create",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (canSubmit) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -1692,7 +1725,6 @@ internal fun RepoPullRequestsScreen(
         isLoadingMore = state.isLoadingMore,
         loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingPr,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1703,7 +1735,6 @@ internal fun RepoPullRequestsScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_pr" },
@@ -1839,50 +1870,18 @@ private fun CreatePullRequestSheetContent(
         !sameBranchError &&
         !isSubmitting
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.repo_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Pull Request",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
-            }
-        },
+    val hasUnsavedChanges = title.isNotBlank() ||
+        body.isNotBlank() ||
+        isDraft ||
+        baseBranch != defaultBranch ||
+        hasUserPickedHead
+
+    LitHubComposerScaffold(
+        title = "New Pull Request",
+        subtitle = repoFullName,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -2295,6 +2294,7 @@ internal fun RepoReleasesScreen(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onSelectRelease: (ReleaseItem) -> Unit = {},
     onDismissReleaseDetail: () -> Unit = {},
@@ -2385,19 +2385,34 @@ internal fun RepoReleasesScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            when {
-                state.isLoading && state.releases.isEmpty() -> LitHubListSkeleton(itemCount = 6)
-                state.errorMessage != null && state.releases.isEmpty() -> Box(
+            val releasesErrorText = state.errorMessage?.asString()
+            val releasesSectionState = resolveLoadableSectionState(
+                isLoading = state.isLoading,
+                isEmpty = state.releases.isEmpty(),
+                errorMessage = releasesErrorText,
+            )
+
+            if (releasesSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = releasesErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (releasesSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 6)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                state.releases.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -2408,7 +2423,9 @@ internal fun RepoReleasesScreen(
                         icon = LitHubIcons.LocalOffer,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -2433,6 +2450,7 @@ internal fun RepoReleasesScreen(
                                 onRetryDownload = onRetryDownload,
                                 onCancelDownload = onCancelDownload,
                                 onOpenUrl = onOpenUrl,
+                                onTagClick = onTagClick,
                                 onUserClick = onUserClick,
                                 onClick = { onSelectRelease(release) },
                             )
@@ -2505,6 +2523,7 @@ internal fun RepoReleasesScreen(
             onRetryDownload = onRetryDownload,
             onCancelDownload = onCancelDownload,
             onOpenUrl = onOpenUrl,
+            onTagClick = onTagClick,
             onUserClick = onUserClick,
             onEdit = { onOpenEditRelease(selectedRelease) },
             onDelete = { onDeleteRelease(selectedRelease) },
@@ -2527,7 +2546,7 @@ internal fun RepoReleasesScreen(
 }
 
 @Composable
-private fun ReleaseCard(
+internal fun ReleaseCard(
     release: ReleaseItem,
     isLatest: Boolean,
     baseRawImageUrl: String?,
@@ -2539,6 +2558,7 @@ private fun ReleaseCard(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onClick: () -> Unit = {},
 ) {
@@ -2562,6 +2582,7 @@ private fun ReleaseCard(
                     release = release,
                     isLatest = isLatest,
                     horizontalSpacing = 8.dp,
+                    onTagClick = onTagClick,
                     modifier = Modifier.weight(1f),
                 )
                 if (release.htmlUrl.isNotBlank()) {
@@ -2587,16 +2608,11 @@ private fun ReleaseCard(
                 )
             }
 
-            val metaLine = listOf(release.authorLogin, publishedRelative)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReleaseAuthorMetaRow(
+                authorLogin = release.authorLogin,
+                publishedRelative = publishedRelative,
+                onUserClick = onUserClick,
+            )
 
             if (release.body.isNotBlank()) {
                 val (previewMarkdown, isTruncated) = remember(release.body) {
@@ -2913,7 +2929,7 @@ private fun ReleaseAssetRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReleaseDetailSheet(
+internal fun ReleaseDetailSheet(
     release: ReleaseItem,
     isLatest: Boolean,
     canManageReleases: Boolean,
@@ -2927,6 +2943,7 @@ private fun ReleaseDetailSheet(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -3058,19 +3075,15 @@ private fun ReleaseDetailSheet(
                             release = release,
                             isLatest = isLatest,
                             horizontalSpacing = 6.dp,
+                            onTagClick = onTagClick,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        val metaLine = listOf(release.authorLogin, publishedRelative)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                        if (metaLine.isNotBlank()) {
-                            Text(
-                                text = metaLine,
-                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        ReleaseAuthorMetaRow(
+                            authorLogin = release.authorLogin,
+                            publishedRelative = publishedRelative,
+                            onUserClick = onUserClick,
+                        )
                     }
                 }
 
@@ -3196,47 +3209,18 @@ private fun ReleaseComposerSheet(
     var isDraft by remember(editingRelease) { mutableStateOf(editingRelease?.isDraft ?: false) }
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
+    val hasUnsavedChanges = tagName != editingRelease?.tagName.orEmpty() ||
+        releaseName != editingRelease?.name.orEmpty() ||
+        releaseBody != editingRelease?.body.orEmpty() ||
+        isDraft != (editingRelease?.isDraft ?: false) ||
+        isPrerelease != (editingRelease?.isPrerelease ?: false)
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = { if (!isSaving) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isSaving) onDismiss() },
-                                enabled = !isSaving,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = if (isEditing) "Edit release" else "New release",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
+    LitHubComposerScaffold(
+        title = if (isEditing) "Edit release" else "New release",
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSaving,
+        onDismiss = onDismiss,
+    ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -3381,7 +3365,6 @@ private fun ReleaseComposerSheet(
                 }
             }
         }
-    }
 }
 
 // --- 8. Contributors & Stargazers People Sheet ---
@@ -3418,20 +3401,34 @@ internal fun RepoPeopleScreen(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingContributors else state.isLoadingStargazers
             val users = if (state.selectedTab == 0) state.contributors else state.stargazers
+            val peopleErrorText = state.errorMessage?.asString()
+            val peopleSectionState = resolveLoadableSectionState(
+                isLoading = isLoading,
+                isEmpty = users.isEmpty(),
+                errorMessage = peopleErrorText,
+            )
 
-            when {
-                isLoading && users.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && users.isEmpty() -> Box(
+            if (peopleSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = peopleErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (peopleSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                users.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -3446,7 +3443,9 @@ internal fun RepoPeopleScreen(
                         icon = LitHubIcons.Group,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3627,19 +3626,34 @@ internal fun RepoForksScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
-            when {
-                state.isLoading && state.forks.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && state.forks.isEmpty() -> Box(
+            val forksErrorText = state.errorMessage?.asString()
+            val forksSectionState = resolveLoadableSectionState(
+                isLoading = state.isLoading,
+                isEmpty = state.forks.isEmpty(),
+                errorMessage = forksErrorText,
+            )
+
+            if (forksSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = forksErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
+            when (forksSectionState) {
+                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        error = state.errorMessage,
+                        error = state.errorMessage ?: GitHubError.Unknown,
                         onRetry = onRetry,
                     )
                 }
-                state.forks.isEmpty() -> Box(
+                LitHubLoadableSectionState.EMPTY -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -3650,7 +3664,9 @@ internal fun RepoForksScreen(
                         icon = LitHubIcons.CallSplit,
                     )
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     val forksListState = rememberLazyListState()
                     LaunchedEffect(
                         forksListState,
@@ -3728,13 +3744,61 @@ internal fun RepoForksScreen(
 }
 
 @Composable
-private fun ReleaseTagBadgesRow(
+private fun ReleaseAuthorMetaRow(
+    authorLogin: String,
+    publishedRelative: String,
+    onUserClick: (String) -> Unit,
+) {
+    val rawAuthor = authorLogin.trim()
+    val clickableAuthor = rawAuthor.takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+    val hasPublished = publishedRelative.isNotBlank()
+    if (rawAuthor.isEmpty() && !hasPublished) return
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (rawAuthor.isNotEmpty()) {
+            Text(
+                text = rawAuthor,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (clickableAuthor != null) {
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(clickableAuthor) }
+                } else {
+                    Modifier
+                },
+            )
+        }
+        if (rawAuthor.isNotEmpty() && hasPublished) {
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (hasPublished) {
+            Text(
+                text = publishedRelative,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReleaseTagBadgesRow(
     release: ReleaseItem,
     isLatest: Boolean,
     horizontalSpacing: Dp,
     modifier: Modifier = Modifier,
+    onTagClick: (String) -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
+    val clickableTag = release.tagName.trim().takeIf { it.isNotEmpty() && !release.isDraft }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -3745,6 +3809,7 @@ private fun ReleaseTagBadgesRow(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f, fill = false),
+            onClick = clickableTag?.let { tag -> { onTagClick(tag) } },
             leadingIcon = {
                 Icon(
                     imageVector = LitHubIcons.LocalOffer,
