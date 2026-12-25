@@ -8,6 +8,7 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.profile.settings.resolveWidgetRefreshFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -686,7 +687,7 @@ class LitHubWidgetLogicTest {
         val completed = mutableListOf<Int>()
         val startTime = currentTime
 
-        LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+        val result = LitHubWidgetUpdater.updateAllWidgetsConcurrently(
             listOf(
                 {
                     delay(200L)
@@ -694,7 +695,7 @@ class LitHubWidgetLogicTest {
                 },
                 {
                     delay(100L)
-                    throw IllegalStateException("widget 2 failed")
+                    error("widget 2 failed")
                 },
                 {
                     delay(200L)
@@ -713,11 +714,101 @@ class LitHubWidgetLogicTest {
 
         val elapsed = currentTime - startTime
         assertEquals(listOf(1, 3, 4, 5), completed.sorted())
+        assertEquals(WidgetRefreshResult(succeeded = 4, failed = 1), result)
+        assertTrue(result.isPartialFailure)
+        assertFalse(result.isFullSuccess)
+        assertFalse(result.isTotalFailure)
         assertTrue(
             "Expected concurrent widget update elapsed ($elapsed ms) to be strictly less than sequential sum (900 ms)",
             elapsed < 900L,
         )
         assertEquals(200L, elapsed)
+    }
+
+    @Test
+    fun updateAllWidgetsConcurrently_reportsFullSuccessAndTotalFailure() = runTest {
+        val fullSuccess =
+            LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                listOf(
+                    {},
+                    {},
+                    {},
+                ),
+            )
+        assertEquals(WidgetRefreshResult(succeeded = 3, failed = 0), fullSuccess)
+        assertTrue(fullSuccess.isFullSuccess)
+        assertFalse(fullSuccess.isPartialFailure)
+        assertFalse(fullSuccess.isTotalFailure)
+
+        val totalFailure =
+            LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                listOf(
+                    { throw IllegalStateException("boom 1") },
+                    { throw IllegalArgumentException("boom 2") },
+                ),
+            )
+        assertEquals(WidgetRefreshResult(succeeded = 0, failed = 2), totalFailure)
+        assertTrue(totalFailure.isTotalFailure)
+        assertFalse(totalFailure.isFullSuccess)
+        assertFalse(totalFailure.isPartialFailure)
+    }
+
+    @Test
+    fun resolveWidgetRefreshFeedback_matchesResultStatus() {
+        assertEquals(
+            "All refreshed",
+            resolveWidgetRefreshFeedback(
+                result = WidgetRefreshResult(succeeded = 5, failed = 0),
+                allRefreshedMessage = "All refreshed",
+                partialFailureFormatter = { ok, fail -> "$ok ok, $fail failed" },
+                totalFailureMessage = "Failed",
+            ),
+        )
+        assertEquals(
+            "3 ok, 2 failed",
+            resolveWidgetRefreshFeedback(
+                result = WidgetRefreshResult(succeeded = 3, failed = 2),
+                allRefreshedMessage = "All refreshed",
+                partialFailureFormatter = { ok, fail -> "$ok ok, $fail failed" },
+                totalFailureMessage = "Failed",
+            ),
+        )
+        assertEquals(
+            "Failed",
+            resolveWidgetRefreshFeedback(
+                result = WidgetRefreshResult(succeeded = 0, failed = 5),
+                allRefreshedMessage = "All refreshed",
+                partialFailureFormatter = { ok, fail -> "$ok ok, $fail failed" },
+                totalFailureMessage = "Failed",
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSpotlightRepoInputState_autoCommitsValidInputsAndBlocksInvalidText() {
+        val blank = resolveSpotlightRepoInputState("   ")
+        assertTrue(blank.isBlank)
+        assertFalse(blank.isInvalid)
+        assertTrue(blank.canSave)
+        assertNull(blank.normalizedRepo)
+
+        val ownerRepo = resolveSpotlightRepoInputState("xihale/lithub")
+        assertFalse(ownerRepo.isBlank)
+        assertFalse(ownerRepo.isInvalid)
+        assertTrue(ownerRepo.canSave)
+        assertEquals("xihale/lithub", ownerRepo.normalizedRepo)
+
+        val githubUrl = resolveSpotlightRepoInputState("https://github.com/xihale/lithub.git")
+        assertFalse(githubUrl.isBlank)
+        assertFalse(githubUrl.isInvalid)
+        assertTrue(githubUrl.canSave)
+        assertEquals("xihale/lithub", githubUrl.normalizedRepo)
+
+        val invalid = resolveSpotlightRepoInputState("not-a-valid-repo")
+        assertFalse(invalid.isBlank)
+        assertTrue(invalid.isInvalid)
+        assertFalse(invalid.canSave)
+        assertNull(invalid.normalizedRepo)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

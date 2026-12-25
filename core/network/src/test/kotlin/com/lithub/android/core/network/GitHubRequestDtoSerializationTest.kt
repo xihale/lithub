@@ -17,6 +17,49 @@ class GitHubRequestDtoSerializationTest {
     private val json = NetworkModule.provideJson()
 
     @Test
+    fun `create issue request omits labels assignees and milestone for non-collaborators`() {
+        val raw = json.encodeToString(
+            GitHubCreateIssueRequestDto(
+                title = "Crash on startup",
+                body = "Steps to reproduce",
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertEquals("Crash on startup", obj.getValue("title").jsonPrimitive.content)
+        assertEquals("Steps to reproduce", obj.getValue("body").jsonPrimitive.content)
+        assertFalse("Expected labels to be omitted, got: $raw", obj.containsKey("labels"))
+        assertFalse("Expected assignees to be omitted, got: $raw", obj.containsKey("assignees"))
+        assertFalse("Expected milestone to be omitted, got: $raw", obj.containsKey("milestone"))
+    }
+
+    @Test
+    fun `create issue request encodes labels assignees and milestone for collaborators`() {
+        val raw = json.encodeToString(
+            GitHubCreateIssueRequestDto(
+                title = "Support YAML forms",
+                body = "Rendered form body",
+                labels = listOf("enhancement", "triage"),
+                assignees = listOf("octocat"),
+                milestone = 4,
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertEquals("Support YAML forms", obj.getValue("title").jsonPrimitive.content)
+        assertEquals("Rendered form body", obj.getValue("body").jsonPrimitive.content)
+        assertEquals(
+            listOf("enhancement", "triage"),
+            obj.getValue("labels").jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertEquals(
+            listOf("octocat"),
+            obj.getValue("assignees").jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertEquals(4, obj.getValue("milestone").jsonPrimitive.int)
+    }
+
+    @Test
     fun `mark notifications read always encodes read boolean`() {
         val raw = json.encodeToString(GitHubMarkNotificationsReadRequestDto(read = true))
         val obj = json.decodeFromString<JsonObject>(raw)

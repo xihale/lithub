@@ -9,6 +9,7 @@ import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.TokenRefreshResult
@@ -141,6 +142,7 @@ class DefaultAuthRepository private constructor(
 
     private val sessionMutex = Mutex()
     private val _secondaryAuthErrors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _secondaryAuthGitHubErrors = MutableSharedFlow<GitHubError>(extraBufferCapacity = 4)
     private val _signInCompletions = MutableSharedFlow<AuthSession>(extraBufferCapacity = 4)
 
     @Volatile
@@ -165,6 +167,7 @@ class DefaultAuthRepository private constructor(
     )
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     override val secondaryAuthErrors: Flow<String> = _secondaryAuthErrors.asSharedFlow()
+    override val secondaryAuthGitHubErrors: Flow<GitHubError> = _secondaryAuthGitHubErrors.asSharedFlow()
     override val signInCompletions: Flow<AuthSession> = _signInCompletions.asSharedFlow()
 
     override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->
@@ -623,10 +626,8 @@ class DefaultAuthRepository private constructor(
         val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
-            val message = "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a " +
-                "Personal Access Token."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            reportAuthError(GitHubError.MissingOAuthClientId, restoreStateOverride = previousSignedInState)
+            return Result.failure(GitHubErrorException(GitHubError.MissingOAuthClientId))
         }
 
         pendingRestoreSignedInState = previousSignedInState
@@ -757,8 +758,7 @@ class DefaultAuthRepository private constructor(
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
             reportAuthError(
-                "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access " +
-                    "Token.",
+                GitHubError.MissingOAuthClientId,
                 restoreStateOverride = previousSignedInState,
             )
             return null
@@ -832,9 +832,8 @@ class DefaultAuthRepository private constructor(
             state.toByteArray(Charsets.UTF_8),
         )
         if (!stateMatches) {
-            val message = "OAuth state verification failed. Please try signing in again."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            reportAuthError(GitHubError.OAuthStateMismatch, restoreStateOverride = previousSignedInState)
+            return Result.failure(GitHubErrorException(GitHubError.OAuthStateMismatch))
         }
         preferences.setPendingPkceSession(null)
         pendingRestoreSignedInState = previousSignedInState
@@ -1121,6 +1120,7 @@ class DefaultAuthRepository private constructor(
         pendingRestoreSignedInState = null
         if (restoreState != null) {
             _authState.value = restoreState
+            _secondaryAuthGitHubErrors.tryEmit(error)
             _secondaryAuthErrors.tryEmit(GitHubErrorFormatter.run { error.defaultEnglish() })
         } else {
             _authState.value = AuthState.Error(error)

@@ -201,7 +201,7 @@ class NotificationRoutingTest {
                 ),
             )
         assertEquals(
-            NotificationDestination.ExternalUrl("https://github.com/xihale/lithub/discussions/7"),
+            NotificationDestination.Discussion(owner = "xihale", repo = "lithub", number = 7),
             discussion,
         )
         assertEquals("https://github.com/xihale/lithub/discussions/7", discussion?.toDeepLinkUri())

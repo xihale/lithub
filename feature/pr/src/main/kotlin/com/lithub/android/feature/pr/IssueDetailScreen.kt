@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
@@ -82,6 +85,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -92,7 +96,9 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
@@ -104,7 +110,9 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.SavedReply
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -119,6 +127,7 @@ fun IssueDetailScreen(
     onUserClick: (String) -> Unit = {},
     onRepoClick: (String, String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = {},
+    onOpenSavedReplies: (() -> Unit)? = null,
     targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: IssueDetailViewModel = hiltViewModel(),
@@ -128,6 +137,11 @@ fun IssueDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
+    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit = remember(viewModel) {
+        { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
+    }
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -178,6 +192,13 @@ fun IssueDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = onBack,
+        interceptSystemBack = !explicitImmersiveActive,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
@@ -189,10 +210,21 @@ fun IssueDetailScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -207,7 +239,7 @@ fun IssueDetailScreen(
                 state = scrollChromeState,
                 forceHidden = explicitImmersiveActive,
             ) {
-            Box(modifier = Modifier.statusBarsPadding()) {
+            Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
                 val extendedTopBar = LitHubTheme.extendedColors
                 val viewerCanEdit = uiState.issue?.viewerCanEdit == true
                 val isLocked = uiState.issue?.locked == true
@@ -219,7 +251,7 @@ fun IssueDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestExit,
                     onRepoClick = { onRepoClick(owner, repo) },
                     onCopyRef = {
                         val ref = "$owner/$repo#$issueNumber"
@@ -328,6 +360,11 @@ fun IssueDetailScreen(
                     onDraftChange = viewModel::updateCommentDraft,
                     onExpand = { isCommentFullscreen = true },
                     onSend = viewModel::postComment,
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    suggestions = composerAutocomplete.suggestions,
+                    isLoadingSuggestions = composerAutocomplete.isLoading,
+                    onTriggerChanged = onComposerTriggerChanged,
                 )
             }
         },
@@ -382,7 +419,7 @@ fun IssueDetailScreen(
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                     )
-                    val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
+                    val issueBodyDetailsState = rememberMarkdownDetailsState(owner, repo, issueNumber)
                     val collapseLowSignal = zenMode.isMinimalistUiActive
                     val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
                         partitionDetailTimeline(
@@ -410,6 +447,7 @@ fun IssueDetailScreen(
                         timelineHasMore = uiState.timelineHasMore,
                         isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
                         isLoadingTimeline = uiState.isLoadingTimeline,
+                        timelineLoadMoreError = uiState.timelineLoadMoreError,
                         onMarkScrolled = { hasScrolledToTargetComment = true },
                         onHighlightedCommentChange = { highlightedCommentId = it },
                         getHighlightedCommentId = { highlightedCommentId },
@@ -466,6 +504,11 @@ fun IssueDetailScreen(
                                 baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = issueBodyDetailsState,
+                                onTaskCheckboxToggle = if (issue.viewerCanEdit) {
+                                    viewModel::toggleIssueTaskCheckbox
+                                } else {
+                                    null
+                                },
                             )
                         }
 
@@ -499,12 +542,16 @@ fun IssueDetailScreen(
                             timelineEventsExpanded = timelineEventsExpanded,
                             timelineHasMore = uiState.timelineHasMore,
                             isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                            timelineError = uiState.timelineError,
+                            timelineLoadMoreError = uiState.timelineLoadMoreError,
                             keys = IssueDetailTimelineKeys,
                             isPullRequest = false,
                             fallbackCloseReason = if (!uiState.isOpen) issue.stateReason else null,
                             onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                            onRetryTimeline = viewModel::retryTimeline,
                             onToggleCommentReaction = viewModel::toggleCommentReaction,
+                            onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
                             onReplyClick = viewModel::startReply,
                             onQuoteReplyClick = viewModel::quoteReply,
                             onEditCommentClick = viewModel::openEditComment,
@@ -543,6 +590,11 @@ fun IssueDetailScreen(
                     viewModel.postComment()
                     isCommentFullscreen = false
                 },
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedReplies,
+                suggestions = composerAutocomplete.suggestions,
+                isLoadingSuggestions = composerAutocomplete.isLoading,
+                onTriggerChanged = onComposerTriggerChanged,
             )
         }
     }
@@ -560,6 +612,11 @@ fun IssueDetailScreen(
             onKeepEditing = viewModel::keepEditingIssue,
             onConfirmDiscard = viewModel::dismissEditSheet,
             onSave = viewModel::saveIssueEdit,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedReplies,
+            suggestions = composerAutocomplete.suggestions,
+            isLoadingSuggestions = composerAutocomplete.isLoading,
+            onTriggerChanged = onComposerTriggerChanged,
         )
     }
 
@@ -598,6 +655,11 @@ fun IssueDetailScreen(
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
         onConfirmLock = viewModel::lockIssue,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedReplies,
+        suggestions = composerAutocomplete.suggestions,
+        isLoadingSuggestions = composerAutocomplete.isLoading,
+        onTriggerChanged = onComposerTriggerChanged,
     )
 }
 
@@ -762,6 +824,11 @@ private fun IssueFloatingCommentBar(
     onDraftChange: (String) -> Unit,
     onExpand: () -> Unit,
     onSend: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LitHubCommentComposerBar(
@@ -781,6 +848,12 @@ private fun IssueFloatingCommentBar(
             LitHubMarkdown(markdown = draft)
         },
         onExpand = onExpand,
+        savedReplies = savedReplies,
+        showSavedRepliesAction = true,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
         modifier = modifier,
     )
 }
@@ -798,12 +871,17 @@ private fun EditIssueBottomSheet(
     onKeepEditing: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     DetailEditSheetScaffold(
         title = stringResource(R.string.pr_edit_issue),
         isSaving = isSaving,
         canSave = titleDraft.isNotBlank(),
-        contentHorizontalPadding = 20.dp,
+        contentHorizontalPadding = 0.dp,
         hasUnsavedChanges = hasUnsavedChanges,
         showDiscardDialog = showDiscardDialog,
         onDismiss = onDismiss,
@@ -816,15 +894,24 @@ private fun EditIssueBottomSheet(
             onValueChange = onTitleChange,
             label = { Text(stringResource(R.string.pr_field_title)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
         )
 
-        LitHubOutlinedTextField(
-            value = bodyDraft,
-            onValueChange = onBodyChange,
-            label = { Text(stringResource(R.string.pr_field_description_md)) },
-            minLines = 8,
-            modifier = Modifier.fillMaxWidth(),
+        LitHubMarkdownComposer(
+            text = bodyDraft,
+            onTextChange = onBodyChange,
+            placeholder = stringResource(R.string.pr_field_description_md),
+            enabled = !isSaving,
+            minEditorHeight = 200.dp,
+            savedReplies = savedReplies,
+            showSavedRepliesAction = true,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
+            horizontalContentPadding = 20.dp,
         )
     }
 }

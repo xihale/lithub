@@ -21,6 +21,15 @@ sealed interface NotificationDestination {
             "https://github.com/$repoFullName/pull/$number${formatCommentFragment(targetCommentId, commentKind)}"
     }
 
+    data class Discussion(
+        val owner: String,
+        val repo: String,
+        val number: Int,
+    ) : NotificationDestination {
+        override fun toDeepLinkUri(): String =
+            "https://github.com/$owner/$repo/discussions/$number"
+    }
+
     data class Issue(
         val owner: String,
         val repo: String,
@@ -217,7 +226,7 @@ private fun resolveDiscussionDestination(
         subjectNumber?.takeIf { it > 0 }
             ?: DISCUSSION_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
     return if (number != null) {
-        NotificationDestination.ExternalUrl(url = "https://github.com/$owner/$repo/discussions/$number")
+        NotificationDestination.Discussion(owner = owner, repo = repo, number = number)
     } else {
         NotificationDestination.Repository(owner = owner, repo = repo)
     }

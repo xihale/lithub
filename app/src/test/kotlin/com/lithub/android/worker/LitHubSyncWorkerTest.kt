@@ -1,15 +1,31 @@
 package com.lithub.android.worker
 
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.PendingPkceSession
+import com.lithub.android.core.database.UserPreferencesStore
+import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TokenRefreshResult
+import com.lithub.android.core.model.TokenRefresher
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
+import java.time.DayOfWeek
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 class LitHubSyncWorkerTest {
     private fun notification(
@@ -31,6 +47,109 @@ class LitHubSyncWorkerTest {
         latestCommentUrl = latestCommentUrl,
     )
 
+    private class FakeUserPreferencesStore(
+        private var accessToken: String? = "gho_test_token",
+        private var backgroundSyncEnabledValue: Boolean = true,
+        private var backgroundSyncIntervalValue: Int = 30,
+        private var lastNotifiedMsValue: Long = 0L,
+        private var workingHoursValue: WorkingHoursConfig = WorkingHoursConfig.Default,
+        private var alertReasonsValue: Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
+    ) : UserPreferencesStore {
+        override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
+        override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
+        override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
+
+        override fun observeCodeTheme(): Flow<CodeTheme> = MutableStateFlow(CodeTheme.VITESSE)
+        override suspend fun setThemeMode(mode: ThemeMode) = Unit
+        override suspend fun setCodeTheme(theme: CodeTheme) = Unit
+        override suspend fun getAccessToken(): String? = accessToken
+        override suspend fun setAccessToken(token: String?) {
+            accessToken = token
+        }
+        override suspend fun setOAuthClientId(clientId: String?) = Unit
+        override suspend fun setCachedUser(user: GitHubUser?) = Unit
+        override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+        override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
+        override suspend fun clearAuthSession() = Unit
+
+        override suspend fun getBackgroundSyncEnabled(): Boolean = backgroundSyncEnabledValue
+        override suspend fun setBackgroundSyncEnabled(enabled: Boolean) {
+            backgroundSyncEnabledValue = enabled
+        }
+        override suspend fun getBackgroundSyncIntervalMinutes(): Int = backgroundSyncIntervalValue
+        override suspend fun setBackgroundSyncIntervalMinutes(minutes: Int) {
+            backgroundSyncIntervalValue = minutes
+        }
+        override suspend fun getLastNotifiedTimestampMs(): Long = lastNotifiedMsValue
+        override suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {
+            lastNotifiedMsValue = timestampMs
+        }
+        override suspend fun getWorkingHoursConfig(): WorkingHoursConfig = workingHoursValue
+        override suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {
+            workingHoursValue = config
+        }
+        override suspend fun getAlertReasons(): Set<NotificationReason> = alertReasonsValue
+        override suspend fun setAlertReasons(reasons: Set<NotificationReason>) {
+            alertReasonsValue = reasons
+        }
+    }
+
+    private class FakeSyncRepository(
+        var notifications: List<NotificationItem> = emptyList(),
+    ) : LitHubRepository by unimplementedRepo {
+        var replayCalls = 0
+        var backgroundSyncCalls = 0
+
+        override suspend fun replayPendingActions(): Result<Int> {
+            replayCalls++
+            return Result.success(0)
+        }
+
+        override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> {
+            backgroundSyncCalls++
+            return Result.success(notifications)
+        }
+
+        private companion object {
+            val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+            } as LitHubRepository
+        }
+    }
+
+    private class FakeTokenRefresher : TokenRefresher {
+        override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult =
+            TokenRefreshResult.NoRefreshToken
+
+        override suspend fun refreshIfExpiringSoon(): TokenRefreshResult =
+            TokenRefreshResult.NoRefreshToken
+    }
+
+    private fun notification(
+        id: String,
+        reason: NotificationReason,
+        updatedAtEpochMs: Long,
+        isUnread: Boolean = true,
+        isDone: Boolean = false,
+    ): NotificationItem = NotificationItem(
+        id = id,
+        repoFullName = "octocat/lithub",
+        title = "Notification $id",
+        subjectType = "PullRequest",
+        subjectNumber = 42,
+        reason = reason,
+        updatedAtRelative = "5m ago",
+        authorLogin = "octocat",
+        isUnread = isUnread,
+        isDone = isDone,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    private fun utcMs(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+        LocalDateTime.of(year, month, day, hour, minute).toInstant(ZoneOffset.UTC).toEpochMilli()
     @Test
     fun `isHighPriorityReason includes urgent reasons and excludes passive and fallback reasons`() {
         assertTrue(LitHubSyncWorker.isHighPriorityReason(NotificationReason.MENTION))
@@ -154,7 +273,10 @@ class LitHubSyncWorkerTest {
                 ),
             )
         assertEquals("https://github.com/xihale/lithub/discussions/7", discussionUri)
-        assertNull(GitHubDeepLinkParser.parse(discussionUri))
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "xihale", repo = "lithub", discussionNumber = 7),
+            GitHubDeepLinkParser.parse(discussionUri),
+        )
 
         val securityUri =
             LitHubSyncWorker.deepLinkUriFor(
@@ -189,5 +311,200 @@ class LitHubSyncWorkerTest {
                 notification(subjectType = "Issue", repoFullName = "invalid", subjectNumber = 1),
             )
         assertEquals("lithub://tab/inbox", invalidRepoUri)
+    }
+
+    @Test
+    fun `off-hours sync suppresses alerts, holds lastNotifiedTimestampMs, updates widgets, and delivers catch-up digest when working hours resume`() =
+        runBlocking {
+            // Friday 17:30 UTC was the last active sync watermark
+            val fridayWatermark = utcMs(2026, 6, 5, 17, 30)
+            val prefs = FakeUserPreferencesStore(
+                lastNotifiedMsValue = fridayWatermark,
+                workingHoursValue = WorkingHoursConfig(
+                    enabled = true,
+                    activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
+                    startMinuteOfDay = 9 * 60,
+                    endMinuteOfDay = 18 * 60,
+                    deferredDigestEnabled = true,
+                    securityAlertsBypassWorkingHours = false,
+                ),
+            )
+
+            // Sunday 14:00 UTC: two new alerts arrive off-hours
+            val sundaySyncTime = utcMs(2026, 6, 7, 14, 0)
+            val mentionUnread = notification(
+                id = "1",
+                reason = NotificationReason.MENTION,
+                updatedAtEpochMs = utcMs(2026, 6, 7, 13, 0),
+            )
+            val reviewReadBeforeMonday = notification(
+                id = "2",
+                reason = NotificationReason.REVIEW_REQUESTED,
+                updatedAtEpochMs = utcMs(2026, 6, 7, 13, 30),
+            )
+
+            val repo = FakeSyncRepository(notifications = listOf(mentionUnread, reviewReadBeforeMonday))
+            val postedBatches = mutableListOf<List<NotificationItem>>()
+            var widgetUpdates = 0
+
+            LitHubSyncWorker.executeSync(
+                repository = repo,
+                preferences = prefs,
+                tokenRefresher = FakeTokenRefresher(),
+                nowMs = sundaySyncTime,
+                zoneId = ZoneOffset.UTC,
+                onPostNotifications = { postedBatches.add(it) },
+                onUpdateWidgets = { widgetUpdates++ },
+            )
+
+            // Off-hours: sync, replay, and widgets still run, but zero alerts post and watermark is held
+            assertEquals(1, repo.replayCalls)
+            assertEquals(1, repo.backgroundSyncCalls)
+            assertEquals(1, widgetUpdates)
+            assertTrue(postedBatches.isEmpty())
+            assertEquals(fridayWatermark, prefs.getLastNotifiedTimestampMs())
+
+            // User reads thread #2 on Sunday evening before Monday working hours resume
+            repo.notifications = listOf(
+                mentionUnread,
+                reviewReadBeforeMonday.copy(isUnread = false),
+                notification(
+                    id = "3",
+                    reason = NotificationReason.ASSIGN,
+                    updatedAtEpochMs = utcMs(2026, 6, 8, 8, 30),
+                ),
+            )
+
+            // Monday 09:05 UTC: working hours resume -> grouped digest posts only still-unread matching items
+            val mondayMorning = utcMs(2026, 6, 8, 9, 5)
+            LitHubSyncWorker.executeSync(
+                repository = repo,
+                preferences = prefs,
+                tokenRefresher = FakeTokenRefresher(),
+                nowMs = mondayMorning,
+                zoneId = ZoneOffset.UTC,
+                onPostNotifications = { postedBatches.add(it) },
+                onUpdateWidgets = { widgetUpdates++ },
+            )
+
+            assertEquals(1, postedBatches.size)
+            assertEquals(listOf("1", "3"), postedBatches.single().map { it.id })
+            assertEquals(mondayMorning, prefs.getLastNotifiedTimestampMs())
+            assertEquals(2, widgetUpdates)
+        }
+
+    @Test
+    fun `off-hours sync advances watermark when deferred digest is disabled`() = runBlocking {
+        val fridayWatermark = utcMs(2026, 6, 5, 17, 30)
+        val prefs = FakeUserPreferencesStore(
+            lastNotifiedMsValue = fridayWatermark,
+            workingHoursValue = WorkingHoursConfig(
+                enabled = true,
+                activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+                deferredDigestEnabled = false,
+            ),
+        )
+
+        val sundaySyncTime = utcMs(2026, 6, 7, 14, 0)
+        val repo = FakeSyncRepository(
+            notifications = listOf(
+                notification("1", NotificationReason.MENTION, utcMs(2026, 6, 7, 13, 0)),
+            ),
+        )
+        val postedBatches = mutableListOf<List<NotificationItem>>()
+
+        LitHubSyncWorker.executeSync(
+            repository = repo,
+            preferences = prefs,
+            tokenRefresher = FakeTokenRefresher(),
+            nowMs = sundaySyncTime,
+            zoneId = ZoneOffset.UTC,
+            onPostNotifications = { postedBatches.add(it) },
+            onUpdateWidgets = {},
+        )
+
+        assertTrue(postedBatches.isEmpty())
+        assertEquals(sundaySyncTime, prefs.getLastNotifiedTimestampMs())
+
+        // Monday morning: Sunday's item is older than Sunday's watermark so no digest is posted
+        LitHubSyncWorker.executeSync(
+            repository = repo,
+            preferences = prefs,
+            tokenRefresher = FakeTokenRefresher(),
+            nowMs = utcMs(2026, 6, 8, 9, 5),
+            zoneId = ZoneOffset.UTC,
+            onPostNotifications = { postedBatches.add(it) },
+            onUpdateWidgets = {},
+        )
+        assertTrue(postedBatches.isEmpty())
+    }
+
+    @Test
+    fun `security alert bypass posts only security alerts off-hours when enabled`() = runBlocking {
+        val prefs = FakeUserPreferencesStore(
+            lastNotifiedMsValue = utcMs(2026, 6, 7, 10, 0),
+            workingHoursValue = WorkingHoursConfig(
+                enabled = true,
+                activeDays = setOf(DayOfWeek.MONDAY),
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+                deferredDigestEnabled = true,
+                securityAlertsBypassWorkingHours = true,
+            ),
+        )
+
+        val repo = FakeSyncRepository(
+            notifications = listOf(
+                notification("mention-1", NotificationReason.MENTION, utcMs(2026, 6, 7, 12, 0)),
+                notification("sec-1", NotificationReason.SECURITY_ALERT, utcMs(2026, 6, 7, 12, 5)),
+            ),
+        )
+        val postedBatches = mutableListOf<List<NotificationItem>>()
+
+        LitHubSyncWorker.executeSync(
+            repository = repo,
+            preferences = prefs,
+            tokenRefresher = FakeTokenRefresher(),
+            nowMs = utcMs(2026, 6, 7, 13, 0),
+            zoneId = ZoneOffset.UTC,
+            onPostNotifications = { postedBatches.add(it) },
+            onUpdateWidgets = {},
+        )
+
+        assertEquals(1, postedBatches.size)
+        assertEquals(listOf("sec-1"), postedBatches.single().map { it.id })
+    }
+
+    @Test
+    fun `worker filters notifications using persisted user alert reasons instead of hardcoded defaults`() = runBlocking {
+        val prefs = FakeUserPreferencesStore(
+            lastNotifiedMsValue = utcMs(2026, 6, 8, 9, 0),
+            alertReasonsValue = setOf(NotificationReason.REVIEW_REQUESTED, NotificationReason.COMMENT),
+        )
+
+        val repo = FakeSyncRepository(
+            notifications = listOf(
+                notification("review", NotificationReason.REVIEW_REQUESTED, utcMs(2026, 6, 8, 10, 0)),
+                notification("comment", NotificationReason.COMMENT, utcMs(2026, 6, 8, 10, 5)),
+                notification("team", NotificationReason.TEAM_MENTION, utcMs(2026, 6, 8, 10, 10)),
+                notification("assign", NotificationReason.ASSIGN, utcMs(2026, 6, 8, 10, 15)),
+            ),
+        )
+        val postedBatches = mutableListOf<List<NotificationItem>>()
+
+        LitHubSyncWorker.executeSync(
+            repository = repo,
+            preferences = prefs,
+            tokenRefresher = FakeTokenRefresher(),
+            nowMs = utcMs(2026, 6, 8, 10, 30),
+            zoneId = ZoneOffset.UTC,
+            onPostNotifications = { postedBatches.add(it) },
+            onUpdateWidgets = {},
+        )
+
+        assertEquals(1, postedBatches.size)
+        assertEquals(listOf("review", "comment"), postedBatches.single().map { it.id })
     }
 }
