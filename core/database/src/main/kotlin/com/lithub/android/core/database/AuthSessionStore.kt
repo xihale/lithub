@@ -2,7 +2,9 @@ package com.lithub.android.core.database
 
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -372,6 +374,8 @@ data class ProfilePrefsSnapshot(
     val dnsAutoRefreshEnabled: Boolean = true,
     val dnsAutoRefreshIntervalMinutes: Int =
         com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+    val workingHours: WorkingHoursConfig = WorkingHoursConfig.Default,
+    val alertReasons: Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
 )
 
 sealed interface TokenReadResult {
@@ -728,6 +732,20 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setZenImmersiveReading(enabled: Boolean) {}
 
     suspend fun setZenFocusFiltering(enabled: Boolean) {}
+
+    fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> =
+        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.Default)
+
+    suspend fun getWorkingHoursConfig(): WorkingHoursConfig = WorkingHoursConfig.Default
+
+    suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {}
+
+    fun observeAlertReasons(): Flow<Set<NotificationReason>> =
+        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.DEFAULT_ALERT_REASONS)
+
+    suspend fun getAlertReasons(): Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS
+
+    suspend fun setAlertReasons(reasons: Set<NotificationReason>) {}
 }
 
 data class MaintainedReposCacheEntry(

@@ -5,24 +5,30 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -59,10 +65,14 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsHostSnapshot
 import com.lithub.android.core.model.DnsNodeGroup
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.onboarding.OnboardingPermissionHelper
 import com.lithub.android.profile.signOutConfirmationContent
+import com.lithub.android.worker.LitHubSyncWorker
+import java.time.DayOfWeek
 
 @Composable
 fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
@@ -653,6 +663,8 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
         }
     }
 
+    var editingTimeTarget by rememberSaveable { mutableStateOf<String?>(null) }
+
     SettingsSubScreenScaffold(
         title = stringResource(SettingsCategory.SYNC_STORAGE.titleRes),
         onBack = onBack,
@@ -772,6 +784,154 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                             },
                         )
                     }
+                }
+            }
+        }
+
+        item(key = "sync-working-hours") {
+            val workingHours = state.workingHours
+            val startText = WorkingHoursConfig.formatMinuteOfDay(workingHours.startMinuteOfDay)
+            val endText = WorkingHoursConfig.formatMinuteOfDay(workingHours.endMinuteOfDay)
+            val workingHoursSubtitle = if (workingHours.enabled) {
+                if (workingHours.activeDays.isEmpty()) {
+                    stringResource(R.string.settings_working_hours_days_empty)
+                } else {
+                    "${formatActiveDaysSummary(workingHours.activeDays)} · $startText–$endText"
+                }
+            } else {
+                stringResource(R.string.settings_working_hours_desc)
+            }
+
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_working_hours))
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Schedule,
+                    title = stringResource(R.string.settings_working_hours_title),
+                    subtitle = workingHoursSubtitle,
+                    checked = workingHours.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleWorkingHoursEnabled(checked)
+                    },
+                )
+                AnimatedVisibility(
+                    visible = workingHours.enabled,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_working_hours_days_label),
+                                style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                                color = extended.textTertiary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                WorkingHoursConfig.ORDERED_DAYS.forEach { day ->
+                                    val selected = day in workingHours.activeDays
+                                    WorkingHoursDayChip(
+                                        label = dayOfWeekShortLabel(day),
+                                        selected = selected,
+                                        onClick = {
+                                            if (selected) haptics.toggleOff() else haptics.toggleOn()
+                                            callbacks.onToggleWorkingHoursDay(day)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            if (workingHours.activeDays.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.settings_working_hours_days_empty),
+                                    style = LitHubMetaTextStyle,
+                                    color = extended.textTertiary,
+                                )
+                            }
+                        }
+
+                        SettingsActionRow(
+                            icon = LitHubIcons.Schedule,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_working_hours_start_title),
+                            onClick = { editingTimeTarget = "start" },
+                            trailing = {
+                                Text(
+                                    text = startText,
+                                    style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                        )
+
+                        SettingsActionRow(
+                            icon = LitHubIcons.Schedule,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_working_hours_end_title),
+                            onClick = { editingTimeTarget = "end" },
+                            trailing = {
+                                Text(
+                                    text = endText,
+                                    style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                        )
+
+                        SettingsToggleRow(
+                            icon = LitHubIcons.Inbox,
+                            title = stringResource(R.string.settings_working_hours_deferred_digest_title),
+                            subtitle = stringResource(R.string.settings_working_hours_deferred_digest_desc),
+                            checked = workingHours.deferredDigestEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) haptics.toggleOn() else haptics.toggleOff()
+                                callbacks.onToggleDeferredDigest(checked)
+                            },
+                        )
+
+                        SettingsToggleRow(
+                            icon = LitHubIcons.NotificationsNone,
+                            title = stringResource(R.string.settings_working_hours_security_bypass_title),
+                            subtitle = stringResource(R.string.settings_working_hours_security_bypass_desc),
+                            checked = workingHours.securityAlertsBypassWorkingHours,
+                            onCheckedChange = { checked ->
+                                if (checked) haptics.toggleOn() else haptics.toggleOff()
+                                callbacks.onToggleSecurityAlertsBypassWorkingHours(checked)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "sync-alert-reasons") {
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_alert_reasons))
+            SettingsGroupCard {
+                Text(
+                    text = stringResource(R.string.settings_alert_reasons_helper),
+                    style = LitHubMetaTextStyle,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+                WorkingHoursConfig.CONFIGURABLE_ALERT_REASONS.forEach { reason ->
+                    val checked = reason in state.alertReasons
+                    SettingsToggleRow(
+                        icon = if (checked) LitHubIcons.NotificationsNone else LitHubIcons.NotificationsOff,
+                        title = LitHubSyncWorker.reasonLabel(reason),
+                        subtitle = alertReasonDescription(reason),
+                        checked = checked,
+                        onCheckedChange = { isEnabled ->
+                            if (isEnabled) haptics.toggleOn() else haptics.toggleOff()
+                            callbacks.onToggleAlertReason(reason, isEnabled)
+                        },
+                    )
                 }
             }
         }
@@ -923,6 +1083,162 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
             }
         }
     }
+
+    if (editingTimeTarget != null) {
+        val isStart = editingTimeTarget == "start"
+        val initialMinute = if (isStart) {
+            state.workingHours.startMinuteOfDay
+        } else {
+            state.workingHours.endMinuteOfDay
+        }
+        WorkingHoursTimePickerDialog(
+            title = stringResource(
+                if (isStart) R.string.settings_working_hours_pick_start else R.string.settings_working_hours_pick_end,
+            ),
+            initialMinuteOfDay = initialMinute,
+            onDismiss = { editingTimeTarget = null },
+            onConfirm = { minuteOfDay ->
+                if (isStart) {
+                    callbacks.onSelectWorkingHoursStartMinute(minuteOfDay)
+                } else {
+                    callbacks.onSelectWorkingHoursEndMinute(minuteOfDay)
+                }
+                editingTimeTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun WorkingHoursDayChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        extended.textTertiary
+    }
+    val borderColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    } else {
+        extended.cardBorder
+    }
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clickable(role = Role.Checkbox, onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = label,
+                style = LitHubMetaTextStyle.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkingHoursTimePickerDialog(
+    title: String,
+    initialMinuteOfDay: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val clamped = initialMinuteOfDay.coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY)
+    val pickerState = rememberTimePickerState(
+        initialHour = clamped / WorkingHoursConfig.MINUTES_PER_HOUR,
+        initialMinute = clamped % WorkingHoursConfig.MINUTES_PER_HOUR,
+        is24Hour = true,
+    )
+
+    LitHubAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                TimePicker(state = pickerState)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val selectedMinute =
+                        pickerState.hour * WorkingHoursConfig.MINUTES_PER_HOUR + pickerState.minute
+                    onConfirm(selectedMinute)
+                },
+            ) {
+                Text(text = stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+        },
+    )
+}
+
+private fun dayOfWeekShortLabel(day: DayOfWeek): String = when (day) {
+    DayOfWeek.MONDAY -> "Mon"
+    DayOfWeek.TUESDAY -> "Tue"
+    DayOfWeek.WEDNESDAY -> "Wed"
+    DayOfWeek.THURSDAY -> "Thu"
+    DayOfWeek.FRIDAY -> "Fri"
+    DayOfWeek.SATURDAY -> "Sat"
+    DayOfWeek.SUNDAY -> "Sun"
+}
+
+private fun formatActiveDaysSummary(days: Set<DayOfWeek>): String = when {
+    days == WorkingHoursConfig.DEFAULT_ACTIVE_DAYS -> "Mon–Fri"
+    days.size == WorkingHoursConfig.ORDERED_DAYS.size -> "Every day"
+    else -> WorkingHoursConfig.ORDERED_DAYS.filter { it in days }.joinToString(", ") { dayOfWeekShortLabel(it) }
+}
+
+private fun alertReasonDescription(reason: NotificationReason): String = when (reason) {
+    NotificationReason.REVIEW_REQUESTED -> "Pull requests awaiting your review"
+    NotificationReason.MENTION -> "Direct @mentions in issues, PRs, or comments"
+    NotificationReason.TEAM_MENTION -> "Mentions of teams you belong to"
+    NotificationReason.ASSIGN -> "Issues or pull requests assigned to you"
+    NotificationReason.APPROVAL_REQUESTED -> "Deployment or workflow approval requests"
+    NotificationReason.SECURITY_ALERT -> "Dependabot and repository security advisories"
+    NotificationReason.COMMENT -> "New comments on threads you participate in"
+    NotificationReason.AUTHOR -> "Activity on issues or PRs you created"
+    NotificationReason.CI_ACTIVITY -> "Workflow and CI status updates"
+    NotificationReason.STATE_CHANGE -> "Opened, closed, or merged thread updates"
+    NotificationReason.INVITATION -> "Repository and organization invitations"
+    NotificationReason.SUBSCRIBED -> "Updates on watched repositories and threads"
+    NotificationReason.MANUAL -> "Threads you subscribed to manually"
+    NotificationReason.OTHER -> "Other GitHub notification events"
 }
 
 @Composable

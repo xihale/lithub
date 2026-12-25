@@ -18,7 +18,9 @@ import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
@@ -47,6 +49,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.time.DayOfWeek
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -177,6 +180,13 @@ class UserPreferencesDataStore internal constructor(
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
         val BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("background_sync_interval_minutes")
         val LAST_NOTIFIED_TIMESTAMP_MS = longPreferencesKey("last_notified_timestamp_ms")
+        val WORKING_HOURS_ENABLED = booleanPreferencesKey("working_hours_enabled")
+        val WORKING_HOURS_ACTIVE_DAYS = stringSetPreferencesKey("working_hours_active_days")
+        val WORKING_HOURS_START_MINUTE = intPreferencesKey("working_hours_start_minute")
+        val WORKING_HOURS_END_MINUTE = intPreferencesKey("working_hours_end_minute")
+        val WORKING_HOURS_DEFERRED_DIGEST = booleanPreferencesKey("working_hours_deferred_digest")
+        val WORKING_HOURS_SECURITY_BYPASS = booleanPreferencesKey("working_hours_security_bypass")
+        val NOTIFICATION_ALERT_REASONS = stringSetPreferencesKey("notification_alert_reasons")
         val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
         val BIOMETRIC_LOCK_TIMEOUT_SECONDS = intPreferencesKey("biometric_lock_timeout_seconds")
         val PRIVACY_SCREEN_ENABLED = booleanPreferencesKey("privacy_screen_enabled")
@@ -839,6 +849,69 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
+    val workingHoursConfig: Flow<WorkingHoursConfig> = dataStore.data.map { prefs ->
+        extractWorkingHoursConfig(prefs)
+    }.distinctUntilChanged()
+
+    override fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> = workingHoursConfig
+
+    override suspend fun getWorkingHoursConfig(): WorkingHoursConfig = workingHoursConfig.first()
+
+    override suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {
+        val normalized = config.normalized()
+        dataStore.edit { prefs ->
+            prefs[Keys.WORKING_HOURS_ENABLED] = normalized.enabled
+            prefs[Keys.WORKING_HOURS_ACTIVE_DAYS] = normalized.activeDays.map { it.name }.toSet()
+            prefs[Keys.WORKING_HOURS_START_MINUTE] = normalized.startMinuteOfDay
+            prefs[Keys.WORKING_HOURS_END_MINUTE] = normalized.endMinuteOfDay
+            prefs[Keys.WORKING_HOURS_DEFERRED_DIGEST] = normalized.deferredDigestEnabled
+            prefs[Keys.WORKING_HOURS_SECURITY_BYPASS] = normalized.securityAlertsBypassWorkingHours
+        }
+    }
+
+    val alertReasons: Flow<Set<NotificationReason>> = dataStore.data.map { prefs ->
+        extractAlertReasons(prefs)
+    }.distinctUntilChanged()
+
+    override fun observeAlertReasons(): Flow<Set<NotificationReason>> = alertReasons
+
+    override suspend fun getAlertReasons(): Set<NotificationReason> = alertReasons.first()
+
+    override suspend fun setAlertReasons(reasons: Set<NotificationReason>) {
+        dataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATION_ALERT_REASONS] = reasons.map { it.name }.toSet()
+        }
+    }
+
+    private fun extractWorkingHoursConfig(prefs: Preferences): WorkingHoursConfig {
+        val rawDays = prefs[Keys.WORKING_HOURS_ACTIVE_DAYS]
+        val activeDays = if (rawDays == null) {
+            WorkingHoursConfig.DEFAULT_ACTIVE_DAYS
+        } else {
+            rawDays.mapNotNull { token ->
+                runCatching { DayOfWeek.valueOf(token.trim().uppercase()) }.getOrNull()
+            }.toSet()
+        }
+        return WorkingHoursConfig(
+            enabled = prefs[Keys.WORKING_HOURS_ENABLED] ?: false,
+            activeDays = activeDays,
+            startMinuteOfDay = (prefs[Keys.WORKING_HOURS_START_MINUTE] ?: WorkingHoursConfig.DEFAULT_START_MINUTE)
+                .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+            endMinuteOfDay = (prefs[Keys.WORKING_HOURS_END_MINUTE] ?: WorkingHoursConfig.DEFAULT_END_MINUTE)
+                .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+            deferredDigestEnabled = prefs[Keys.WORKING_HOURS_DEFERRED_DIGEST] ?: true,
+            securityAlertsBypassWorkingHours = prefs[Keys.WORKING_HOURS_SECURITY_BYPASS] ?: false,
+        )
+    }
+
+    private fun extractAlertReasons(prefs: Preferences): Set<NotificationReason> {
+        val rawReasons = prefs[Keys.NOTIFICATION_ALERT_REASONS]
+            ?: return WorkingHoursConfig.DEFAULT_ALERT_REASONS
+        return rawReasons.mapNotNull { token ->
+            runCatching { NotificationReason.valueOf(token.trim().uppercase()) }.getOrNull()
+        }.toSet()
+    }
+
     override val biometricLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false
     }.distinctUntilChanged()
@@ -1450,6 +1523,8 @@ class UserPreferencesDataStore internal constructor(
                 dnsOnlyMode = dnsOnly,
                 dnsAutoRefreshEnabled = dnsAutoEnabled,
                 dnsAutoRefreshIntervalMinutes = dnsAutoInterval,
+                workingHours = extractWorkingHoursConfig(prefs),
+                alertReasons = extractAlertReasons(prefs),
             )
         }
         .distinctUntilChanged()
