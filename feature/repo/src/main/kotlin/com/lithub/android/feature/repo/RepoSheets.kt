@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -1165,7 +1166,6 @@ internal fun RepoIssuesScreen(
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingIssue,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1176,7 +1176,6 @@ internal fun RepoIssuesScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_issue" },
@@ -1475,74 +1474,40 @@ private fun NewIssueComposerContent(
         bodyFocusRequester.requestFocus()
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Issue",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { onSubmit(title.trim(), bodyValue.text) },
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = "Create",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
+    val hasUnsavedChanges = title.isNotBlank() || bodyValue.text.isNotBlank()
+
+    LitHubComposerScaffold(
+        title = "New Issue",
+        subtitle = repoFullName,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
+        showTopDivider = true,
+        actions = {
+            TextButton(
+                onClick = { onSubmit(title.trim(), bodyValue.text) },
+                enabled = canSubmit,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        text = "Create",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (canSubmit) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -1730,7 +1695,6 @@ internal fun RepoPullRequestsScreen(
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingPr,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1741,7 +1705,6 @@ internal fun RepoPullRequestsScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_pr" },
@@ -1877,50 +1840,18 @@ private fun CreatePullRequestSheetContent(
         !sameBranchError &&
         !isSubmitting
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.repo_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Pull Request",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
-            }
-        },
+    val hasUnsavedChanges = title.isNotBlank() ||
+        body.isNotBlank() ||
+        isDraft ||
+        baseBranch != defaultBranch ||
+        hasUserPickedHead
+
+    LitHubComposerScaffold(
+        title = "New Pull Request",
+        subtitle = repoFullName,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -3234,47 +3165,18 @@ private fun ReleaseComposerSheet(
     var isDraft by remember(editingRelease) { mutableStateOf(editingRelease?.isDraft ?: false) }
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
+    val hasUnsavedChanges = tagName != editingRelease?.tagName.orEmpty() ||
+        releaseName != editingRelease?.name.orEmpty() ||
+        releaseBody != editingRelease?.body.orEmpty() ||
+        isDraft != (editingRelease?.isDraft ?: false) ||
+        isPrerelease != (editingRelease?.isPrerelease ?: false)
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = { if (!isSaving) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isSaving) onDismiss() },
-                                enabled = !isSaving,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = if (isEditing) "Edit release" else "New release",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
+    LitHubComposerScaffold(
+        title = if (isEditing) "Edit release" else "New release",
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSaving,
+        onDismiss = onDismiss,
+    ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -3419,7 +3321,6 @@ private fun ReleaseComposerSheet(
                 }
             }
         }
-    }
 }
 
 // --- 8. Contributors & Stargazers People Sheet ---

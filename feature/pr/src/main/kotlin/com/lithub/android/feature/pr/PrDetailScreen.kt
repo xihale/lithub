@@ -120,6 +120,8 @@ import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -235,6 +237,13 @@ fun PrDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = hasCommentDraft,
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = onBack,
+        interceptSystemBack = !explicitImmersiveActive,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
@@ -293,7 +302,7 @@ fun PrDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestExit,
                     onRepoClick = {
                         val parts = effectiveRepo.split("/")
                         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
@@ -846,6 +855,13 @@ fun PrDetailScreen(
             pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
             isDiscarding = uiState.isDiscardingReview,
+        )
+    }
+
+    if (uiState.showReviewDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = viewModel::keepEditingReview,
+            onDiscard = viewModel::confirmDiscardReviewSheet,
         )
     }
 

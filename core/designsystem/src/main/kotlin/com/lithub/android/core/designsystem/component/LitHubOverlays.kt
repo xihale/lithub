@@ -489,6 +489,16 @@ fun LitHubModalBottomSheet(
                     currentSheetState.hide()
                 } finally {
                     currentOnDismissRequest()
+                    if (currentSheetState.isVisible) {
+                        isDismissing = false
+                        dragOffsetY.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                    }
                 }
             }
         } else if (dragOffsetY.value > 0f) {
@@ -557,6 +567,16 @@ fun LitHubModalBottomSheet(
                             currentSheetState.hide()
                         } finally {
                             currentOnDismissRequest()
+                            if (currentSheetState.isVisible) {
+                                isDismissing = false
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
                         }
                     }
                     return available
