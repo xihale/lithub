@@ -374,105 +374,148 @@ class UnsavedChangesGuardViewModelTest {
     }
 
     @Test
-    fun prDetail_editPrSheet_gatesPermissionGuardsDirtyAndPersistsViaUpdatePullRequest() {
+    fun diffReview_reviewSummaryDraft_updatesHasUnsavedDraftAndGuardsDismissReviewSheet() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val readOnlyPr = PullRequestDetail(
-            id = "pr-readonly",
+        val submitReviewGate = CompletableDeferred<Result<Unit>>()
+        val repo = FakePrRepository(
+            diffFiles = sampleDiffFiles(),
+            submitReviewDeferred = submitReviewGate,
+        )
+        val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
+        try {
+            vm.bind("octocat/hello", 42)
+
+            // Clean review sheet closes immediately
+            vm.openReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.hasUnsavedDraft.value)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showDiscardDialog)
+
+            // Dirty review summary flips hasUnsavedDraft and guards dismissReviewSheet
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Looks solid overall")
+            assertTrue(vm.hasUnsavedDraft.value)
+
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertTrue(vm.uiState.value.showDiscardDialog)
+
+            // Keep editing preserves summary and keeps sheet open
+            vm.cancelDiscardDialog()
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("Looks solid overall", vm.reviewSummaryDraft.value)
+
+            // Confirm discard clears summary and closes sheet
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertEquals("", vm.reviewSummaryDraft.value)
+            assertFalse(vm.hasUnsavedDraft.value)
+
+            // Submitting review locks dismissal and clears draft on success
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Ship it")
+            vm.submitReview()
+            assertTrue(vm.uiState.value.isSubmittingReview)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+
+            submitReviewGate.complete(Result.success(Unit))
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.hasUnsavedDraft.value)
+        } finally {
+            dirtyCollector.cancel()
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetail_reviewSummaryDraft_guardsDismissReviewSheetAndSubmitLock() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val submitReviewGate = CompletableDeferred<Result<Unit>>()
+        val pr = PullRequestDetail(
+            id = "pr-42",
             repoFullName = "octocat/hello",
-            number = 10,
-            title = "Read-only PR",
-            body = "Read-only body",
-            authorLogin = "bob",
+            number = 42,
+            title = "Guard drafts",
+            body = "PR body",
+            authorLogin = "alice",
             state = PrState.OPEN,
             sourceBranch = "feat",
             targetBranch = "main",
-            createdAtRelative = "1h ago",
-            additions = 1,
-            deletions = 0,
+            createdAtRelative = "5m ago",
+            additions = 10,
+            deletions = 2,
             changedFilesCount = 1,
+            viewerCanReview = true,
             checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-            viewerCanClose = false,
-            viewerCanWrite = false,
-            viewerCanMerge = false,
-            isViewerAuthor = false,
         )
-        val readOnlyRepo = FakePrRepository(prDetail = readOnlyPr)
-        val readOnlyVm = PrDetailViewModel(readOnlyRepo, FakeAuthRepository("alice"), scope, Dispatchers.Unconfined)
-        val readOnlyCollector = scope.launch { readOnlyVm.uiState.collect {} }
-
-        val editablePr = readOnlyPr.copy(
-            id = "pr-editable",
-            number = 11,
-            title = "Original PR title",
-            body = "Original PR body",
-            authorLogin = "alice",
-            isViewerAuthor = true,
-            viewerCanClose = true,
+        val repo = FakePrRepository(
+            prDetail = pr,
+            submitReviewDeferred = submitReviewGate,
         )
-        val updatePrGate = CompletableDeferred<Result<PullRequestDetail>>()
-        val editableRepo = FakePrRepository(prDetail = editablePr, updatePullRequestDeferred = updatePrGate)
-        val vm = PrDetailViewModel(editableRepo, FakeAuthRepository("alice"), scope, Dispatchers.Unconfined)
+        val vm = PrDetailViewModel(
+            repository = repo,
+            authRepository = FakeAuthRepository("alice"),
+            externalScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
-            // Unauthorized user cannot open edit sheet
-            readOnlyVm.bind("octocat/hello", 10)
-            assertFalse(readOnlyVm.uiState.value.canEdit)
-            readOnlyVm.openEditSheet()
-            assertFalse(readOnlyVm.uiState.value.isEditSheetOpen)
+            vm.bind("octocat/hello", 42)
 
-            // Authorized user can open edit sheet prefilled with title and body
-            vm.bind("octocat/hello", 11)
-            assertTrue(vm.uiState.value.canEdit)
-            vm.openEditSheet()
-            assertTrue(vm.uiState.value.isEditSheetOpen)
-            assertEquals("Original PR title", vm.uiState.value.editTitleDraft)
-            assertEquals("Original PR body", vm.uiState.value.editBodyDraft)
-            assertFalse(vm.uiState.value.hasUnsavedPrEdit)
+            // Clean review sheet dismisses immediately
+            vm.openReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
 
-            // Clean dismiss closes immediately without dialog
-            vm.requestDismissEditSheet()
-            assertFalse(vm.uiState.value.isEditSheetOpen)
-            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
+            // Dirty review summary prompts before closing
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Please add a unit test")
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertTrue(vm.uiState.value.showReviewDiscardDialog)
 
-            // Dirty edit shows discard confirmation dialog
-            vm.openEditSheet()
-            vm.updateEditTitle("Updated PR title")
-            vm.updateEditBody("Updated PR body")
-            assertTrue(vm.uiState.value.hasUnsavedPrEdit)
+            // Keep editing preserves draft
+            vm.keepEditingReview()
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("Please add a unit test", vm.reviewSummaryDraft.value)
 
-            vm.requestDismissEditSheet()
-            assertTrue(vm.uiState.value.showEditPrDiscardDialog)
-            assertTrue(vm.uiState.value.isEditSheetOpen)
+            // Confirm discard clears draft and closes sheet
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.showReviewDiscardDialog)
+            vm.confirmDiscardReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertEquals("", vm.reviewSummaryDraft.value)
 
-            vm.keepEditingPr()
-            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
-            assertEquals("Updated PR title", vm.uiState.value.editTitleDraft)
+            // Submitting review locks dismissal
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Approved")
+            vm.submitReview()
+            assertTrue(vm.uiState.value.isSubmittingReview)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
 
-            vm.dismissEditSheet()
-            assertFalse(vm.uiState.value.isEditSheetOpen)
-            assertFalse(vm.uiState.value.hasUnsavedPrEdit)
-
-            // Save calls updatePullRequest, blocks dismiss while in-flight, and updates PR header on success
-            vm.openEditSheet()
-            vm.updateEditTitle("Final PR title")
-            vm.updateEditBody("Final PR body")
-            vm.savePrEdit()
-            assertTrue(vm.uiState.value.isSavingEdit)
-            vm.requestDismissEditSheet()
-            assertFalse(vm.uiState.value.showEditPrDiscardDialog)
-
-            updatePrGate.complete(
-                Result.success(
-                    editablePr.copy(title = "Final PR title", body = "Final PR body"),
-                ),
-            )
-            assertFalse(vm.uiState.value.isSavingEdit)
-            assertFalse(vm.uiState.value.isEditSheetOpen)
-            assertEquals("Final PR title", vm.uiState.value.pr?.title)
-            assertEquals("Final PR body", vm.uiState.value.pr?.body)
-            assertEquals("Final PR title" to "Final PR body", editableRepo.lastUpdatedPrTitleAndBody)
+            submitReviewGate.complete(Result.success(Unit))
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
         } finally {
-            readOnlyCollector.cancel()
             collector.cancel()
             scope.cancel()
         }
@@ -508,10 +551,9 @@ class UnsavedChangesGuardViewModelTest {
         private val createThreadDeferred: CompletableDeferred<Result<PrReviewThread>>? = null,
         private val replyThreadDeferred: CompletableDeferred<Result<PrReviewThreadComment>>? = null,
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
-        private val updatePullRequestDeferred: CompletableDeferred<Result<PullRequestDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
+        private val submitReviewDeferred: CompletableDeferred<Result<Unit>>? = null,
     ) : LitHubRepository by unimplementedRepo {
-        var lastUpdatedPrTitleAndBody: Pair<String?, String?>? = null
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(diffFiles)
 
         override suspend fun getPullRequestFilesPaged(
@@ -594,28 +636,18 @@ class UnsavedChangesGuardViewModelTest {
 
         override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
 
-        override suspend fun updatePullRequest(
-            repoFullName: String,
-            prNumber: Int,
-            title: String?,
-            body: String?,
-            state: String?,
-        ): Result<PullRequestDetail> {
-            lastUpdatedPrTitleAndBody = title to body
-            return updatePullRequestDeferred?.await()
-                ?: Result.success(
-                    requireNotNull(prDetail).copy(
-                        title = title ?: prDetail.title,
-                        body = body ?: prDetail.body,
-                    ),
-                )
-        }
-
         override suspend fun getPullRequestReviews(
             owner: String,
             repo: String,
             number: Int,
         ): Result<List<PrReviewSummary>> = Result.success(emptyList())
+
+        override suspend fun submitPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            event: String,
+            body: String,
+        ): Result<Unit> = submitReviewDeferred?.await() ?: Result.success(Unit)
     }
 
     companion object {

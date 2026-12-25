@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,7 @@ import com.lithub.android.widget.StreakWidgetPreviewCard
 import com.lithub.android.widget.SummaryWidgetPreviewCard
 import com.lithub.android.widget.TrackedItemsPreviewCard
 import com.lithub.android.widget.TrackedItemsWidgetReceiver
+import com.lithub.android.widget.WidgetRefreshResult
 import kotlinx.coroutines.launch
 
 /**
@@ -226,13 +228,30 @@ private fun requestPinLitHubWidget(context: Context, receiverClass: Class<*>): B
     }
 }.getOrDefault(false)
 
+internal fun resolveWidgetRefreshFeedback(
+    result: WidgetRefreshResult,
+    allRefreshedMessage: String,
+    partialFailureFormatter: (succeeded: Int, failed: Int) -> String,
+    totalFailureMessage: String,
+): String = when {
+    result.isFullSuccess -> allRefreshedMessage
+    result.isPartialFailure -> partialFailureFormatter(result.succeeded, result.failed)
+    else -> totalFailureMessage
+}
+
 /**
  * In-app gallery for previewing, refreshing, and pinning all 5 LitHub home screen widgets.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WidgetsHubScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun WidgetsHubScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSavePendingTrackedPreset: suspend (TrackedFilter, TrackedItemKind) -> Unit = { _, _ -> },
+    onClearPendingTrackedPreset: suspend () -> Unit = {},
+) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberLitHubHaptics()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -249,6 +268,7 @@ fun WidgetsHubScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val totalActive = widgetCounts.values.sum()
 
     val refreshedMessage = stringResource(R.string.settings_widgets_refreshed)
+    val refreshFailedMessage = stringResource(R.string.settings_widgets_refresh_failed)
     val pinUnsupportedMessage = stringResource(R.string.settings_widgets_pin_unsupported)
     val lightLabel = stringResource(R.string.widget_config_preview_light)
     val darkLabel = stringResource(R.string.widget_config_preview_dark)
@@ -291,9 +311,22 @@ fun WidgetsHubScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             isRefreshing = true
                             scope.launch {
                                 try {
-                                    LitHubWidgetUpdater.updateAll(context)
+                                    val result = LitHubWidgetUpdater.updateAll(context)
                                     widgetCounts = queryActiveWidgetCounts(context)
-                                    snackbarHostState.showSnackbar(refreshedMessage)
+                                    val feedback =
+                                        resolveWidgetRefreshFeedback(
+                                            result = result,
+                                            allRefreshedMessage = refreshedMessage,
+                                            partialFailureFormatter = { succeeded, failed ->
+                                                resources.getString(
+                                                    R.string.settings_widgets_refresh_partial,
+                                                    succeeded,
+                                                    failed,
+                                                )
+                                            },
+                                            totalFailureMessage = refreshFailedMessage,
+                                        )
+                                    snackbarHostState.showSnackbar(feedback)
                                 } finally {
                                     isRefreshing = false
                                 }
@@ -356,8 +389,20 @@ fun WidgetsHubScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     isCompactSquare = false,
                     onAddToHomeScreen = {
                         haptics.confirm()
-                        val requested = requestPinLitHubWidget(context, trackedItem.receiverClass)
                         scope.launch {
+                            val effectiveKind =
+                                if (previewFilter == TrackedFilter.REVIEW_REQUESTED) {
+                                    TrackedItemKind.PR
+                                } else {
+                                    previewKind
+                                }
+                            runCatching {
+                                onSavePendingTrackedPreset(previewFilter, effectiveKind)
+                            }
+                            val requested = requestPinLitHubWidget(context, trackedItem.receiverClass)
+                            if (!requested) {
+                                runCatching { onClearPendingTrackedPreset() }
+                            }
                             snackbarHostState.showSnackbar(
                                 if (requested) pinRequestedMessage else pinUnsupportedMessage,
                             )

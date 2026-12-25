@@ -23,3 +23,10 @@ style:
   UnusedPrivateMember:
     ignoreAnnotated:
       - 'Preview'
+
+# Custom DESIGN.md §4.2 touch-target regression guardrail (:detekt-rules).
+# Intentional exceptions may be suppressed locally with @Suppress("Sub48dpClickableControl").
+lithub-touch-target:
+  active: true
+  Sub48dpClickableControl:
+    active: true

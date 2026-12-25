@@ -10,6 +10,7 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.snakeyaml.engine)
     api(libs.kotlinx.collections.immutable)
     testImplementation(libs.junit)
 }

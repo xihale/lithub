@@ -17,14 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,13 +44,13 @@ internal fun DetailTimelineEffects(
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
     isLoadingTimeline: Boolean,
-    timelinePaginationError: GitHubError? = null,
+    timelineLoadMoreError: GitHubError? = null,
     onMarkScrolled: () -> Unit,
     onHighlightedCommentChange: (Long?) -> Unit,
     getHighlightedCommentId: () -> Long?,
     onLoadNextTimelinePage: () -> Unit,
 ) {
-    val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelinePaginationError != null) 1 else 0
+    val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelineLoadMoreError != null) 1 else 0
     val useTimelineBranch = timelinePartition.displayEvents.isNotEmpty()
     val targetOffsetFromEnd = remember(
         targetCommentId,
@@ -79,10 +83,9 @@ internal fun DetailTimelineEffects(
         timelineHasMore,
         isLoadingMoreTimeline,
         isLoadingTimeline,
-        timelinePaginationError,
+        timelineLoadMoreError,
     ) {
-        val canAutoPaginate = timelineHasMore && !isLoadingMoreTimeline && timelinePaginationError == null
-        if (!canAutoPaginate || isLoadingTimeline) {
+        if (!timelineHasMore || isLoadingMoreTimeline || isLoadingTimeline || timelineLoadMoreError != null) {
             return@LaunchedEffect
         }
         snapshotFlow {
@@ -106,12 +109,13 @@ internal data class DetailTimelineKeys(
     val lowSignalEventPrefix: String,
     val extraCommentPrefix: String,
     val loadingMoreKey: String,
-    val paginationErrorKey: String,
+    val timelineErrorKey: String,
+    val loadMoreErrorKey: String,
     val emptyCommentsKey: String,
     val commentContentType: String,
     val eventContentType: String,
     val loadingContentType: String,
-    val paginationErrorContentType: String,
+    val errorContentType: String,
     val emptyCommentsContentType: Any? = null,
     val commentStateKeyPrefix: String,
     val commentHighlightLabel: String,
@@ -123,12 +127,13 @@ internal val IssueDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "issue-timeline-low",
     extraCommentPrefix = "issue-extra-comment",
     loadingMoreKey = "issue-timeline-loading-more",
-    paginationErrorKey = "issue-timeline-pagination-error",
+    timelineErrorKey = "issue-timeline-error",
+    loadMoreErrorKey = "issue-timeline-load-more-error",
     emptyCommentsKey = "issue-no-comments",
     commentContentType = "issue_comment",
     eventContentType = "issue_timeline_event",
     loadingContentType = "issue_timeline_loading",
-    paginationErrorContentType = "issue_timeline_pagination_error",
+    errorContentType = "issue_timeline_error",
     emptyCommentsContentType = null,
     commentStateKeyPrefix = "issue-comment",
     commentHighlightLabel = "issueCommentHighlight",
@@ -140,12 +145,13 @@ internal val PrDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "timeline-low",
     extraCommentPrefix = "extra-comment",
     loadingMoreKey = "pr-timeline-loading-more",
-    paginationErrorKey = "pr-timeline-pagination-error",
+    timelineErrorKey = "pr-timeline-error",
+    loadMoreErrorKey = "pr-timeline-load-more-error",
     emptyCommentsKey = "pr-no-comments",
     commentContentType = "timeline-comment",
     eventContentType = "timeline-event",
     loadingContentType = "timeline-loading",
-    paginationErrorContentType = "timeline-pagination-error",
+    errorContentType = "timeline-error",
     emptyCommentsContentType = "comments-empty",
     commentStateKeyPrefix = "pr-comment",
     commentHighlightLabel = "prCommentHighlight",
@@ -163,7 +169,8 @@ internal fun LazyListScope.detailTimelineItems(
     timelineEventsExpanded: Boolean,
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
-    timelinePaginationError: GitHubError? = null,
+    timelineError: GitHubError? = null,
+    timelineLoadMoreError: GitHubError? = null,
     keys: DetailTimelineKeys,
     isPullRequest: Boolean,
     fallbackCloseReason: String? = null,
@@ -171,7 +178,9 @@ internal fun LazyListScope.detailTimelineItems(
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
     onTimelineEventsExpandedChange: (Boolean) -> Unit,
     onLoadNextTimelinePage: () -> Unit,
+    onRetryTimeline: () -> Unit = {},
     onToggleCommentReaction: (TimelineComment, String) -> Unit,
+    onToggleCommentTaskCheckbox: ((TimelineComment, Int, Boolean) -> Unit)? = null,
     onReplyClick: (String) -> Unit,
     onQuoteReplyClick: (String) -> Unit,
     onEditCommentClick: (TimelineComment) -> Unit,
@@ -213,6 +222,11 @@ internal fun LazyListScope.detailTimelineItems(
             onEditClick = { onEditCommentClick(comment) },
             onDeleteClick = { onDeleteCommentClick(comment) },
             onToggleReaction = { apiContent -> onToggleCommentReaction(comment, apiContent) },
+            onTaskCheckboxToggle = if (canEditOrDelete && onToggleCommentTaskCheckbox != null) {
+                { checkboxIndex, checked -> onToggleCommentTaskCheckbox(comment, checkboxIndex, checked) }
+            } else {
+                null
+            },
             codeSnippetContent = codeSnippetContent,
         )
     }
@@ -272,9 +286,11 @@ internal fun LazyListScope.detailTimelineItems(
                     onToggle = {
                         val nextExpanded = !timelineEventsExpanded
                         onTimelineEventsExpandedChange(nextExpanded)
-                        val canAutoPaginate =
-                            timelineHasMore && !isLoadingMoreTimeline && timelinePaginationError == null
-                        if (nextExpanded && canAutoPaginate) {
+                        if (nextExpanded &&
+                            timelineHasMore &&
+                            !isLoadingMoreTimeline &&
+                            timelineLoadMoreError == null
+                        ) {
                             onLoadNextTimelinePage()
                         }
                     },
@@ -324,30 +340,42 @@ internal fun LazyListScope.detailTimelineItems(
                     )
                 }
             }
-        } else if (timelinePaginationError != null) {
-            item(key = keys.paginationErrorKey, contentType = keys.paginationErrorContentType) {
+        } else if (timelineLoadMoreError != null) {
+            item(key = keys.loadMoreErrorKey, contentType = keys.errorContentType) {
                 LitHubInlineStatusPill(
-                    message = timelinePaginationError.asString(),
+                    message = timelineLoadMoreError.asString(),
                     onRetry = onLoadNextTimelinePage,
                     retryLabel = stringResource(R.string.pr_action_retry),
                 )
             }
         }
-    } else if (comments.isEmpty()) {
-        item(key = keys.emptyCommentsKey, contentType = keys.emptyCommentsContentType) {
-            LitHubCommentEmptyCard(
-                title = stringResource(R.string.pr_no_comments),
-                subtitle = null,
-                onClick = onEmptyCommentsClick,
-            )
-        }
     } else {
-        itemsIndexed(
-            items = comments,
-            key = { _, item -> item.id },
-            contentType = { _, _ -> keys.commentContentType },
-        ) { index, comment ->
-            CommentRow(comment = comment, index = index)
+        if (timelineError != null) {
+            item(key = keys.timelineErrorKey, contentType = keys.errorContentType) {
+                LitHubSectionErrorRow(
+                    title = stringResource(R.string.pr_unable_load_timeline),
+                    message = timelineError.asString(),
+                    onRetry = onRetryTimeline,
+                    retryLabel = stringResource(R.string.pr_action_retry),
+                )
+            }
+        }
+        if (comments.isNotEmpty()) {
+            itemsIndexed(
+                items = comments,
+                key = { _, item -> item.id },
+                contentType = { _, _ -> keys.commentContentType },
+            ) { index, comment ->
+                CommentRow(comment = comment, index = index)
+            }
+        } else if (timelineError == null) {
+            item(key = keys.emptyCommentsKey, contentType = keys.emptyCommentsContentType) {
+                LitHubCommentEmptyCard(
+                    title = stringResource(R.string.pr_no_comments),
+                    subtitle = null,
+                    onClick = onEmptyCommentsClick,
+                )
+            }
         }
     }
 }
@@ -388,6 +416,11 @@ internal fun DetailTriageAndCommentSheets(
     isUpdatingLock: Boolean,
     onDismissLockDialog: () -> Unit,
     onConfirmLock: (String?) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     activeTriagePicker?.let { pickerKind ->
         TriagePickerSheet(
@@ -421,6 +454,11 @@ internal fun DetailTriageAndCommentSheets(
             onKeepEditing = onKeepEditingComment,
             onConfirmDiscard = onConfirmDiscardEditComment,
             onSave = onSaveCommentEdit,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
         )
     }
 
@@ -452,6 +490,11 @@ private fun DetailEditCommentSheetHost(
     onKeepEditing: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     EditCommentBottomSheet(
         bodyDraft = bodyDraft(),
@@ -463,5 +506,10 @@ private fun DetailEditCommentSheetHost(
         onKeepEditing = onKeepEditing,
         onConfirmDiscard = onConfirmDiscard,
         onSave = onSave,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
     )
 }

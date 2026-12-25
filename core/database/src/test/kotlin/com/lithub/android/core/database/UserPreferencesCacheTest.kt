@@ -689,4 +689,83 @@ class UserPreferencesCacheTest {
             val rawJson = dataStore.data.first()[UserPreferencesDataStore.Keys.widgetSpotlightCacheKey(99)].orEmpty()
             assertFalse("Raw DataStore payload must not serialize readmePreview blob", rawJson.contains("AAAAA"))
         }
+
+    @Test
+    fun `pending tracked widget preset returns fresh preset once and clears after consume`() =
+        withStore("pending_tracked_preset_consume") { store, _ ->
+            val createdAt = 1_700_000_000_000L
+            store.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.PR,
+                createdAtEpochMs = createdAt,
+            )
+
+            val consumed =
+                store.consumePendingTrackedWidgetPreset(
+                    ttlMs = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+                    nowMs = createdAt + 30_000L,
+                )
+            assertNotNull(consumed)
+            assertEquals(TrackedFilter.MAINTAINED, consumed!!.filter)
+            assertEquals(TrackedItemKind.PR, consumed.kind)
+            assertEquals(createdAt, consumed.createdAtEpochMs)
+
+            val secondConsume =
+                store.consumePendingTrackedWidgetPreset(
+                    ttlMs = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+                    nowMs = createdAt + 31_000L,
+                )
+            assertNull(secondConsume)
+        }
+
+    @Test
+    fun `pending tracked widget preset expires after ttl and normalizes review filter kind`() =
+        withStore("pending_tracked_preset_expiry") { store, _ ->
+            val createdAt = 1_700_000_000_000L
+            store.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.PINNED,
+                kind = TrackedItemKind.ISSUE,
+                createdAtEpochMs = createdAt,
+            )
+
+            val expired =
+                store.consumePendingTrackedWidgetPreset(
+                    ttlMs = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+                    nowMs = createdAt + PendingTrackedWidgetPreset.DEFAULT_TTL_MS + 1L,
+                )
+            assertNull(expired)
+
+            store.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.REVIEW_REQUESTED,
+                kind = TrackedItemKind.ISSUE,
+                createdAtEpochMs = createdAt,
+            )
+            val normalized =
+                store.consumePendingTrackedWidgetPreset(
+                    ttlMs = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+                    nowMs = createdAt + 1_000L,
+                )
+            assertNotNull(normalized)
+            assertEquals(TrackedFilter.REVIEW_REQUESTED, normalized!!.filter)
+            assertEquals(TrackedItemKind.PR, normalized.kind)
+        }
+
+    @Test
+    fun `clearPendingTrackedWidgetPreset removes saved preset`() =
+        withStore("pending_tracked_preset_clear") { store, _ ->
+            val createdAt = 1_700_000_000_000L
+            store.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.ALL,
+                createdAtEpochMs = createdAt,
+            )
+            store.clearPendingTrackedWidgetPreset()
+
+            val consumed =
+                store.consumePendingTrackedWidgetPreset(
+                    ttlMs = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+                    nowMs = createdAt + 1_000L,
+                )
+            assertNull(consumed)
+        }
 }

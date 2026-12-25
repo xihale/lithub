@@ -20,8 +20,11 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import com.lithub.android.R
+import com.lithub.android.core.model.NotificationDestination
+import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.resolveNotificationDestination
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
@@ -99,19 +102,11 @@ class LitHubSummaryWidget : GlanceAppWidget() {
             val seenPrKeys = HashSet<String>()
 
             for (notif in unread) {
-                val isPr = notif.subjectType.equals("PullRequest", ignoreCase = true)
-                val isIssue = notif.subjectType.equals("Issue", ignoreCase = true)
-                val url =
-                    when {
-                        notif.subjectNumber != null && isPr -> {
-                            seenPrKeys.add("${notif.repoFullName.lowercase()}#${notif.subjectNumber}")
-                            "https://github.com/${notif.repoFullName}/pull/${notif.subjectNumber}"
-                        }
-                        notif.subjectNumber != null && isIssue -> {
-                            "https://github.com/${notif.repoFullName}/issues/${notif.subjectNumber}"
-                        }
-                        else -> null
-                    }
+                val destination = resolveNotificationDestination(notif)
+                if (destination is NotificationDestination.PullRequest) {
+                    seenPrKeys.add("${destination.repoFullName.lowercase()}#${destination.number}")
+                }
+                val url = summaryNotificationTargetUrl(notif, destination)
                 if (items.size < 4) {
                     val timeText = LitHubWidgetLogic.formatRelativeTime(notif.updatedAtRelative, isChinese)
                     val subtitle =
@@ -293,3 +288,8 @@ private fun SummaryFocusRow(
 class LitHubSummaryWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LitHubSummaryWidget()
 }
+
+internal fun summaryNotificationTargetUrl(
+    item: NotificationItem,
+    destination: NotificationDestination? = resolveNotificationDestination(item),
+): String? = destination?.toDeepLinkUri()

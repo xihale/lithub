@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -63,9 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -83,8 +84,8 @@ import kotlin.math.max
 @Composable
 fun LitHubFreePanCodeSurface(
     lines: List<AnnotatedString>,
-    wrapLines: Boolean,
     modifier: Modifier = Modifier,
+    wrapLines: Boolean = LocalCodeWordWrapDefault.current,
     showLineNumbers: Boolean = true,
     lineNumbers: List<Int>? = null,
     lineBackgrounds: List<Color>? = null,
@@ -162,6 +163,7 @@ private fun WrappedCodeSurface(
     overrideLine: AnnotatedString? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val codeTextStyle = LitHubTheme.codeTextStyle
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
     val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
     val selectedAccent = MaterialTheme.colorScheme.primary
@@ -169,6 +171,7 @@ private fun WrappedCodeSurface(
         lineCount = lines.size,
         lineNumbers = lineNumbers,
         horizontalPadding = 18.dp,
+        textStyle = codeTextStyle,
     )
 
     LaunchedEffect(lines, resetScrollOnLinesChange) {
@@ -229,13 +232,14 @@ private fun WrappedCodeSurface(
                             selectedAccent = selectedAccent,
                             defaultTextColor = extended.textTertiary,
                             modifier = Modifier.width(gutterWidthDp),
+                            textStyle = codeTextStyle,
                             onClick = onLineClick?.let { callback -> { callback(index) } },
                         )
                     }
                     val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                     Text(
                         text = renderedLine,
-                        style = LitHubCodeTextStyle,
+                        style = codeTextStyle,
                         color = plainTextColor,
                         softWrap = true,
                         modifier = Modifier
@@ -267,6 +271,7 @@ private fun FreePan2DCodeSurface(
     overrideLine: AnnotatedString? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val codeTextStyle = LitHubTheme.codeTextStyle
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
     val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
     val selectedAccent = MaterialTheme.colorScheme.primary
@@ -279,6 +284,7 @@ private fun FreePan2DCodeSurface(
         lineCount = lines.size,
         lineNumbers = lineNumbers,
         horizontalPadding = 20.dp,
+        textStyle = codeTextStyle,
     )
     val gutterWidthPx = if (showLineNumbers) with(density) { gutterWidthDp.toPx() } else 0f
     val horizontalPaddingPx = with(density) { 24.dp.toPx() }
@@ -302,10 +308,10 @@ private fun FreePan2DCodeSurface(
             }
         }
     }
-    val contentWidthPx = remember(widestLine, textMeasurer, horizontalPaddingPx) {
+    val contentWidthPx = remember(widestLine, textMeasurer, horizontalPaddingPx, codeTextStyle) {
         val measured = textMeasurer.measure(
             text = widestLine,
-            style = LitHubCodeTextStyle,
+            style = codeTextStyle,
             softWrap = false,
             maxLines = 1,
         ).size.width
@@ -333,6 +339,10 @@ private fun FreePan2DCodeSurface(
         val codeViewportWidth = (viewportWidth - latestGutterWidthPx.value).coerceAtLeast(0f)
         val raw = latestContentWidthPx.value - codeViewportWidth
         return if (raw.isFinite() && raw > 0f) raw else 0f
+    }
+
+    LaunchedEffect(contentWidthPx, gutterWidthPx) {
+        scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
     }
 
     LaunchedEffect(lines, resetScrollOnLinesChange) {
@@ -594,7 +604,7 @@ private fun FreePan2DCodeSurface(
                                 val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
                                 Text(
                                     text = renderedLine,
-                                    style = LitHubCodeTextStyle,
+                                    style = codeTextStyle,
                                     color = plainTextColor,
                                     softWrap = false,
                                     maxLines = 1,
@@ -647,6 +657,7 @@ private fun FreePan2DCodeSurface(
                                             isSelected = isSelected,
                                             accentColor = selectedAccent,
                                         ),
+                                    textStyle = codeTextStyle,
                                     onClick = onLineClick?.let { callback -> { callback(index) } },
                                 )
                             }
@@ -872,14 +883,15 @@ fun LitHubFreePanInlineCodeViewport(
 @Composable
 fun LitHubInlineCodeBlock(
     lines: List<AnnotatedString>,
-    wrapLines: Boolean,
     modifier: Modifier = Modifier,
+    wrapLines: Boolean = LocalCodeWordWrapDefault.current,
     showLineNumbers: Boolean = true,
     lineNumbers: List<Int>? = null,
     selectedLineRange: IntRange? = null,
     onLineClick: ((Int) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val codeTextStyle = LitHubTheme.codeTextStyle
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
     val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
     val selectedAccent = MaterialTheme.colorScheme.primary
@@ -887,6 +899,7 @@ fun LitHubInlineCodeBlock(
         lineCount = lines.size,
         lineNumbers = lineNumbers,
         horizontalPadding = 20.dp,
+        textStyle = codeTextStyle,
     )
 
     val codeContainerModifier = modifier
@@ -918,12 +931,13 @@ fun LitHubInlineCodeBlock(
                                 selectedAccent = selectedAccent,
                                 defaultTextColor = extended.textTertiary,
                                 modifier = Modifier.width(gutterWidthDp),
+                                textStyle = codeTextStyle,
                                 onClick = onLineClick?.let { callback -> { callback(index) } },
                             )
                         }
                         Text(
                             text = line,
-                            style = LitHubCodeTextStyle,
+                            style = codeTextStyle,
                             color = plainTextColor,
                             softWrap = true,
                             modifier = Modifier
@@ -965,6 +979,7 @@ fun LitHubInlineCodeBlock(
                                     isSelected = isSelected,
                                     accentColor = selectedAccent,
                                 ),
+                            textStyle = codeTextStyle,
                             onClick = onLineClick?.let { callback -> { callback(index) } },
                         )
                     }
@@ -979,7 +994,7 @@ fun LitHubInlineCodeBlock(
                             val isSelected = selectedLineRange != null && index in selectedLineRange
                             Text(
                                 text = line,
-                                style = LitHubCodeTextStyle,
+                                style = codeTextStyle,
                                 color = plainTextColor,
                                 softWrap = false,
                                 maxLines = 1,
@@ -1010,20 +1025,25 @@ internal fun rememberCodeGutterWidthDp(
     lineCount: Int,
     lineNumbers: List<Int>? = null,
     horizontalPadding: Dp = 20.dp,
+    textStyle: TextStyle = LitHubTheme.codeTextStyle,
 ): Dp {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val gutterDigits = remember(lineCount, lineNumbers) {
         calculateCodeGutterDigits(lineCount = lineCount, lineNumbers = lineNumbers)
     }
-    return remember(gutterDigits, textMeasurer, density, horizontalPadding) {
+    return remember(gutterDigits, textMeasurer, density, horizontalPadding, textStyle) {
         val digitsWidthPx = textMeasurer.measure(
             text = "9".repeat(gutterDigits),
-            style = LitHubCodeTextStyle,
+            style = textStyle,
             softWrap = false,
             maxLines = 1,
         ).size.width
-        with(density) { digitsWidthPx.toDp() } + horizontalPadding
+        val measuredDigitsDp = with(density) { digitsWidthPx.toDp() }
+        val minProportionalDigitsDp = with(density) {
+            (textStyle.fontSize.toPx() * 0.6f * gutterDigits).toDp()
+        }
+        maxOf(measuredDigitsDp, minProportionalDigitsDp) + horizontalPadding
     }
 }
 
@@ -1047,15 +1067,16 @@ internal fun CodeLineNumberCell(
     selectedAccent: Color,
     defaultTextColor: Color,
     modifier: Modifier = Modifier,
+    textStyle: TextStyle = LitHubTheme.codeTextStyle,
     onClick: (() -> Unit)? = null,
 ) {
     DisableSelection {
         Text(
             text = lineNumber.toString(),
             style = if (isSelected) {
-                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+                textStyle.copy(fontWeight = FontWeight.SemiBold)
             } else {
-                LitHubCodeTextStyle
+                textStyle
             },
             color = if (isSelected) selectedAccent else defaultTextColor,
             textAlign = TextAlign.End,

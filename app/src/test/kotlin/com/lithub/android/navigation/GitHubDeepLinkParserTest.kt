@@ -1,7 +1,11 @@
 package com.lithub.android.navigation
 
+import com.lithub.android.feature.user.UserProfileTab
+import com.lithub.android.feature.user.UserSocialSegment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubDeepLinkParserTest {
@@ -162,7 +166,10 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoCommits(owner = "square", repo = "okhttp"),
             GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/commits/"),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/main"))
+        assertEquals(
+            LitHubRoute.RepoCommits(owner = "square", repo = "okhttp", branch = "main"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/main"),
+        )
         assertEquals(
             LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp"),
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions"),
@@ -171,7 +178,29 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp"),
             GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/discussions/"),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/12"))
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 12),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/12"),
+        )
+    }
+
+    @Test
+    fun `parses discussion detail and falls back to null for categories and invalid subpaths`() {
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            GitHubDeepLinkParser.parse(
+                "https://www.github.com/square/okhttp/discussions/42?sort=top#discussioncomment-1",
+            ),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/new"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/-5"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/extra"))
     }
 
     @Test
@@ -289,11 +318,29 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses releases and release tags`() {
+    fun `parses releases, release tags, and release ids`() {
         assertEquals(
-            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null),
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases"),
         )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=9876543210"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/9876543210"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=invalid"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=0"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/latest"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/0"))
         assertEquals(
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "v1.2.3"),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/tag/v1.2.3"),
@@ -311,7 +358,11 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/octocat"),
         )
         assertEquals(
-            UserProfileRoute(username = "octocat"),
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.REPOSITORIES.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
             GitHubDeepLinkParser.parse("https://github.com/octocat/?tab=repositories"),
         )
         assertEquals(
@@ -329,7 +380,6 @@ class GitHubDeepLinkParserTest {
         val reservedPaths =
             listOf(
                 "settings",
-                "explore",
                 "login",
                 "signup",
                 "marketplace",
@@ -346,6 +396,128 @@ class GitHubDeepLinkParserTest {
                 GitHubDeepLinkParser.parse("https://github.com/$reserved/sub"),
             )
         }
+    }
+
+    @Test
+    fun `rejects expanded GitHub platform reserved paths across 1-segment, 2-segment, and mixed-case urls`() {
+        val newlyReservedPaths =
+            listOf(
+                "stars",
+                "watching",
+                "dashboard",
+                "advisories",
+                "site",
+                "solutions",
+                "resources",
+                "gist",
+                "gists",
+                "import",
+                "session",
+                "password_reset",
+                "why-github",
+                "mobile",
+                "desktop",
+                "cli",
+                "education",
+                "open-source",
+                "blog",
+                "status",
+            )
+        for (reserved in newlyReservedPaths) {
+            assertNull("Expected null for /$reserved", GitHubDeepLinkParser.parse("https://github.com/$reserved"))
+            assertNull(
+                "Expected null for /$reserved/sub",
+                GitHubDeepLinkParser.parse("https://github.com/$reserved/sub"),
+            )
+            val upper = reserved.uppercase()
+            assertNull("Expected null for /$upper", GitHubDeepLinkParser.parse("https://github.com/$upper"))
+            val mixed = reserved.replaceFirstChar { it.uppercaseChar() }
+            assertNull(
+                "Expected null for /$mixed/GHSA-1234",
+                GitHubDeepLinkParser.parse("https://github.com/$mixed/GHSA-1234"),
+            )
+        }
+    }
+
+    @Test
+    fun `rejects invalid owner and org segments while preserving valid profiles`() {
+        val invalidOwners =
+            listOf(
+                "robots.txt",
+                "favicon.ico",
+                "foo_bar",
+                "-leading",
+                "trailing-",
+                "double--hyphen",
+                "a".repeat(40),
+                "bad%20owner",
+                "bad\$owner",
+            )
+        for (owner in invalidOwners) {
+            assertNull("Expected null for /$owner", GitHubDeepLinkParser.parse("https://github.com/$owner"))
+            assertNull(
+                "Expected null for /$owner/repo",
+                GitHubDeepLinkParser.parse("https://github.com/$owner/repo"),
+            )
+            assertNull(
+                "Expected null for /orgs/$owner",
+                GitHubDeepLinkParser.parse("https://github.com/orgs/$owner"),
+            )
+        }
+
+        val maxLenOwner = "a".repeat(39)
+        assertEquals(
+            UserProfileRoute(username = "a"),
+            GitHubDeepLinkParser.parse("https://github.com/a"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "my-org-1"),
+            GitHubDeepLinkParser.parse("https://github.com/my-org-1"),
+        )
+        assertEquals(
+            UserProfileRoute(username = maxLenOwner),
+            GitHubDeepLinkParser.parse("https://github.com/$maxLenOwner"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "my-org-1"),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/my-org-1"),
+        )
+    }
+
+    @Test
+    fun `rejects invalid repository segments while allowing valid dots and underscores`() {
+        val invalidRepos =
+            listOf(
+                ".",
+                "..",
+                "bad%20repo",
+                "bad\$repo",
+                "a".repeat(101),
+            )
+        for (repo in invalidRepos) {
+            assertNull(
+                "Expected null for /octocat/$repo",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo"),
+            )
+            assertNull(
+                "Expected null for /octocat/$repo/issues/1",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo/issues/1"),
+            )
+        }
+
+        val maxLenRepo = "r".repeat(100)
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "my.repo_name"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/my.repo_name"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = ".github"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/.github"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = maxLenRepo),
+            GitHubDeepLinkParser.parse("https://github.com/owner/$maxLenRepo"),
+        )
     }
 
     @Test
@@ -411,6 +583,375 @@ class GitHubDeepLinkParserTest {
         assertEquals(
             LitHubRoute.Inbox,
             GitHubDeepLinkParser.parse("https://www.github.com/notifications"),
+        )
+    }
+
+    @Test
+    fun `parses repo compare urls including dotted tags, slashed branches, two-dot ranges, and single ref`() {
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "v1.0.0", head = "v1.1.0"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/v1.0.0...v1.1.0"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...feature/auth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "release/1.0", head = "feature/auth-v2"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/release/1.0...feature/auth-v2"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "hotfix/login"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main..hotfix/login"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...feature%2Fauth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/feature/auth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = "v1.2.0"),
+            GitHubDeepLinkParser.parse("https://www.github.com/xihale/lithub/compare/v1.2.0"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = null),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare"),
+        )
+        // Cross-fork specs and malformed specs are rejected
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...forkowner:feature"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main..."))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/...main"))
+    }
+
+    @Test
+    fun `parses unencoded spaces, reserved characters, percent-encoded segments, and multiple hashes`() {
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/design spec.md",
+                refAndPath = "main/docs/design spec.md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/docs/design spec.md"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/design spec #2.md",
+                startLine = 10,
+                endLine = 20,
+                refAndPath = "main/docs/design spec #2.md",
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/owner/repo/blob/main/docs/design%20spec%20%232.md#L10-L20",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/100% done [v1].md",
+                refAndPath = "main/docs/100% done [v1].md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/docs/100% done [v1].md"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/App.kt",
+                refAndPath = "main/src/App.kt",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/App.kt#section#2"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "compose navigation3"),
+            GitHubDeepLinkParser.parse("https://github.com/search?q=compose navigation3&type=repositories"),
+        )
+    }
+
+    @Test
+    fun `allows fallback urls for github hosts and upgrades cleartext http to https`() {
+        assertEquals(
+            "https://github.com/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://github.com/settings/tokens"),
+        )
+        assertEquals(
+            "https://www.github.com/marketplace?type=apps#featured",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://www.github.com/marketplace?type=apps#featured"),
+        )
+        assertEquals(
+            "https://GITHUB.COM/settings/profile",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("  HTTPS://GITHUB.COM/settings/profile  "),
+        )
+        assertEquals(
+            "https://github.com/settings/tokens?a=1%202#sec",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("http://github.com/settings/tokens?a=1%202#sec"),
+        )
+        assertEquals(
+            "https://www.github.com/marketplace",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("HTTP://www.github.com/marketplace"),
+        )
+        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://github.com/settings/tokens"))
+        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("http://github.com/marketplace"))
+    }
+
+    @Test
+    fun `allows fallback urls for configured enterprise webBaseUrl host only when configured with https`() {
+        val enterpriseBase = "https://git.corp.example/"
+        assertEquals(
+            "https://git.corp.example/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "http://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+        assertTrue(
+            GitHubDeepLinkParser.isAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+
+        // Rejected when no custom enterprise base URL is configured
+        assertNull(GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
+        assertFalse(GitHubDeepLinkParser.isAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
+
+        // Rejected when configured enterprise base URL is cleartext http
+        assertNull(
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = "http://git.corp.example/",
+            ),
+        )
+
+        // Custom enterprise port is enforced
+        val customPortBase = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://git.corp.example:8443/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example:8443/settings/tokens",
+                configuredWebBaseUrl = customPortBase,
+            ),
+        )
+        assertNull(
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = customPortBase,
+            ),
+        )
+    }
+
+    @Test
+    fun `parses explore and rejects explore subpaths`() {
+        assertEquals(
+            LitHubRoute.Explore,
+            GitHubDeepLinkParser.parse("https://github.com/explore"),
+        )
+        assertEquals(
+            LitHubRoute.Explore,
+            GitHubDeepLinkParser.parse("https://www.github.com/explore/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/explore/sub"))
+    }
+
+    @Test
+    fun `parses user profile tab query parameters`() {
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.REPOSITORIES.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=repositories"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.STARRED.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=stars"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.SOCIAL.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=followers"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.SOCIAL.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWING.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=following"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"),
+        )
+    }
+
+    @Test
+    fun `preserves full multi-segment refAndPath tail for blob and tree urls`() {
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav/src/App.kt",
+                startLine = 12,
+                endLine = 24,
+                refAndPath = "feature/nav/src/App.kt",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/feature/nav/src/App.kt#L12-L24"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav/core/network",
+                refAndPath = "feature/nav/core/network",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/feature/nav/core/network/"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav",
+                refAndPath = "feature/nav",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/feature/nav"),
+        )
+    }
+
+    @Test
+    fun `rejects non-allowlisted hosts, userinfo spoofing, and unexpected schemes in fallback validation`() {
+        val disallowedUrls =
+            listOf(
+                null,
+                "",
+                "   ",
+                "https://example.invalid/lithub-redirect-check",
+                "http://example.invalid/lithub-redirect-check",
+                "https://github.com.example.invalid/settings",
+                "https://evilgithub.com/settings",
+                "https://gist.github.com/octocat",
+                "https://github.com@example.invalid/",
+                "https://example.invalid@github.com/settings",
+                "https://@github.com/settings",
+                "http://user:pass@github.com/settings",
+                "https://github.com:8443/settings",
+                "http://github.com:80/settings",
+                "javascript:alert(1)",
+                "file:///etc/passwd",
+                "ftp://github.com/owner/repo",
+                "lithub://oauth/callback?code=123",
+                "not a url at all",
+            )
+        for (url in disallowedUrls) {
+            assertNull("Expected null for fallback URL: $url", GitHubDeepLinkParser.resolveAllowedFallbackUrl(url))
+            assertFalse("Expected false for fallback URL: $url", GitHubDeepLinkParser.isAllowedFallbackUrl(url))
+        }
+        assertNull(GitHubDeepLinkParser.parse("https://github.com@example.invalid/owner/repo"))
+        assertNull(GitHubDeepLinkParser.parse("https://attacker@github.com/owner/repo"))
+    }
+
+    @Test
+    fun `parses branch commits including multi-segment and plus-containing branches`() {
+        assertEquals(
+            LitHubRoute.RepoCommits(owner = "square", repo = "okhttp", branch = "feature/auth-v2"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/feature/auth-v2"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCommits(owner = "square", repo = "okhttp", branch = "release/v1+hotfix"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/release/v1+hotfix"),
+        )
+    }
+
+    @Test
+    fun `parses latest release route`() {
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", selectLatest = true),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/latest"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", selectLatest = true),
+            GitHubDeepLinkParser.parse("https://www.github.com/owner/repo/releases/latest/"),
+        )
+    }
+
+    @Test
+    fun `parses pull request commits and checks routes`() {
+        assertEquals(
+            LitHubRoute.PrDetail(
+                repoFullName = "google/guava",
+                number = 1234,
+                initialSection = PrInitialSection.COMMITS,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(
+                repoFullName = "google/guava",
+                number = 1234,
+                initialSection = PrInitialSection.CHECKS,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/checks"),
+        )
+    }
+
+    @Test
+    fun `parses repo security, settings, forks, and stargazers routes`() {
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/security"),
+        )
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/advisories"))
+
+        assertEquals(
+            LitHubRoute.RepoSettings(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/settings"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/settings/branches"))
+
+        assertEquals(
+            LitHubRoute.RepoForks(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/forks"),
+        )
+        assertEquals(
+            LitHubRoute.RepoPeople(owner = "owner", repo = "repo", initialTab = 1),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/stargazers"),
         )
     }
 }

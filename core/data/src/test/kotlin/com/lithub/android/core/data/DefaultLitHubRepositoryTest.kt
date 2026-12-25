@@ -20,12 +20,16 @@ import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubCheckRunDto
 import com.lithub.android.core.network.GitHubCheckRunsResponseDto
+import com.lithub.android.core.network.GitHubContentItemDto
+import com.lithub.android.core.network.GitHubCreateIssueRequestDto
+import com.lithub.android.core.network.GitHubCreatedIssueDto
 import com.lithub.android.core.network.GitHubCreatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubCreateReactionRequestDto
 import com.lithub.android.core.network.GitHubEventDto
@@ -2976,6 +2980,241 @@ class DefaultLitHubRepositoryTest {
         val updated = repository.getRepoSettings("xihale", "lithub").getOrThrow()
         assertFalse(updated.allowMergeCommit)
         assertEquals(2, getRepoCalls.get())
+    }
+
+    @Test
+    fun `getIssueTemplates discovers directory templates with config and reuses cache`() = runBlocking {
+        val dirCalls = AtomicInteger(0)
+        val fileCalls = AtomicInteger(0)
+        val configYaml = """
+            blank_issues_enabled: false
+            contact_links:
+              - name: Discussions
+                url: https://github.com/xihale/lithub/discussions
+                about: Ask questions
+        """.trimIndent()
+        val bugYaml = """
+            name: Bug Report
+            description: Report a bug
+            labels: ["bug"]
+            body:
+              - type: input
+                id: version
+                attributes:
+                  label: Version
+                validations:
+                  required: true
+        """.trimIndent()
+        val featureMd = """
+            ---
+            name: Feature Request
+            about: Suggest an idea
+            ---
+            Describe the feature.
+        """.trimIndent()
+
+        fun encodeBase64(text: String): String =
+            java.util.Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoDirectoryContents" -> {
+                    dirCalls.incrementAndGet()
+                    val path = args?.get(2) as String
+                    assertEquals(".github/ISSUE_TEMPLATE", path)
+                    listOf(
+                        GitHubContentItemDto(name = "config.yml", path = ".github/ISSUE_TEMPLATE/config.yml", type = "file"),
+                        GitHubContentItemDto(name = "bug.yml", path = ".github/ISSUE_TEMPLATE/bug.yml", type = "file"),
+                        GitHubContentItemDto(name = "feature.md", path = ".github/ISSUE_TEMPLATE/feature.md", type = "file"),
+                        GitHubContentItemDto(name = "README.txt", path = ".github/ISSUE_TEMPLATE/README.txt", type = "file"),
+                    )
+                }
+
+                "getRepoFileContent" -> {
+                    fileCalls.incrementAndGet()
+                    val path = args?.get(2) as String
+                    val raw = when (path) {
+                        ".github/ISSUE_TEMPLATE/config.yml" -> configYaml
+                        ".github/ISSUE_TEMPLATE/bug.yml" -> bugYaml
+                        ".github/ISSUE_TEMPLATE/feature.md" -> featureMd
+                        else -> error("Unexpected file path: $path")
+                    }
+                    GitHubContentItemDto(
+                        name = path.substringAfterLast('/'),
+                        path = path,
+                        type = "file",
+                        encoding = "base64",
+                        content = encodeBase64(raw),
+                    )
+                }
+
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val first = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+        assertFalse(first.config.blankIssuesEnabled)
+        assertEquals(1, first.config.contactLinks.size)
+        assertEquals(2, first.templates.size)
+        assertTrue(first.templates.any { it is IssueTemplate.YamlForm && it.name == "Bug Report" })
+        assertTrue(first.templates.any { it is IssueTemplate.Markdown && it.name == "Feature Request" })
+        assertEquals(1, dirCalls.get())
+        assertEquals(3, fileCalls.get())
+
+        // Second call hits memoryCache.repoDirectories / memoryCache.repoFiles
+        val second = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+        assertEquals(first, second)
+        assertEquals(1, dirCalls.get())
+        assertEquals(3, fileCalls.get())
+    }
+
+    @Test
+    fun `getIssueTemplates falls back to legacy root markdown file on 404`() = runBlocking {
+        fun notFound(): HttpException = HttpException(
+            Response.error<Any>(404, "Not Found".toResponseBody("text/plain".toMediaType())),
+        )
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoDirectoryContents" -> throw notFound()
+                "getRepoFileContent" -> {
+                    val path = args?.get(2) as String
+                    if (path == ".github/ISSUE_TEMPLATE.md") {
+                        val content = "## Steps to reproduce\n1. "
+                        GitHubContentItemDto(
+                            name = "ISSUE_TEMPLATE.md",
+                            path = path,
+                            type = "file",
+                            encoding = "base64",
+                            content = java.util.Base64.getEncoder().encodeToString(content.toByteArray()),
+                        )
+                    } else {
+                        throw notFound()
+                    }
+                }
+
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val result = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+        assertTrue(result.config.blankIssuesEnabled)
+        assertEquals(1, result.templates.size)
+        val legacyTemplate = result.templates.first() as IssueTemplate.Markdown
+        assertEquals(".github/ISSUE_TEMPLATE.md", legacyTemplate.path)
+        assertTrue(legacyTemplate.body.contains("Steps to reproduce"))
+    }
+
+    @Test
+    fun `getPullRequestTemplates passes base branch ref and discovers directory templates`() = runBlocking {
+        val observedRefs = mutableListOf<String?>()
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoDirectoryContents" -> {
+                    observedRefs += args?.get(3) as? String
+                    listOf(
+                        GitHubContentItemDto(
+                            name = "bugfix.md",
+                            path = ".github/PULL_REQUEST_TEMPLATE/bugfix.md",
+                            type = "file",
+                        ),
+                    )
+                }
+
+                "getRepoFileContent" -> {
+                    observedRefs += args?.get(3) as? String
+                    val body = "## Bugfix Checklist\n- [ ] Added test"
+                    GitHubContentItemDto(
+                        name = "bugfix.md",
+                        path = ".github/PULL_REQUEST_TEMPLATE/bugfix.md",
+                        type = "file",
+                        encoding = "base64",
+                        content = java.util.Base64.getEncoder().encodeToString(body.toByteArray()),
+                    )
+                }
+
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val templates = repository.getPullRequestTemplates("xihale", "lithub", ref = "release/2.0").getOrThrow()
+        assertEquals(1, templates.size)
+        assertEquals("Bugfix", templates.first().name)
+        assertTrue(templates.first().body.contains("Bugfix Checklist"))
+        assertEquals(listOf("release/2.0", "release/2.0"), observedRefs)
+    }
+
+    @Test
+    fun `createIssue omits empty triage fields and forwards normalized triage values`() = runBlocking {
+        val capturedRequests = mutableListOf<GitHubCreateIssueRequestDto>()
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "createIssue" -> {
+                    capturedRequests += args?.get(2) as GitHubCreateIssueRequestDto
+                    GitHubCreatedIssueDto(id = 1L, number = capturedRequests.size, title = "Issue")
+                }
+
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        repository.createIssue(
+            owner = "xihale",
+            repo = "lithub",
+            title = "Plain issue",
+            body = "Details",
+            labels = listOf("  "),
+            assignees = emptyList(),
+            milestone = 0,
+        ).getOrThrow()
+
+        repository.createIssue(
+            owner = "xihale",
+            repo = "lithub",
+            title = "Triaged issue",
+            body = "Details",
+            labels = listOf(" bug ", "bug", "p1"),
+            assignees = listOf(" octocat "),
+            milestone = 4,
+        ).getOrThrow()
+
+        assertEquals(2, capturedRequests.size)
+        assertNull(capturedRequests[0].labels)
+        assertNull(capturedRequests[0].assignees)
+        assertNull(capturedRequests[0].milestone)
+
+        assertEquals(listOf("bug", "p1"), capturedRequests[1].labels)
+        assertEquals(listOf("octocat"), capturedRequests[1].assignees)
+        assertEquals(4, capturedRequests[1].milestone)
     }
 }
 
