@@ -5,6 +5,7 @@ import com.lithub.android.feature.user.UserSocialSegment
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 /**
  * Pure JVM parser mapping `https://github.com/...` and `http://github.com/...` URIs
@@ -17,6 +18,51 @@ object GitHubDeepLinkParser {
     private const val MAX_REPO_LENGTH = 100
     private val OWNER_SEGMENT_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*$")
     private val REPO_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
+
+    /**
+     * Validates an incoming intent fallback URL against allowlisted GitHub hosts (`github.com`,
+     * `www.github.com`, or the active account's configured HTTPS `webBaseUrl` host).
+     *
+     * Rejects URIs with userinfo (`user@host`), unexpected schemes, non-allowlisted hosts, or
+     * unexpected ports. Upgrades allowed `http://` URLs to `https://` to avoid cleartext navigation.
+     *
+     * @return The normalized `https://` URL string if allowed, or `null` if rejected.
+     */
+    fun resolveAllowedFallbackUrl(
+        rawUrl: String?,
+        configuredWebBaseUrl: String? = null,
+    ): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val prefix = trimmed?.let(::matchingHttpSchemePrefix)
+        val uri = if (prefix != null) parseSupportedUri(trimmed) else null
+        val allowedPort =
+            uri?.let {
+                resolveAllowedFallbackPort(
+                    host = it.host.lowercase(Locale.ROOT),
+                    defaultHosts = SUPPORTED_HOSTS,
+                    configuredWebBaseUrl = configuredWebBaseUrl,
+                )
+            }
+        return if (
+            trimmed != null &&
+            prefix != null &&
+            uri != null &&
+            allowedPort != null &&
+            isAllowedFallbackPort(uri, uri.scheme.lowercase(Locale.ROOT), allowedPort)
+        ) {
+            HTTPS_SCHEME_PREFIX + trimmed.substring(prefix.length)
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Returns `true` when [rawUrl] is an allowlisted incoming deep-link fallback URL.
+     */
+    fun isAllowedFallbackUrl(
+        rawUrl: String?,
+        configuredWebBaseUrl: String? = null,
+    ): Boolean = resolveAllowedFallbackUrl(rawUrl, configuredWebBaseUrl) != null
 
     /**
      * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
@@ -87,6 +133,7 @@ object GitHubDeepLinkParser {
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme !in SUPPORTED_SCHEMES) return null
+        if (hasUserInfo(uri)) return null
 
         val host = uri.host?.lowercase() ?: return null
         if (host !in SUPPORTED_HOSTS) return null
@@ -450,3 +497,70 @@ object GitHubDeepLinkParser {
         return null
     }
 }
+
+private const val HTTPS_SCHEME_PREFIX = "https://"
+private const val HTTP_SCHEME_PREFIX = "http://"
+private const val DEFAULT_HTTPS_PORT = 443
+
+private data class AllowedHostPort(
+    val host: String,
+    val port: Int = -1,
+)
+
+private fun hasUserInfo(uri: URI): Boolean =
+    uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true
+
+private fun matchingHttpSchemePrefix(url: String): String? =
+    when {
+        url.startsWith(HTTPS_SCHEME_PREFIX, ignoreCase = true) -> HTTPS_SCHEME_PREFIX
+        url.startsWith(HTTP_SCHEME_PREFIX, ignoreCase = true) -> HTTP_SCHEME_PREFIX
+        else -> null
+    }
+
+private fun parseSupportedUri(url: String): URI? =
+    runCatching { URI(url) }
+        .getOrNull()
+        ?.takeIf { uri ->
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            (scheme == "https" || scheme == "http") &&
+                !hasUserInfo(uri) &&
+                !uri.host.isNullOrBlank()
+        }
+
+private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? =
+    webBaseUrl
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { URI(it) }.getOrNull() }
+        ?.takeIf { parsed ->
+            parsed.scheme.equals("https", ignoreCase = true) &&
+                !hasUserInfo(parsed) &&
+                !parsed.host.isNullOrBlank()
+        }?.let { parsed ->
+            val normalizedPort = if (parsed.port == DEFAULT_HTTPS_PORT) -1 else parsed.port
+            AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
+        }
+
+private fun resolveAllowedFallbackPort(
+    host: String,
+    defaultHosts: Set<String>,
+    configuredWebBaseUrl: String?,
+): Int? {
+    val configured = extractAllowedWebHostPort(configuredWebBaseUrl)
+    return when {
+        configured != null && host == configured.host -> configured.port
+        host in defaultHosts -> -1
+        else -> null
+    }
+}
+
+private fun isAllowedFallbackPort(
+    uri: URI,
+    scheme: String,
+    allowedPort: Int,
+): Boolean =
+    if (allowedPort == -1) {
+        uri.port == -1 || (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT)
+    } else {
+        scheme == "https" && uri.port == allowedPort
+    }

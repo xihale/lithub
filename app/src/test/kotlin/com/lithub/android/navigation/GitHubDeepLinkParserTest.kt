@@ -3,7 +3,9 @@ package com.lithub.android.navigation
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubDeepLinkParserTest {
@@ -545,6 +547,84 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `allows fallback urls for github hosts and upgrades cleartext http to https`() {
+        assertEquals(
+            "https://github.com/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://github.com/settings/tokens"),
+        )
+        assertEquals(
+            "https://www.github.com/marketplace?type=apps#featured",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://www.github.com/marketplace?type=apps#featured"),
+        )
+        assertEquals(
+            "https://GITHUB.COM/settings/profile",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("  HTTPS://GITHUB.COM/settings/profile  "),
+        )
+        assertEquals(
+            "https://github.com/settings/tokens?a=1%202#sec",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("http://github.com/settings/tokens?a=1%202#sec"),
+        )
+        assertEquals(
+            "https://www.github.com/marketplace",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("HTTP://www.github.com/marketplace"),
+        )
+        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://github.com/settings/tokens"))
+        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("http://github.com/marketplace"))
+    }
+
+    @Test
+    fun `allows fallback urls for configured enterprise webBaseUrl host only when configured with https`() {
+        val enterpriseBase = "https://git.corp.example/"
+        assertEquals(
+            "https://git.corp.example/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "http://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+        assertTrue(
+            GitHubDeepLinkParser.isAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = enterpriseBase,
+            ),
+        )
+
+        // Rejected when no custom enterprise base URL is configured
+        assertNull(GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
+        assertFalse(GitHubDeepLinkParser.isAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
+
+        // Rejected when configured enterprise base URL is cleartext http
+        assertNull(
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = "http://git.corp.example/",
+            ),
+        )
+
+        // Custom enterprise port is enforced
+        val customPortBase = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://git.corp.example:8443/settings/tokens",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example:8443/settings/tokens",
+                configuredWebBaseUrl = customPortBase,
+            ),
+        )
+        assertNull(
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example/settings/tokens",
+                configuredWebBaseUrl = customPortBase,
+            ),
+    }
+
+    @Test
     fun `parses explore and rejects explore subpaths`() {
         assertEquals(
             LitHubRoute.Explore,
@@ -599,6 +679,38 @@ class GitHubDeepLinkParserTest {
             ),
             GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"),
         )
+    }
+
+    @Test
+    fun `rejects non-allowlisted hosts, userinfo spoofing, and unexpected schemes in fallback validation`() {
+        val disallowedUrls =
+            listOf(
+                null,
+                "",
+                "   ",
+                "https://example.invalid/lithub-redirect-check",
+                "http://example.invalid/lithub-redirect-check",
+                "https://github.com.example.invalid/settings",
+                "https://evilgithub.com/settings",
+                "https://gist.github.com/octocat",
+                "https://github.com@example.invalid/",
+                "https://example.invalid@github.com/settings",
+                "https://@github.com/settings",
+                "http://user:pass@github.com/settings",
+                "https://github.com:8443/settings",
+                "http://github.com:80/settings",
+                "javascript:alert(1)",
+                "file:///etc/passwd",
+                "ftp://github.com/owner/repo",
+                "lithub://oauth/callback?code=123",
+                "not a url at all",
+            )
+        for (url in disallowedUrls) {
+            assertNull("Expected null for fallback URL: $url", GitHubDeepLinkParser.resolveAllowedFallbackUrl(url))
+            assertFalse("Expected false for fallback URL: $url", GitHubDeepLinkParser.isAllowedFallbackUrl(url))
+        }
+        assertNull(GitHubDeepLinkParser.parse("https://github.com@example.invalid/owner/repo"))
+        assertNull(GitHubDeepLinkParser.parse("https://attacker@github.com/owner/repo"))
     }
 
     @Test
