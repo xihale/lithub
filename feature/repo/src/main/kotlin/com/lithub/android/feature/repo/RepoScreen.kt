@@ -187,6 +187,7 @@ fun RepoScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
+    onOpenSavedReplies: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
     viewModel: RepoViewModel = hiltViewModel(),
@@ -203,6 +204,7 @@ fun RepoScreen(
         onIssueClick = onIssueClick,
         onOpenRepo = onOpenRepo,
         onOpenUrl = onOpenUrl,
+        onOpenSavedReplies = onOpenSavedReplies,
         modifier = modifier,
         initialDestination = initialDestination,
         viewModel = viewModel,
@@ -223,6 +225,7 @@ fun RepoOverviewScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
+    onOpenSavedReplies: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
     viewModel: RepoViewModel = hiltViewModel(),
@@ -232,6 +235,8 @@ fun RepoOverviewScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(uiState.transientNotice) {
@@ -958,6 +963,13 @@ fun RepoOverviewScreen(
                                             viewModel.dismissIssuesSheet()
                                         }
                                     },
+                                    savedReplies = savedReplies,
+                                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                                    composerSuggestions = composerAutocomplete.suggestions,
+                                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                                    onComposerTriggerChanged = { trigger ->
+                                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                                    },
                                 )
                             }
                         }
@@ -1022,6 +1034,13 @@ fun RepoOverviewScreen(
                                             viewModel.dismissPullRequestsSheet()
                                         }
                                     },
+                                    savedReplies = savedReplies,
+                                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                                    composerSuggestions = composerAutocomplete.suggestions,
+                                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                                    onComposerTriggerChanged = { trigger ->
+                                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                                    },
                                 )
                             }
                         }
@@ -1068,6 +1087,7 @@ fun RepoOverviewScreen(
                                         }
                                     },
                                     onOpenCommitInBrowser = openExternalUrl,
+                                    onOpenSavedReplies = onOpenSavedReplies,
                                     onOpenBranchSwitcher = viewModel::openBranchSheet,
                                     onUserClick = { login ->
                                         if (!isDirectCommitDetail && !isDirectCommits) {
@@ -1432,6 +1452,7 @@ fun RepoOverviewScreen(
                             repo = resolvedName,
                             onUserClick = onUserClick,
                             onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            onOpenSavedReplies = onOpenSavedReplies,
                             onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
                             initialDiscussionNumber = directDiscussionNumber,
                             exitOnInitialDiscussionBack = directDiscussionNumber != null,

@@ -125,6 +125,7 @@ internal fun RepoCommitsScreen(
     onOpenBranchSwitcher: (() -> Unit)? = null,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenSavedReplies: (() -> Unit)? = null,
     isDirectCommitDetail: Boolean = false,
     owner: String = "",
     repoName: String = "",
@@ -134,6 +135,8 @@ internal fun RepoCommitsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val selectedSha = state.selectedCommitSha
     val repoUiState by repoViewModel.uiState.collectAsStateWithLifecycle()
+    val savedReplies by repoViewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by repoViewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
     val resolvedOwner = owner.ifBlank { repoUiState.repo?.owner.orEmpty() }
     val resolvedRepo = repoName.ifBlank { repoUiState.repo?.name.orEmpty() }
@@ -351,6 +354,13 @@ internal fun RepoCommitsScreen(
                     applyBottomInsets = true,
                     maxLines = 15,
                     surfaceColor = LitHubTheme.extendedColors.codeWell,
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    suggestions = composerAutocomplete.suggestions,
+                    isLoadingSuggestions = composerAutocomplete.isLoading,
+                    onTriggerChanged = { trigger ->
+                        repoViewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                    },
                     onDraftChange = powerViewModel::updateCommitCommentDraft,
                     onSubmit = {
                         selectedSha?.let { sha ->

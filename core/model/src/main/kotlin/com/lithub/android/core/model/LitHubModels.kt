@@ -801,6 +801,29 @@ data class SecurityAlertItem(
 data class SavedReply(val id: Long = 0L, val title: String, val body: String, val updatedAtMs: Long = 0L)
 
 @Serializable
+enum class ComposerTriggerKind {
+    MENTION,
+    REFERENCE,
+}
+
+@Serializable
+enum class ComposerSuggestionKind {
+    USER,
+    ISSUE,
+    PULL_REQUEST,
+}
+
+@Serializable
+data class ComposerSuggestion(
+    val kind: ComposerSuggestionKind,
+    val insertToken: String,
+    val primaryText: String,
+    val secondaryText: String = "",
+    val avatarUrl: String? = null,
+    val badgeText: String? = null,
+)
+
+@Serializable
 data class OfflinePendingAction(
     val id: Long = 0L,
     val accountLogin: String,

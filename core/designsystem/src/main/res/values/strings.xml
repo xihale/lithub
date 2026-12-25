@@ -76,4 +76,29 @@
     <string name="designsystem_markdown_show_all_lines">Show all %1$d lines</string>
     <string name="designsystem_markdown_show_all_rows">Show all %1$d rows</string>
     <string name="designsystem_markdown_details">Details</string>
+
+    <!-- LitHubMarkdownComposer -->
+    <string name="designsystem_composer_nothing_to_preview">Nothing to preview yet.</string>
+    <string name="designsystem_composer_format_heading_cd">Heading</string>
+    <string name="designsystem_composer_format_bold_cd">Bold</string>
+    <string name="designsystem_composer_format_italic_cd">Italic</string>
+    <string name="designsystem_composer_format_strikethrough_cd">Strikethrough</string>
+    <string name="designsystem_composer_format_inline_code_cd">Inline code</string>
+    <string name="designsystem_composer_format_code_block_cd">Code block</string>
+    <string name="designsystem_composer_format_quote_cd">Quote</string>
+    <string name="designsystem_composer_format_bullet_list_cd">Bullet list</string>
+    <string name="designsystem_composer_format_task_list_cd">Task list</string>
+    <string name="designsystem_composer_format_link_cd">Insert link</string>
+    <string name="designsystem_composer_saved_replies_cd">Insert saved reply</string>
+    <string name="designsystem_composer_saved_replies_title">Saved replies</string>
+    <string name="designsystem_composer_saved_replies_filter_placeholder">Filter saved replies…</string>
+    <string name="designsystem_composer_saved_replies_manage">Manage</string>
+    <string name="designsystem_composer_saved_replies_empty_title">No saved replies yet</string>
+    <string name="designsystem_composer_saved_replies_empty_subtitle">Create reusable snippets in Settings to insert them quickly into issues, pull requests, and discussions.</string>
+    <string name="designsystem_composer_saved_replies_open_settings">Open Saved Replies</string>
+    <string name="designsystem_composer_saved_replies_no_match">No saved replies match your filter.</string>
+    <string name="designsystem_composer_suggestions_mentions">People</string>
+    <string name="designsystem_composer_suggestions_references">Issues &amp; Pull Requests</string>
+    <string name="designsystem_composer_suggestions_loading">Searching…</string>
+    <string name="designsystem_composer_suggestions_dismiss_cd">Dismiss suggestions</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -44,6 +45,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -58,6 +64,8 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.SavedReply
 
 /**
  * Quiet editorial section header for comment lists across commits, issues, discussions, and gists.
@@ -234,10 +242,20 @@ fun LitHubCommentComposerBar(
     previewContent: (@Composable () -> Unit)? = null,
     onExpand: (() -> Unit)? = null,
     contextBanner: (@Composable () -> Unit)? = null,
+    savedReplies: List<SavedReply> = emptyList(),
+    showSavedRepliesAction: Boolean = false,
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    showFormattingToolbar: Boolean = true,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
+    val effectiveFocusRequester = focusRequester ?: remember { FocusRequester() }
     var isPreview by remember { mutableStateOf(false) }
+    var isSavedRepliesOpen by remember { mutableStateOf(false) }
+    var dismissedTrigger by remember { mutableStateOf<ComposerTriggerToken?>(null) }
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
     }
@@ -254,16 +272,45 @@ fun LitHubCommentComposerBar(
         }
     }
     val hasDraft = draft.isNotBlank()
-    val effectivePreview = isPreview && hasDraft && previewContent != null
+    val effectivePreview = isPreview && hasDraft
     val canSubmit = hasDraft && !isPosting
     val resolvedSurface = if (surfaceColor != Color.Unspecified) {
         surfaceColor
     } else {
         MaterialTheme.colorScheme.background
     }
+    val canShowSavedReplies = showSavedRepliesAction ||
+        savedReplies.isNotEmpty() ||
+        onOpenSavedRepliesSettings != null
 
     if (!hasDraft && isPreview) {
         isPreview = false
+    }
+
+    val detectedTrigger = remember(textFieldValue, effectivePreview, isPosting) {
+        if (!effectivePreview && !isPosting) detectComposerTrigger(textFieldValue) else null
+    }
+    val activeTrigger = if (detectedTrigger != null && detectedTrigger != dismissedTrigger) {
+        detectedTrigger
+    } else {
+        null
+    }
+    LaunchedEffect(detectedTrigger) {
+        if (detectedTrigger == null) {
+            dismissedTrigger = null
+        }
+    }
+    LaunchedEffect(activeTrigger) {
+        onTriggerChanged?.invoke(activeTrigger)
+    }
+
+    val applyComposerEdit: (TextFieldValue) -> Unit = { updated ->
+        isPreview = false
+        textFieldValue = updated
+        if (updated.text != draft) {
+            onDraftChange(updated.text)
+        }
+        runCatching { effectiveFocusRequester.requestFocus() }
     }
 
     val reducedMotion = LitHubTheme.reducedMotion
@@ -295,6 +342,25 @@ fun LitHubCommentComposerBar(
                     .height(0.5.dp)
                     .background(extended.hairline),
             )
+        }
+        val showSuggestions = activeTrigger != null && (suggestions.isNotEmpty() || isLoadingSuggestions)
+        AnimatedVisibility(visible = showSuggestions) {
+            activeTrigger?.let { trigger ->
+                LitHubComposerSuggestionPopup(
+                    triggerKind = trigger.kind,
+                    suggestions = suggestions,
+                    isLoading = isLoadingSuggestions,
+                    onSelect = { suggestion ->
+                        dismissedTrigger = null
+                        applyComposerEdit(applyComposerSuggestion(textFieldValue, trigger, suggestion.insertToken))
+                    },
+                    onDismiss = {
+                        dismissedTrigger = trigger
+                        onTriggerChanged?.invoke(null)
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier
@@ -328,7 +394,7 @@ fun LitHubCommentComposerBar(
                 }
             }
 
-            if (hasDraft && previewContent != null) {
+            if (hasDraft) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -383,21 +449,19 @@ fun LitHubCommentComposerBar(
                                 .heightIn(max = 128.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            previewContent()
+                            if (previewContent != null) {
+                                previewContent()
+                            } else {
+                                LitHubMarkdown(markdown = draft)
+                            }
                         }
                     } else {
-                        val fieldModifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (focusRequester != null) {
-                                    Modifier.focusRequester(focusRequester)
-                                } else {
-                                    Modifier
-                                },
-                            )
                         BasicTextField(
                             value = textFieldValue,
                             onValueChange = { next ->
+                                if (dismissedTrigger != null && detectComposerTrigger(next) != dismissedTrigger) {
+                                    dismissedTrigger = null
+                                }
                                 textFieldValue = next
                                 if (next.text != draft) {
                                     onDraftChange(next.text)
@@ -412,7 +476,21 @@ fun LitHubCommentComposerBar(
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Sentences,
                             ),
-                            modifier = fieldModifier,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(effectiveFocusRequester)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown &&
+                                        keyEvent.key == Key.Escape &&
+                                        activeTrigger != null
+                                    ) {
+                                        dismissedTrigger = activeTrigger
+                                        onTriggerChanged?.invoke(null)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
                             decorationBox = { innerTextField ->
                                 if (draft.isEmpty()) {
                                     Text(
@@ -472,6 +550,29 @@ fun LitHubCommentComposerBar(
                 }
             }
         }
+        if (showFormattingToolbar && !effectivePreview) {
+            LitHubHairlineDivider()
+            LitHubMarkdownFormattingToolbar(
+                onFormatAction = { action ->
+                    applyComposerEdit(applyMarkdownFormat(textFieldValue, action))
+                },
+                enabled = !isPosting,
+                showSavedRepliesAction = canShowSavedReplies,
+                onSavedRepliesClick = { isSavedRepliesOpen = true },
+            )
+        }
+    }
+
+    if (isSavedRepliesOpen) {
+        LitHubSavedRepliesPickerSheet(
+            savedReplies = savedReplies,
+            onSelect = { reply ->
+                isSavedRepliesOpen = false
+                applyComposerEdit(insertSnippetAtCursor(textFieldValue, reply.body))
+            },
+            onDismiss = { isSavedRepliesOpen = false },
+            onOpenSettings = onOpenSavedRepliesSettings,
+        )
     }
 }
 

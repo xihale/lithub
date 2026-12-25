@@ -1,6 +1,8 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.SavedReply
 
 import com.lithub.android.core.designsystem.component.asString
 
@@ -88,12 +90,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -1113,6 +1117,11 @@ internal fun RepoIssuesScreen(
         milestone: Int?,
     ) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1448,6 +1457,11 @@ internal fun RepoPullRequestsScreen(
     onOpenExternalUrl: (String) -> Unit = {},
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1554,6 +1568,11 @@ internal fun RepoPullRequestsScreen(
                 onOpenExternalUrl = onOpenExternalUrl,
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
             )
         },
         itemContent = { pr ->
@@ -1587,6 +1606,11 @@ private fun CreatePullRequestSheetContent(
     onOpenExternalUrl: (String) -> Unit,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val branchNames = remember(branches, defaultBranch, activeBranch) {

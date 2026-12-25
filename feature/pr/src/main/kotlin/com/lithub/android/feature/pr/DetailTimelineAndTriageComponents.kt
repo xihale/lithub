@@ -17,15 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -413,6 +416,11 @@ internal fun DetailTriageAndCommentSheets(
     isUpdatingLock: Boolean,
     onDismissLockDialog: () -> Unit,
     onConfirmLock: (String?) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     activeTriagePicker?.let { pickerKind ->
         TriagePickerSheet(
@@ -446,6 +454,11 @@ internal fun DetailTriageAndCommentSheets(
             onKeepEditing = onKeepEditingComment,
             onConfirmDiscard = onConfirmDiscardEditComment,
             onSave = onSaveCommentEdit,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
         )
     }
 
@@ -477,6 +490,11 @@ private fun DetailEditCommentSheetHost(
     onKeepEditing: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     EditCommentBottomSheet(
         bodyDraft = bodyDraft(),
@@ -488,5 +506,10 @@ private fun DetailEditCommentSheetHost(
         onKeepEditing = onKeepEditing,
         onConfirmDiscard = onConfirmDiscard,
         onSave = onSave,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
     )
 }

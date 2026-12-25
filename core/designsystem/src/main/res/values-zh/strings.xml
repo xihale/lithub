@@ -76,4 +76,29 @@
     <string name="designsystem_markdown_show_all_lines">展开全部 %1$d 行</string>
     <string name="designsystem_markdown_show_all_rows">展开全部 %1$d 行</string>
     <string name="designsystem_markdown_details">详情</string>
+
+    <!-- LitHubMarkdownComposer -->
+    <string name="designsystem_composer_nothing_to_preview">暂无可预览的内容。</string>
+    <string name="designsystem_composer_format_heading_cd">标题</string>
+    <string name="designsystem_composer_format_bold_cd">粗体</string>
+    <string name="designsystem_composer_format_italic_cd">斜体</string>
+    <string name="designsystem_composer_format_strikethrough_cd">删除线</string>
+    <string name="designsystem_composer_format_inline_code_cd">行内代码</string>
+    <string name="designsystem_composer_format_code_block_cd">代码块</string>
+    <string name="designsystem_composer_format_quote_cd">引用</string>
+    <string name="designsystem_composer_format_bullet_list_cd">无序列表</string>
+    <string name="designsystem_composer_format_task_list_cd">任务列表</string>
+    <string name="designsystem_composer_format_link_cd">插入链接</string>
+    <string name="designsystem_composer_saved_replies_cd">插入常用回复</string>
+    <string name="designsystem_composer_saved_replies_title">常用回复</string>
+    <string name="designsystem_composer_saved_replies_filter_placeholder">筛选常用回复…</string>
+    <string name="designsystem_composer_saved_replies_manage">管理</string>
+    <string name="designsystem_composer_saved_replies_empty_title">暂无常用回复</string>
+    <string name="designsystem_composer_saved_replies_empty_subtitle">在设置中创建可复用的回复片段，以便在议题、拉取请求和讨论中快速插入。</string>
+    <string name="designsystem_composer_saved_replies_open_settings">前往常用回复设置</string>
+    <string name="designsystem_composer_saved_replies_no_match">没有匹配的常用回复。</string>
+    <string name="designsystem_composer_suggestions_mentions">提及用户</string>
+    <string name="designsystem_composer_suggestions_references">议题与拉取请求</string>
+    <string name="designsystem_composer_suggestions_loading">搜索中…</string>
+    <string name="designsystem_composer_suggestions_dismiss_cd">关闭建议</string>
 </resources>

@@ -81,6 +81,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
+import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.SavedReply
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -1377,12 +1381,17 @@ internal fun EditCommentBottomSheet(
     onKeepEditing: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     DetailEditSheetScaffold(
         title = stringResource(R.string.pr_edit_comment_title),
         isSaving = isSaving,
         canSave = bodyDraft.isNotBlank(),
-        contentHorizontalPadding = 16.dp,
+        contentHorizontalPadding = 0.dp,
         hasUnsavedChanges = hasUnsavedChanges,
         showDiscardDialog = showDiscardDialog,
         onDismiss = onDismiss,
@@ -1390,12 +1399,19 @@ internal fun EditCommentBottomSheet(
         onConfirmDiscard = onConfirmDiscard,
         onSave = onSave,
     ) {
-        LitHubOutlinedTextField(
-            value = bodyDraft,
-            onValueChange = onBodyChange,
-            label = { Text(stringResource(R.string.pr_field_comment_md)) },
-            minLines = 8,
-            modifier = Modifier.fillMaxWidth(),
+        LitHubMarkdownComposer(
+            text = bodyDraft,
+            onTextChange = onBodyChange,
+            placeholder = stringResource(R.string.pr_field_comment_md),
+            enabled = !isSaving,
+            minEditorHeight = 200.dp,
+            savedReplies = savedReplies,
+            showSavedRepliesAction = true,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
+            horizontalContentPadding = 16.dp,
         )
     }
 }
@@ -2879,44 +2895,18 @@ internal fun CommentFullscreenComposer(
     onDraftChange: (String) -> Unit,
     onCollapse: () -> Unit,
     onSend: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val focusRequester = remember { FocusRequester() }
-    val scrollState = rememberScrollState()
-    var isPreview by remember { mutableStateOf(false) }
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = draft,
-                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
-            ),
-        )
-    }
     LaunchedEffect(Unit) {
-        if (!isPreview) {
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-    LaunchedEffect(draft, cursorToStartRequestId) {
-        if (textFieldValue.text != draft) {
-            textFieldValue = TextFieldValue(
-                text = draft,
-                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
-            )
-        }
-    }
-    val canSubmit = draft.isNotBlank() && !isPosting
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = textFieldValue.text
-        val start = textFieldValue.selection.start.coerceIn(0, text.length)
-        val end = textFieldValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        textFieldValue = TextFieldValue(text = updated, selection = TextRange(nextCursor))
-        onDraftChange(updated)
-        isPreview = false
         runCatching { focusRequester.requestFocus() }
     }
+    val canSubmit = draft.isNotBlank() && !isPosting
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -2959,10 +2949,7 @@ internal fun CommentFullscreenComposer(
                     },
                     actions = {
                         TextButton(
-                            onClick = {
-                                isPreview = false
-                                onSend()
-                            },
+                            onClick = onSend,
                             enabled = canSubmit,
                             modifier = Modifier.padding(end = 6.dp),
                         ) {
@@ -2989,141 +2976,29 @@ internal fun CommentFullscreenComposer(
                     },
                 )
                 LitHubHairlineDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.pr_tab_write),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.selectable(selected = !isPreview, role = Role.Tab) { isPreview = false },
-                    )
-                    Text(
-                        text = stringResource(R.string.pr_tab_preview),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.selectable(selected = isPreview, role = Role.Tab) { isPreview = true },
-                    )
-                }
-                LitHubHairlineDivider()
             }
         },
     ) { innerPadding ->
-        Column(
+        LitHubMarkdownComposer(
+            text = draft,
+            onTextChange = onDraftChange,
+            placeholder = stringResource(R.string.pr_markdown_comment_placeholder),
+            enabled = !isPosting,
+            minEditorHeight = 240.dp,
+            fillAvailableHeight = true,
+            focusRequester = focusRequester,
+            cursorToStartRequestId = cursorToStartRequestId,
+            savedReplies = savedReplies,
+            showSavedRepliesAction = true,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .navigationBarsPadding()
                 .imePadding(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .clickable(enabled = !isPosting && !isPreview) {
-                        runCatching { focusRequester.requestFocus() }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                if (isPreview) {
-                    if (draft.isBlank()) {
-                        Text(
-                            text = stringResource(R.string.pr_nothing_to_preview),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = extended.textTertiary,
-                        )
-                    } else {
-                        LitHubMarkdown(markdown = draft)
-                    }
-                } else {
-                    if (draft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.pr_markdown_comment_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = extended.textTertiary,
-                        )
-                    }
-                    BasicTextField(
-                        value = textFieldValue,
-                        onValueChange = { next ->
-                            textFieldValue = next
-                            if (next.text != draft) {
-                                onDraftChange(next.text)
-                            }
-                        },
-                        enabled = !isPosting,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 240.dp)
-                            .focusRequester(focusRequester),
-                    )
-                }
-            }
-
-            LitHubHairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val shortcuts = listOf(
-                        "H" to ("## " to 3),
-                        "B" to ("****" to 2),
-                        "`" to ("``" to 1),
-                        ">" to ("> " to 2),
-                        "Task" to ("- [ ] " to 6),
-                        "Code" to ("```\n\n```" to 4),
-                    )
-                    shortcuts.forEach { (label, insertion) ->
-                        val (snippet, offset) = insertion
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable(enabled = !isPosting) {
-                                    insertMarkdown(snippet, offset)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "Markdown",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        }
+        )
     }
 }
