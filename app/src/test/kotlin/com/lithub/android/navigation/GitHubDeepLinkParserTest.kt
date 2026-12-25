@@ -548,7 +548,8 @@ class GitHubDeepLinkParserTest {
         assertNull(GitHubDeepLinkParser.parse("https://github.com"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/"))
         assertNull(GitHubDeepLinkParser.parse("https://gitlab.com/owner/repo"))
-        assertNull(GitHubDeepLinkParser.parse("https://gist.github.com/octocat"))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.github.com"))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.github.com/"))
         assertNull(GitHubDeepLinkParser.parse("lithub://oauth/callback?code=123"))
         assertNull(GitHubDeepLinkParser.parse("ftp://github.com/owner/repo"))
         assertNull(GitHubDeepLinkParser.parse("not a url at all"))
@@ -700,8 +701,19 @@ class GitHubDeepLinkParserTest {
             "https://www.github.com/marketplace",
             GitHubDeepLinkParser.resolveAllowedFallbackUrl("HTTP://www.github.com/marketplace"),
         )
+        assertEquals(
+            "https://gist.github.com/discover",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://gist.github.com/discover"),
+        )
+        assertEquals(
+            "https://gist.github.com/octocat/6cad326836d38bd3a7ae/revisions",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "http://gist.github.com/octocat/6cad326836d38bd3a7ae/revisions",
+            ),
+        )
         assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://github.com/settings/tokens"))
         assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("http://github.com/marketplace"))
+        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://gist.github.com/discover"))
     }
 
     @Test
@@ -861,7 +873,7 @@ class GitHubDeepLinkParserTest {
                 "http://example.invalid/lithub-redirect-check",
                 "https://github.com.example.invalid/settings",
                 "https://evilgithub.com/settings",
-                "https://gist.github.com/octocat",
+                "https://gist.github.com.example.invalid/octocat",
                 "https://github.com@example.invalid/",
                 "https://example.invalid@github.com/settings",
                 "https://@github.com/settings",
@@ -953,5 +965,83 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoPeople(owner = "owner", repo = "repo", initialTab = 1),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/stargazers"),
         )
+    }
+
+    @Test
+    fun `parses gist github com user profile, owner plus id, and id-only routes`() {
+        val hex20 = "6cad326836d38bd3a7ae"
+        val hex32 = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("https://gist.github.com/octocat"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("http://gist.github.com/octocat/"),
+        )
+
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.github.com/octocat/$hex20"),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex32, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.github.com/octocat/$hex32/"),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("http://gist.github.com/octocat/$hex20#file-hello-md"),
+        )
+
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = null),
+            GitHubDeepLinkParser.parse("https://gist.github.com/$hex20"),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex32, owner = null),
+            GitHubDeepLinkParser.parse("https://gist.github.com/$hex32/"),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20.uppercase(), owner = null),
+            GitHubDeepLinkParser.parse("https://gist.github.com/${hex20.uppercase()}"),
+        )
+    }
+
+    @Test
+    fun `rejects reserved gist paths and unsupported gist sub-paths for external fallback`() {
+        val hex20 = "6cad326836d38bd3a7ae"
+        val reservedPaths = listOf("discover", "forked", "starred", "search", "mine", "new", "login", "join")
+        for (reserved in reservedPaths) {
+            assertNull("Expected null for /$reserved", GitHubDeepLinkParser.parse("https://gist.github.com/$reserved"))
+            assertNull(
+                "Expected null for /${reserved.uppercase()}",
+                GitHubDeepLinkParser.parse("https://gist.github.com/${reserved.uppercase()}"),
+            )
+            assertNull(
+                "Expected null for /$reserved/$hex20",
+                GitHubDeepLinkParser.parse("https://gist.github.com/$reserved/$hex20"),
+            )
+        }
+
+        val unsupportedUrls =
+            listOf(
+                "https://gist.github.com",
+                "https://gist.github.com/",
+                "https://gist.github.com/octocat/$hex20/raw",
+                "https://gist.github.com/octocat/$hex20/raw/abc123/file.kt",
+                "https://gist.github.com/octocat/$hex20/revisions",
+                "https://gist.github.com/octocat/$hex20/forks",
+                "https://gist.github.com/octocat/$hex20/stargazers",
+                "https://gist.github.com/$hex20/raw/file.kt",
+                "https://gist.github.com/$hex20/revisions",
+                "https://gist.github.com/$hex20/forks",
+                "https://gist.github.com/$hex20/stargazers",
+                "https://gist.github.com/octocat/not-a-gist-id",
+                "https://gist.github.com/bad_owner/$hex20",
+            )
+        for (url in unsupportedUrls) {
+            assertNull("Expected null for $url", GitHubDeepLinkParser.parse(url))
+        }
     }
 }

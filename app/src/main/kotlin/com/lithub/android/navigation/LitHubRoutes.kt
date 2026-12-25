@@ -137,3 +137,6 @@ data class UserProfileRoute(val username: String, val initialTab: Int = 0, val i
 @Serializable
 data class IssueDetailRoute(val owner: String, val repo: String, val number: Int, val targetCommentId: Long? = null) :
     LitHubRoute
+
+@Serializable
+data class GistDetailRoute(val gistId: String, val owner: String? = null) : LitHubRoute

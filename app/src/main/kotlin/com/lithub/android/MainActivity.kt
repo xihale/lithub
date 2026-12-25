@@ -196,9 +196,11 @@ import com.lithub.android.feature.repo.RepoInitialDestination
 import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
+import com.lithub.android.feature.user.GistDetailScreen
 import com.lithub.android.feature.user.UserProfileScreen
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
+import com.lithub.android.navigation.GistDetailRoute
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
@@ -941,6 +943,15 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
         "https://github.com/${key.repoFullName}/pull/${key.number}/files"
     }
     is IssueDetailRoute -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues/${key.number}"
+    is GistDetailRoute -> {
+        val encodedId = GitHubUrlBuilder.encodeSegment(key.gistId)
+        val owner = key.owner?.trim()?.takeIf { it.isNotEmpty() }
+        if (owner != null) {
+            "https://gist.github.com/${GitHubUrlBuilder.encodeSegment(owner)}/$encodedId"
+        } else {
+            "https://gist.github.com/$encodedId"
+        }
+    }
     is UserProfileRoute -> "https://github.com/${GitHubUrlBuilder.encodeSegment(key.username)}"
     is LitHubRoute.CommitDetail ->
         "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commit/${GitHubUrlBuilder.encodeSegment(key.sha)}"
@@ -1996,6 +2007,16 @@ private fun LitHubAppShell(
                                         pushDetail(UserProfileRoute(username))
                                     }
                                 },
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<GistDetailRoute> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            GistDetailScreen(
+                                gistId = route.gistId,
+                                owner = route.owner,
+                                onBack = popBack,
                                 onOpenUrl = onOpenUrl,
                             )
                         }
