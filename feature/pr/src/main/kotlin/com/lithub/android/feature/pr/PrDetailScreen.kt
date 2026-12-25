@@ -46,7 +46,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -160,7 +159,7 @@ import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.SavedReply
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrDetailScreen(
     repoFullName: String,
@@ -1487,7 +1486,6 @@ private fun PrHeaderBlock(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PrChecksCard(
     summary: PrCheckSummary,
@@ -1699,7 +1697,6 @@ private fun CheckRunRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PrActionFloatingDock(
     draft: String,
@@ -2148,7 +2145,6 @@ private fun DeleteHeadBranchConfirmDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PrCommitsBottomSheet(
     commits: List<CommitSummary>,

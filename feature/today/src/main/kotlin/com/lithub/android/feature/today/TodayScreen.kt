@@ -131,7 +131,6 @@ import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -1124,7 +1123,6 @@ fun TodayScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FollowingActivitySubpage(
     state: FollowingFeedState,
@@ -2105,7 +2103,6 @@ private fun QuickActionRow(icon: ImageVector, iconTint: Color, title: String, su
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewIssueSheetContent(
     repos: List<RepoSummary>,
@@ -2285,7 +2282,6 @@ private fun NewIssueSheetContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateRepoSheetContent(
     name: String,
@@ -2487,7 +2483,6 @@ private enum class MuteEntryKind(val label: String, val placeholder: String) {
     USER("User / Bot", "e.g. qwen-code-review-bot"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FollowingFeedFilterSheetContent(
     preferences: FollowingFeedPreferences,

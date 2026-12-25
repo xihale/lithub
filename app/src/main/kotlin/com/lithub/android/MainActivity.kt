@@ -71,7 +71,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -726,7 +725,6 @@ private fun Scene<NavKey>.isTabsHost(): Boolean {
     return sceneKey == TabsHostKey || sceneKey == TabsHostKey.toString()
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubApp(
     authRepository: Lazy<AuthRepository>,
@@ -1001,7 +999,6 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     else -> null
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubAppShell(
     repository: Lazy<LitHubRepository>,

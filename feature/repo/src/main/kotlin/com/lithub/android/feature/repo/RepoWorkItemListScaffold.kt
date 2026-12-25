@@ -95,7 +95,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * Open/Closed segmented control, animated [RepoListFilterBar], loading/error/empty/paginated list
  * states, near-bottom pagination trigger, and predictive-back composer overlay.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> RepoWorkItemListScaffold(
     title: String,
