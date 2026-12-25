@@ -309,7 +309,16 @@ object GitHubDeepLinkParser {
                 if (segments.size == 3) {
                     LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
                 } else {
-                    null
+                    val number = segments.getOrNull(3)?.toIntOrNull()
+                    if (number != null && number > 0 && segments.size == 4) {
+                        LitHubRoute.RepoDiscussions(
+                            owner = owner,
+                            repo = repo,
+                            discussionNumber = number,
+                        )
+                    } else {
+                        null
+                    }
                 }
             }
 

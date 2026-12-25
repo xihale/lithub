@@ -83,6 +83,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.DiscussionDetail
@@ -139,9 +140,13 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
     private var detailJob: Job? = null
     private val discussionsByCategoryCache = mutableMapOf<String?, DiscussionsCacheEntry>()
 
-    fun bind(owner: String, repo: String) {
+    fun bind(owner: String, repo: String, initialDiscussionNumber: Int? = null) {
         val current = _uiState.value
+        val validInitialNumber = initialDiscussionNumber?.takeIf { it > 0 }
         if (current.owner == owner && current.repo == repo && (current.isLoadingList || current.hasLoaded)) {
+            if (validInitialNumber != null && current.activeDiscussionNumber != validInitialNumber) {
+                openDiscussion(validInitialNumber)
+            }
             return
         }
         listJob?.cancel()
@@ -153,6 +158,9 @@ class RepoDiscussionsViewModel @Inject constructor(private val repository: LitHu
             isLoadingList = true,
         )
         loadCategoriesAndDiscussions(owner = owner, repo = repo, categoryId = null)
+        if (validInitialNumber != null) {
+            openDiscussion(validInitialNumber)
+        }
     }
 
     fun refreshList(isRefresh: Boolean = false) {
@@ -613,18 +621,26 @@ fun RepoDiscussionsSheet(
     repo: String,
     onUserClick: (String) -> Unit = {},
     onDismiss: () -> Unit,
+    initialDiscussionNumber: Int? = null,
+    exitOnInitialDiscussionBack: Boolean = false,
 ) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(owner, repo) {
-        viewModel.bind(owner, repo)
+    LaunchedEffect(owner, repo, initialDiscussionNumber) {
+        viewModel.bind(owner, repo, initialDiscussionNumber)
     }
 
+    val isAtDirectDetailExit =
+        exitOnInitialDiscussionBack &&
+            initialDiscussionNumber != null &&
+            uiState.activeDiscussionNumber == initialDiscussionNumber
+
     val onBack: () -> Unit = {
-        if (uiState.activeDiscussionNumber != null) {
+        if (uiState.activeDiscussionNumber != null && !isAtDirectDetailExit) {
             viewModel.closeDetail()
         } else {
             onDismiss()
@@ -638,7 +654,9 @@ fun RepoDiscussionsSheet(
             contentModifier = Modifier
                 .navigationBarsPadding()
                 .imePadding(),
-            transientBackEnabled = uiState.activeDiscussionNumber != null && !showCreateDialog,
+            transientBackEnabled = uiState.activeDiscussionNumber != null &&
+                !isAtDirectDetailExit &&
+                !showCreateDialog,
             onTransientBack = viewModel::closeDetail,
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -652,7 +670,7 @@ fun RepoDiscussionsSheet(
                             showCreateDialog = true
                         },
                         onOpenExternal = { url ->
-                            runCatching { uriHandler.openUri(url) }
+                            externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }
                         },
                     )
                 }
@@ -1151,7 +1169,7 @@ private fun DiscussionDetailBody(
         }
 
         detail != null -> {
-            val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo" }
+            val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo/blob/HEAD/" }
             val bodyBlocks = rememberParsedMarkdown(
                 markdown = detail.body,
                 baseWebUrl = baseWebUrl,
@@ -1488,7 +1506,7 @@ internal fun DiscussionCommentItem(
             CollapsibleDiscussionMarkdown(
                 itemKey = comment.id,
                 markdown = comment.body,
-                baseWebUrl = "https://github.com/$owner/$repo",
+                baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
                 onLinkClick = onLinkClick,
             )
         }
@@ -1622,7 +1640,7 @@ internal fun DiscussionReplyItem(
             CollapsibleDiscussionMarkdown(
                 itemKey = reply.id,
                 markdown = reply.body,
-                baseWebUrl = "https://github.com/$owner/$repo",
+                baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
                 onLinkClick = onLinkClick,
             )
         }

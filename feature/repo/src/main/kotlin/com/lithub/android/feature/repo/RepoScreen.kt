@@ -165,7 +165,7 @@ sealed interface RepoInitialDestination {
     data object Issues : RepoInitialDestination
     data object PullRequests : RepoInitialDestination
     data class Commits(val branch: String? = null) : RepoInitialDestination
-    data object Discussions : RepoInitialDestination
+    data class Discussions(val discussionNumber: Int? = null) : RepoInitialDestination
     data object Security : RepoInitialDestination
     data object Settings : RepoInitialDestination
     data object Forks : RepoInitialDestination
@@ -338,6 +338,7 @@ fun RepoOverviewScreen(
     }
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
+    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
 
@@ -402,6 +403,7 @@ fun RepoOverviewScreen(
         isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
         isDirectActions -> RepoActiveSubpage.ACTIONS
         isDirectReleases -> RepoActiveSubpage.RELEASES
+        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
         isDirectPeople -> RepoActiveSubpage.PEOPLE
         isDirectForks -> RepoActiveSubpage.FORKS
         isDirectSettings -> RepoActiveSubpage.SETTINGS
@@ -774,6 +776,7 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.CODE -> isAtCodeExit
             RepoActiveSubpage.ACTIONS -> isAtActionsExit
             RepoActiveSubpage.RELEASES -> isAtReleasesExit
+            RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
             RepoActiveSubpage.PEOPLE -> isDirectPeople
             RepoActiveSubpage.FORKS -> isDirectForks
             RepoActiveSubpage.SETTINGS -> isDirectSettings
@@ -1397,7 +1400,9 @@ fun RepoOverviewScreen(
                             owner = resolvedOwner,
                             repo = resolvedName,
                             onUserClick = onUserClick,
-                            onDismiss = viewModel::dismissDiscussionsPage,
+                            onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            initialDiscussionNumber = directDiscussionNumber,
+                            exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
                     }
                 }

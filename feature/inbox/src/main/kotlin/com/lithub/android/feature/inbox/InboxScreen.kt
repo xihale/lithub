@@ -181,6 +181,9 @@ fun InboxScreen(
     onOpenActions: (owner: String, repo: String) -> Unit = { owner, repo ->
         onOpenRepo(owner, repo)
     },
+    onOpenDiscussion: (owner: String, repo: String, number: Int) -> Unit = { owner, repo, _ ->
+        onOpenRepo(owner, repo)
+    },
     onOpenUrl: (url: String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onIssueCommentClick: (owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit =
@@ -357,6 +360,9 @@ fun InboxScreen(
                 }
                 is NotificationDestination.Actions -> {
                     onOpenActions(destination.owner, destination.repo)
+                }
+                is NotificationDestination.Discussion -> {
+                    onOpenDiscussion(destination.owner, destination.repo, destination.number)
                 }
                 is NotificationDestination.ExternalUrl -> {
                     onOpenUrl(destination.url)
