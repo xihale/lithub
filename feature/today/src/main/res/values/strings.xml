@@ -3,7 +3,6 @@
     <string name="today_title">Today</string>
     <string name="today_quick_search_cd">Quick search</string>
     <string name="today_quick_actions_cd">Quick actions</string>
-    <string name="today_sync_failed">Sync failed</string>
     <string name="today_retry">Retry</string>
     <string name="today_empty_title">All clear</string>
     <string name="today_empty_subtitle">No open pull requests, repositories, or recent activity yet.</string>
@@ -45,7 +44,6 @@
     <string name="today_no_following_title">No following activity</string>
     <string name="today_no_following_subtitle">Events from people and repositories you follow will appear here.</string>
     <string name="today_action_refresh">Refresh</string>
-    <string name="today_loading_more">Loading more…</string>
     <string name="today_all_caught_up">You\'re all caught up</string>
     <string name="today_untrack_cd">Untrack</string>
     <string name="today_track_cd">Track</string>

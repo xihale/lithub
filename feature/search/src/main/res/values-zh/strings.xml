@@ -41,7 +41,6 @@
     <string name="search_open_issue_cd">打开的 Issue</string>
     <string name="search_closed_issue_cd">已关闭的 Issue</string>
     <string name="search_commit_cd">提交</string>
-    <string name="search_loading_more">正在加载更多…</string>
     <string name="search_no_results_title">未找到 %1$s</string>
     <string name="search_scope_repos">仓库</string>
     <string name="search_scope_users">用户</string>

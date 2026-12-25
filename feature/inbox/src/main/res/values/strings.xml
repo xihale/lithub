@@ -26,7 +26,6 @@
     <string name="inbox_subtitle_focus_suffix">%1$s · Focus</string>
     <string name="inbox_action_select">Select</string>
     <string name="inbox_action_mark_all_read">Mark all read</string>
-    <string name="inbox_sync_error_title">Could not sync inbox</string>
     <string name="inbox_action_retry">Retry</string>
     <string name="inbox_section_direct">DIRECT</string>
     <string name="inbox_direct_all_clear">All clear on direct items</string>

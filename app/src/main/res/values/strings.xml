@@ -46,7 +46,6 @@
     <!-- Shared Widget Config Strings -->
     <string name="widget_config_close">Close</string>
     <string name="widget_config_selected">Selected</string>
-    <string name="widget_config_apply">Apply</string>
     <string name="widget_config_preview">Live Preview</string>
     <string name="widget_config_preview_light">Light</string>
     <string name="widget_config_preview_dark">Dark</string>
@@ -107,31 +106,6 @@
     <string name="download_status_failed_reason">Failed · %s</string>
     <string name="download_threads_badge">%d threads</string>
 
-    <!-- First-Launch Permission & Background Setup -->
-    <string name="onboarding_title">Setup</string>
-    <string name="onboarding_subtitle">Enable only what you need</string>
-    <string name="onboarding_section_notifications">Notifications</string>
-    <string name="onboarding_notifications_title">Notifications</string>
-    <string name="onboarding_notifications_subtitle">Mentions, PRs &amp; downloads</string>
-    <string name="onboarding_notifications_denied_hint">Permission denied</string>
-    <string name="onboarding_notifications_manage_in_settings">Adjust in system settings</string>
-    <string name="onboarding_live_updates_title">Live Updates</string>
-    <string name="onboarding_live_updates_subtitle">Ongoing status bar progress</string>
-    <string name="onboarding_live_updates_unavailable">Not supported on this system</string>
-    <string name="onboarding_section_background">Background</string>
-    <string name="onboarding_bg_sync_title">Auto-refresh</string>
-    <string name="onboarding_bg_sync_subtitle">Periodic sync &amp; widgets</string>
-    <string name="onboarding_bg_sync_interval_label">Interval</string>
-    <string name="onboarding_battery_title">Unrestricted battery</string>
-    <string name="onboarding_battery_subtitle">Keep scheduled sync reliable</string>
-    <string name="onboarding_battery_manage_in_settings">Adjust in system settings</string>
-    <string name="onboarding_section_privacy">Security</string>
-    <string name="onboarding_biometric_title">App lock</string>
-    <string name="onboarding_biometric_subtitle">Biometric or device PIN</string>
-    <string name="onboarding_action_finish">Done</string>
-    <string name="onboarding_action_get_started">Continue</string>
-    <string name="onboarding_action_skip">Skip</string>
-
     <!-- Settings: Home Screen Widgets Hub -->
     <string name="settings_widgets_title">Home Screen Widgets</string>
     <string name="settings_widgets_hub_summary_none">5 widgets available · Preview &amp; pin</string>
@@ -171,39 +145,16 @@
     <string name="settings_account_github_fallback">GitHub Account</string>
     <string name="settings_switch_account_cd">Switch account</string>
 
-    <string name="settings_group_core">Core &amp; Personalization</string>
-    <string name="settings_group_connectivity">Connectivity &amp; Security</string>
-    <string name="settings_group_maintenance">Maintenance &amp; Info</string>
-
     <string name="settings_cat_zen_title">Zen Mode</string>
-    <string name="settings_cat_zen_desc">Calm anti-noise, minimalist UI, immersive reading &amp; focus filtering</string>
-    <string name="settings_cat_appearance_title">Appearance &amp; Display</string>
-    <string name="settings_cat_appearance_desc">Theme, Pure Black OLED, Dynamic Color, language, motion &amp; haptics</string>
     <string name="settings_cat_widgets_desc">Live-preview, refresh &amp; add LitHub widgets to your home screen</string>
-    <string name="settings_cat_reading_title">Reading &amp; Markdown</string>
-    <string name="settings_cat_reading_desc">SVG dark mode, code theme, font size, word wrap &amp; link handling</string>
-    <string name="settings_cat_accounts_title">Accounts &amp; Saved Replies</string>
-    <string name="settings_cat_accounts_desc">Signed-in GitHub accounts, local saved replies &amp; sign out</string>
-    <string name="settings_cat_network_title">Network &amp; Endpoints</string>
-    <string name="settings_cat_network_desc">GitHub host, DNS over HTTPS (DoH) &amp; SNI optimization</string>
-    <string name="settings_cat_sync_title">Sync &amp; Offline</string>
-    <string name="settings_cat_sync_desc">Background refresh schedule, manual sync &amp; pending offline queue</string>
     <string name="settings_cat_privacy_title">Privacy &amp; Security</string>
     <string name="settings_cat_privacy_desc">Biometric app lock, lock timeout &amp; screenshot protection</string>
-    <string name="settings_cat_storage_title">Storage &amp; Cache</string>
-    <string name="settings_cat_storage_desc">Disk &amp; memory cache breakdown and local data cleanup</string>
-    <string name="settings_cat_about_title">About &amp; Diagnostics</string>
-    <string name="settings_cat_about_desc">App version, runtime environment &amp; GitHub repository</string>
 
     <!-- Settings Summaries & Options -->
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_language_system">System</string>
-    <string name="settings_contrast_standard">Standard</string>
-    <string name="settings_contrast_medium">Medium</string>
-    <string name="settings_contrast_high">High</string>
-    <string name="settings_svg_auto">Auto</string>
     <string name="settings_svg_auto_recommended">Auto (Recommended)</string>
     <string name="settings_svg_smart_invert">Smart Invert</string>
 
@@ -211,9 +162,6 @@
     <string name="settings_zen_summary_none">On · No pillars enabled</string>
     <string name="settings_zen_summary_count">On · %1$d of 4 pillars</string>
     <string name="settings_summary_pure_black">Pure Black</string>
-    <string name="settings_summary_dynamic_color">Dynamic Color</string>
-    <string name="settings_summary_status_bar_hidden">Status bar hidden</string>
-    <string name="settings_summary_wrap_on">Wrap on</string>
     <string name="settings_summary_sync_every">Every %1$s</string>
     <string name="settings_summary_background_off">Background off</string>
     <string name="settings_summary_pending_count">%1$d pending</string>
@@ -264,10 +212,8 @@
     <string name="settings_svg_auto_desc">Rewrites forced-light README diagrams &amp; dark strokes for dark mode while preserving colorful badges</string>
     <string name="settings_svg_smart_invert_desc">Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode</string>
     <string name="settings_svg_off_desc">Render all README and Markdown SVGs exactly as authored</string>
-    <string name="settings_section_code_syntax">Code &amp; Syntax Highlighting</string>
     <string name="settings_code_word_wrap_title">Default code word wrap</string>
     <string name="settings_code_word_wrap_desc">Wrap long lines by default in code viewer and diffs</string>
-    <string name="settings_section_external_links">External Links</string>
     <string name="settings_custom_tabs_title">Open links in Custom Tabs</string>
     <string name="settings_custom_tabs_desc">Open web links inside an in-app browser tab instead of leaving LitHub</string>
 
@@ -321,13 +267,10 @@
     <string name="settings_privacy_screen_title">Privacy screen</string>
     <string name="settings_privacy_screen_desc">Hide app content in recents and block screenshots (FLAG_SECURE)</string>
 
-    <string name="settings_section_cache_breakdown">Cache Breakdown</string>
     <string name="settings_total_disk_cache">Total disk cache</string>
     <string name="settings_image_cache">Image cache</string>
     <string name="settings_http_cache">HTTP cache</string>
-    <string name="settings_in_memory_entries">In-memory entries</string>
     <string name="settings_in_memory_subtitle">%1$d cached repos · %2$d cached PRs</string>
-    <string name="settings_section_maintenance">Maintenance</string>
     <string name="settings_clear_cache_dialog_title">Clear local cache?</string>
     <string name="settings_clear_cache_title">Clear local cache</string>
     <string name="settings_clear_cache_desc">Free disk space without signing out</string>
