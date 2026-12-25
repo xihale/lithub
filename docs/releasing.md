@@ -35,22 +35,24 @@ base64 -i /path/to/release.keystore | tr -d '\n'
 
 ## 2. Tag Release Process
 
-1. Update `versionCode` and `versionName` in `app/build.gradle.kts` (for example, `versionName = "0.0.1-beta.1"`).
-2. Commit and merge the version bump to `main`.
-3. Create and push an annotated SemVer tag matching `v<versionName>`:
+Release versions are driven directly by the pushed Git tag and GitHub Actions run number—you do **not** need to edit `versionName` or `versionCode` literals in `app/build.gradle.kts`.
+
+1. Ensure the target commit on `main` has passed CI and is ready to release.
+2. Create and push an annotated `v`-prefixed SemVer 2.0.0 tag:
 
    ```bash
    git tag -a v0.0.1-beta.1 -m "Release v0.0.1-beta.1"
    git push origin v0.0.1-beta.1
    ```
 
-4. If required reviewers are configured on the `release` environment, approve the workflow deployment in GitHub Actions.
-5. Wait for the `build` and `publish` jobs to complete.
+3. If required reviewers are configured on the `release` environment, approve the workflow deployment in GitHub Actions.
+4. Wait for the `build` and `publish` jobs to complete.
 
 ### Tag and Prerelease Rules
 
-- Tags must follow strict `v`-prefixed SemVer 2.0.0 syntax (e.g., `v1.0.0`, `v0.0.1-beta.1`) and match `versionName` in `app/build.gradle.kts` exactly (without the leading `v`).
-- Tags containing a prerelease hyphen (such as `v0.0.1-beta.1` or `v1.0.0-rc.1`) are automatically marked as **Pre-release** on GitHub Releases.
+- Tags must follow strict `v`-prefixed SemVer 2.0.0 syntax (e.g., `v1.0.0`, `v0.0.1-beta.1`, `v1.0.0+20261225`).
+- The release workflow strips the leading `v` and passes it to Gradle via `LITHUB_VERSION_NAME`, and validates `github.run_number` as a positive 32-bit integer (`1..2147483647`) for `LITHUB_VERSION_CODE`. Local builds that omit `LITHUB_VERSION_NAME`/`-Plithub.versionName` and `LITHUB_VERSION_CODE`/`-Plithub.versionCode` fall back to the defaults in `app/build.gradle.kts`.
+- Tags containing a prerelease hyphen before any `+` build metadata (such as `v0.0.1-beta.1` or `v1.0.0-rc.1`) are automatically marked as **Pre-release** on GitHub Releases.
 
 ## 3. Pipeline Architecture & Security Guarantees
 
@@ -58,7 +60,7 @@ base64 -i /path/to/release.keystore | tr -d '\n'
   - The `build` job runs with `contents: read` only, decodes `LITHUB_RELEASE_KEYSTORE_BASE64` into `$RUNNER_TEMP/release.keystore` with `0600` permissions, and removes it in an `if: always()` cleanup step.
   - The `publish` job runs only after `build` succeeds and receives only `contents: write`, `id-token: write`, and `attestations: write`.
 - **Fail-closed checks**:
-  - Tag format mismatches or version discrepancies against `app/build.gradle.kts` fail the `build` job before compilation.
+  - Invalid SemVer tags, invalid `github.run_number` values (outside `1..2147483647`), or missing/mismatched Gradle version inputs detected by `./gradlew :app:verifyReleaseVersion` fail the `build` job before compilation.
   - `./gradlew :app:assembleRelease :app:bundleRelease` runs `verifyReleaseSigning` without `-Plithub.allowDebugReleaseSigning=true`, failing closed if any `LITHUB_RELEASE_*` credential is missing or unreadable.
 - **Artifact separation**:
   - Workflow artifacts are uploaded separately as `release-apk`, `release-aab`, `release-checksums`, and `release-r8-mapping`.

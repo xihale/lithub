@@ -173,9 +173,14 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
   ```
 
-### Local Release Signing & Release Builds
-Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `packageReleaseBundle`) depend on `:app:verifyReleaseSigning` and fail closed unless valid release signing credentials are configured or debug release signing is explicitly opted into.
+### Local Release Versioning, Signing & Release Builds
+`app/build.gradle.kts` resolves `versionName` and `versionCode` from Gradle properties (`-Plithub.versionName`, `-Plithub.versionCode`) or environment variables (`LITHUB_VERSION_NAME`, `LITHUB_VERSION_CODE`), falling back to local defaults (`"0.0.1-beta.1"` and `1`) when omitted. Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `packageReleaseBundle`) depend on `:app:verifyReleaseSigning` and fail closed unless valid release signing credentials are configured or debug release signing is explicitly opted into.
 
+- Verify resolved release version metadata (fails closed if version inputs are missing, blank, invalid, or mismatched):
+  ```bash
+  LITHUB_VERSION_NAME=0.0.1-beta.1 LITHUB_VERSION_CODE=1 ./gradlew :app:verifyReleaseVersion --configuration-cache
+  ./gradlew :app:verifyReleaseVersion -Plithub.versionName=1.0.0 -Plithub.versionCode=42 --configuration-cache
+  ```
 - Verify release signing configuration:
   ```bash
   ./gradlew :app:verifyReleaseSigning
@@ -189,6 +194,11 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
   ```bash
   ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
   ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
+  ```
+- Local parameterized debug-signed release build (matching release workflow version injection):
+  ```bash
+  LITHUB_VERSION_NAME=0.0.1-beta.1 LITHUB_VERSION_CODE=1 ./gradlew :app:verifyReleaseVersion :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
+  ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true -Plithub.versionName=0.0.1-beta.1 -Plithub.versionCode=1
   ```
 
 ## 7. CI Workflow
@@ -204,7 +214,7 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 - **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 
-`.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
+`.github/workflows/release.yml` is tag-triggered, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, verifies both via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB with SLSA provenance.
 
 ## 8. Mandatory Rules for Contributors & Coding Agents
 
