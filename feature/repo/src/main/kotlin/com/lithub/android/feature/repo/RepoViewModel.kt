@@ -143,6 +143,13 @@ data class RepoActionsSheetState(
             !statusFilter.isNullOrBlank() ||
             !eventFilter.isNullOrBlank() ||
             !actorFilter.isNullOrBlank()
+
+    internal fun matchesFilters(other: RepoActionsSheetState): Boolean =
+        workflowIdFilter == other.workflowIdFilter &&
+            branchFilter == other.branchFilter &&
+            statusFilter == other.statusFilter &&
+            eventFilter == other.eventFilter &&
+            actorFilter == other.actorFilter
 }
 
 @Immutable
@@ -2684,18 +2691,22 @@ class RepoViewModel internal constructor(
             }.onFailure { error ->
                 if (repoKey.value != key) return@onFailure
                 sheetStates.update {
+                    val sheet = it.issuesSheet
+                    val (hasMore, errorMessage) = resolvePagedSheetFailure(
+                        isRefresh,
+                        sheet.hasMore,
+                        sheet.issues.isNotEmpty(),
+                        sheet.errorMessage,
+                        error,
+                    )
                     it.copy(
-                        issuesSheet = it.issuesSheet.copy(
+                        issuesSheet = sheet.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            hasMore = if (isRefresh) it.issuesSheet.hasMore else false,
+                            hasMore = hasMore,
                             isLoadingMore = false,
                             loadMoreError = null,
-                            errorMessage = if (isRefresh && it.issuesSheet.issues.isNotEmpty()) {
-                                it.issuesSheet.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = errorMessage,
                         ),
                     )
                 }
@@ -3311,7 +3322,7 @@ class RepoViewModel internal constructor(
                     ),
                 )
             }
-            if (snapshot.hasActiveFilters) {
+            val result: Result<PullRequestsPage> = if (snapshot.hasActiveFilters) {
                 repository.searchRepoIssuesPaged(
                     owner = key.owner,
                     repo = key.name,
@@ -3322,43 +3333,15 @@ class RepoViewModel internal constructor(
                     author = snapshot.authorFilter,
                     sort = snapshot.sortOption.apiValue,
                     page = 1,
-                ).onSuccess { paged ->
-                    if (repoKey.value != key) return@onSuccess
-                    val mappedPrs = paged.items.map { it.toPullRequestSummary(key.owner, key.name) }
-                    val counts = paged.items.associate { it.number to it.commentsCount }
-                    sheetStates.update {
-                        it.copy(
-                            pullRequestsSheet = it.pullRequestsSheet.copy(
-                                pullRequests = mappedPrs.toImmutableList(),
-                                commentCounts = counts.toImmutableMap(),
-                                isLoading = false,
-                                isRefreshing = false,
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = null,
-                            ),
-                        )
-                    }
-                }.onFailure { error ->
-                    if (repoKey.value != key) return@onFailure
-                    sheetStates.update {
-                        it.copy(
-                            pullRequestsSheet = it.pullRequestsSheet.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
-                                    it.pullRequestsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
-                            ),
-                        )
-                    }
+                ).map { paged ->
+                    PullRequestsPage(
+                        pullRequests = paged.items
+                            .map { it.toPullRequestSummary(key.owner, key.name) }
+                            .toImmutableList(),
+                        commentCounts = paged.items.associate { it.number to it.commentsCount }.toImmutableMap(),
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                    )
                 }
             } else {
                 repository.getRepoPullRequestsPaged(
@@ -3366,41 +3349,53 @@ class RepoViewModel internal constructor(
                     repo = key.name,
                     state = state,
                     page = 1,
-                ).onSuccess { paged ->
-                    if (repoKey.value != key) return@onSuccess
-                    sheetStates.update {
-                        it.copy(
-                            pullRequestsSheet = it.pullRequestsSheet.copy(
-                                pullRequests = paged.items.toImmutableList(),
-                                commentCounts = persistentMapOf(),
-                                isLoading = false,
-                                isRefreshing = false,
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = null,
-                            ),
-                        )
-                    }
-                }.onFailure { error ->
-                    if (repoKey.value != key) return@onFailure
-                    sheetStates.update {
-                        it.copy(
-                            pullRequestsSheet = it.pullRequestsSheet.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
-                                    it.pullRequestsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
-                            ),
-                        )
-                    }
+                ).map { paged ->
+                    PullRequestsPage(
+                        pullRequests = paged.items.toImmutableList(),
+                        commentCounts = persistentMapOf(),
+                        page = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                    )
+                }
+            }
+            result.onSuccess { paged ->
+                if (repoKey.value != key) return@onSuccess
+                sheetStates.update {
+                    it.copy(
+                        pullRequestsSheet = it.pullRequestsSheet.copy(
+                            pullRequests = paged.pullRequests,
+                            commentCounts = paged.commentCounts,
+                            isLoading = false,
+                            isRefreshing = false,
+                            page = paged.page,
+                            hasMore = paged.hasNextPage,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                if (repoKey.value != key) return@onFailure
+                sheetStates.update {
+                    val sheet = it.pullRequestsSheet
+                    val (hasMore, errorMessage) = resolvePagedSheetFailure(
+                        isRefresh,
+                        sheet.hasMore,
+                        sheet.pullRequests.isNotEmpty(),
+                        sheet.errorMessage,
+                        error,
+                    )
+                    it.copy(
+                        pullRequestsSheet = sheet.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasMore = hasMore,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                            errorMessage = errorMessage,
+                        ),
+                    )
                 }
             }
         }
@@ -3643,18 +3638,22 @@ class RepoViewModel internal constructor(
             }.onFailure { error ->
                 if (repoKey.value != key) return@onFailure
                 sheetStates.update {
+                    val sheet = it.commitsSheet
+                    val (hasMore, errorMessage) = resolvePagedSheetFailure(
+                        isRefresh,
+                        sheet.hasMore,
+                        sheet.commits.isNotEmpty(),
+                        sheet.errorMessage,
+                        error,
+                    )
                     it.copy(
-                        commitsSheet = it.commitsSheet.copy(
+                        commitsSheet = sheet.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            hasMore = if (isRefresh) it.commitsSheet.hasMore else false,
+                            hasMore = hasMore,
                             isLoadingMore = false,
                             loadMoreError = null,
-                            errorMessage = if (isRefresh && it.commitsSheet.commits.isNotEmpty()) {
-                                it.commitsSheet.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
+                            errorMessage = errorMessage,
                         ),
                     )
                 }
@@ -4509,11 +4508,6 @@ class RepoViewModel internal constructor(
     fun loadWorkflowRuns(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         val snapshot = sheetStates.value.actionsSheet
-        val filterWorkflowId = snapshot.workflowIdFilter
-        val filterBranch = snapshot.branchFilter
-        val filterStatus = snapshot.statusFilter
-        val filterEvent = snapshot.eventFilter
-        val filterActor = snapshot.actorFilter
         launchLatest("workflowRuns") {
             sheetStates.update {
                 it.copy(
@@ -4529,21 +4523,14 @@ class RepoViewModel internal constructor(
                 owner = key.owner,
                 repo = key.name,
                 page = 1,
-                workflowId = filterWorkflowId,
-                branch = filterBranch,
-                status = filterStatus,
-                event = filterEvent,
-                actor = filterActor,
+                workflowId = snapshot.workflowIdFilter,
+                branch = snapshot.branchFilter,
+                status = snapshot.statusFilter,
+                event = snapshot.eventFilter,
+                actor = snapshot.actorFilter,
             )
                 .onSuccess { paged ->
-                    if (repoKey.value != key) return@onSuccess
-                    val latest = sheetStates.value.actionsSheet
-                    if (latest.workflowIdFilter != filterWorkflowId ||
-                        latest.branchFilter != filterBranch ||
-                        latest.statusFilter != filterStatus ||
-                        latest.eventFilter != filterEvent ||
-                        latest.actorFilter != filterActor
-                    ) {
+                    if (repoKey.value != key || !sheetStates.value.actionsSheet.matchesFilters(snapshot)) {
                         return@onSuccess
                     }
                     sheetStates.update {
@@ -4567,28 +4554,25 @@ class RepoViewModel internal constructor(
                     }
                 }
                 .onFailure { error ->
-                    if (repoKey.value != key) return@onFailure
-                    val latest = sheetStates.value.actionsSheet
-                    if (latest.workflowIdFilter != filterWorkflowId ||
-                        latest.branchFilter != filterBranch ||
-                        latest.statusFilter != filterStatus ||
-                        latest.eventFilter != filterEvent ||
-                        latest.actorFilter != filterActor
-                    ) {
+                    if (repoKey.value != key || !sheetStates.value.actionsSheet.matchesFilters(snapshot)) {
                         return@onFailure
                     }
                     sheetStates.update {
+                        val sheet = it.actionsSheet
+                        val (hasMore, errorMessage) = resolvePagedSheetFailure(
+                            isRefresh,
+                            sheet.hasMore,
+                            sheet.runs.isNotEmpty(),
+                            sheet.errorMessage,
+                            error,
+                        )
                         it.copy(
-                            actionsSheet = it.actionsSheet.copy(
+                            actionsSheet = sheet.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                hasMore = if (isRefresh) it.actionsSheet.hasMore else false,
+                                hasMore = hasMore,
                                 isLoadingMore = false,
-                                errorMessage = if (isRefresh && it.actionsSheet.runs.isNotEmpty()) {
-                                    it.actionsSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = errorMessage,
                             ),
                         )
                     }
@@ -4601,11 +4585,6 @@ class RepoViewModel internal constructor(
         val current = sheetStates.value.actionsSheet
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val nextPage = current.page + 1
-        val filterWorkflowId = current.workflowIdFilter
-        val filterBranch = current.branchFilter
-        val filterStatus = current.statusFilter
-        val filterEvent = current.eventFilter
-        val filterActor = current.actorFilter
         launchLatest("workflowRunsMore") {
             sheetStates.update {
                 it.copy(actionsSheet = it.actionsSheet.copy(isLoadingMore = true))
@@ -4614,21 +4593,14 @@ class RepoViewModel internal constructor(
                 owner = key.owner,
                 repo = key.name,
                 page = nextPage,
-                workflowId = filterWorkflowId,
-                branch = filterBranch,
-                status = filterStatus,
-                event = filterEvent,
-                actor = filterActor,
+                workflowId = current.workflowIdFilter,
+                branch = current.branchFilter,
+                status = current.statusFilter,
+                event = current.eventFilter,
+                actor = current.actorFilter,
             )
                 .onSuccess { paged ->
-                    if (repoKey.value != key) return@onSuccess
-                    val latest = sheetStates.value.actionsSheet
-                    if (latest.workflowIdFilter != filterWorkflowId ||
-                        latest.branchFilter != filterBranch ||
-                        latest.statusFilter != filterStatus ||
-                        latest.eventFilter != filterEvent ||
-                        latest.actorFilter != filterActor
-                    ) {
+                    if (repoKey.value != key || !sheetStates.value.actionsSheet.matchesFilters(current)) {
                         return@onSuccess
                     }
                     sheetStates.update { sheet ->
@@ -4650,7 +4622,9 @@ class RepoViewModel internal constructor(
                     }
                 }
                 .onFailure {
-                    if (repoKey.value != key) return@onFailure
+                    if (repoKey.value != key || !sheetStates.value.actionsSheet.matchesFilters(current)) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(actionsSheet = it.actionsSheet.copy(isLoadingMore = false))
                     }
@@ -5217,18 +5191,22 @@ class RepoViewModel internal constructor(
                 .onFailure { error ->
                     if (repoKey.value != key) return@onFailure
                     sheetStates.update {
+                        val sheet = it.releasesSheet
+                        val (hasMore, errorMessage) = resolvePagedSheetFailure(
+                            isRefresh,
+                            sheet.hasMore,
+                            sheet.releases.isNotEmpty(),
+                            sheet.errorMessage,
+                            error,
+                        )
                         it.copy(
-                            releasesSheet = it.releasesSheet.copy(
+                            releasesSheet = sheet.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                hasMore = if (isRefresh) it.releasesSheet.hasMore else false,
+                                hasMore = hasMore,
                                 isLoadingMore = false,
                                 loadMoreError = null,
-                                errorMessage = if (isRefresh && it.releasesSheet.releases.isNotEmpty()) {
-                                    it.releasesSheet.errorMessage
-                                } else {
-                                    GitHubErrorFormatter.classify(error)
-                                },
+                                errorMessage = errorMessage,
                             ),
                         )
                     }
@@ -5683,6 +5661,22 @@ class RepoViewModel internal constructor(
             }
         }
     }
+
+    private data class PullRequestsPage(
+        val pullRequests: ImmutableList<PullRequestDetail>,
+        val commentCounts: ImmutableMap<Int, Int>,
+        val page: Int,
+        val hasNextPage: Boolean,
+    )
+
+    private fun resolvePagedSheetFailure(
+        isRefresh: Boolean,
+        currentHasMore: Boolean,
+        hasExistingItems: Boolean,
+        currentError: GitHubError?,
+        error: Throwable,
+    ): Pair<Boolean, GitHubError?> = (if (isRefresh) currentHasMore else false) to
+        if (isRefresh && hasExistingItems) currentError else GitHubErrorFormatter.classify(error)
 
     private companion object {
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
