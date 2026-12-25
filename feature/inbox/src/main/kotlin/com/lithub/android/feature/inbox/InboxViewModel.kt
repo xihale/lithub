@@ -369,7 +369,7 @@ internal constructor(
                         it.copy(
                             isRefreshing = false,
                             error = classified,
-                            snackbarError = classified,
+                            snackbarError = null,
                             snackbarMessage = null,
                         )
                     }

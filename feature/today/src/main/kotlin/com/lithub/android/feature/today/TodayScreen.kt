@@ -1274,6 +1274,20 @@ private fun FollowingActivitySubpage(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
+                        if (state.error != null) {
+                            item(key = "following-feed-error-banner", contentType = "banner") {
+                                val localizedError = state.error.asString()
+                                LitHubInlineStatusPill(
+                                    message = "Could not refresh · $localizedError",
+                                    onRetry = onRefresh,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                )
+                            }
+                        }
                         itemsIndexed(
                             items = state.events,
                             key = { _, item -> "following-feed-${item.event.id}" },
