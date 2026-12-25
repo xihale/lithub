@@ -418,6 +418,30 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
+    fun `MIGRATION_9_10 adds targetKind column defaulting to REPOSITORY on activity_events`() {
+        assertEquals(9, LitHubDatabase.MIGRATION_9_10.startVersion)
+        assertEquals(10, LitHubDatabase.MIGRATION_9_10.endVersion)
+
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_9_10.migrate(fakeDb)
+
+        assertEquals(
+            listOf("ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'"),
+            executedSql,
+        )
+    }
+
+    @Test
     fun `UserPreferencesDataStore appearance and modern platform preferences default, persist, and normalize`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
