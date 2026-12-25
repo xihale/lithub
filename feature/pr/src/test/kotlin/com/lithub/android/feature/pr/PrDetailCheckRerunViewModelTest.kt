@@ -237,6 +237,13 @@ class PrDetailCheckRerunViewModelTest {
                 detailCalls.incrementAndGet()
                 return pr
             }
+            override suspend fun getPullRequestDetailResult(
+                repoFullName: String,
+                number: Int,
+            ): Result<PullRequestDetail> {
+                detailCalls.incrementAndGet()
+                return Result.success(pr)
+            }
             override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
                 Result.success(emptyList<PrTimelineEvent>())
             override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int) =

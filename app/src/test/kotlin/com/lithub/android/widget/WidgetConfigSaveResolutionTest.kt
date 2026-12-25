@@ -1,46 +1,48 @@
 package com.lithub.android.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetConfigSaveResolutionTest {
 
     @Test
-    fun resolveWidgetConfigSaveSelection_appliesValidManualInputWithoutApplyTap() {
-        val result = resolveWidgetConfigSaveSelection(
-            selectedRepoFullName = null,
-            manualInput = "  octocat/hello-world  ",
-        )
-        assertEquals(WidgetConfigSaveResolution.Valid("octocat/hello-world"), result)
+    fun resolveSpotlightRepoInputState_normalizesTrimmedOwnerRepo() {
+        val state = resolveSpotlightRepoInputState("  octocat/hello-world  ")
+        assertEquals("octocat/hello-world", state.normalizedRepo)
+        assertFalse(state.isBlank)
+        assertFalse(state.isInvalid)
+        assertTrue(state.canSave)
     }
 
     @Test
-    fun resolveWidgetConfigSaveSelection_prefersValidManualInputOverPreviousSelection() {
-        val result = resolveWidgetConfigSaveSelection(
-            selectedRepoFullName = "old/repo",
-            manualInput = "https://github.com/xihale/lithub",
-        )
-        assertEquals(WidgetConfigSaveResolution.Valid("xihale/lithub"), result)
+    fun resolveSpotlightRepoInputState_normalizesGitHubUrl() {
+        val state = resolveSpotlightRepoInputState("https://github.com/xihale/lithub")
+        assertEquals("xihale/lithub", state.normalizedRepo)
+        assertFalse(state.isBlank)
+        assertFalse(state.isInvalid)
+        assertTrue(state.canSave)
     }
 
     @Test
-    fun resolveWidgetConfigSaveSelection_rejectsInvalidNonBlankInputEvenWithStaleSelection() {
-        val result = resolveWidgetConfigSaveSelection(
-            selectedRepoFullName = "old/repo",
-            manualInput = "not-a-valid-repo",
-        )
-        assertEquals(WidgetConfigSaveResolution.InvalidManualInput, result)
+    fun resolveSpotlightRepoInputState_rejectsInvalidNonBlankInput() {
+        val state = resolveSpotlightRepoInputState("not-a-valid-repo")
+        assertNull(state.normalizedRepo)
+        assertFalse(state.isBlank)
+        assertTrue(state.isInvalid)
+        assertFalse(state.canSave)
     }
 
     @Test
-    fun resolveWidgetConfigSaveSelection_keepsSelectedRepoWhenManualInputIsBlank() {
-        assertEquals(
-            WidgetConfigSaveResolution.Valid(null),
-            resolveWidgetConfigSaveSelection(selectedRepoFullName = null, manualInput = ""),
-        )
-        assertEquals(
-            WidgetConfigSaveResolution.Valid("xihale/lithub"),
-            resolveWidgetConfigSaveSelection(selectedRepoFullName = "xihale/lithub", manualInput = "   "),
-        )
+    fun resolveSpotlightRepoInputState_allowsBlankInputAsDefaultSelection() {
+        for (input in listOf("", "   ")) {
+            val state = resolveSpotlightRepoInputState(input)
+            assertNull(state.normalizedRepo)
+            assertTrue(state.isBlank)
+            assertFalse(state.isInvalid)
+            assertTrue(state.canSave)
+        }
     }
 }

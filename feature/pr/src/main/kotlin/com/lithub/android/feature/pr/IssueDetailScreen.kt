@@ -202,7 +202,10 @@ fun IssueDetailScreen(
     val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
         hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
         isSubmitting = uiState.isPostingComment,
-        onConfirmExit = onBack,
+        onConfirmExit = {
+            viewModel.updateCommentDraft("")
+            onBack()
+        },
         interceptSystemBack = !explicitImmersiveActive,
     )
 

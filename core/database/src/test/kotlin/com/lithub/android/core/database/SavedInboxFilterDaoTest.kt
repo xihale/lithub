@@ -243,7 +243,11 @@ class SavedInboxFilterDaoTest {
         // Open with Room at version 11 using MIGRATION_9_10 + MIGRATION_10_11 (no destructive fallback!)
         val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
-            .addMigrations(LitHubDatabase.MIGRATION_9_10, LitHubDatabase.MIGRATION_10_11)
+            .addMigrations(
+                LitHubDatabase.MIGRATION_9_10,
+                LitHubDatabase.MIGRATION_10_11,
+                LitHubDatabase.MIGRATION_11_12,
+            )
             .allowMainThreadQueries()
             .build()
         try {

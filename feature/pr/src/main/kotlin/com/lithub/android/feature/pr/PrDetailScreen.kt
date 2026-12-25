@@ -243,7 +243,10 @@ fun PrDetailScreen(
     val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
         hasUnsavedChanges = hasCommentDraft,
         isSubmitting = uiState.isPostingComment,
-        onConfirmExit = onBack,
+        onConfirmExit = {
+            viewModel.updateCommentDraft("")
+            onBack()
+        },
         interceptSystemBack = !explicitImmersiveActive,
     )
 

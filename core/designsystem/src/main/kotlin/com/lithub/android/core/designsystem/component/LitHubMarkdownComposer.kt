@@ -50,6 +50,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -758,6 +759,7 @@ private fun MarkdownWritePreviewTabs(isPreview: Boolean, onSelectPreview: (Boole
         LitHubTouchTarget(
             onClick = { onSelectPreview(false) },
             role = Role.Tab,
+            modifier = Modifier.semantics { selected = !isPreview },
         ) {
             Text(
                 text = stringResource(R.string.designsystem_comments_write),
@@ -771,6 +773,7 @@ private fun MarkdownWritePreviewTabs(isPreview: Boolean, onSelectPreview: (Boole
         LitHubTouchTarget(
             onClick = { onSelectPreview(true) },
             role = Role.Tab,
+            modifier = Modifier.semantics { selected = isPreview },
         ) {
             Text(
                 text = stringResource(R.string.designsystem_comments_preview),

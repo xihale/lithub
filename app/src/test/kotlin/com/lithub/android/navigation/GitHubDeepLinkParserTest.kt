@@ -339,7 +339,10 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null, releaseId = null),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases?release_id=0"),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/latest"))
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", selectLatest = true),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/latest"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/0"))
         assertEquals(
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "v1.2.3"),

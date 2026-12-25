@@ -775,31 +775,44 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     repoSettingsLoadedForRepo = null,
                 )
             }
-            val loaded = repository.withForceRefresh {
-                repository.getPullRequestDetail(key.repoFullName, key.prNumber)
+            val result = repository.withForceRefresh {
+                repository.getPullRequestDetailResult(key.repoFullName, key.prNumber)
             }
             if (prKey.value != key) return@launch
-            if (loaded != null) prSnapshots[key] = loaded
-            localState.update {
-                it.copy(
-                    loadedPr = loaded ?: it.loadedPr,
-                    isRefreshing = false,
-                    isLoading = false,
-                    titleOverride = null,
-                    bodyOverride = null,
-                    stateOverride = null,
-                    isDraftOverride = null,
-                    lockedOverride = null,
-                    labelsOverride = null,
-                    assigneesOverride = null,
-                    milestoneOverride = null,
-                    requestedReviewersOverride = null,
-                    commentReactionOverrides = emptyMap(),
-                    editedCommentBodies = emptyMap(),
-                    deletedCommentIds = emptySet(),
-                    errorMessage = if (loaded == null) GitHubError.Unknown else null,
-                )
-            }
+            result.fold(
+                onSuccess = { loaded ->
+                    prSnapshots[key] = loaded
+                    localState.update {
+                        it.copy(
+                            loadedPr = loaded,
+                            isRefreshing = false,
+                            isLoading = false,
+                            titleOverride = null,
+                            bodyOverride = null,
+                            stateOverride = null,
+                            isDraftOverride = null,
+                            lockedOverride = null,
+                            labelsOverride = null,
+                            assigneesOverride = null,
+                            milestoneOverride = null,
+                            requestedReviewersOverride = null,
+                            commentReactionOverrides = emptyMap(),
+                            editedCommentBodies = emptyMap(),
+                            deletedCommentIds = emptySet(),
+                            errorMessage = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    localState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            isLoading = false,
+                            errorMessage = GitHubErrorFormatter.classify(error),
+                        )
+                    }
+                },
+            )
         }
         loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
         loadRepoSettings(key.repoFullName)

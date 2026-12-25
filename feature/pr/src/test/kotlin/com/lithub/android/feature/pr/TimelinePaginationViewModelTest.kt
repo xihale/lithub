@@ -266,7 +266,7 @@ class TimelinePaginationViewModelTest {
     }
 
     @Test
-    fun issueDetailViewModel_timelinePaginationErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
+    fun issueDetailViewModel_timelineLoadMoreErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
         val repo = FakeTimelineRepository()
         val auth = FakeAuthRepository()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -279,9 +279,9 @@ class TimelinePaginationViewModelTest {
             repo.failTimelinePage = 2
             repo.timelineFailure = IOException("No network")
             vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
 
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineLoadMoreError)
             assertEquals(1, vm.uiState.value.timelineCurrentPage)
             assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
 
@@ -290,26 +290,26 @@ class TimelinePaginationViewModelTest {
             vm.loadNextTimelinePage()
             awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
 
-            assertNull(vm.uiState.value.timelinePaginationError)
+            assertNull(vm.uiState.value.timelineLoadMoreError)
             assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
 
             // Fail page 3 then full refresh clears error
             repo.failTimelinePage = 3
             vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineLoadMoreError)
 
             repo.failTimelinePage = null
             vm.refresh()
-            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelinePaginationError == null }
-            assertNull(vm.uiState.value.timelinePaginationError)
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineLoadMoreError == null }
+            assertNull(vm.uiState.value.timelineLoadMoreError)
         } finally {
             scope.cancel()
         }
     }
 
     @Test
-    fun prDetailViewModel_timelinePaginationErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
+    fun prDetailViewModel_timelineLoadMoreErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
         val repo = FakeTimelineRepository()
         val auth = FakeAuthRepository()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -322,27 +322,27 @@ class TimelinePaginationViewModelTest {
             repo.failTimelinePage = 2
             repo.timelineFailure = IOException("Offline")
             vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
 
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineLoadMoreError)
             assertEquals(1, vm.uiState.value.timelineCurrentPage)
 
             // Retry succeeds and clears pagination error
             repo.failTimelinePage = null
             vm.loadNextTimelinePage()
             awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
-            assertNull(vm.uiState.value.timelinePaginationError)
+            assertNull(vm.uiState.value.timelineLoadMoreError)
 
             // Fail page 3 then full refresh clears error
             repo.failTimelinePage = 3
             vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
-            assertNotNull(vm.uiState.value.timelinePaginationError)
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
+            assertNotNull(vm.uiState.value.timelineLoadMoreError)
 
             repo.failTimelinePage = null
             vm.refresh()
-            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelinePaginationError == null }
-            assertNull(vm.uiState.value.timelinePaginationError)
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineLoadMoreError == null }
+            assertNull(vm.uiState.value.timelineLoadMoreError)
         } finally {
             scope.cancel()
         }
