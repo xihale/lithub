@@ -17,7 +17,11 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.core.network.DohGitHubDns
 import com.lithub.android.core.network.GitHubIpOptimizer
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import javax.inject.Inject
 
 @Immutable
@@ -79,6 +84,8 @@ private fun defaultSettingsDisplayState(
     openLinksInCustomTabs = true,
     backgroundSyncEnabled = true,
     backgroundSyncIntervalMinutes = 30,
+    workingHours = WorkingHoursConfig.Default,
+    alertReasons = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
     isSyncing = false,
     isReplayingPending = false,
     pendingActionsCount = 0,
@@ -192,6 +199,14 @@ class SettingsViewModel @VisibleForTesting internal constructor(
         LitHubWidgetUpdater.updateAll(ctx)
     }
 
+    suspend fun savePendingTrackedWidgetPreset(filter: TrackedFilter, kind: TrackedItemKind) {
+        userPreferences?.savePendingTrackedWidgetPreset(filter = filter, kind = kind)
+    }
+
+    suspend fun clearPendingTrackedWidgetPreset() {
+        userPreferences?.clearPendingTrackedWidgetPreset()
+    }
+
     private val countsBundleFlow = combine(
         repository.observeRepoCount(),
         repository.observeActivePullRequestCount(),
@@ -256,6 +271,8 @@ class SettingsViewModel @VisibleForTesting internal constructor(
             openLinksInCustomTabs = rootTheme.openLinksInCustomTabs,
             backgroundSyncEnabled = prefs.backgroundSyncEnabled,
             backgroundSyncIntervalMinutes = prefs.backgroundSyncIntervalMinutes,
+            workingHours = prefs.workingHours,
+            alertReasons = prefs.alertReasons,
             isSyncing = syncStatus.isSyncing,
             isReplayingPending = syncStatus.isReplayingPending,
             pendingActionsCount = counts.pendingActionsCount,
@@ -439,6 +456,76 @@ class SettingsViewModel @VisibleForTesting internal constructor(
             if (prefs.getBackgroundSyncEnabled()) {
                 syncScheduler?.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
             }
+        }
+    }
+
+    fun setWorkingHoursEnabled(enabled: Boolean) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            prefs.setWorkingHoursConfig(current.copy(enabled = enabled))
+        }
+    }
+
+    fun toggleWorkingHoursDay(day: DayOfWeek) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            val updatedDays = if (day in current.activeDays) {
+                current.activeDays - day
+            } else {
+                current.activeDays + day
+            }
+            prefs.setWorkingHoursConfig(current.copy(activeDays = updatedDays))
+        }
+    }
+
+    fun setWorkingHoursStartMinute(minuteOfDay: Int) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            prefs.setWorkingHoursConfig(
+                current.copy(
+                    startMinuteOfDay = minuteOfDay.coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+                ),
+            )
+        }
+    }
+
+    fun setWorkingHoursEndMinute(minuteOfDay: Int) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            prefs.setWorkingHoursConfig(
+                current.copy(
+                    endMinuteOfDay = minuteOfDay.coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+                ),
+            )
+        }
+    }
+
+    fun setDeferredDigestEnabled(enabled: Boolean) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            prefs.setWorkingHoursConfig(current.copy(deferredDigestEnabled = enabled))
+        }
+    }
+
+    fun setSecurityAlertsBypassWorkingHours(enabled: Boolean) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getWorkingHoursConfig()
+            prefs.setWorkingHoursConfig(current.copy(securityAlertsBypassWorkingHours = enabled))
+        }
+    }
+
+    fun setAlertReasonEnabled(reason: NotificationReason, enabled: Boolean) {
+        scope.launch {
+            val prefs = userPreferences ?: return@launch
+            val current = prefs.getAlertReasons()
+            val updated = if (enabled) current + reason else current - reason
+            prefs.setAlertReasons(updated)
         }
     }
 

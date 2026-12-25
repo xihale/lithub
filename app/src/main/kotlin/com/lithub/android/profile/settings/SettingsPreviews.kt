@@ -2,13 +2,8 @@ package com.lithub.android.profile.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -278,12 +274,12 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(0.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(0.dp),
         color = if (selected) extended.segmentedActive else Color.Transparent,
         border = if (selected) BorderStroke(0.5.dp, extended.hairline) else null,
@@ -472,14 +468,15 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val scheme = MaterialTheme.colorScheme
 
+    val badgeColorSpec = LitHubMotion.colorSpec()
     val badgeContainer by animateColorAsState(
         targetValue = if (config.enabled) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = badgeColorSpec,
         label = "zenPreviewBadgeContainer",
     )
     val badgeContent by animateColorAsState(
         targetValue = if (config.enabled) scheme.primary else scheme.onSurfaceVariant,
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = badgeColorSpec,
         label = "zenPreviewBadgeContent",
     )
 
@@ -558,8 +555,8 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
                 )
                 AnimatedVisibility(
                     visible = !config.isMinimalistUiActive,
-                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
-                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
                 ) {
                     Row(
                         modifier = Modifier.padding(top = 2.dp),
@@ -579,8 +576,8 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
                 }
                 AnimatedVisibility(
                     visible = !config.isHideSocialMetricsActive,
-                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
-                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
                 ) {
                     Row(
                         modifier = Modifier.padding(top = 2.dp),
@@ -693,8 +690,8 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
             // Row C: Concise live tags for Focus Filtering / Immersive Reading
             AnimatedVisibility(
                 visible = config.isFocusFilteringActive || config.isImmersiveReadingActive,
-                enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
-                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),

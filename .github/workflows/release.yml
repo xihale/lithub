@@ -22,7 +22,7 @@ jobs:
       version: ${{ steps.validate_tag.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate SemVer tag and app versionName
         id: validate_tag
@@ -56,13 +56,13 @@ jobs:
           echo "version=${APP_VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Decode release keystore
         env:
@@ -124,28 +124,28 @@ jobs:
           )
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-apk
           path: ${{ runner.temp }}/release-assets/*.apk
           if-no-files-found: error
 
       - name: Upload release AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-aab
           path: ${{ runner.temp }}/release-assets/*.aab
           if-no-files-found: error
 
       - name: Upload SHA256SUMS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-checksums
           path: ${{ runner.temp }}/release-assets/SHA256SUMS.txt
           if-no-files-found: error
 
       - name: Upload R8 mapping artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-r8-mapping
           path: app/build/outputs/mapping/release/mapping.txt
@@ -162,19 +162,19 @@ jobs:
       attestations: write
     steps:
       - name: Download release APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-apk
           path: ${{ runner.temp }}/release-assets
 
       - name: Download release AAB artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-aab
           path: ${{ runner.temp }}/release-assets
 
       - name: Download SHA256SUMS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-checksums
           path: ${{ runner.temp }}/release-assets
@@ -186,7 +186,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
 
       - name: Attest build provenance for APK and AAB
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/release-assets/*.apk

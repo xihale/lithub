@@ -65,6 +65,7 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 | `:feature:pr` | Android Library | `:feature:pr:testDebugUnitTest` |
 | `:feature:search` | Android Library | `:feature:search:testDebugUnitTest` |
 | `:feature:user` | Android Library | `:feature:user:testDebugUnitTest` |
+| `:detekt-rules` | Pure Kotlin JVM Library | `:detekt-rules:test` |
 | `build-logic:convention` | Included Gradle build | Convention plugins |
 
 > **Important**: `:core:model` is a pure Kotlin JVM module, so `testDebugUnitTest` does **not** run `:core:model` tests. Always include `:core:model:test` when running the full test suite.
@@ -101,6 +102,10 @@ When adding a new module:
 - Run Detekt across all 12 modules against `config/detekt/baseline.xml`:
   ```bash
   ./gradlew detekt
+  ```
+- Run the fast Compose 48dp touch-target regression guardrail (`Sub48dpClickableControl`, suppressible per-site with `@Suppress("Sub48dpClickableControl")`):
+  ```bash
+  ./gradlew detektTouchTargets
   ```
 - Run both formatting and static analysis checks together:
   ```bash
@@ -146,10 +151,14 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew :feature:user:testDebugUnitTest
   ```
 
-### Android Lint
+### Android Lint & Localization Guardrails
 - Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml`):
   ```bash
   ./gradlew :app:lintDebug
+  ```
+- Verify no new hardcoded Compose UI string literals were introduced (tracked against `config/i18n/hardcoded-compose-strings-baseline.txt`):
+  ```bash
+  ./gradlew checkHardcodedComposeStrings
   ```
 
 ### Full Check Suite
@@ -184,11 +193,11 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
 
 ## 7. CI Workflow
 
-`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via `gradle/actions/setup-gradle@v4`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`:
+`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
 
 - **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
-- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test testDebugUnitTest`.
-- **`lint`**: installs the same SDK platform, then runs `./gradlew :app:lintDebug`.
+- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
+- **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
 
 Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
 

@@ -1,6 +1,5 @@
 package com.lithub.android.security
 
-import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
@@ -65,7 +65,7 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
     }
 
     // Prevent back button from bypassing the lock screen
-    BackHandler(enabled = true) {}
+    LitHubBackHandler(enabled = true) {}
 
     LaunchedEffect(Unit) {
         promptUnlock()

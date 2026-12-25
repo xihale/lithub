@@ -18,6 +18,7 @@ import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.InlineReviewComment
@@ -58,8 +59,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class TimelinePaginationViewModelTest {
 
@@ -261,6 +265,128 @@ class TimelinePaginationViewModelTest {
         }
     }
 
+    @Test
+    fun issueDetailViewModel_timelinePaginationErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
+        val repo = FakeTimelineRepository()
+        val auth = FakeAuthRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = IssueDetailViewModel.createForTest(repo, auth, scope)
+            vm.bind("octocat", "hello", 42)
+            awaitCondition { !vm.uiState.value.isLoading && !vm.uiState.value.isLoadingTimeline }
+
+            // Fail page 2
+            repo.failTimelinePage = 2
+            repo.timelineFailure = IOException("No network")
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+            assertEquals(1, vm.uiState.value.timelineCurrentPage)
+            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
+
+            // Explicit retry succeeds and clears error
+            repo.failTimelinePage = null
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
+
+            assertNull(vm.uiState.value.timelinePaginationError)
+            assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
+
+            // Fail page 3 then full refresh clears error
+            repo.failTimelinePage = 3
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+
+            repo.failTimelinePage = null
+            vm.refresh()
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelinePaginationError == null }
+            assertNull(vm.uiState.value.timelinePaginationError)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetailViewModel_timelinePaginationErrorSetsTypedErrorAndClearsOnRetryAndRefresh() = runBlocking {
+        val repo = FakeTimelineRepository()
+        val auth = FakeAuthRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = PrDetailViewModel.createForTest(repo, auth, scope)
+            vm.bind("octocat/hello", 99)
+            awaitCondition { vm.uiState.value.pr != null && !vm.uiState.value.isLoadingTimeline }
+
+            // Fail page 2
+            repo.failTimelinePage = 2
+            repo.timelineFailure = IOException("Offline")
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelinePaginationError)
+            assertEquals(1, vm.uiState.value.timelineCurrentPage)
+
+            // Retry succeeds and clears pagination error
+            repo.failTimelinePage = null
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
+            assertNull(vm.uiState.value.timelinePaginationError)
+
+            // Fail page 3 then full refresh clears error
+            repo.failTimelinePage = 3
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelinePaginationError != null }
+            assertNotNull(vm.uiState.value.timelinePaginationError)
+
+            repo.failTimelinePage = null
+            vm.refresh()
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelinePaginationError == null }
+            assertNull(vm.uiState.value.timelinePaginationError)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetailViewModel_failedRefreshPreservesCachedPrAndOptimisticOverridesAndSetsTypedError() = runBlocking {
+        val repo = FakeTimelineRepository()
+        val auth = FakeAuthRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = PrDetailViewModel.createForTest(repo, auth, scope)
+            vm.bind("octocat/hello", 99)
+            awaitCondition { vm.uiState.value.pr != null && !vm.uiState.value.isLoading }
+
+            // Apply optimistic local overrides (close PR + lock PR)
+            vm.togglePullRequestState()
+            awaitCondition { !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.CLOSED }
+            vm.lockPullRequest("resolved")
+            awaitCondition { !vm.uiState.value.isUpdatingLock && vm.uiState.value.pr?.locked == true }
+
+            // Force refresh failure with IOException -> preserves PR + overrides + sets GitHubError.NetworkError
+            repo.prDetailFailure = IOException("Network unreachable")
+            vm.refresh()
+            awaitCondition { !vm.uiState.value.isRefreshing && vm.uiState.value.errorMessage != null }
+
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.errorMessage)
+            assertNotNull(vm.uiState.value.pr)
+            assertEquals(PrState.CLOSED, vm.uiState.value.effectivePrState)
+            assertEquals(true, vm.uiState.value.pr?.locked)
+
+            // Subsequent successful refresh clears overrides and errorMessage
+            repo.prDetailFailure = null
+            vm.refresh()
+            awaitCondition { !vm.uiState.value.isRefreshing && vm.uiState.value.errorMessage == null && vm.uiState.value.effectivePrState == PrState.OPEN }
+
+            assertNull(vm.uiState.value.errorMessage)
+            assertEquals(PrState.OPEN, vm.uiState.value.effectivePrState)
+            assertEquals(false, vm.uiState.value.pr?.locked)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private suspend fun awaitCondition(timeoutMs: Long = 2_000L, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
@@ -307,6 +433,9 @@ private class FakeTimelineRepository : LitHubRepository {
     var forceRefreshDepth = 0
     var tailExtraEvents: List<PrTimelineEvent> = emptyList()
     var page1Replacement: List<PrTimelineEvent>? = null
+    var failTimelinePage: Int? = null
+    var timelineFailure: Throwable = IOException("Network failure")
+    var prDetailFailure: Throwable? = null
 
     private val baseIssue = IssueDetail(
         owner = "octocat",
@@ -357,6 +486,9 @@ private class FakeTimelineRepository : LitHubRepository {
     ): Result<PagedResult<PrTimelineEvent>> {
         val safePage = page.coerceAtLeast(1)
         timelineRequests += TimelineRequest(page = safePage, forceRefresh = forceRefreshDepth > 0)
+        if (failTimelinePage == safePage) {
+            return Result.failure(timelineFailure)
+        }
         val items = when (safePage) {
             1 -> page1Replacement ?: listOf(
                 timelineEvent("p1-0", "commented", body = "Page 1 A"),
@@ -394,6 +526,9 @@ private class FakeTimelineRepository : LitHubRepository {
         Result.success(baseIssue)
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail = basePr
+
+    override suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> =
+        prDetailFailure?.let { Result.failure(it) } ?: Result.success(basePr)
 
     override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> =
         Result.success(labels.map { RepoLabel(name = it, colorHex = "ff0000") })
@@ -474,7 +609,15 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
-    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
+    override suspend fun createIssue(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String,
+        labels: List<String>,
+        assignees: List<String>,
+        milestone: Int?,
+    ): Result<CreatedIssue> = TODO()
     override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
     override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)

@@ -2,8 +2,7 @@ package com.lithub.android.profile.settings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,11 +13,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.database.StoredAccount
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.profile.AccountSwitcherSheet
 
 /**
@@ -70,6 +68,13 @@ fun SettingsRouteScreen(
                 onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
                 onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                 onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
+                onToggleWorkingHoursEnabled = viewModel::setWorkingHoursEnabled,
+                onToggleWorkingHoursDay = viewModel::toggleWorkingHoursDay,
+                onSelectWorkingHoursStartMinute = viewModel::setWorkingHoursStartMinute,
+                onSelectWorkingHoursEndMinute = viewModel::setWorkingHoursEndMinute,
+                onToggleDeferredDigest = viewModel::setDeferredDigestEnabled,
+                onToggleSecurityAlertsBypassWorkingHours = viewModel::setSecurityAlertsBypassWorkingHours,
+                onToggleAlertReason = viewModel::setAlertReasonEnabled,
                 onReplayPendingActions = viewModel::replayPendingActions,
                 onSyncNow = viewModel::syncNow,
                 onToggleDoh = viewModel::setDohEnabled,
@@ -96,6 +101,8 @@ fun SettingsRouteScreen(
                 onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
                 onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
                 onApplyZenPreset = viewModel::applyZenPreset,
+                onSavePendingTrackedPreset = viewModel::savePendingTrackedWidgetPreset,
+                onClearPendingTrackedPreset = viewModel::clearPendingTrackedWidgetPreset,
             ),
         )
 
@@ -126,21 +133,19 @@ fun SettingsRouteScreen(
                     viewModel.removeAccount(login = login, host = host)
                 },
                 onAddAccount = {
-                    onBack()
+                    showAccountSwitcher = false
                     onAddAccount()
                 },
                 onDismiss = { showAccountSwitcher = false },
             )
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
             modifier =
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+                .imePadding(),
+        )
     }
 }

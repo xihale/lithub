@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -38,14 +37,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -60,6 +64,7 @@ fun SavedRepliesScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -71,8 +76,8 @@ fun SavedRepliesScreen(
         val deleted = uiState.pendingUndoSavedReply ?: return@LaunchedEffect
         snackbarHostState.currentSnackbarData?.dismiss()
         val result = snackbarHostState.showSnackbar(
-            message = "Deleted \"${deleted.title}\"",
-            actionLabel = "Undo",
+            message = resources.getString(R.string.saved_replies_deleted_snackbar, deleted.title),
+            actionLabel = resources.getString(R.string.saved_replies_undo),
             duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) {
@@ -110,29 +115,35 @@ fun SavedRepliesContent(
     val extended = LitHubTheme.extendedColors
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
+    val draftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = title.isNotBlank() || body.isNotBlank(),
+        onConfirmExit = onBack,
+        interceptSystemBack = true,
+        alwaysInterceptSystemBack = true,
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            SnackbarHost(
+            LitHubSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) { data ->
-                LitHubSnackbar(snackbarData = data)
-            }
+                modifier = Modifier.imePadding(),
+            )
         },
         topBar = {
             LitHubTopAppBar(
-                title = "Saved Replies",
-                subtitle = "Saved on this device",
-                onBack = onBack,
+                title = stringResource(R.string.saved_replies_title),
+                subtitle = stringResource(R.string.saved_replies_subtitle),
+                onBack = draftGuard::requestExit,
                 actions = {
                     Text(
-                        text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
+                        text = pluralStringResource(
+                            R.plurals.saved_replies_count,
+                            savedReplies.size,
+                            savedReplies.size,
+                        ),
                         style = LitHubMetaTextStyle.tabularNumbers(),
                         color = extended.textTertiary,
                         modifier = Modifier.padding(end = 16.dp),
@@ -162,8 +173,7 @@ fun SavedRepliesContent(
                         color = extended.segmentedTrack,
                     ) {
                         Text(
-                            text = "No saved replies yet. Create reusable snippets below for quick issue and PR " +
-                                "comments.",
+                            text = stringResource(R.string.saved_replies_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp),
@@ -216,7 +226,10 @@ fun SavedRepliesContent(
                                     IconButton(onClick = { onDeleteReply(reply.id) }) {
                                         Icon(
                                             imageVector = LitHubIcons.DeleteOutline,
-                                            contentDescription = "Delete ${reply.title}",
+                                            contentDescription = stringResource(
+                                                R.string.saved_replies_delete_cd,
+                                                reply.title,
+                                            ),
                                             tint = extended.textTertiary,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -238,16 +251,16 @@ fun SavedRepliesContent(
                 LitHubOutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Reply title") },
-                    placeholder = { Text("e.g. LGTM / Request logs") },
+                    label = { Text(stringResource(R.string.saved_replies_field_title)) },
+                    placeholder = { Text(stringResource(R.string.saved_replies_field_title_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LitHubOutlinedTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = { Text("Reply body") },
-                    placeholder = { Text("Markdown comment template…") },
+                    label = { Text(stringResource(R.string.saved_replies_field_body)) },
+                    placeholder = { Text(stringResource(R.string.saved_replies_field_body_placeholder)) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
@@ -269,7 +282,7 @@ fun SavedRepliesContent(
                     ),
                 ) {
                     Text(
-                        text = "Add saved reply",
+                        text = stringResource(R.string.saved_replies_add_action),
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }

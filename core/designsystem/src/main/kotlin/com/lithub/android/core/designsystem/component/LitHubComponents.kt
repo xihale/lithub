@@ -65,6 +65,8 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -403,6 +405,7 @@ fun LitHubScreenHeader(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
@@ -455,9 +458,7 @@ fun LitHubRepoRow(
     val textTertiary = extended.textTertiary
     val showLanguage = !language.isNullOrBlank() && !language.equals("Unknown", ignoreCase = true)
     val formattedUpdatedAt =
-        remember(updatedAt) {
-            updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
-        }
+        updatedAt?.takeIf { it.isNotBlank() }?.let { rememberFormattedRelativeTime(it) }.orEmpty()
     val formattedStars = remember(starsCount) { formatCompactCount(starsCount) }
     val formattedForks = remember(forksCount) { if (forksCount > 0) formatCompactCount(forksCount) else "" }
     val baseTitleStyle = MaterialTheme.typography.titleMedium
@@ -696,6 +697,7 @@ fun LitHubSectionHeader(title: String, modifier: Modifier = Modifier, trailing: 
             color = LitHubTheme.extendedColors.textTertiary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
         )
         if (trailing != null) {
             trailing()

@@ -10,6 +10,7 @@ import com.lithub.android.core.database.LitHubDatabase
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.RepoDao
+import com.lithub.android.core.database.SavedInboxFilterDao
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.UserPreferencesDataStore
@@ -30,26 +31,27 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): LitHubDatabase =
-        Room.databaseBuilder(
-            context,
-            LitHubDatabase::class.java,
-            "lithub.db",
+    fun provideDatabase(@ApplicationContext context: Context): LitHubDatabase = Room.databaseBuilder(
+        context,
+        LitHubDatabase::class.java,
+        "lithub.db",
+    )
+        .addMigrations(
+            LitHubDatabase.MIGRATION_1_2,
+            LitHubDatabase.MIGRATION_2_3,
+            LitHubDatabase.MIGRATION_3_4,
+            LitHubDatabase.MIGRATION_4_5,
+            LitHubDatabase.MIGRATION_5_6,
+            LitHubDatabase.MIGRATION_6_7,
+            LitHubDatabase.MIGRATION_7_8,
+            LitHubDatabase.MIGRATION_8_9,
+            LitHubDatabase.MIGRATION_9_10,
+            LitHubDatabase.MIGRATION_10_11,
+            LitHubDatabase.MIGRATION_11_12,
         )
-            .addMigrations(
-                LitHubDatabase.MIGRATION_1_2,
-                LitHubDatabase.MIGRATION_2_3,
-                LitHubDatabase.MIGRATION_3_4,
-                LitHubDatabase.MIGRATION_4_5,
-                LitHubDatabase.MIGRATION_5_6,
-                LitHubDatabase.MIGRATION_6_7,
-                LitHubDatabase.MIGRATION_7_8,
-                LitHubDatabase.MIGRATION_8_9,
-                LitHubDatabase.MIGRATION_9_10,
-            )
-            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            .fallbackToDestructiveMigration(dropAllTables = true)
-            .build()
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()
 
     @Provides
     fun provideRepoDao(db: LitHubDatabase): RepoDao = db.repoDao()
@@ -65,6 +67,9 @@ object DatabaseModule {
 
     @Provides
     fun provideSavedReplyDao(db: LitHubDatabase): SavedReplyDao = db.savedReplyDao()
+
+    @Provides
+    fun provideSavedInboxFilterDao(db: LitHubDatabase): SavedInboxFilterDao = db.savedInboxFilterDao()
 
     @Provides
     fun provideOfflinePendingActionDao(db: LitHubDatabase): OfflinePendingActionDao = db.offlinePendingActionDao()

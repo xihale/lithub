@@ -202,17 +202,28 @@ class LitHubDatabaseMigrationAndPrefsTest {
             assertTrue(store.biometricLockEnabled.first())
             assertEquals(0, store.biometricLockTimeoutSeconds.first())
             assertTrue(store.privacyScreenEnabled.first())
-            assertEquals(24, store.codeFontSizeSp.first())
+            assertEquals(18, store.codeFontSizeSp.first())
             assertTrue(store.codeWordWrapDefault.first())
             assertEquals("zh-CN", store.appLanguageTag.first())
             assertEquals("octocat/hello-world", store.getWidgetRepo(42))
 
+            val updatedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(18, updatedSnapshot.codeFontSizeSp)
+            assertTrue(updatedSnapshot.codeWordWrapDefault)
+            assertEquals(updatedSnapshot, store.getCachedRootThemeSnapshot())
+
             store.setCodeFontSizeSp(6)
+            store.setCodeWordWrapDefault(false)
             store.setWidgetRepo(42, null)
             store.setAppLanguageTag("   ")
-            assertEquals(10, store.codeFontSizeSp.first())
+            assertEquals(11, store.codeFontSizeSp.first())
+            assertFalse(store.codeWordWrapDefault.first())
             assertNull(store.getWidgetRepo(42))
             assertEquals("", store.appLanguageTag.first())
+
+            val clampedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(11, clampedSnapshot.codeFontSizeSp)
+            assertFalse(clampedSnapshot.codeWordWrapDefault)
         } finally {
             scope.cancel()
         }
@@ -418,7 +429,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
-    fun `MIGRATION_9_10 adds nullable targetJson column to following_events`() {
+    fun `MIGRATION_9_10 adds targetKind column defaulting to REPOSITORY on activity_events`() {
         assertEquals(9, LitHubDatabase.MIGRATION_9_10.startVersion)
         assertEquals(10, LitHubDatabase.MIGRATION_9_10.endVersion)
 
@@ -436,7 +447,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
         LitHubDatabase.MIGRATION_9_10.migrate(fakeDb)
 
         assertEquals(
-            listOf("ALTER TABLE `following_events` ADD COLUMN `targetJson` TEXT"),
+            listOf("ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'"),
             executedSql,
         )
     }
@@ -494,6 +505,66 @@ class LitHubDatabaseMigrationAndPrefsTest {
             assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
             assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
             assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `MIGRATION_10_11 creates saved_inbox_filters table and sortOrder index`() {
+        assertEquals(10, LitHubDatabase.MIGRATION_10_11.startVersion)
+        assertEquals(11, LitHubDatabase.MIGRATION_10_11.endVersion)
+
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_10_11.migrate(fakeDb)
+
+        assertEquals(2, executedSql.size)
+        val createTableSql = executedSql[0]
+        assertTrue(createTableSql.contains("CREATE TABLE IF NOT EXISTS `saved_inbox_filters`"))
+        assertTrue(createTableSql.contains("`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL"))
+        assertTrue(createTableSql.contains("`name` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`baseFilter` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`repoFullName` TEXT"))
+        assertTrue(createTableSql.contains("`reason` TEXT"))
+        assertTrue(createTableSql.contains("`searchQuery` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`sortOrder` INTEGER NOT NULL"))
+        assertTrue(createTableSql.contains("`createdAtMs` INTEGER NOT NULL"))
+        assertTrue(createTableSql.contains("`updatedAtMs` INTEGER NOT NULL"))
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)",
+            executedSql[1],
+        )
+    }
+
+    @Test
+    fun `UserPreferencesDataStore inboxLastSelectedFilter persists and clears on transient cache clear`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "inbox_filter_selection_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+            assertNull(store.getInboxLastSelectedFilter())
+
+            store.setInboxLastSelectedFilter("PRESET:7")
+            assertEquals("PRESET:7", store.inboxLastSelectedFilter.first())
+            assertEquals("PRESET:7", store.getInboxLastSelectedFilter())
+
+            store.clearTransientDataStoreCaches()
+            assertNull(store.inboxLastSelectedFilter.first())
+            assertNull(store.getInboxLastSelectedFilter())
         } finally {
             scope.cancel()
         }
