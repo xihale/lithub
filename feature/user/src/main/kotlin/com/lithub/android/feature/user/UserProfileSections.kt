@@ -3,6 +3,7 @@ package com.lithub.android.feature.user
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,6 +116,7 @@ import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -665,6 +667,9 @@ internal fun FollowActionButton(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val reducedMotion = LocalReducedMotion.current
+    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val scaleSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -674,7 +679,7 @@ internal fun FollowActionButton(
         } else {
             MaterialTheme.colorScheme.primary
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "followContainer",
     )
     val contentColor by animateColorAsState(
@@ -683,17 +688,17 @@ internal fun FollowActionButton(
         } else {
             MaterialTheme.colorScheme.onPrimary
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "followContent",
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFollowing) extended.hairline else Color.Transparent,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "followBorder",
     )
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = scaleSpec,
         label = "followScale",
     )
 

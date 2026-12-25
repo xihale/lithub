@@ -162,6 +162,7 @@ import com.lithub.android.core.designsystem.component.LocalLitHubTransitionOrigi
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubContainerTransformLayer
 import com.lithub.android.core.designsystem.component.rememberLitHubTransitionOriginTracker
 import com.lithub.android.core.designsystem.component.trackLitHubTransitionOrigin
@@ -1521,13 +1522,7 @@ private fun LitHubAppShell(
                 }
             }
 
-        val topSafeInsets = if (LocalZenStatusBarHidden.current) {
-            WindowInsets(0, 0, 0, 0)
-        } else {
-            WindowInsets.statusBars
-                .union(WindowInsets.displayCutout)
-                .only(WindowInsetsSides.Top)
-        }
+        val topSafeInsets = defaultLitHubTopAppBarWindowInsets()
 
         val detailNavDisplay: @Composable (Modifier) -> Unit = { navModifier ->
             CompositionLocalProvider(

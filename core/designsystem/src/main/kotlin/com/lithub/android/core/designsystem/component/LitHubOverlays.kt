@@ -97,6 +97,7 @@ import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -145,19 +146,27 @@ internal class LitHubPullToRefreshState(
 
     private var settleJob: Job? = null
     private var activeTargetPx: Float? = null
+    private var hasCrossedThreshold: Boolean = false
 
     fun onDragUp(availableY: Float): Float {
         if (availableY >= 0f || offsetPx <= 0f) return 0f
         cancelSettle()
         val consumed = availableY.coerceAtLeast(-offsetPx)
         offsetPx = (offsetPx + consumed).coerceAtLeast(0f)
+        if (offsetPx < thresholdPx) {
+            hasCrossedThreshold = false
+        }
         return consumed
     }
 
-    fun onPullDelta(availableY: Float): Float {
+    fun onPullDelta(availableY: Float, onThresholdCrossed: () -> Unit = {}): Float {
         if (availableY <= 0f) return 0f
         cancelSettle()
         offsetPx = (offsetPx + availableY * 0.5f).coerceAtMost(maxPullPx)
+        if (!hasCrossedThreshold && offsetPx >= thresholdPx) {
+            hasCrossedThreshold = true
+            onThresholdCrossed()
+        }
         return availableY
     }
 
@@ -166,6 +175,7 @@ internal class LitHubPullToRefreshState(
         onRefresh: () -> Unit,
         onSettleTo: (targetPx: Float) -> Unit,
     ): Float {
+        hasCrossedThreshold = false
         val current = offsetPx
         if (current <= 0f) return 0f
         val shouldRefresh = current >= thresholdPx
@@ -178,27 +188,32 @@ internal class LitHubPullToRefreshState(
         return availableVelocityY.coerceAtLeast(0f)
     }
 
-    fun animateTo(targetPx: Float, scope: CoroutineScope) {
-        if (activeTargetPx == targetPx && settleJob?.isActive == true) return
-        if (offsetPx == targetPx) {
+    fun animateTo(targetPx: Float, scope: CoroutineScope, reducedMotion: Boolean = false) {
+        if (reducedMotion) {
             cancelSettle()
-            return
-        }
-        settleJob?.cancel()
-        activeTargetPx = targetPx
-        settleJob = scope.launch {
-            try {
-                animate(
-                    initialValue = offsetPx,
-                    targetValue = targetPx,
-                    animationSpec = PullToRefreshSettleSpec,
-                ) { value, _ ->
-                    offsetPx = value
-                }
-            } finally {
-                if (activeTargetPx == targetPx) {
-                    activeTargetPx = null
-                    settleJob = null
+            offsetPx = targetPx
+            if (targetPx < thresholdPx) {
+                hasCrossedThreshold = false
+            }
+        } else if (offsetPx == targetPx) {
+            cancelSettle()
+        } else if (activeTargetPx != targetPx || settleJob?.isActive != true) {
+            settleJob?.cancel()
+            activeTargetPx = targetPx
+            settleJob = scope.launch {
+                try {
+                    animate(
+                        initialValue = offsetPx,
+                        targetValue = targetPx,
+                        animationSpec = PullToRefreshSettleSpec,
+                    ) { value, _ ->
+                        offsetPx = value
+                    }
+                } finally {
+                    if (activeTargetPx == targetPx) {
+                        activeTargetPx = null
+                        settleJob = null
+                    }
                 }
             }
         }
@@ -234,14 +249,18 @@ fun LitHubPullToRefreshBox(
             refreshingOffsetPx = refreshingOffsetPx,
         )
     }
+    val reducedMotion = LocalReducedMotion.current
+    val haptics = rememberLitHubHaptics()
     val currentRefreshing by rememberUpdatedState(isRefreshing)
     val currentOnRefresh by rememberUpdatedState(onRefresh)
+    val currentReducedMotion by rememberUpdatedState(reducedMotion)
+    val currentHaptics by rememberUpdatedState(haptics)
 
     LaunchedEffect(isRefreshing, state) {
         if (isRefreshing) {
-            state.animateTo(refreshingOffsetPx, scope)
+            state.animateTo(refreshingOffsetPx, scope, reducedMotion = currentReducedMotion)
         } else if (state.offsetPx > 0f) {
-            state.animateTo(0f, scope)
+            state.animateTo(0f, scope, reducedMotion = currentReducedMotion)
         }
     }
 
@@ -259,7 +278,10 @@ fun LitHubPullToRefreshBox(
                 if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
                     return Offset.Zero
                 }
-                val consumedY = state.onPullDelta(available.y)
+                val consumedY = state.onPullDelta(
+                    availableY = available.y,
+                    onThresholdCrossed = { currentHaptics.gestureActivate() },
+                )
                 return if (consumedY == 0f) Offset.Zero else Offset(0f, consumedY)
             }
 
@@ -270,7 +292,9 @@ fun LitHubPullToRefreshBox(
                 val consumedVelocityY = state.resolveRelease(
                     availableVelocityY = available.y,
                     onRefresh = { currentOnRefresh() },
-                    onSettleTo = { target -> state.animateTo(target, scope) },
+                    onSettleTo = { target ->
+                        state.animateTo(target, scope, reducedMotion = currentReducedMotion)
+                    },
                 )
                 return if (consumedVelocityY == 0f) Velocity.Zero else Velocity(0f, consumedVelocityY)
             }

@@ -7,6 +7,8 @@ import androidx.compose.ui.res.stringResource
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -111,6 +114,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
@@ -129,6 +133,7 @@ import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -218,7 +223,11 @@ internal fun CodeBrowserScreen(
         isRefreshing = browserState.isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier = if (hideTopChrome) Modifier.statusBarsPadding() else Modifier,
+        contentModifier = if (hideTopChrome) {
+            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+        } else {
+            Modifier
+        },
         transientBackEnabled = explicitImmersiveActive,
         onTransientBack = { isExplicitImmersive = false },
         snackbarHost = {
@@ -747,10 +756,11 @@ internal fun CodeBrowserScreen(
         }
     }
 
+    val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = explicitImmersiveActive,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+        exit = if (reducedMotion) ExitTransition.None else fadeOut(),
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()
@@ -1294,10 +1304,11 @@ private fun CodeFileViewer(
             }
         }
 
+        val lineRangeReducedMotion = LocalReducedMotion.current
         AnimatedVisibility(
             visible = selectedLineRange != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = if (lineRangeReducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
+            exit = if (lineRangeReducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
         ) {
             val activeRange = selectedLineRange ?: return@AnimatedVisibility
             val rangeLabel = remember(activeRange) { formatLineRangeLabel(activeRange) }
