@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -142,6 +143,8 @@ class IssueDetailViewModel internal constructor(
     private var reactionsJob: Job? = null
     private var triageLoadJob: Job? = null
     private var trackedJob: Job? = null
+    private var isTogglingIssueTaskCheckbox = false
+    private val togglingCommentTaskIds = mutableSetOf<Long>()
     private var snackbarCounter: Long = 0L
     private var stateMutationVersion: Long = 0L
 
@@ -171,6 +174,8 @@ class IssueDetailViewModel internal constructor(
             reactionsJob?.cancel()
             triageLoadJob?.cancel()
             trackedJob?.cancel()
+            isTogglingIssueTaskCheckbox = false
+            togglingCommentTaskIds.clear()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
                 it.copy(
@@ -638,6 +643,84 @@ class IssueDetailViewModel internal constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun toggleCommentTaskCheckbox(comment: TimelineComment, checkboxIndex: Int, checked: Boolean) {
+        val state = _uiState.value
+        val commentId = comment.databaseId
+        val canToggle = commentId > 0L &&
+            comment.authorLogin.equals(state.currentUserLogin, ignoreCase = true) &&
+            state.owner.isNotBlank() &&
+            state.repo.isNotBlank() &&
+            commentId !in togglingCommentTaskIds
+        if (!canToggle) return
+
+        val currentBody = state.issue?.comments
+            ?.firstOrNull { it.databaseId == commentId }
+            ?.body
+            ?: comment.body
+        val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
+        if (updatedBody == currentBody) return
+
+        val targetOwner = state.owner
+        val targetRepo = state.repo
+        val targetNumber = state.issueNumber
+        togglingCommentTaskIds.add(commentId)
+        updateIssueCommentBodyIfMatching(targetOwner, targetRepo, targetNumber, commentId, updatedBody)
+
+        scope.launch {
+            try {
+                repository.updateIssueComment(targetOwner, targetRepo, commentId, updatedBody)
+                    .onSuccess { updated ->
+                        updateIssueCommentBodyIfMatching(
+                            targetOwner,
+                            targetRepo,
+                            targetNumber,
+                            commentId,
+                            updated.body,
+                        )
+                    }
+                    .onFailure { error ->
+                        updateIssueCommentBodyIfMatching(
+                            owner = targetOwner,
+                            repo = targetRepo,
+                            issueNumber = targetNumber,
+                            commentId = commentId,
+                            body = currentBody,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                        )
+                    }
+            } finally {
+                togglingCommentTaskIds.remove(commentId)
+            }
+        }
+    }
+
+    private fun updateIssueCommentBodyIfMatching(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        commentId: Long,
+        body: String,
+        snackbarError: GitHubError? = null,
+    ) {
+        _uiState.update { current ->
+            if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                current
+            } else {
+                current.copy(
+                    issue = current.issue?.let { existing ->
+                        existing.copy(
+                            comments = existing.comments.map { item ->
+                                if (item.databaseId == commentId) item.copy(body = body) else item
+                            },
+                        )
+                    },
+                    snackbarError = snackbarError ?: current.snackbarError,
+                    snackbarMessage = if (snackbarError != null) null else current.snackbarMessage,
+                )
+            }
         }
     }
 
@@ -1186,6 +1269,78 @@ class IssueDetailViewModel internal constructor(
                         snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                     )
                 }
+            }
+        }
+    }
+
+    fun toggleIssueTaskCheckbox(checkboxIndex: Int, checked: Boolean) {
+        val state = _uiState.value
+        val issue = state.issue
+        val canToggle = issue != null &&
+            issue.viewerCanEdit &&
+            state.owner.isNotBlank() &&
+            state.repo.isNotBlank() &&
+            !isTogglingIssueTaskCheckbox &&
+            !state.isSavingEdit
+        if (!canToggle) return
+
+        val previousBody = issue.body
+        val updatedBody = toggleMarkdownTaskCheckbox(previousBody, checkboxIndex, checked)
+        if (updatedBody == previousBody) return
+
+        val targetOwner = state.owner
+        val targetRepo = state.repo
+        val targetNumber = state.issueNumber
+        isTogglingIssueTaskCheckbox = true
+        _uiState.update { current ->
+            if (current.owner == targetOwner && current.repo == targetRepo && current.issueNumber == targetNumber) {
+                current.copy(issue = current.issue?.copy(body = updatedBody))
+            } else {
+                current
+            }
+        }
+
+        scope.launch {
+            try {
+                repository.updateIssue(
+                    owner = targetOwner,
+                    repo = targetRepo,
+                    number = targetNumber,
+                    body = updatedBody,
+                ).onSuccess { updated ->
+                    _uiState.update { current ->
+                        if (current.owner == targetOwner &&
+                            current.repo == targetRepo &&
+                            current.issueNumber == targetNumber
+                        ) {
+                            val merged = updated.copy(
+                                comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
+                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                            )
+                            current.copy(issue = merged)
+                        } else {
+                            current
+                        }
+                    }
+                }.onFailure { error ->
+                    _uiState.update { current ->
+                        if (current.owner == targetOwner &&
+                            current.repo == targetRepo &&
+                            current.issueNumber == targetNumber
+                        ) {
+                            current.copy(
+                                issue = current.issue?.copy(body = previousBody),
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbarMessage = null,
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+            } finally {
+                isTogglingIssueTaskCheckbox = false
             }
         }
     }

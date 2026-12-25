@@ -1388,6 +1388,122 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
+    fun `toggleMarkdownTaskCheckbox toggles bullet, ordered, uppercase, and nested lists`() {
+        val md = """
+            - [ ] Bullet dash
+            * [X] Bullet star uppercase
+            + [x] Bullet plus
+              - [ ] Nested 2-space
+                1. [ ] Deeply nested ordered
+            2) [X] Ordered paren
+        """.trimIndent()
+
+        assertEquals(6, countMarkdownTaskCheckboxes(md))
+
+        val toggled0 = toggleMarkdownTaskCheckbox(md, 0, checked = true)
+        assertTrue(toggled0.startsWith("- [x] Bullet dash"))
+
+        val toggled1 = toggleMarkdownTaskCheckbox(toggled0, 1, checked = false)
+        assertTrue(toggled1.contains("* [ ] Bullet star uppercase"))
+
+        val toggled4 = toggleMarkdownTaskCheckbox(toggled1, 4, checked = true)
+        assertTrue(toggled4.contains("    1. [x] Deeply nested ordered"))
+
+        val toggled5 = toggleMarkdownTaskCheckbox(toggled4, 5, checked = false)
+        assertTrue(toggled5.contains("2) [ ] Ordered paren"))
+    }
+
+    @Test
+    fun `toggleMarkdownTaskCheckbox skips fenced code, indented code, and inline code spans`() {
+        val md = """
+            - [ ] Real task 0
+            ```markdown
+            - [ ] Inside backtick fence
+            ```
+            ~~~
+            - [ ] Inside tilde fence
+            ~~~
+
+                - [ ] Indented code block at root
+
+            - `[ ]` inline code after marker
+            `- [ ] inline code line`
+            - [ ] Real task 1
+              ```
+              - [ ] Fence inside list item
+              ```
+                  - [ ] Indented code inside list item
+            - [ ] Real task 2
+        """.trimIndent()
+
+        assertEquals(3, countMarkdownTaskCheckboxes(md))
+
+        val step1 = toggleMarkdownTaskCheckbox(md, 1, checked = true)
+        assertTrue(step1.contains("- [ ] Real task 0"))
+        assertTrue(step1.contains("- [ ] Inside backtick fence"))
+        assertTrue(step1.contains("- [ ] Inside tilde fence"))
+        assertTrue(step1.contains("    - [ ] Indented code block at root"))
+        assertTrue(step1.contains("- `[ ]` inline code after marker"))
+        assertTrue(step1.contains("`- [ ] inline code line`"))
+        assertTrue(step1.contains("- [x] Real task 1"))
+        assertTrue(step1.contains("  - [ ] Fence inside list item"))
+        assertTrue(step1.contains("      - [ ] Indented code inside list item"))
+        assertTrue(step1.contains("- [ ] Real task 2"))
+
+        val step2 = toggleMarkdownTaskCheckbox(step1, 2, checked = true)
+        assertTrue(step2.contains("- [x] Real task 2"))
+    }
+
+    @Test
+    fun `toggleMarkdownTaskCheckbox handles details, alerts, CRLF, and out-of-range indices`() {
+        val md = buildString {
+            append("- [ ] Before\r\n")
+            append("\r\n")
+            append("> [!NOTE]\r\n")
+            append("> - [ ] Inside alert\r\n")
+            append("\r\n")
+            append("<details>\r\n")
+            append("<summary>Checklist</summary>\r\n")
+            append("\r\n")
+            append("- [ ] Inside details 1\r\n")
+            append("- [x] Inside details 2\r\n")
+            append("</details>\r\n")
+            append("\r\n")
+            append("- [ ] After")
+        }
+
+        assertEquals(5, countMarkdownTaskCheckboxes(md))
+
+        // Out-of-range indices return original string unchanged
+        assertEquals(md, toggleMarkdownTaskCheckbox(md, -1, checked = true))
+        assertEquals(md, toggleMarkdownTaskCheckbox(md, 5, checked = true))
+        assertEquals(md, toggleMarkdownTaskCheckbox(md, 99, checked = false))
+
+        val toggledAlert = toggleMarkdownTaskCheckbox(md, 1, checked = true)
+        assertTrue(toggledAlert.contains("> - [x] Inside alert\r\n"))
+
+        val toggledDetails = toggleMarkdownTaskCheckbox(toggledAlert, 3, checked = false)
+        assertTrue(toggledDetails.contains("- [ ] Inside details 2\r\n"))
+
+        val toggledAfter = toggleMarkdownTaskCheckbox(toggledDetails, 4, checked = true)
+        assertTrue(toggledAfter.endsWith("- [x] After"))
+        assertTrue(toggledAfter.contains("\r\n"))
+
+        // Verify preprocessed sections carry exact document-wide checkboxStartIndex offsets
+        val sections = preprocessGitHubMarkdownSections(md)
+        val contentBefore = sections[0] as MarkdownSection.Content
+        val alertSection = sections[1] as MarkdownSection.Alert
+        val detailsSection = sections[2] as MarkdownSection.Details
+        val contentAfter = sections[3] as MarkdownSection.Content
+
+        assertEquals(0, contentBefore.checkboxStartIndex)
+        assertEquals(1, alertSection.checkboxStartIndex)
+        assertEquals(2, detailsSection.checkboxStartIndex)
+        assertEquals(2, detailsSection.bodySections.first().checkboxStartIndex)
+        assertEquals(4, contentAfter.checkboxStartIndex)
+    }
+
+    @Test
     fun `resolveRelativeUrl normalizes dot segments, clamps at repo root, and anchors root-relative links`() {
         val base = "https://github.com/xihale/lithub/blob/main/docs/guides/"
         assertEquals(

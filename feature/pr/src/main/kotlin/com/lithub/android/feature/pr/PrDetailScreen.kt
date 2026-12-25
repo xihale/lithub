@@ -535,7 +535,7 @@ fun PrDetailScreen(
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                     )
-                    val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.body)
+                    val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.repoFullName, loadedPr.number)
 
                     val collapseLowSignal = zenMode.isMinimalistUiActive
                     val timelinePartition = remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
@@ -673,6 +673,12 @@ fun PrDetailScreen(
                                 item(key = "pr-description-top-spacer", contentType = "spacer") {
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
+                                val onPrBodyTaskCheckboxToggle: ((Int, Boolean) -> Unit)? =
+                                    if (loadedPr.viewerCanClose || loadedPr.viewerCanWrite) {
+                                        viewModel::togglePullRequestTaskCheckbox
+                                    } else {
+                                        null
+                                    }
                                 if (hasPrBodySuggestions) {
                                     prMarkdownWithSuggestionsItems(
                                         segments = prBodySegments,
@@ -682,6 +688,7 @@ fun PrDetailScreen(
                                         contentHorizontalPadding = 16.dp,
                                         onLinkClick = onOpenUrl,
                                         onUserClick = onUserClick,
+                                        onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
                                     )
                                 } else {
                                     litHubMarkdownItems(
@@ -693,6 +700,7 @@ fun PrDetailScreen(
                                         baseWebUrl = baseWebUrl,
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         detailsState = prBodyDetailsState,
+                                        onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
                                     )
                                 }
                             }
@@ -743,6 +751,7 @@ fun PrDetailScreen(
                                 onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                                 onRetryTimeline = viewModel::retryTimeline,
                                 onToggleCommentReaction = viewModel::toggleCommentReaction,
+                                onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
                                 onReplyClick = { author -> viewModel.openCommentSheet(replyTo = author) },
                                 onQuoteReplyClick = viewModel::quoteReply,
                                 onEditCommentClick = viewModel::openEditComment,

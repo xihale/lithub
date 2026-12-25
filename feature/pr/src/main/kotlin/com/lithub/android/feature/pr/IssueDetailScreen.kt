@@ -404,7 +404,7 @@ fun IssueDetailScreen(
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                     )
-                    val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
+                    val issueBodyDetailsState = rememberMarkdownDetailsState(owner, repo, issueNumber)
                     val collapseLowSignal = zenMode.isMinimalistUiActive
                     val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
                         partitionDetailTimeline(
@@ -489,6 +489,11 @@ fun IssueDetailScreen(
                                 baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = issueBodyDetailsState,
+                                onTaskCheckboxToggle = if (issue.viewerCanEdit) {
+                                    viewModel::toggleIssueTaskCheckbox
+                                } else {
+                                    null
+                                },
                             )
                         }
 
@@ -531,6 +536,7 @@ fun IssueDetailScreen(
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                             onRetryTimeline = viewModel::retryTimeline,
                             onToggleCommentReaction = viewModel::toggleCommentReaction,
+                            onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
                             onReplyClick = viewModel::startReply,
                             onQuoteReplyClick = viewModel::quoteReply,
                             onEditCommentClick = viewModel::openEditComment,
