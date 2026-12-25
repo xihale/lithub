@@ -1,5 +1,7 @@
 package com.lithub.android.navigation
 
+import com.lithub.android.feature.user.UserProfileTab
+import com.lithub.android.feature.user.UserSocialSegment
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -123,6 +125,11 @@ object GitHubDeepLinkParser {
             }
         }
 
+        // /explore
+        if (firstLower == "explore") {
+            return if (segments.size == 1) LitHubRoute.Explore else null
+        }
+
         // Exclude reserved GitHub top-level paths
         if (firstLower in RESERVED_TOP_LEVEL_PATHS) {
             return null
@@ -134,7 +141,20 @@ object GitHubDeepLinkParser {
 
         // /{owner}
         if (segments.size == 1) {
-            return UserProfileRoute(username = first)
+            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase()
+            val (initialTab, initialSocialSegment) =
+                when (tab) {
+                    "repositories" -> UserProfileTab.REPOSITORIES.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "stars" -> UserProfileTab.STARRED.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "followers" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "following" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWING.ordinal
+                    else -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                }
+            return UserProfileRoute(
+                username = first,
+                initialTab = initialTab,
+                initialSocialSegment = initialSocialSegment,
+            )
         }
 
         val owner = first
@@ -183,6 +203,18 @@ object GitHubDeepLinkParser {
                             number = number,
                             targetCommentId = parseCommentId(uri.fragment),
                         )
+                    segments.size == 5 && segments[4].equals("commits", ignoreCase = true) ->
+                        LitHubRoute.PrDetail(
+                            repoFullName = repoFullName,
+                            number = number,
+                            initialSection = PrInitialSection.COMMITS,
+                        )
+                    segments.size == 5 && segments[4].equals("checks", ignoreCase = true) ->
+                        LitHubRoute.PrDetail(
+                            repoFullName = repoFullName,
+                            number = number,
+                            initialSection = PrInitialSection.CHECKS,
+                        )
                     segments.size == 5 &&
                         (
                             segments[4].equals("files", ignoreCase = true) ||
@@ -212,10 +244,17 @@ object GitHubDeepLinkParser {
             }
 
             "commits" -> {
-                if (segments.size == 3) {
-                    LitHubRoute.RepoCommits(owner = owner, repo = repo)
-                } else {
-                    null
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoCommits(owner = owner, repo = repo)
+                    segments.size >= 4 -> {
+                        val branch = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
+                        if (branch != null) {
+                            LitHubRoute.RepoCommits(owner = owner, repo = repo, branch = branch)
+                        } else {
+                            null
+                        }
+                    }
+                    else -> null
                 }
             }
 
@@ -276,6 +315,8 @@ object GitHubDeepLinkParser {
             "releases" -> {
                 when {
                     segments.size == 3 -> LitHubRoute.RepoReleases(owner = owner, repo = repo)
+                    segments.size == 4 && segments[3].equals("latest", ignoreCase = true) ->
+                        LitHubRoute.RepoReleases(owner = owner, repo = repo, selectLatest = true)
                     segments.size >= 5 && segments[3].equals("tag", ignoreCase = true) -> {
                         val tag = segments.drop(4).joinToString("/").takeIf { it.isNotBlank() }
                         if (tag != null) {
@@ -285,6 +326,39 @@ object GitHubDeepLinkParser {
                         }
                     }
                     else -> null
+                }
+            }
+
+            "security" -> {
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+                    segments.size == 4 && segments[3].equals("dependabot", ignoreCase = true) ->
+                        LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+                    else -> null
+                }
+            }
+
+            "settings" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoSettings(owner = owner, repo = repo)
+                } else {
+                    null
+                }
+            }
+
+            "forks" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoForks(owner = owner, repo = repo)
+                } else {
+                    null
+                }
+            }
+
+            "stargazers" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoPeople(owner = owner, repo = repo, initialTab = 1)
+                } else {
+                    null
                 }
             }
 

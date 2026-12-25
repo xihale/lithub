@@ -183,6 +183,7 @@ import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
 import com.lithub.android.feature.pr.IssueDetailScreen
+import com.lithub.android.feature.pr.PrDetailInitialSection
 import com.lithub.android.feature.pr.PrDetailScreen
 import com.lithub.android.feature.repo.RepoInitialDestination
 import com.lithub.android.feature.repo.RepoScreen
@@ -194,6 +195,7 @@ import com.lithub.android.feature.user.UserSocialSegment
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
+import com.lithub.android.navigation.PrInitialSection
 import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
@@ -821,7 +823,11 @@ private fun LitHubApp(
 
 private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.Repo -> "https://github.com/${key.owner}/${key.name}"
-    is LitHubRoute.PrDetail -> "https://github.com/${key.repoFullName}/pull/${key.number}"
+    is LitHubRoute.PrDetail -> when (key.initialSection) {
+        PrInitialSection.COMMITS -> "https://github.com/${key.repoFullName}/pull/${key.number}/commits"
+        PrInitialSection.CHECKS -> "https://github.com/${key.repoFullName}/pull/${key.number}/checks"
+        PrInitialSection.CONVERSATION -> "https://github.com/${key.repoFullName}/pull/${key.number}"
+    }
     is LitHubRoute.DiffReview -> if (key.baseSha != null && key.headSha != null) {
         "https://github.com/${key.repoFullName}/pull/${key.number}/changes/${key.baseSha}..${key.headSha}"
     } else {
@@ -854,12 +860,24 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.RepoActions -> "https://github.com/${key.owner}/${key.repo}/actions"
     is LitHubRoute.RepoIssues -> "https://github.com/${key.owner}/${key.repo}/issues"
     is LitHubRoute.RepoPullRequests -> "https://github.com/${key.owner}/${key.repo}/pulls"
-    is LitHubRoute.RepoCommits -> "https://github.com/${key.owner}/${key.repo}/commits"
-    is LitHubRoute.RepoDiscussions -> "https://github.com/${key.owner}/${key.repo}/discussions"
-    is LitHubRoute.RepoReleases -> if (key.tag.isNullOrBlank()) {
-        "https://github.com/${key.owner}/${key.repo}/releases"
+    is LitHubRoute.RepoCommits -> if (key.branch.isNullOrBlank()) {
+        "https://github.com/${key.owner}/${key.repo}/commits"
     } else {
-        "https://github.com/${key.owner}/${key.repo}/releases/tag/${key.tag}"
+        "https://github.com/${key.owner}/${key.repo}/commits/${key.branch}"
+    }
+    is LitHubRoute.RepoDiscussions -> "https://github.com/${key.owner}/${key.repo}/discussions"
+    is LitHubRoute.RepoReleases -> when {
+        !key.tag.isNullOrBlank() -> "https://github.com/${key.owner}/${key.repo}/releases/tag/${key.tag}"
+        key.selectLatest -> "https://github.com/${key.owner}/${key.repo}/releases/latest"
+        else -> "https://github.com/${key.owner}/${key.repo}/releases"
+    }
+    is LitHubRoute.RepoSecurity -> "https://github.com/${key.owner}/${key.repo}/security"
+    is LitHubRoute.RepoSettings -> "https://github.com/${key.owner}/${key.repo}/settings"
+    is LitHubRoute.RepoForks -> "https://github.com/${key.owner}/${key.repo}/forks"
+    is LitHubRoute.RepoPeople -> if (key.initialTab == 1) {
+        "https://github.com/${key.owner}/${key.repo}/stargazers"
+    } else {
+        "https://github.com/${key.owner}/${key.repo}/graphs/contributors"
     }
     is LitHubRoute.Search -> if (key.query.isNullOrBlank()) {
         "https://github.com/search"
@@ -1550,7 +1568,7 @@ private fun LitHubAppShell(
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
-                                initialDestination = RepoInitialDestination.Commits,
+                                initialDestination = RepoInitialDestination.Commits(branch = route.branch),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,
@@ -1585,7 +1603,72 @@ private fun LitHubAppShell(
                                 initialDestination = RepoInitialDestination.Releases(
                                     tag = route.tag,
                                     releaseId = route.releaseId,
+                                    selectLatest = route.selectLatest,
                                 ),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoSecurity> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Security,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoSettings> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Settings,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoForks> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Forks,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoPeople> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.People(initialTab = route.initialTab),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,
@@ -1602,6 +1685,11 @@ private fun LitHubAppShell(
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
                                 targetCommentId = route.targetCommentId,
+                                initialSection = when (route.initialSection) {
+                                    PrInitialSection.CONVERSATION -> PrDetailInitialSection.CONVERSATION
+                                    PrInitialSection.COMMITS -> PrDetailInitialSection.COMMITS
+                                    PrInitialSection.CHECKS -> PrDetailInitialSection.CHECKS
+                                },
                                 onBack = popBack,
                                 onRepoClick = onOpenRepo,
                                 onOpenDiff = onOpenDiff,

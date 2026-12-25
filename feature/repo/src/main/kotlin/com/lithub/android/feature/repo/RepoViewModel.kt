@@ -247,6 +247,8 @@ data class RepoReleasesSheetState(
     val errorMessage: GitHubError? = null,
     val highlightedTag: String? = null,
     val pendingReleaseId: Long? = null,
+    val selectLatestPending: Boolean = false,
+    val autoSelectedLatestReleaseId: String? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -710,12 +712,23 @@ class RepoViewModel internal constructor(
                 openReleasesSheet(
                     highlightTag = destination.tag?.trim()?.ifBlank { null },
                     releaseId = destination.releaseId,
+                    selectLatest = destination.selectLatest,
                 )
             }
             RepoInitialDestination.Issues -> openIssuesSheet()
             RepoInitialDestination.PullRequests -> openPullRequestsSheet()
-            RepoInitialDestination.Commits -> openCommitsSheet()
+            is RepoInitialDestination.Commits -> {
+                val branch = destination.branch?.trim()?.ifBlank { null }
+                if (branch != null) {
+                    localOverrides.update { it.copy(activeBranch = branch) }
+                }
+                openCommitsSheet(branchOverride = branch)
+            }
             RepoInitialDestination.Discussions -> Unit
+            RepoInitialDestination.Security -> openSecurityPage()
+            RepoInitialDestination.Settings -> openSettingsPage()
+            RepoInitialDestination.Forks -> openForksSheet()
+            is RepoInitialDestination.People -> openPeopleSheet(initialTab = destination.initialTab)
         }
     }
 
@@ -2831,8 +2844,8 @@ class RepoViewModel internal constructor(
 
     // --- Commits Sheet & Detail ---
 
-    fun openCommitsSheet() {
-        val branch = uiState.value.activeBranch
+    fun openCommitsSheet(branchOverride: String? = null) {
+        val branch = branchOverride?.trim()?.ifBlank { null } ?: uiState.value.activeBranch
         val current = sheetStates.value.commitsSheet
         sheetStates.update {
             it.copy(
@@ -3900,19 +3913,31 @@ class RepoViewModel internal constructor(
 
     // --- Releases Sheet ---
 
-    fun openReleasesSheet(highlightTag: String? = null, releaseId: Long? = null) {
+    fun openReleasesSheet(
+        highlightTag: String? = null,
+        releaseId: Long? = null,
+        selectLatest: Boolean = false,
+    ) {
         val current = sheetStates.value.releasesSheet
         val effectiveTag = highlightTag ?: current.highlightedTag
         val matchedExisting = releaseId?.let { targetId ->
             current.releases.firstOrNull { it.id == targetId.toString() }
         }
+        val latestExisting = if (selectLatest && releaseId == null) {
+            findLatestPublishedRelease(current.releases)
+        } else {
+            null
+        }
+        val shouldDeferSelectLatest = selectLatest && releaseId == null && latestExisting == null
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.RELEASES,
                 releasesSheet = current.copy(
-                    highlightedTag = effectiveTag,
+                    highlightedTag = latestExisting?.tagName ?: effectiveTag,
                     pendingReleaseId = if (matchedExisting != null) null else releaseId,
-                    selectedRelease = matchedExisting ?: current.selectedRelease,
+                    selectLatestPending = shouldDeferSelectLatest,
+                    autoSelectedLatestReleaseId = latestExisting?.id ?: current.autoSelectedLatestReleaseId,
+                    selectedRelease = matchedExisting ?: latestExisting ?: current.selectedRelease,
                     releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
                     isLoading = if (releaseId != null && matchedExisting == null) true else current.isLoading,
                     errorMessage = null,
@@ -3981,6 +4006,8 @@ class RepoViewModel internal constructor(
                 releasesSheet = it.releasesSheet.copy(
                     highlightedTag = null,
                     pendingReleaseId = null,
+                    selectLatestPending = false,
+                    autoSelectedLatestReleaseId = null,
                     selectedRelease = null,
                     isComposerOpen = false,
                     editingRelease = null,
@@ -4215,9 +4242,19 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key) return@onSuccess
                     sheetStates.update { sheet ->
                         val ordered = prioritizeReleaseByTag(paged.items, sheet.releasesSheet.highlightedTag)
+                        val autoLatest = if (sheet.releasesSheet.selectLatestPending) {
+                            findLatestPublishedRelease(ordered)
+                        } else {
+                            null
+                        }
                         sheet.copy(
                             releasesSheet = sheet.releasesSheet.copy(
                                 releases = ordered.toImmutableList(),
+                                selectedRelease = autoLatest ?: sheet.releasesSheet.selectedRelease,
+                                highlightedTag = autoLatest?.tagName ?: sheet.releasesSheet.highlightedTag,
+                                selectLatestPending = false,
+                                autoSelectedLatestReleaseId = autoLatest?.id
+                                    ?: sheet.releasesSheet.autoSelectedLatestReleaseId,
                                 isLoading = false,
                                 isRefreshing = false,
                                 page = paged.page,
@@ -4234,6 +4271,7 @@ class RepoViewModel internal constructor(
                     sheetStates.update {
                         it.copy(
                             releasesSheet = it.releasesSheet.copy(
+                                selectLatestPending = false,
                                 isLoading = false,
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.releasesSheet.hasMore else false,
@@ -4299,6 +4337,11 @@ class RepoViewModel internal constructor(
                 }
         }
     }
+
+    private fun findLatestPublishedRelease(releases: List<ReleaseItem>): ReleaseItem? =
+        releases.firstOrNull { !it.isDraft && !it.isPrerelease }
+            ?: releases.firstOrNull { !it.isDraft }
+            ?: releases.firstOrNull()
 
     private fun prioritizeReleaseByTag(releases: List<ReleaseItem>, tag: String?): List<ReleaseItem> {
         val target = tag?.trim()?.takeIf { it.isNotEmpty() } ?: return releases
