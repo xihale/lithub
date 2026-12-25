@@ -1,12 +1,10 @@
 package com.lithub.android
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -19,9 +17,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
-import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -622,7 +617,7 @@ class MainActivity : AppCompatActivity() {
             val useCustomTabs = runCatching {
                 userPreferencesDataStore.get().openLinksInCustomTabs.first()
             }.getOrDefault(true)
-            val opened = openUrl(
+            val opened = ExternalBrowserLauncher.openUrl(
                 context = this@MainActivity,
                 rawUrl = rawUrl,
                 useCustomTabs = useCustomTabs,
@@ -821,113 +816,6 @@ private fun LitHubApp(
                 SignInScreen()
             }
         }
-    }
-}
-
-private fun resolveExternalBrowserPackage(
-    context: Context,
-    preferCustomTabs: Boolean,
-): String? {
-    val pm = context.packageManager
-    val probeIntent = Intent(Intent.ACTION_VIEW, "https://example.com".toUri())
-        .addCategory(Intent.CATEGORY_BROWSABLE)
-    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        pm.queryIntentActivities(
-            probeIntent,
-            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()),
-        )
-    } else {
-        @Suppress("DEPRECATION")
-        pm.queryIntentActivities(probeIntent, PackageManager.MATCH_ALL)
-    }
-    val browserPackages = resolveInfos
-        .mapNotNull { it.activityInfo?.packageName }
-        .filter { it != context.packageName && it != "android" }
-        .distinct()
-    if (browserPackages.isEmpty()) return null
-
-    if (preferCustomTabs) {
-        val customTabsPkg = runCatching {
-            CustomTabsClient.getPackageName(context, browserPackages, false)
-        }.getOrNull()
-        if (!customTabsPkg.isNullOrBlank() && customTabsPkg != context.packageName) {
-            return customTabsPkg
-        }
-    }
-
-    val defaultResolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        pm.resolveActivity(
-            probeIntent,
-            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
-        )
-    } else {
-        @Suppress("DEPRECATION")
-        pm.resolveActivity(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-    }
-    val defaultBrowser = defaultResolveInfo
-        ?.activityInfo
-        ?.packageName
-    if (defaultBrowser != null && defaultBrowser in browserPackages) {
-        return defaultBrowser
-    }
-    return browserPackages.firstOrNull()
-}
-
-private fun openUrl(
-    context: Context,
-    rawUrl: String,
-    useCustomTabs: Boolean = true,
-): Boolean {
-    val trimmed = rawUrl.trim()
-    if (trimmed.isEmpty() || trimmed.startsWith("#")) return false
-    if (trimmed.startsWith("mailto:", ignoreCase = true)) {
-        return runCatching {
-            val emailIntent = Intent(Intent.ACTION_SENDTO, trimmed.toUri())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(emailIntent)
-        }.isSuccess
-    }
-    val normalized = when {
-        trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-        !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
-        else -> return false
-    }
-    val uri = runCatching { normalized.toUri() }.getOrNull() ?: return false
-
-    fun openInExternalBrowser(): Boolean {
-        val browserPkg = resolveExternalBrowserPackage(context, preferCustomTabs = false) ?: return false
-        val viewIntent = Intent(Intent.ACTION_VIEW, uri)
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .setPackage(browserPkg)
-        return runCatching { context.startActivity(viewIntent) }.isSuccess
-    }
-
-    if (!useCustomTabs) {
-        return openInExternalBrowser()
-    }
-    val customTabsPkg = resolveExternalBrowserPackage(context, preferCustomTabs = true)
-    if (customTabsPkg == null) {
-        return openInExternalBrowser()
-    }
-    val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.78f).toInt().coerceAtLeast(600)
-    return try {
-        val customTabsIntent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setUrlBarHidingEnabled(true)
-            .setShareState(CustomTabsIntent.SHARE_STATE_ON)
-            .setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
-            .setToolbarCornerRadiusDp(16)
-            .setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
-            .build()
-        customTabsIntent.intent.setPackage(customTabsPkg)
-        customTabsIntent.launchUrl(context, uri)
-        true
-    } catch (_: ActivityNotFoundException) {
-        openInExternalBrowser()
-    } catch (_: Exception) {
-        openInExternalBrowser()
     }
 }
 
@@ -1154,7 +1042,7 @@ private fun LitHubAppShell(
     }
     val openExternalUrl: (String) -> Unit = remember(context, openLinksInCustomTabs, shellCoroutineScope, shellSnackbarHostState) {
         { url: String ->
-            if (!openUrl(context, url, useCustomTabs = openLinksInCustomTabs)) {
+            if (!ExternalBrowserLauncher.openUrl(context, url, useCustomTabs = openLinksInCustomTabs)) {
                 shellCoroutineScope.launch {
                     shellSnackbarHostState.showSnackbar(
                         message = NO_EXTERNAL_BROWSER_MESSAGE,
@@ -1196,7 +1084,7 @@ private fun LitHubAppShell(
                 if (parsedRoute != null) {
                     navigateToRoute(parsedRoute)
                 } else if (normalized != null || trimmed.startsWith("mailto:", ignoreCase = true)) {
-                    if (!openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)) {
+                    if (!ExternalBrowserLauncher.openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)) {
                         shellCoroutineScope.launch {
                             shellSnackbarHostState.showSnackbar(
                                 message = NO_EXTERNAL_BROWSER_MESSAGE,
