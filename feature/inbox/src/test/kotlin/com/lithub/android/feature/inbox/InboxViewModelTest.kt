@@ -1165,6 +1165,138 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun loadState_isEmpty_whenActiveFilterTabHasZeroMatchesDespiteCachedNotifications() {
+        val items = sampleNotifications().filter { it.reason != NotificationReason.REVIEW_REQUESTED }
+        val harness = createHarness(initialItems = items)
+        try {
+            val vm = harness.viewModel
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+
+            vm.selectFilter(InboxFilter.REVIEW)
+
+            val state = vm.uiState.value
+            assertEquals(LoadState.Empty, state.loadState)
+            assertTrue(state.allVisibleIds().isEmpty())
+            assertTrue(state.totalActiveCount > 0)
+
+            vm.clearAllFilters()
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun loadState_isEmpty_whenSearchQueryHasZeroMatches() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+
+            vm.updateSearchQuery("nonexistent-query-xyz")
+
+            val state = vm.uiState.value
+            assertEquals(LoadState.Empty, state.loadState)
+            assertTrue(state.allVisibleIds().isEmpty())
+            assertTrue(state.totalActiveCount > 0)
+
+            vm.clearSearchQuery()
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun loadState_isEmpty_whenSecondaryRepoOrReasonFilterHasZeroMatches() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Repo + reason combination with no matches
+            vm.selectRepoFilter("acme/mobile")
+            vm.selectReasonFilter(NotificationReason.REVIEW_REQUESTED)
+            assertEquals(LoadState.Empty, vm.uiState.value.loadState)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(vm.uiState.value.totalActiveCount > 0)
+
+            // Clearing reason restores content for acme/mobile
+            vm.selectReasonFilter(null)
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+
+            // Secondary repo filter with no active matches (only exists on done or absent repo)
+            vm.selectRepoFilter("unknown/repo")
+            assertEquals(LoadState.Empty, vm.uiState.value.loadState)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+
+            // Reason filter alone with no matches
+            vm.selectRepoFilter(null)
+            vm.selectReasonFilter(NotificationReason.SECURITY_ALERT)
+            assertEquals(LoadState.Empty, vm.uiState.value.loadState)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun loadState_isEmpty_onAllTab_whenAllCachedNotificationsAreDone() {
+        val doneOnlyItems = sampleNotifications().map { it.copy(isDone = true, isUnread = false) }
+        val harness = createHarness(initialItems = doneOnlyItems)
+        try {
+            val vm = harness.viewModel
+
+            val allState = vm.uiState.value
+            assertEquals(InboxFilter.ALL, allState.selectedFilter)
+            assertEquals(LoadState.Empty, allState.loadState)
+            assertEquals(0, allState.totalActiveCount)
+            assertEquals(doneOnlyItems.size, allState.doneCount)
+            assertTrue(allState.allVisibleIds().isEmpty())
+
+            vm.selectFilter(InboxFilter.DONE)
+            assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
+            assertEquals(doneOnlyItems.size, vm.uiState.value.allVisibleIds().size)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withCachedNotificationsAndZeroFilteredMatches_setsEmptyLoadStateAndRetainsError() {
+        val harness = createHarness()
+        try {
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            val vm = harness.viewModel
+
+            vm.updateSearchQuery("no-match-query")
+            vm.refresh()
+
+            val emptyErrorState = vm.uiState.value
+            assertEquals(GitHubError.NoInternet, emptyErrorState.error)
+            assertEquals(LoadState.Empty, emptyErrorState.loadState)
+            assertTrue(emptyErrorState.allVisibleIds().isEmpty())
+            assertTrue(emptyErrorState.totalActiveCount > 0)
+
+            // Clearing the filter restores StaleContent with the retained refresh error
+            vm.clearSearchQuery()
+            val staleState = vm.uiState.value
+            assertEquals(GitHubError.NoInternet, staleState.error)
+            assertEquals(
+                LoadState.StaleContent(
+                    data = Unit,
+                    errorMessage = "No internet connection.",
+                    isRefreshing = false,
+                    error = GitHubError.NoInternet,
+                ),
+                staleState.loadState,
+            )
+            assertEquals(listOf("1", "3", "2"), staleState.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
     fun dismissNotificationPrompt_persistsDismissalState() {
         val harness = createHarness()
         try {
