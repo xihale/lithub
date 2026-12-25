@@ -21,6 +21,8 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal class DownloadStorageException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 @Singleton
 class DownloadStorageExporter
 @Inject
@@ -158,7 +160,7 @@ constructor(@param:ApplicationContext private val context: Context) :
                             partFile.inputStream().use { input ->
                                 input.copyTo(out, bufferSize = 32 * 1024)
                             }
-                        } ?: throw IOException("Failed to open existing MediaStore stream")
+                        } ?: throw DownloadStorageException("Failed to open existing MediaStore stream")
                         existingUri.toString()
                     }.onFailure { error ->
                         Timber.w(
@@ -182,14 +184,14 @@ constructor(@param:ApplicationContext private val context: Context) :
             }
         val uri =
             resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("Failed to create MediaStore entry for $fileName")
+                ?: throw DownloadStorageException("Failed to create MediaStore entry for $fileName")
 
         try {
             resolver.openOutputStream(uri)?.use { out ->
                 partFile.inputStream().use { input ->
                     input.copyTo(out, bufferSize = 32 * 1024)
                 }
-            } ?: throw IOException("Failed to open MediaStore output stream for $fileName")
+            } ?: throw DownloadStorageException("Failed to open MediaStore output stream for $fileName")
 
             val publishValues =
                 ContentValues().apply {
@@ -197,9 +199,12 @@ constructor(@param:ApplicationContext private val context: Context) :
                 }
             resolver.update(uri, publishValues, null, null)
             return uri.toString()
-        } catch (e: Exception) {
+        } catch (e: DownloadStorageException) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw DownloadStorageException("Failed to export $fileName via MediaStore", e)
         }
     }
 
@@ -233,10 +238,14 @@ constructor(@param:ApplicationContext private val context: Context) :
             } else {
                 resolveUniqueFile(targetDir, fileName)
             }
-        partFile.inputStream().use { input ->
-            destFile.outputStream().use { output ->
-                input.copyTo(output, bufferSize = 32 * 1024)
+        try {
+            partFile.inputStream().use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output, bufferSize = 32 * 1024)
+                }
             }
+        } catch (e: Exception) {
+            throw DownloadStorageException("Failed to export $fileName to legacy storage", e)
         }
         return Uri.fromFile(destFile).toString()
     }

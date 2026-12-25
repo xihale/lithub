@@ -61,5 +61,6 @@
     <string name="repo_branches_empty">No branches found</string>
     <string name="repo_forks_empty">No forks yet</string>
     <string name="repo_tap_to_retry">Tap to retry</string>
+    <string name="repo_download_failed_reason">Failed · %1$s</string>
     <string name="repo_settings_topics_updated">Topics updated</string>
 </resources>

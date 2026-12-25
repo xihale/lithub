@@ -55,6 +55,7 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
@@ -4657,8 +4658,10 @@ class DefaultLitHubRepository private constructor(
                     put("repo", cleanRepo)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
             val nodes = (repoObj["discussionCategories"] as? JsonObject)?.get("nodes") as? JsonArray
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionCategoryNode()
@@ -4693,8 +4696,10 @@ class DefaultLitHubRepository private constructor(
                     }
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
             val nodes = (repoObj["discussions"] as? JsonObject)?.get("nodes") as? JsonArray
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionSummaryNode()
@@ -4723,10 +4728,14 @@ class DefaultLitHubRepository private constructor(
                     put("number", number)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
-            val discussionObj = repoObj["discussion"] as? JsonObject ?: error("Discussion #$number not found")
-            discussionObj.parseDiscussionDetailNode() ?: error("Unable to parse discussion #$number")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
+            val discussionObj = repoObj["discussion"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Discussion #$number not found")
+            discussionObj.parseDiscussionDetailNode()
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse discussion #$number")
         }.onFailureLogged("Failed to fetch discussion %s/%s#%d", owner, repo, number)
     }
 
@@ -4750,10 +4759,14 @@ class DefaultLitHubRepository private constructor(
                 put("body", body.trim())
             },
         )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val payload = data["createDiscussion"] as? JsonObject ?: error("Missing createDiscussion payload")
-        val discussionObj = payload["discussion"] as? JsonObject ?: error("Missing created discussion")
-        val created = discussionObj.parseDiscussionSummaryNode() ?: error("Unable to parse created discussion")
+        val data = response["data"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+        val payload = data["createDiscussion"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing createDiscussion payload")
+        val discussionObj = payload["discussion"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing created discussion")
+        val created = discussionObj.parseDiscussionSummaryNode()
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse created discussion")
         val repoPrefix = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
         memoryCache.repoDiscussions.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
         created
@@ -4778,10 +4791,14 @@ class DefaultLitHubRepository private constructor(
                 }
             },
         )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val payload = data["addDiscussionComment"] as? JsonObject ?: error("Missing addDiscussionComment payload")
-        val commentObj = payload["comment"] as? JsonObject ?: error("Missing created discussion comment")
-        commentObj.parseDiscussionCommentNode() ?: error("Unable to parse discussion comment")
+        val data = response["data"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+        val payload = data["addDiscussionComment"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing addDiscussionComment payload")
+        val commentObj = payload["comment"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing created discussion comment")
+        commentObj.parseDiscussionCommentNode()
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse discussion comment")
     }
 
     override suspend fun markDiscussionCommentAsAnswer(
@@ -5735,10 +5752,15 @@ class DefaultLitHubRepository private constructor(
                     put("repo", repo)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository $owner/$repo not found")
+            val data = response["data"] as? JsonObject
+                ?: failGraphQl(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: failGraphQl(GitHubError.NotFound, "Repository $owner/$repo not found")
             val id = repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                ?: error("Repository $owner/$repo is missing GraphQL node ID")
+                ?: failGraphQl(
+                    GitHubError.ServerUnavailable,
+                    "Repository $owner/$repo is missing GraphQL node ID",
+                )
             persistRepoNodeId(cacheKey, id)
             id
         }.getOrThrow()
@@ -5750,7 +5772,10 @@ class DefaultLitHubRepository private constructor(
         if (cachedNodeId != null) return cachedNodeId
         val prDto = apiService.getPullRequest(owner, repo, number)
         return prDto.nodeId.takeIf { it.isNotBlank() }
-            ?: error("Pull request #$number is missing node_id")
+            ?: throw GitHubErrorException(
+                GitHubError.ServerUnavailable,
+                "Pull request #$number is missing node_id",
+            )
     }
 
     private fun invalidateIssueAndPrCache(owner: String, repo: String, number: Int) {
@@ -5859,9 +5884,10 @@ class DefaultLitHubRepository private constructor(
         val response = apiService.executeGraphQl(
             GraphQlRequestDto(query = query, variables = variables),
         )
-        val errorMessage = response.extractGraphQlErrorMessage()
-        if (errorMessage != null) {
-            error(errorMessage)
+        val graphQlError = response.extractGraphQlError()
+        if (graphQlError != null) {
+            val (typedError, diagnosticMessage) = graphQlError
+            throw GitHubErrorException(typedError, diagnosticMessage)
         }
         return response
     }
@@ -6584,8 +6610,10 @@ private data class RepoStarListsSnapshot(
 )
 
 private fun JsonObject.parseRepoStarListsSnapshot(): RepoStarListsSnapshot {
-    val data = this["data"] as? JsonObject ?: error("Missing GraphQL data")
-    val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+    val data = this["data"] as? JsonObject
+        ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+    val repoObj = data["repository"] as? JsonObject
+        ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
     val repoNodeId = repoObj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val viewerHasStarred = repoObj["viewerHasStarred"]?.jsonPrimitive?.booleanOrNull ?: false
     val viewerObj = data["viewer"] as? JsonObject
@@ -6628,12 +6656,20 @@ private fun JsonObject.parseUpdatedUserStarListIds(): List<String> {
     }
 }
 
+private fun failGraphQl(error: GitHubError, message: String): Nothing =
+    throw GitHubErrorException(error, message)
+
 private fun JsonObject.parseCreatedUserStarList(): UserStarList {
-    val data = this["data"] as? JsonObject ?: error("Missing GraphQL data")
-    val payload = data["createUserList"] as? JsonObject ?: error("Missing createUserList payload")
-    val obj = payload["list"] as? JsonObject ?: error("Missing created list")
-    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: error("Missing list ID")
-    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: error("Missing list name")
+    val data = this["data"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing GraphQL data")
+    val payload = data["createUserList"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing createUserList payload")
+    val obj = payload["list"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing created list")
+    val id = obj["id"]?.jsonPrimitive?.contentOrNull
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing list ID")
+    val name = obj["name"]?.jsonPrimitive?.contentOrNull
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing list name")
     return UserStarList(
         id = id,
         name = name,

@@ -630,8 +630,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             _mergeCommitTitle.value = ""
             _mergeCommitMessage.value = ""
             localState.update {
-                PrLocalOverrides(loadedPr = snapshot, isLoading = false)
+                PrLocalOverrides(
+                    loadedPr = snapshot,
+                    isLoading = false,
+                    isLoadingRepoSettings = true,
+                )
             }
+            prKey.value = next
             pendingReviewObserveJob = scope.launch {
                 repository.observePendingPullRequestReview(repoFullName, prNumber)
                     .drop(1)
