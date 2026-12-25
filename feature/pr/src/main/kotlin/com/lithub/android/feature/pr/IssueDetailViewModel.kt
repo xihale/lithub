@@ -89,6 +89,8 @@ data class IssueDetailUiState(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelineError: GitHubError? = null,
+    val timelineLoadMoreError: GitHubError? = null,
     val isTracked: Boolean = false,
     val snackbar: DetailSnackbarState<IssueSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
@@ -216,6 +218,8 @@ class IssueDetailViewModel internal constructor(
                     timelineLastPage = null,
                     timelineHasMore = false,
                     isLoadingMoreTimeline = false,
+                    timelineError = null,
+                    timelineLoadMoreError = null,
                     isTracked = false,
                     snackbar = null,
                     snackbarError = null,
@@ -328,6 +332,12 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
+    fun retryTimeline() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0 || state.isLoadingTimeline) return
+        loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = false)
+    }
+
     fun loadNextTimelinePage() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
@@ -339,7 +349,7 @@ class IssueDetailViewModel internal constructor(
 
         loadMoreTimelineJob?.cancel()
         loadMoreTimelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingMoreTimeline = true) }
+            _uiState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
             repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     _uiState.update { current ->
@@ -352,15 +362,19 @@ class IssueDetailViewModel internal constructor(
                             timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
                             timelineHasMore = pageResult.hasNextPage,
                             isLoadingMoreTimeline = false,
+                            timelineLoadMoreError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _uiState.update { current ->
                         if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
                             return@update current
                         }
-                        current.copy(isLoadingMoreTimeline = false)
+                        current.copy(
+                            isLoadingMoreTimeline = false,
+                            timelineLoadMoreError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }
@@ -370,7 +384,14 @@ class IssueDetailViewModel internal constructor(
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
         timelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            _uiState.update {
+                it.copy(
+                    isLoadingTimeline = true,
+                    isLoadingMoreTimeline = false,
+                    timelineError = null,
+                    timelineLoadMoreError = null,
+                )
+            }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1) }
             } else {
@@ -389,15 +410,20 @@ class IssueDetailViewModel internal constructor(
                             timelineLastPage = pageResult.lastPage,
                             timelineHasMore = pageResult.hasNextPage,
                             isLoadingMoreTimeline = false,
+                            timelineError = null,
+                            timelineLoadMoreError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
                         }
-                        state.copy(isLoadingTimeline = false)
+                        state.copy(
+                            isLoadingTimeline = false,
+                            timelineError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }

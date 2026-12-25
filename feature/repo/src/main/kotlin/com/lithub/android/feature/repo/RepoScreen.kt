@@ -3,6 +3,7 @@ package com.lithub.android.feature.repo
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.designsystem.component.toLocalizedErrorMessage
 
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.asString
 
 import androidx.compose.ui.res.stringResource
@@ -712,7 +713,20 @@ fun RepoOverviewScreen(
                             )
                         }
 
-                        if (readmeBlocks.isNotEmpty()) {
+                        if (uiState.isLoadingReadme) {
+                            item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
+                                LitHubMarkdownSkeleton()
+                            }
+                        } else if (repo.readmeError != null) {
+                            item(key = "repo_readme_error", contentType = "readme_error") {
+                                LitHubSectionErrorRow(
+                                    title = stringResource(R.string.repo_readme_load_failed),
+                                    message = repo.readmeError?.asString().orEmpty(),
+                                    onRetry = viewModel::retryBranchReadme,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+                        } else if (readmeBlocks.isNotEmpty()) {
                             litHubMarkdownItems(
                                 blocks = readmeBlocks,
                                 keyPrefix = "readme",
@@ -723,35 +737,7 @@ fun RepoOverviewScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = readmeDetailsState,
                             )
-                        } else if (uiState.isLoadingReadme) {
-                            item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
-                                LitHubMarkdownSkeleton()
-                            }
-                        } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
-                            item(key = "repo_readme_error", contentType = "readme_error") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = "Couldn't load README",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = repo.readmeError?.asString().orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TextButton(onClick = viewModel::refresh) {
-                                        Text(stringResource(R.string.repo_action_retry))
-                                    }
-                                }
-                            }
-                        } else if (!uiState.isLoadingReadme && uiState.effectiveReadme.isBlank()) {
+                        } else if (uiState.effectiveReadme.isBlank()) {
                             item(key = "repo_readme_empty", contentType = "readme_empty") {
                                 Column(
                                     modifier = Modifier

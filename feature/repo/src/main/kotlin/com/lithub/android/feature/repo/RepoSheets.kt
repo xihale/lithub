@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -1192,6 +1193,7 @@ internal fun RepoIssuesScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
@@ -1721,6 +1723,7 @@ internal fun RepoPullRequestsScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
@@ -3671,8 +3674,14 @@ internal fun RepoForksScreen(
                         state.hasMore,
                         state.isLoading,
                         state.isLoadingMore,
+                        state.loadMoreError,
                     ) {
-                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.forks.isEmpty()) {
+                        if (!state.hasMore ||
+                            state.isLoading ||
+                            state.isLoadingMore ||
+                            state.loadMoreError != null ||
+                            state.forks.isEmpty()
+                        ) {
                             return@LaunchedEffect
                         }
                         snapshotFlow {
@@ -3717,6 +3726,14 @@ internal fun RepoForksScreen(
                         if (state.isLoadingMore) {
                             item(key = "forks_loading_more") {
                                 LitHubPaginationLoadingFooter()
+                            }
+                        } else if (state.loadMoreError != null) {
+                            item(key = "forks_load_more_error") {
+                                LitHubInlineStatusPill(
+                                    message = state.loadMoreError.asString(),
+                                    onRetry = onLoadMore,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
                             }
                         }
                     }

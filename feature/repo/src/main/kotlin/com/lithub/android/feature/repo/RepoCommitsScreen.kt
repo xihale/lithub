@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -72,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeVie
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -426,8 +428,14 @@ internal fun RepoCommitsScreen(
                             state.hasMore,
                             state.isLoading,
                             state.isLoadingMore,
+                            state.loadMoreError,
                         ) {
-                            if (!state.hasMore || state.isLoading || state.isLoadingMore || state.commits.isEmpty()) {
+                            if (!state.hasMore ||
+                                state.isLoading ||
+                                state.isLoadingMore ||
+                                state.loadMoreError != null ||
+                                state.commits.isEmpty()
+                            ) {
                                 return@LaunchedEffect
                             }
                             snapshotFlow {
@@ -468,6 +476,14 @@ internal fun RepoCommitsScreen(
                             if (state.isLoadingMore) {
                                 item(key = "commits_loading_more") {
                                     LitHubPaginationLoadingFooter()
+                                }
+                            } else if (state.loadMoreError != null) {
+                                item(key = "commits_load_more_error") {
+                                    LitHubInlineStatusPill(
+                                        message = state.loadMoreError.asString(),
+                                        onRetry = onLoadMore,
+                                        retryLabel = stringResource(R.string.repo_action_retry),
+                                    )
                                 }
                             }
                         }

@@ -125,6 +125,7 @@
     <string name="pr_commits_title">提交</string>
     <string name="pr_commits_count">提交（%1$d）</string>
     <string name="pr_unable_load_commits">无法加载提交记录</string>
+    <string name="pr_unable_load_timeline">无法加载时间线</string>
     <string name="pr_no_commits_found">此 Pull Request 中未找到提交记录。</string>
     <string name="pr_suggested_change">建议修改</string>
     <string name="pr_delete_selected_lines">删除所选行</string>
