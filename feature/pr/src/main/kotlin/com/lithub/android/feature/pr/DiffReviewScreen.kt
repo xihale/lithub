@@ -1191,10 +1191,15 @@ internal class DiffHunkLineIndex(
     }
 }
 
+private const val HASH_MAP_DEFAULT_LOAD_FACTOR = 0.75f
+private const val HASH_MAP_MIN_INITIAL_CAPACITY = 16
+
 internal fun buildDiffHunkLineIndex(hunks: List<DiffHunk>): DiffHunkLineIndex {
     val estimatedLineCount = hunks.sumOf { it.lines.size }
     if (estimatedLineCount == 0) return DiffHunkLineIndex.EMPTY
-    val initialCapacity = ((estimatedLineCount / 0.75f).toInt() + 1).coerceAtLeast(16)
+    val initialCapacity =
+        ((estimatedLineCount / HASH_MAP_DEFAULT_LOAD_FACTOR).toInt() + 1)
+            .coerceAtLeast(HASH_MAP_MIN_INITIAL_CAPACITY)
     val leftLineToHunkIndex = HashMap<Int, Int>(initialCapacity)
     val rightLineToHunkIndex = HashMap<Int, Int>(initialCapacity)
     hunks.forEachIndexed { hunkIndex, hunk ->

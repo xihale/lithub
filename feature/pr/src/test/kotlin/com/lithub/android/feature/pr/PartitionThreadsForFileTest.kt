@@ -13,23 +13,17 @@ import org.junit.Test
 
 class PartitionThreadsForFileTest {
 
-    private fun thread(
-        id: String,
-        line: Int?,
-        diffSide: String = "RIGHT",
-        isOutdated: Boolean = false,
-    ) = PullRequestReviewThread(
-        threadId = id,
-        isResolved = false,
-        line = line,
-        diffSide = diffSide,
-        isOutdated = isOutdated,
-    )
+    private fun thread(id: String, line: Int?, diffSide: String = "RIGHT", isOutdated: Boolean = false) =
+        PullRequestReviewThread(
+            threadId = id,
+            isResolved = false,
+            line = line,
+            diffSide = diffSide,
+            isOutdated = isOutdated,
+        )
 
-    private class CountingDiffLineList(
-        private val delegate: List<DiffLine>,
-        private val onElementRead: () -> Unit,
-    ) : AbstractList<DiffLine>() {
+    private class CountingDiffLineList(private val delegate: List<DiffLine>, private val onElementRead: () -> Unit) :
+        AbstractList<DiffLine>() {
         override val size: Int get() = delegate.size
 
         override fun get(index: Int): DiffLine {
