@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -278,12 +278,12 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(0.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(0.dp),
         color = if (selected) extended.segmentedActive else Color.Transparent,
         border = if (selected) BorderStroke(0.5.dp, extended.hairline) else null,

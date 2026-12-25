@@ -1048,7 +1048,6 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? {
         val (owner, repo) = splitRepoFullName(repoFullName) ?: return null
-        val repoKey = "${owner.lowercase()}/${repo.lowercase()}"
         val cacheKey = prCacheKey("$owner/$repo", number)
         val forceRefresh = httpCacheController.isForceRefreshActive
         if (!forceRefresh) {
@@ -1059,13 +1058,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         return coroutineScope {
-            val cachedOverview = if (!forceRefresh) memoryCache.repoOverviews.getFresh(repoKey) else null
-            val cachedPermissions = if (!forceRefresh && cachedOverview != null) {
-                repoPermissionsCache[repoKey] ?: cachedOverview.toCachedPermissions()
-            } else {
-                null
-            }
-
             val prDeferred = async {
                 runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
                     .getOrNull()
@@ -1076,16 +1068,8 @@ class DefaultLitHubRepository private constructor(
                         .map { it.toTimelineComment() }
                 }.getOrDefault(emptyList())
             }
-            val repoDeferred = if (cachedPermissions != null) {
-                null
-            } else {
-                async {
-                    getRepoMetadata(owner, repo, forceRefresh = forceRefresh)
-                        .onFailureCancellable { error ->
-                            Timber.w(error, "Failed to fetch repo permissions")
-                        }
-                        .getOrNull()
-                }
+            val permissionsDeferred = async {
+                resolveRepoPermissions(owner, repo, forceRefresh = forceRefresh)
             }
             val inMemoryViewerLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
                 ?: preferences.getCachedFastSessionSnapshot()?.cachedUser?.login?.takeIf { it.isNotBlank() }
@@ -1101,17 +1085,13 @@ class DefaultLitHubRepository private constructor(
             val prDto = prDeferred.await()
             if (prDto == null) {
                 commentsDeferred.cancel()
-                repoDeferred?.cancel()
+                permissionsDeferred.cancel()
                 viewerLoginDeferred?.cancel()
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
             val comments = commentsDeferred.await()
-            val fetchedRepo = repoDeferred?.await()
-            val repoPermissions = cachedPermissions ?: fetchedRepo?.permissions
-            if (repoDeferred != null && repoPermissions != null) {
-                repoPermissionsCache[repoKey] = repoPermissions
-            }
+            val repoPermissions = permissionsDeferred.await()
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
             val key = prCacheKey("$owner/$repo", number)
@@ -1213,6 +1193,34 @@ class DefaultLitHubRepository private constructor(
         checkRunsJobs.clear()
         prDetailLatestGeneration.clear()
         jobs.forEach { it.cancel() }
+    }
+
+    private suspend fun resolveRepoPermissions(
+        owner: String,
+        repo: String,
+        forceRefresh: Boolean = httpCacheController.isForceRefreshActive,
+    ): RepoPermissionsDto? {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val repoKey = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}"
+        val freshMetadata = if (!forceRefresh) memoryCache.repoMetadata.getFresh(repoKey) else null
+        return if (freshMetadata != null) {
+            freshMetadata.permissions ?: repoPermissionsCache[repoKey]
+        } else {
+            val cachedOverviewPermissions = if (!forceRefresh) {
+                memoryCache.repoOverviews.getFresh(repoKey)?.let { overview ->
+                    repoPermissionsCache[repoKey] ?: overview.toCachedPermissions()
+                }
+            } else {
+                null
+            }
+            cachedOverviewPermissions ?: getRepoMetadata(cleanOwner, cleanRepo, forceRefresh = forceRefresh)
+                .onFailureCancellable { error ->
+                    Timber.w(error, "Failed to fetch repo permissions")
+                }
+                .getOrNull()
+                ?.permissions
+        }
     }
 
     private suspend fun getRepoMetadata(
@@ -2652,12 +2660,13 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<IssueDetail> =
-        memoryCache.getOrFetchResult(
+    ): Result<IssueDetail> {
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        return memoryCache.getOrFetchResult(
             namespace = "issue_detail",
             cache = memoryCache.issueDetails,
             key = "${owner.lowercase()}/${repo.lowercase()}#$number",
-            forceRefresh = httpCacheController.isForceRefreshActive,
+            forceRefresh = forceRefresh,
         ) {
             coroutineScope {
                 val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
@@ -2667,9 +2676,8 @@ class DefaultLitHubRepository private constructor(
                             .map { it.toTimelineComment() }
                     }.getOrDefault(emptyList())
                 }
-                val repoDeferred = async {
-                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner = owner, repo = repo) }
-                        .getOrNull()
+                val permissionsDeferred = async {
+                    resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = forceRefresh)
                 }
                 val viewerLoginDeferred = async {
                     runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
@@ -2677,7 +2685,7 @@ class DefaultLitHubRepository private constructor(
                 }
                 val issueDto = issueDeferred.await()
                 val comments = commentsDeferred.await()
-                val repoPermissions = repoDeferred.await()?.permissions
+                val repoPermissions = permissionsDeferred.await()
                 val viewerLogin = viewerLoginDeferred.await()
                 issueDto.toIssueDetail(
                     owner = owner,
@@ -2688,6 +2696,7 @@ class DefaultLitHubRepository private constructor(
                 )
             }
         }.onFailureLogged("Failed to fetch issue detail #%d", number)
+    }
 
     override suspend fun updateIssue(
         owner: String,
@@ -2854,8 +2863,7 @@ class DefaultLitHubRepository private constructor(
         val cached = prDetailsCache.value[key]
         val (repoPermissions, viewerLogin) = coroutineScope {
             val permissionsDeferred = async {
-                runCatchingCancellable { apiService.getRepo(owner, repo).permissions }
-                    .getOrNull()
+                resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = false)
             }
             val viewerDeferred = async {
                 runCatchingCancellable { preferences.cachedUserFlow.first()?.login }

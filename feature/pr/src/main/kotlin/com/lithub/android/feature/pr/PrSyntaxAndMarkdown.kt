@@ -44,7 +44,6 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeTheme
@@ -486,6 +485,7 @@ internal fun SuggestedChangeCard(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                 ) {
+                    val codeTextStyle = LitHubTheme.codeTextStyle
                     Column {
                         lines.forEach { line ->
                             Row(
@@ -498,14 +498,14 @@ internal fun SuggestedChangeCard(
                             ) {
                                 Text(
                                     text = "+",
-                                    style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
+                                    style = codeTextStyle.copy(fontWeight = FontWeight.Bold),
                                     color = extended.emerald,
                                     modifier = Modifier.width(14.dp),
                                     maxLines = 1,
                                 )
                                 Text(
                                     text = line.replace("\t", "    "),
-                                    style = LitHubCodeTextStyle,
+                                    style = codeTextStyle,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     softWrap = false,
                                     maxLines = 1,

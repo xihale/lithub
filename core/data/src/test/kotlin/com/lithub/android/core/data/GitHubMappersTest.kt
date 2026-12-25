@@ -1,6 +1,9 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.ActivityEventEntity
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PrCheckSummary
@@ -31,6 +34,7 @@ import com.lithub.android.core.network.GitHubWorkflowJobsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -833,5 +837,189 @@ class GitHubMappersTest {
             NotificationReason.OTHER,
             baseEntity.copy(reason = "LEGACY_OR_FUTURE_REASON").toModel().reason,
         )
+    }
+
+    @Test
+    fun `toActivityEvent classifies issue and issue comment targets`() {
+        val repo = GitHubEventRepoDto(id = 1L, name = "octocat/hello-world")
+        val actor = GitHubOwnerDto(login = "octocat")
+
+        val issuesEvent = GitHubEventDto(
+            id = "e-issue",
+            type = "IssuesEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(
+                action = "opened",
+                issue = GitHubEventNumberRefDto(number = 12),
+            ),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.ISSUE, issuesEvent.targetKind)
+        assertEquals("#12", issuesEvent.targetRef)
+
+        val issueCommentEvent = GitHubEventDto(
+            id = "e-issue-comment",
+            type = "IssueCommentEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(
+                issue = GitHubEventNumberRefDto(number = 15, pullRequest = null),
+            ),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.ISSUE, issueCommentEvent.targetKind)
+        assertEquals("#15", issueCommentEvent.targetRef)
+
+        val issueCommentJsonNullEvent = GitHubEventDto(
+            id = "e-issue-comment-null",
+            type = "IssueCommentEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(
+                issue = GitHubEventNumberRefDto(number = 16, pullRequest = JsonNull),
+            ),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.ISSUE, issueCommentJsonNullEvent.targetKind)
+        assertEquals("#16", issueCommentJsonNullEvent.targetRef)
+
+        val prIssueCommentEvent = GitHubEventDto(
+            id = "e-pr-comment",
+            type = "IssueCommentEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(
+                issue = GitHubEventNumberRefDto(number = 18, pullRequest = JsonObject(emptyMap())),
+            ),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.PULL_REQUEST, prIssueCommentEvent.targetKind)
+        assertEquals("#18", prIssueCommentEvent.targetRef)
+    }
+
+    @Test
+    fun `toActivityEvent classifies PR and repository activity targets`() {
+        val repo = GitHubEventRepoDto(id = 1L, name = "octocat/hello-world")
+        val actor = GitHubOwnerDto(login = "octocat")
+
+        val prEvent = GitHubEventDto(
+            id = "e-pr",
+            type = "PullRequestEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(
+                action = "opened",
+                pullRequest = GitHubEventNumberRefDto(number = 21),
+            ),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.PULL_REQUEST, prEvent.targetKind)
+        assertEquals("#21", prEvent.targetRef)
+
+        val prReviewEvent = GitHubEventDto(
+            id = "e-pr-review",
+            type = "PullRequestReviewEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 22)),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.PULL_REQUEST, prReviewEvent.targetKind)
+
+        val prReviewCommentEvent = GitHubEventDto(
+            id = "e-pr-review-comment",
+            type = "PullRequestReviewCommentEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 23)),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.PULL_REQUEST, prReviewCommentEvent.targetKind)
+
+        val pushEvent = GitHubEventDto(
+            id = "e-push",
+            type = "PushEvent",
+            actor = actor,
+            repo = repo,
+            payload = GitHubEventPayloadDto(ref = "refs/heads/main"),
+            createdAt = "2026-01-01T00:00:00Z",
+        ).toActivityEvent()
+        assertEquals(ActivityTargetKind.REPOSITORY, pushEvent.targetKind)
+        assertEquals("main", pushEvent.targetRef)
+    }
+
+    @Test
+    fun `GitHubEventDto json decoding distinguishes PR-backed IssueCommentEvent from issue comment`() {
+        val json = Json { ignoreUnknownKeys = true }
+
+        val prCommentDto = json.decodeFromString<GitHubEventDto>(
+            """
+            {
+              "id": "100",
+              "type": "IssueCommentEvent",
+              "actor": { "login": "octocat" },
+              "repo": { "id": 1, "name": "octocat/hello-world" },
+              "payload": {
+                "issue": {
+                  "number": 77,
+                  "pull_request": { "url": "https://api.github.com/repos/octocat/hello-world/pulls/77" }
+                }
+              },
+              "created_at": "2026-01-01T00:00:00Z"
+            }
+            """.trimIndent(),
+        )
+        val issueCommentDto = json.decodeFromString<GitHubEventDto>(
+            """
+            {
+              "id": "101",
+              "type": "IssueCommentEvent",
+              "actor": { "login": "octocat" },
+              "repo": { "id": 1, "name": "octocat/hello-world" },
+              "payload": {
+                "issue": {
+                  "number": 78
+                }
+              },
+              "created_at": "2026-01-01T00:00:00Z"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(ActivityTargetKind.PULL_REQUEST, prCommentDto.toActivityEvent().targetKind)
+        assertEquals("#77", prCommentDto.toActivityEvent().targetRef)
+        assertEquals(ActivityTargetKind.ISSUE, issueCommentDto.toActivityEvent().targetKind)
+        assertEquals("#78", issueCommentDto.toActivityEvent().targetRef)
+    }
+
+    @Test
+    fun `ActivityEvent entity round-trip preserves targetKind and falls back to REPOSITORY on unknown value`() {
+        for (kind in ActivityTargetKind.entries) {
+            val model = ActivityEvent(
+                id = "evt-${kind.name}",
+                actorLogin = "octocat",
+                actionSummary = "updated",
+                repoFullName = "octocat/hello-world",
+                targetRef = "#42",
+                timestampRelative = "5m ago",
+                targetKind = kind,
+            )
+            val entity = model.toEntity(orderIndex = 0)
+            assertEquals(kind.name, entity.targetKind)
+            assertEquals(model, entity.toModel())
+        }
+
+        val unknownEntity = ActivityEventEntity(
+            id = "evt-unknown",
+            actorLogin = "octocat",
+            actionSummary = "updated",
+            repoFullName = "octocat/hello-world",
+            targetRef = "#42",
+            timestampRelative = "5m ago",
+            orderIndex = 1,
+            targetKind = "FUTURE_KIND",
+        )
+        assertEquals(ActivityTargetKind.REPOSITORY, unknownEntity.toModel().targetKind)
     }
 }
