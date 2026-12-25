@@ -962,6 +962,14 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.RepoActions -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions"
     is LitHubRoute.RepoIssues -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues"
     is LitHubRoute.RepoPullRequests -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/pulls"
+    is LitHubRoute.RepoCompare -> when {
+        !key.base.isNullOrBlank() && !key.head.isNullOrBlank() ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare/${GitHubUrlBuilder.encodePathSegments(key.base)}...${GitHubUrlBuilder.encodePathSegments(key.head)}"
+        !key.head.isNullOrBlank() ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare/${GitHubUrlBuilder.encodePathSegments(key.head)}"
+        else ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare"
+    }
     is LitHubRoute.RepoCommits -> if (key.branch.isNullOrBlank()) {
         "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commits"
     } else {
@@ -1747,6 +1755,25 @@ private fun LitHubAppShell(
                                 onOpenRepo = onOpenRepo,
                                 onOpenUrl = onOpenUrl,
                                 onOpenSavedReplies = onOpenSavedReplies,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoCompare> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Compare(
+                                    base = route.base,
+                                    head = route.head,
+                                ),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }

@@ -587,6 +587,46 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `parses repo compare urls including dotted tags, slashed branches, two-dot ranges, and single ref`() {
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "v1.0.0", head = "v1.1.0"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/v1.0.0...v1.1.0"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...feature/auth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "release/1.0", head = "feature/auth-v2"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/release/1.0...feature/auth-v2"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "hotfix/login"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main..hotfix/login"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "main", head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...feature%2Fauth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = "feature/auth"),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/feature/auth"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = "v1.2.0"),
+            GitHubDeepLinkParser.parse("https://www.github.com/xihale/lithub/compare/v1.2.0"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = null, head = null),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare"),
+        )
+        // Cross-fork specs and malformed specs are rejected
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main...forkowner:feature"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/main..."))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/compare/...main"))
+    }
+
+    @Test
     fun `parses unencoded spaces, reserved characters, percent-encoded segments, and multiple hashes`() {
         assertEquals(
             LitHubRoute.CodeViewer(

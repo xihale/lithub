@@ -81,6 +81,7 @@ import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.RepoComparison
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
@@ -181,6 +182,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
 import dagger.Lazy
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Collections
@@ -4040,6 +4042,50 @@ class DefaultLitHubRepository private constructor(
             }
         }
     }
+
+    override suspend fun compareRefs(
+        repoFullName: String,
+        base: String,
+        head: String,
+    ): Result<RepoComparison> {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+        val safeBase = base.trim()
+        val safeHead = head.trim()
+        if (safeBase.isEmpty() || safeHead.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Comparison refs must not be blank"))
+        }
+        return runCatchingLogged(
+            "Failed to compare refs for %s (%s...%s)",
+            repoFullName,
+            safeBase,
+            safeHead,
+        ) {
+            val encodedBase = encodeCompareRef(safeBase)
+            val encodedHead = encodeCompareRef(safeHead)
+            val response = apiService.compareCommits(
+                owner = owner,
+                repo = repo,
+                basehead = "$encodedBase...$encodedHead",
+            )
+            val dto = response.requireBody()
+            withContext(Dispatchers.Default) {
+                RepoComparison(
+                    baseRef = safeBase,
+                    headRef = safeHead,
+                    status = dto.status,
+                    aheadBy = dto.aheadBy,
+                    behindBy = dto.behindBy,
+                    totalCommits = dto.totalCommits,
+                    commits = dto.commits.map { commitDto -> commitDto.toCommitSummary() },
+                    files = dto.files.map { fileDto -> fileDto.toDiffFile(isViewed = false) },
+                )
+            }
+        }
+    }
+
+    private fun encodeCompareRef(ref: String): String =
+        URLEncoder.encode(ref, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
     override suspend fun getPullRequestFilesPaged(
         repoFullName: String,

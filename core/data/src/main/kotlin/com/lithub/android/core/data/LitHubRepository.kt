@@ -45,6 +45,7 @@ import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.RepoComparison
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
@@ -539,6 +540,13 @@ interface LitHubRepository {
         headSha: String,
     ): Result<List<DiffFile>> =
         Result.failure(UnsupportedOperationException("Commit range diff not supported"))
+
+    suspend fun compareRefs(
+        repoFullName: String,
+        base: String,
+        head: String,
+    ): Result<RepoComparison> =
+        Result.failure(UnsupportedOperationException("Ref comparison not supported"))
 
     // --- Paged User Lists ---
     suspend fun getUserReposPaged(

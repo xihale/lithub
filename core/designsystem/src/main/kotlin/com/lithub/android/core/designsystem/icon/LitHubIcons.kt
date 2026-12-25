@@ -2191,4 +2191,75 @@ object LitHubIcons {
             }.also { _zen = it }
         }
 
+    private var _compareArrows: ImageVector? = null
+    val CompareArrows: ImageVector
+        get() {
+            _compareArrows?.let { return it }
+            return materialIcon(name = "LitHub.CompareArrows", autoMirror = true) {
+                iconPath {
+                    moveTo(9.01f, 14.0f)
+                    horizontalLineTo(3.0f)
+                    curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
+                    reflectiveCurveToRelative(0.45f, 1.0f, 1.0f, 1.0f)
+                    horizontalLineToRelative(6.01f)
+                    verticalLineToRelative(1.79f)
+                    curveToRelative(0.0f, 0.45f, 0.54f, 0.67f, 0.85f, 0.35f)
+                    lineToRelative(2.78f, -2.79f)
+                    curveToRelative(0.19f, -0.2f, 0.19f, -0.51f, 0.0f, -0.71f)
+                    lineToRelative(-2.78f, -2.79f)
+                    curveToRelative(-0.31f, -0.32f, -0.85f, -0.09f, -0.85f, 0.35f)
+                    verticalLineTo(14.0f)
+                    close()
+                    moveTo(14.99f, 11.79f)
+                    verticalLineTo(10.0f)
+                    horizontalLineTo(21.0f)
+                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
+                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
+                    horizontalLineToRelative(-6.01f)
+                    verticalLineTo(6.21f)
+                    curveToRelative(0.0f, -0.45f, -0.54f, -0.67f, -0.85f, -0.35f)
+                    lineToRelative(-2.78f, 2.79f)
+                    curveToRelative(-0.19f, 0.2f, -0.19f, 0.51f, 0.0f, 0.71f)
+                    lineToRelative(2.78f, 2.79f)
+                    curveToRelative(0.31f, 0.31f, 0.85f, 0.09f, 0.85f, -0.36f)
+                    close()
+                }
+            }.also { _compareArrows = it }
+        }
+
+    private var _swapHoriz: ImageVector? = null
+    val SwapHoriz: ImageVector
+        get() {
+            _swapHoriz?.let { return it }
+            return materialIcon(name = "LitHub.SwapHoriz") {
+                iconPath {
+                    moveTo(6.14f, 11.86f)
+                    lineToRelative(-2.78f, 2.79f)
+                    curveToRelative(-0.19f, 0.2f, -0.19f, 0.51f, 0.0f, 0.71f)
+                    lineToRelative(2.78f, 2.79f)
+                    curveToRelative(0.31f, 0.32f, 0.85f, 0.09f, 0.85f, -0.35f)
+                    verticalLineTo(16.0f)
+                    horizontalLineTo(13.0f)
+                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
+                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
+                    horizontalLineTo(6.99f)
+                    verticalLineToRelative(-1.79f)
+                    curveToRelative(0.0f, -0.45f, -0.54f, -0.67f, -0.85f, -0.35f)
+                    close()
+                    moveTo(20.65f, 8.65f)
+                    lineToRelative(-2.78f, -2.79f)
+                    curveToRelative(-0.31f, -0.32f, -0.85f, -0.09f, -0.85f, 0.35f)
+                    verticalLineTo(8.0f)
+                    horizontalLineTo(11.0f)
+                    curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
+                    reflectiveCurveToRelative(0.45f, 1.0f, 1.0f, 1.0f)
+                    horizontalLineToRelative(6.01f)
+                    verticalLineToRelative(1.79f)
+                    curveToRelative(0.0f, 0.45f, 0.54f, 0.67f, 0.85f, 0.35f)
+                    lineToRelative(2.78f, -2.79f)
+                    curveToRelative(0.2f, -0.19f, 0.2f, -0.51f, 0.01f, -0.7f)
+                    close()
+                }
+            }.also { _swapHoriz = it }
+        }
 }

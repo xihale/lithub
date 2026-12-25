@@ -510,6 +510,24 @@ data class CommitDetail(
 )
 
 @Serializable
+data class RepoComparison(
+    val baseRef: String,
+    val headRef: String,
+    val status: String = "",
+    val aheadBy: Int = 0,
+    val behindBy: Int = 0,
+    val totalCommits: Int = 0,
+    val commits: List<CommitSummary> = emptyList(),
+    val files: List<DiffFile> = emptyList(),
+) {
+    val totalAdditions: Int
+        get() = files.sumOf { it.additions }
+
+    val totalDeletions: Int
+        get() = files.sumOf { it.deletions }
+}
+
+@Serializable
 data class ReleaseAsset(
     val name: String,
     val sizeBytes: Long = 0L,
