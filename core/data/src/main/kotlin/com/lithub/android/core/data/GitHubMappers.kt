@@ -9,6 +9,7 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -28,6 +29,7 @@ import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
@@ -102,6 +104,7 @@ import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -250,7 +253,7 @@ internal fun GitHubRepoDto.toSummary(
         isStarred = isStarred,
         isPinned = isPinned,
         isPrivate = private,
-        updatedAtRelative = formatRelativeIsoTime(updatedAt),
+        updatedAtRelative = updatedAt.trim(),
         readmePreview = readmePreview,
         watchState = watchState,
         watchersCount = subscribersCount,
@@ -261,6 +264,7 @@ internal fun GitHubRepoDto.toSummary(
         readmeError = readmeError,
         viewerCanPush = permissions?.let { it.admin || it.maintain || it.push },
         viewerIsAdmin = permissions?.admin,
+        viewerCanTriage = permissions?.let { it.admin || it.maintain || it.push || it.triage },
         isArchived = archived,
     )
 }
@@ -303,7 +307,7 @@ internal fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail 
         state = prState,
         sourceBranch = "",
         targetBranch = "",
-        createdAtRelative = formatRelativeIsoTime(createdAt.ifBlank { updatedAt }),
+        createdAtRelative = createdAt.ifBlank { updatedAt }.trim(),
         additions = 0,
         deletions = 0,
         changedFilesCount = 0,
@@ -331,7 +335,7 @@ internal fun GitHubSearchIssueItemDto.toIssueSummary(): IssueSummary {
         authorAvatarUrl = user.avatarUrl,
         labels = labels.map { it.name },
         commentsCount = 0,
-        updatedAt = formatRelativeIsoTime(updatedAt.ifBlank { createdAt }),
+        updatedAt = updatedAt.ifBlank { createdAt }.trim(),
         isPullRequest = pullRequest != null,
     )
 }
@@ -366,7 +370,7 @@ internal fun GitHubCommitSearchItemDto.toCommitSearchResult(): CommitSearchResul
         authorName = commit.author.name.ifBlank { author?.login.orEmpty() },
         authorLogin = author?.login.orEmpty(),
         authorAvatarUrl = author?.avatarUrl.orEmpty(),
-        committedAt = formatRelativeIsoTime(committedDate).ifBlank { committedDate },
+        committedAt = committedDate.trim(),
         htmlUrl = htmlUrl,
     )
 }
@@ -416,7 +420,7 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         state = prState,
         sourceBranch = head.ref,
         targetBranch = base.ref,
-        createdAtRelative = formatRelativeIsoTime(createdAt.ifBlank { updatedAt }),
+        createdAtRelative = createdAt.ifBlank { updatedAt }.trim(),
         additions = additions,
         deletions = deletions,
         changedFilesCount = changedFiles,
@@ -440,8 +444,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         locked = locked,
         activeLockReason = activeLockReason,
         mergedBy = mergedBy?.login?.takeIf { it.isNotBlank() },
-        mergedAt = mergedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
-        closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
+        mergedAt = mergedAt?.trim()?.takeIf { it.isNotBlank() },
+        closedAt = closedAt?.trim()?.takeIf { it.isNotBlank() },
         autoMergeEnabled = autoMerge != null,
         headRepoFullName = head.repo?.fullName?.trim()?.takeIf { it.isNotBlank() },
         viewerCanWrite = hasWriteAccess,
@@ -457,11 +461,19 @@ internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = Timeli
         ?.replaceFirstChar { it.uppercase() }
         .orEmpty(),
     body = body.orEmpty(),
-    createdAtRelative = formatRelativeIsoTime(createdAt),
+    createdAtRelative = createdAt.trim(),
     reactions = reactions.toReactionMap(),
     authorAvatarUrl = user.avatarUrl,
     databaseId = id,
 )
+
+private val WORKFLOW_RUN_ID_REGEX = Regex("/actions/runs/(\\d+)")
+
+internal fun extractWorkflowRunId(detailsUrl: String?, htmlUrl: String?): Long? {
+    val match = detailsUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+        ?: htmlUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+    return match?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+}
 
 internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
     if (isEmpty()) {
@@ -504,6 +516,7 @@ internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
                 appSlug = dto.app?.slug,
                 outputTitle = dto.output?.title,
                 outputSummary = dto.output?.summary,
+                workflowRunId = extractWorkflowRunId(dto.detailsUrl, dto.htmlUrl),
             ),
         )
     }
@@ -543,6 +556,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
     val action = payload?.action
     val prNumber = payload?.pullRequest?.number
     val issueNumber = payload?.issue?.number
+    val isPrIssueComment = payload?.issue?.pullRequest?.let { it !is JsonNull } == true
     val ref = payload?.ref?.removePrefix("refs/heads/")
 
     val (summary, targetRef) = when (type) {
@@ -559,13 +573,31 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         else -> type.removeSuffix("Event").lowercase() to repo.name
     }
 
+    val targetKind = when (type) {
+        "PullRequestEvent",
+        "PullRequestReviewEvent",
+        "PullRequestReviewCommentEvent",
+        -> ActivityTargetKind.PULL_REQUEST
+
+        "IssuesEvent" -> ActivityTargetKind.ISSUE
+
+        "IssueCommentEvent" -> if (isPrIssueComment) {
+            ActivityTargetKind.PULL_REQUEST
+        } else {
+            ActivityTargetKind.ISSUE
+        }
+
+        else -> ActivityTargetKind.REPOSITORY
+    }
+
     return ActivityEvent(
         id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
         actorLogin = actor.login,
         actionSummary = summary,
         repoFullName = repo.name,
         targetRef = targetRef,
-        timestampRelative = formatRelativeIsoTime(createdAt),
+        timestampRelative = createdAt.trim(),
+        targetKind = targetKind,
     )
 }
 
@@ -613,22 +645,6 @@ internal fun languageColorHex(language: String): Long = when (language.lowercase
 internal fun parseIsoToEpochMs(isoTimestamp: String): Long? {
     if (isoTimestamp.isBlank()) return null
     return runCatching { Instant.parse(isoTimestamp.trim()).toEpochMilli() }.getOrNull()
-}
-
-internal fun formatRelativeIsoTime(isoTimestamp: String): String {
-    if (isoTimestamp.isBlank()) return ""
-    return runCatching {
-        val elapsedSeconds = ((System.currentTimeMillis() / 1000L) - Instant.parse(isoTimestamp).epochSecond)
-            .coerceAtLeast(0L)
-        val minutes = elapsedSeconds / 60L
-        when {
-            minutes < 1L -> "Just now"
-            minutes < 60L -> "${minutes}m ago"
-            minutes < 60L * 24L -> "${minutes / 60L}h ago"
-            minutes < 60L * 24L * 30L -> "${minutes / (60L * 24L)}d ago"
-            else -> "${minutes / (60L * 24L * 30L)}mo ago"
-        }
-    }.getOrDefault("")
 }
 
 internal fun RepoSummary.toEntity() = RepoEntity(
@@ -787,6 +803,7 @@ internal fun ActivityEvent.toEntity(orderIndex: Int) = ActivityEventEntity(
     targetRef = targetRef,
     timestampRelative = timestampRelative,
     orderIndex = orderIndex,
+    targetKind = targetKind.name,
 )
 
 internal fun ActivityEventEntity.toModel() = ActivityEvent(
@@ -796,6 +813,7 @@ internal fun ActivityEventEntity.toModel() = ActivityEvent(
     repoFullName = repoFullName,
     targetRef = targetRef,
     timestampRelative = timestampRelative,
+    targetKind = runCatching { ActivityTargetKind.valueOf(targetKind) }.getOrDefault(ActivityTargetKind.REPOSITORY),
 )
 
 internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) = FollowingEventEntity(
@@ -881,7 +899,7 @@ internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
         actorAvatarUrl = actor.avatarUrl,
         repoFullName = repo.name,
         summary = summary,
-        createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+        createdAt = createdAt.trim(),
     )
 }
 
@@ -889,7 +907,7 @@ internal fun GitHubGistDto.toGistSummary(): GistSummary = GistSummary(
     id = id,
     description = description.orEmpty(),
     isPublic = public,
-    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+    updatedAt = updatedAt.trim(),
     commentsCount = comments,
     files = files.values.map { file ->
         GistFileItem(
@@ -928,7 +946,7 @@ internal fun GitHubCommitDto.toCommitSummary(): CommitSummary {
         authorName = commit.author.name.ifBlank { author?.login.orEmpty() },
         authorLogin = author?.login.orEmpty(),
         authorAvatarUrl = author?.avatarUrl.orEmpty(),
-        authoredAt = formatRelativeIsoTime(commit.author.date).ifBlank { commit.author.date },
+        authoredAt = commit.author.date.trim(),
     )
 }
 
@@ -938,7 +956,7 @@ internal fun GitHubReleaseDto.toReleaseItem(): ReleaseItem = ReleaseItem(
     name = name?.takeIf { it.isNotBlank() } ?: tagName,
     body = body.orEmpty(),
     authorLogin = author?.login.orEmpty(),
-    publishedAt = formatRelativeIsoTime(publishedAt ?: createdAt).ifBlank { publishedAt ?: createdAt },
+    publishedAt = (publishedAt ?: createdAt).trim(),
     isPrerelease = prerelease,
     isDraft = draft,
     htmlUrl = htmlUrl,
@@ -979,7 +997,7 @@ internal fun GitHubWorkflowRunDto.toWorkflowRunItem(): WorkflowRunItem {
         status = checkStatus,
         conclusion = normalizedConclusion,
         actorLogin = actor?.login.orEmpty(),
-        updatedAt = formatRelativeIsoTime(rawTimestamp).ifBlank { rawTimestamp },
+        updatedAt = rawTimestamp.trim(),
         htmlUrl = htmlUrl.orEmpty(),
     )
 }
@@ -1088,7 +1106,7 @@ internal fun GitHubIssueDto.toIssueSummary(owner: String, repo: String): IssueSu
     authorAvatarUrl = user.avatarUrl,
     labels = labels.map { it.name },
     commentsCount = comments,
-    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+    updatedAt = updatedAt.trim(),
     isPullRequest = pullRequest != null,
 )
 
@@ -1123,9 +1141,9 @@ internal fun GitHubIssueDto.toIssueDetail(
         labelColors = labels.associate { it.name to it.color },
         assignees = assignees.map { it.login },
         milestone = milestone?.title?.takeIf { it.isNotBlank() },
-        createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
-        updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
-        closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
+        createdAt = createdAt.trim(),
+        updatedAt = updatedAt.trim(),
+        closedAt = closedAt?.trim()?.takeIf { it.isNotBlank() },
         closedBy = closedBy?.login?.takeIf { it.isNotBlank() },
         comments = comments,
         reactions = reactions.toReactionMap(),
@@ -1185,6 +1203,30 @@ internal fun JsonObject.extractGraphQlErrorMessage(): String? {
         ?.let { runCatching { it.jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
         ?.takeIf { it.isNotBlank() }
         ?: "GraphQL request failed"
+}
+
+internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
+    val errors = (this["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() } ?: return null
+    val firstObj = errors.firstOrNull()?.let { runCatching { it.jsonObject }.getOrNull() }
+    val rawMessage = firstObj?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: "GraphQL request failed"
+    val errorType = firstObj?.get("type")?.jsonPrimitive?.contentOrNull?.uppercase()
+    val classified = when {
+        GitHubErrorFormatter.isOAuthAppRestrictionError(IllegalStateException(rawMessage)) ->
+            GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+        errorType == "NOT_FOUND" -> GitHubError.NotFound
+        errorType == "FORBIDDEN" -> GitHubError.Forbidden
+        errorType == "RATE_LIMITED" -> GitHubError.RateLimited
+        else -> {
+            val formatted = GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+            if (formatted is GitHubError.CustomMessage || formatted == GitHubError.Unknown) {
+                GitHubError.ServerUnavailable
+            } else {
+                formatted
+            }
+        }
+    }
+    return classified to rawMessage
 }
 
 internal fun JsonObject.parsePullRequestReviewThreads(): List<PullRequestReviewThread> {
@@ -1248,7 +1290,7 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
     val authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty()
     val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    val createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt }
+    val createdAt = rawCreatedAt.trim()
     val commentState = this["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val reviewState = runCatching {
         this["pullRequestReview"]?.jsonObject?.get("state")?.jsonPrimitive?.contentOrNull
@@ -1334,7 +1376,7 @@ internal fun GitHubPullRequestReviewDto.toPrReviewSummary(): PrReviewSummary = P
     reviewerAvatarUrl = user.avatarUrl,
     state = state,
     body = body.orEmpty(),
-    submittedAt = formatRelativeIsoTime(submittedAt).ifBlank { submittedAt },
+    submittedAt = submittedAt.trim(),
 )
 
 internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
@@ -1355,7 +1397,7 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         ?: this["submitted_at"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: authorObj?.get("date")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: committerObj?.get("date")?.jsonPrimitive?.contentOrNull.orEmpty()
-    val createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt }
+    val createdAt = rawCreatedAt.trim()
     val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val commitSha = this["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: this["commit_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1492,7 +1534,7 @@ internal fun GitHubCommitCommentDto.toCommitCommentItem(): CommitCommentItem = C
     body = body,
     path = path?.takeIf { it.isNotBlank() },
     line = line ?: position,
-    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    createdAt = createdAt.trim(),
 )
 
 internal fun GitHubGistCommentDto.toGistCommentItem(): GistCommentItem = GistCommentItem(
@@ -1500,7 +1542,7 @@ internal fun GitHubGistCommentDto.toGistCommentItem(): GistCommentItem = GistCom
     authorLogin = user?.login.orEmpty(),
     authorAvatarUrl = user?.avatarUrl.orEmpty(),
     body = body,
-    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    createdAt = createdAt.trim(),
 )
 
 internal fun GitHubOwnerDto.toUserSummary(): UserSummary = UserSummary(
@@ -1533,7 +1575,7 @@ internal fun GitHubWorkflowArtifactDto.toWorkflowArtifact(): WorkflowArtifact = 
     name = name,
     sizeInBytes = sizeInBytes,
     expired = expired,
-    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    createdAt = createdAt.trim(),
     archiveDownloadUrl = archiveDownloadUrl,
 )
 
@@ -1588,8 +1630,8 @@ internal fun JsonObject.parseDiscussionSummaryNode(): DiscussionSummary? {
         authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty(),
         categoryName = categoryObj?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),
         categoryEmoji = categoryObj?.get("emoji")?.jsonPrimitive?.contentOrNull.orEmpty(),
-        createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt },
-        updatedAt = formatRelativeIsoTime(rawUpdatedAt).ifBlank { rawUpdatedAt },
+        createdAt = rawCreatedAt.trim(),
+        updatedAt = rawUpdatedAt.trim(),
         commentsCount = commentsObj?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0,
         upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
         isAnswered = isAnswered,
@@ -1611,7 +1653,7 @@ internal fun JsonObject.parseDiscussionCommentNode(): DiscussionComment? {
         authorLogin = authorObj?.get("login")?.jsonPrimitive?.contentOrNull.orEmpty(),
         authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty(),
         body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-        createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt },
+        createdAt = rawCreatedAt.trim(),
         isAnswer = this["isAnswer"]?.jsonPrimitive?.booleanOrNull ?: false,
         upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
         replies = replies,

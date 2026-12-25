@@ -26,6 +26,7 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflinePendingAction
@@ -38,8 +39,11 @@ import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.PullRequestTemplate
+import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.RepoComparison
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
@@ -171,6 +175,11 @@ interface LitHubRepository {
     fun searchUsers(query: String, sort: String? = null): Flow<List<UserSummary>>
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
+    suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> =
+        runCatching {
+            getPullRequestDetail(repoFullName, number)
+                ?: error("Unable to load pull request $repoFullName#$number")
+        }
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>
@@ -223,7 +232,25 @@ interface LitHubRepository {
         commitTitle: String? = null,
         commitMessage: String? = null,
     ): Result<Unit>
-    suspend fun createIssue(owner: String, repo: String, title: String, body: String = ""): Result<CreatedIssue>
+    suspend fun createIssue(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String = "",
+        labels: List<String> = emptyList(),
+        assignees: List<String> = emptyList(),
+        milestone: Int? = null,
+    ): Result<CreatedIssue>
+    suspend fun getIssueTemplates(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+    ): Result<IssueTemplateDiscoveryResult> = Result.success(IssueTemplateDiscoveryResult())
+    suspend fun getPullRequestTemplates(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+    ): Result<List<PullRequestTemplate>> = Result.success(emptyList())
     suspend fun getRepoDirectoryContents(
         owner: String,
         repo: String,
@@ -516,6 +543,13 @@ interface LitHubRepository {
         headSha: String,
     ): Result<List<DiffFile>> = Result.failure(UnsupportedOperationException("Commit range diff not supported"))
 
+    suspend fun compareRefs(
+        repoFullName: String,
+        base: String,
+        head: String,
+    ): Result<RepoComparison> =
+        Result.failure(UnsupportedOperationException("Ref comparison not supported"))
+
     // --- Paged User Lists ---
     suspend fun getUserReposPaged(
         username: String,
@@ -715,6 +749,14 @@ interface LitHubRepository {
 
     suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Repo file tree not supported"))
+
+    suspend fun getRawRepoFileContent(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String? = null,
+    ): Result<RawRepoFile> =
+        Result.failure(UnsupportedOperationException("Raw repo file content not supported"))
 
     suspend fun upsertRepoFile(
         owner: String,

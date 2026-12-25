@@ -91,6 +91,13 @@ class LitHubDatabaseIndexPlanTest {
                 assertEquals(1, savedReplies.size)
                 assertEquals("LGTM", savedReplies.first().title)
 
+                // Verify activity_events rows migrated from v8 default targetKind to REPOSITORY.
+                val activityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
+                assertEquals(1, activityEvents.size)
+                assertEquals("evt-1", activityEvents.first().id)
+                assertEquals("#42", activityEvents.first().targetRef)
+                assertEquals("REPOSITORY", activityEvents.first().targetKind)
+
                 // Verify EXPLAIN QUERY PLAN on the upgraded v8->v9 database uses all new/rebuilt indexes.
                 assertIndexedQueryPlans(migratedDb.openHelper.readableDatabase)
             } finally {
@@ -486,6 +493,13 @@ class LitHubDatabaseIndexPlanTest {
             db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('room', 'repos', 1000)")
             db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('kotlin', 'repos', 2000)")
             db.execSQL("INSERT INTO `saved_replies` (`title`, `body`, `updatedAtMs`) VALUES ('LGTM', 'Looks good!', 3000)")
+            db.execSQL(
+                """
+                INSERT INTO `activity_events` VALUES (
+                    'evt-1', 'octocat', 'commented on', 'OctoCat/Hello-World', '#42', '5m ago', 0
+                )
+                """.trimIndent(),
+            )
             db.execSQL(
                 """
                 INSERT INTO `download_tasks` VALUES (

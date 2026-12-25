@@ -111,6 +111,7 @@ data class RepoSummary(
     val readmeError: GitHubError? = null,
     val viewerCanPush: Boolean? = null,
     val viewerIsAdmin: Boolean? = null,
+    val viewerCanTriage: Boolean? = null,
     val isArchived: Boolean = false,
 ) {
     val fullName: String get() = "$owner/$name"
@@ -127,6 +128,7 @@ data class PrCheckRun(
     val appSlug: String? = null,
     val outputTitle: String? = null,
     val outputSummary: String? = null,
+    val workflowRunId: Long? = null,
 )
 
 @Serializable
@@ -377,6 +379,13 @@ data class CodeSearchMatch(
 )
 
 @Serializable
+enum class ActivityTargetKind {
+    PULL_REQUEST,
+    ISSUE,
+    REPOSITORY,
+}
+
+@Serializable
 data class ActivityEvent(
     val id: String,
     val actorLogin: String,
@@ -384,6 +393,7 @@ data class ActivityEvent(
     val repoFullName: String,
     val targetRef: String,
     val timestampRelative: String,
+    val targetKind: ActivityTargetKind = ActivityTargetKind.REPOSITORY,
 )
 
 @Serializable
@@ -498,6 +508,24 @@ data class CommitDetail(
     val deletions: Int = 0,
     val files: List<DiffFile> = emptyList(),
 )
+
+@Serializable
+data class RepoComparison(
+    val baseRef: String,
+    val headRef: String,
+    val status: String = "",
+    val aheadBy: Int = 0,
+    val behindBy: Int = 0,
+    val totalCommits: Int = 0,
+    val commits: List<CommitSummary> = emptyList(),
+    val files: List<DiffFile> = emptyList(),
+) {
+    val totalAdditions: Int
+        get() = files.sumOf { it.additions }
+
+    val totalDeletions: Int
+        get() = files.sumOf { it.deletions }
+}
 
 @Serializable
 data class ReleaseAsset(
@@ -791,6 +819,29 @@ data class SecurityAlertItem(
 data class SavedReply(val id: Long = 0L, val title: String, val body: String, val updatedAtMs: Long = 0L)
 
 @Serializable
+enum class ComposerTriggerKind {
+    MENTION,
+    REFERENCE,
+}
+
+@Serializable
+enum class ComposerSuggestionKind {
+    USER,
+    ISSUE,
+    PULL_REQUEST,
+}
+
+@Serializable
+data class ComposerSuggestion(
+    val kind: ComposerSuggestionKind,
+    val insertToken: String,
+    val primaryText: String,
+    val secondaryText: String = "",
+    val avatarUrl: String? = null,
+    val badgeText: String? = null,
+)
+
+@Serializable
 data class OfflinePendingAction(
     val id: Long = 0L,
     val accountLogin: String,
@@ -850,3 +901,11 @@ data class UpdateRepoSettingsRequest(
     val allowRebaseMerge: Boolean? = null,
     val deleteBranchOnMerge: Boolean? = null,
 )
+
+@Serializable
+data class RawRepoFile(
+    val path: String,
+    val sha: String,
+    val contentUtf8: String,
+)
+

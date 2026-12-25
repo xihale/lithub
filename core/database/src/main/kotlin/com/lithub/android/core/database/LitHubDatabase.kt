@@ -333,6 +333,7 @@ data class ActivityEventEntity(
     val targetRef: String,
     val timestampRelative: String,
     val orderIndex: Int,
+    val targetKind: String = "REPOSITORY",
 )
 
 @Entity(
@@ -704,7 +705,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -1090,6 +1091,14 @@ abstract class LitHubDatabase :
         }
 
         val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'",
+                )
+            }
+        }
+
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     """
