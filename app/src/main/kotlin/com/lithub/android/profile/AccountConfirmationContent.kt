@@ -1,8 +1,12 @@
 package com.lithub.android.profile
 
+import android.content.Context
+import com.lithub.android.R
+
 data class AccountConfirmationContent(val title: String, val message: String, val confirmLabel: String)
 
 fun accountRemovalConfirmationContent(
+    context: Context,
     login: String,
     isActive: Boolean,
     totalAccountCount: Int,
@@ -10,51 +14,52 @@ fun accountRemovalConfirmationContent(
     val handle = "@$login"
     return when {
         totalAccountCount <= 1 -> AccountConfirmationContent(
-            title = "Sign out of $handle?",
-            message = "Removing $handle will sign you out of LitHub completely. " +
-                "You'll need to sign in again to access this account.",
-            confirmLabel = "Sign out",
+            title = context.getString(R.string.account_confirm_sign_out_title_with_handle, handle),
+            message = context.getString(R.string.account_confirm_remove_last_message, handle),
+            confirmLabel = context.getString(R.string.account_confirm_sign_out_action),
         )
 
         isActive -> AccountConfirmationContent(
-            title = "Remove $handle?",
-            message = "Removing $handle will delete its saved credentials and " +
-                "switch to another signed-in account.",
-            confirmLabel = "Remove",
+            title = context.getString(R.string.account_confirm_remove_title, handle),
+            message = context.getString(R.string.account_confirm_remove_active_message, handle),
+            confirmLabel = context.getString(R.string.account_confirm_remove_action),
         )
 
         else -> AccountConfirmationContent(
-            title = "Remove $handle?",
-            message = "Removing $handle will delete its saved credentials from this device. " +
-                "Your active session will remain signed in.",
-            confirmLabel = "Remove",
+            title = context.getString(R.string.account_confirm_remove_title, handle),
+            message = context.getString(R.string.account_confirm_remove_inactive_message, handle),
+            confirmLabel = context.getString(R.string.account_confirm_remove_action),
         )
     }
 }
 
-fun signOutConfirmationContent(activeAccountLogin: String?, totalAccountCount: Int): AccountConfirmationContent {
+fun signOutConfirmationContent(
+    context: Context,
+    activeAccountLogin: String?,
+    totalAccountCount: Int,
+): AccountConfirmationContent {
     val handle = activeAccountLogin?.takeIf { it.isNotBlank() }?.let { "@$it" }
-    val title = if (handle != null) "Sign out of $handle?" else "Sign out?"
+    val title = if (handle != null) {
+        context.getString(R.string.account_confirm_sign_out_title_with_handle, handle)
+    } else {
+        context.getString(R.string.account_confirm_sign_out_title)
+    }
     val message = if (totalAccountCount > 1) {
         if (handle != null) {
-            "Signing out of $handle will remove its saved credentials and " +
-                "switch to another signed-in account."
+            context.getString(R.string.account_confirm_sign_out_multi_with_handle_message, handle)
         } else {
-            "Signing out will remove the active account's saved credentials and " +
-                "switch to another signed-in account."
+            context.getString(R.string.account_confirm_sign_out_multi_message)
         }
     } else {
         if (handle != null) {
-            "Signing out of $handle will sign you out of LitHub completely. " +
-                "You'll need to sign in again to access this account."
+            context.getString(R.string.account_confirm_sign_out_single_with_handle_message, handle)
         } else {
-            "Signing out will sign you out of LitHub completely. " +
-                "You'll need to sign in again to continue."
+            context.getString(R.string.account_confirm_sign_out_single_message)
         }
     }
     return AccountConfirmationContent(
         title = title,
         message = message,
-        confirmLabel = "Sign out",
+        confirmLabel = context.getString(R.string.account_confirm_sign_out_action),
     )
 }

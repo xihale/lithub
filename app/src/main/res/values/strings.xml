@@ -38,6 +38,9 @@
     <string name="widget_tracked_config_repos_selected">%d selected</string>
     <string name="widget_tracked_config_repos_loading">Loading maintained repositories…</string>
     <string name="widget_tracked_config_repos_empty">No maintained repositories found</string>
+    <string name="widget_tracked_config_repos_error_title">Couldn’t load maintained repositories</string>
+    <string name="widget_tracked_config_repos_error_subtitle">Check your connection and try again</string>
+    <string name="widget_tracked_config_repos_retry">Retry</string>
     <string name="widget_tracked_config_save">Save Widget</string>
 
     <!-- Shared Widget Config Strings -->
@@ -48,6 +51,7 @@
     <string name="widget_config_preview_light">Light</string>
     <string name="widget_config_preview_dark">Dark</string>
     <string name="widget_tracked_config_preview_hint">4×2 · Tap the widget on home screen to refresh</string>
+    <string name="widget_tracked_config_preview_hint_prefilled">4×2 · Pre-filled from Widgets Hub</string>
     <string name="widget_spotlight_config_preview_hint">2×2 · Tap the widget on home screen to cycle repos</string>
     <string name="widget_spotlight_config_title">Configure Spotlight Widget</string>
     <string name="widget_spotlight_config_auto">Auto / Default</string>
@@ -134,6 +138,8 @@
     <string name="settings_widgets_hub_summary_active">5 widgets · %d active</string>
     <string name="settings_widgets_refresh_all">Refresh all</string>
     <string name="settings_widgets_refreshed">All widgets refreshed</string>
+    <string name="settings_widgets_refresh_partial">Refreshed %1$d widgets; %2$d failed</string>
+    <string name="settings_widgets_refresh_failed">Couldn’t refresh widgets. Try again.</string>
     <string name="settings_widgets_preview_theme">Preview theme</string>
     <string name="settings_widgets_overview_none">Live-preview LitHub widgets and pin them directly to your home screen.</string>
     <string name="settings_widgets_overview_active">%d active on your home screen</string>
@@ -270,6 +276,21 @@
     <string name="settings_background_sync_title">Background sync</string>
     <string name="settings_background_sync_desc">Periodically refresh notifications, PRs, and widgets in the background</string>
     <string name="settings_sync_interval_title">Sync interval</string>
+    <string name="settings_section_working_hours">Working Hours</string>
+    <string name="settings_working_hours_title">Working hours</string>
+    <string name="settings_working_hours_desc">Only post inbox push alerts during your active days and hours</string>
+    <string name="settings_working_hours_days_label">Active days</string>
+    <string name="settings_working_hours_days_empty">No active days selected — alerts stay paused</string>
+    <string name="settings_working_hours_start_title">Start time</string>
+    <string name="settings_working_hours_end_title">End time</string>
+    <string name="settings_working_hours_pick_start">Select start time</string>
+    <string name="settings_working_hours_pick_end">Select end time</string>
+    <string name="settings_working_hours_deferred_digest_title">Catch-up digest</string>
+    <string name="settings_working_hours_deferred_digest_desc">Deliver still-unread off-hours alerts in one grouped notification when working hours resume</string>
+    <string name="settings_working_hours_security_bypass_title">Always alert for security alerts</string>
+    <string name="settings_working_hours_security_bypass_desc">Bypass working hours for security alerts; when off, security alerts also wait for working hours</string>
+    <string name="settings_section_alert_reasons">Alert Reasons</string>
+    <string name="settings_alert_reasons_helper">Choose which GitHub notification reasons trigger push alerts. Muted reasons still appear in your Inbox.</string>
     <string name="settings_section_manual_sync">Manual Sync &amp; Offline Queue</string>
     <string name="settings_syncing">Syncing…</string>
     <string name="settings_sync_now">Sync now</string>
@@ -374,4 +395,69 @@
     <string name="settings_cat_connection_desc">Encrypted DNS, connection privacy, GitHub server &amp; diagnostics</string>
     <string name="settings_cat_about_lithub_title">About LitHub</string>
     <string name="settings_cat_about_lithub_desc">App version, GitHub status &amp; diagnostics</string>
+
+    <!-- Settings Hub & DNS Refresh -->
+    <string name="settings_advanced_about_label">Advanced &amp; About</string>
+    <string name="settings_advanced_about_subtitle">Connection acceleration, diagnostics, and app version</string>
+    <string name="settings_version_formatted">Version %1$s</string>
+    <string name="settings_dns_never_refreshed">Never refreshed</string>
+    <string name="settings_dns_refreshing_subtitle">Checking encrypted DNS and testing server speed…</string>
+    <string name="settings_dns_only_subtitle">%1$s · Encrypted DNS only (speed tests skipped)</string>
+    <string name="settings_dns_refresh_subtitle">%1$s · Refresh addresses and test fastest GitHub servers</string>
+
+    <!-- Account Confirmation Dialogs -->
+    <string name="account_confirm_sign_out_title_with_handle">Sign out of %1$s?</string>
+    <string name="account_confirm_sign_out_title">Sign out?</string>
+    <string name="account_confirm_remove_title">Remove %1$s?</string>
+    <string name="account_confirm_remove_last_message">Removing %1$s will sign you out of LitHub completely. You\'ll need to sign in again to access this account.</string>
+    <string name="account_confirm_remove_active_message">Removing %1$s will delete its saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_remove_inactive_message">Removing %1$s will delete its saved credentials from this device. Your active session will remain signed in.</string>
+    <string name="account_confirm_sign_out_multi_with_handle_message">Signing out of %1$s will remove its saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_sign_out_multi_message">Signing out will remove the active account\'s saved credentials and switch to another signed-in account.</string>
+    <string name="account_confirm_sign_out_single_with_handle_message">Signing out of %1$s will sign you out of LitHub completely. You\'ll need to sign in again to access this account.</string>
+    <string name="account_confirm_sign_out_single_message">Signing out will sign you out of LitHub completely. You\'ll need to sign in again to continue.</string>
+    <string name="account_confirm_sign_out_action">Sign out</string>
+    <string name="account_confirm_remove_action">Remove</string>
+
+    <!-- Saved Replies -->
+    <string name="saved_replies_title">Saved Replies</string>
+    <string name="saved_replies_subtitle">Saved on this device</string>
+    <plurals name="saved_replies_count">
+        <item quantity="one">%1$d reply</item>
+        <item quantity="other">%1$d replies</item>
+    </plurals>
+    <string name="saved_replies_empty">No saved replies yet. Create reusable snippets below for quick issue and PR comments.</string>
+    <string name="saved_replies_delete_cd">Delete %1$s</string>
+    <string name="saved_replies_deleted_snackbar">Deleted \"%1$s\"</string>
+    <string name="saved_replies_undo">Undo</string>
+    <string name="saved_replies_field_title">Reply title</string>
+    <string name="saved_replies_field_title_placeholder">e.g. LGTM / Request logs</string>
+    <string name="saved_replies_field_body">Reply body</string>
+    <string name="saved_replies_field_body_placeholder">Markdown comment template…</string>
+    <string name="saved_replies_add_action">Add saved reply</string>
+
+    <!-- Sign In (Extended) -->
+    <string name="signin_with_github">Sign in with GitHub</string>
+    <string name="signin_enterprise_title">GitHub Enterprise Server</string>
+    <string name="signin_server_host_label">Server host</string>
+    <string name="signin_server_host_placeholder">github.company.com</string>
+    <string name="signin_pat_label">Personal Access Token</string>
+    <string name="signin_pat_placeholder">ghp_… or github_pat_…</string>
+    <string name="signin_hide_token_cd">Hide token</string>
+    <string name="signin_show_token_cd">Show token</string>
+    <string name="signin_enterprise_submit">Sign in to Enterprise</string>
+    <string name="signin_more_options">More options</string>
+    <string name="signin_more_options_title">More sign-in options</string>
+    <string name="signin_with_browser">Sign in with browser</string>
+    <string name="signin_copied">Copied</string>
+    <string name="signin_copy">Copy</string>
+    <string name="signin_open_github">Open GitHub</string>
+    <string name="signin_client_id_title">GitHub Client ID</string>
+    <string name="signin_client_id_desc">A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub Settings → Developer settings → OAuth Apps.</string>
+    <string name="signin_client_id_label">Client ID</string>
+    <string name="signin_client_id_placeholder">Ov23li…</string>
+    <string name="signin_with_pat">Sign in with Personal Access Token</string>
+    <string name="signin_save">Save</string>
+    <string name="signin_github_token_label">GitHub Token</string>
+    <string name="signin_action">Sign in</string>
 </resources>

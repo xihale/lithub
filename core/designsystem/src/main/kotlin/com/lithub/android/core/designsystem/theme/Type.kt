@@ -30,6 +30,14 @@ val LitHubCodeTextStyle =
         lineHeightStyle = CleanLineHeightStyle,
     )
 
+fun codeTextStyleForFontSizeSp(codeFontSizeSp: Int): TextStyle {
+    val clamped = codeFontSizeSp.coerceIn(MIN_CODE_FONT_SIZE_SP, MAX_CODE_FONT_SIZE_SP)
+    return LitHubCodeTextStyle.copy(
+        fontSize = clamped.sp,
+        lineHeight = (clamped + 5).sp,
+    )
+}
+
 val LitHubInlineCodeTextStyle =
     TextStyle(
         fontFamily = LitHubMonoFamily,

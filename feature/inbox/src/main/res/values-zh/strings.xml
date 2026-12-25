@@ -8,11 +8,17 @@
     <string name="inbox_filter_saved">已收藏</string>
     <string name="inbox_filter_done">已完成</string>
     <string name="inbox_subtitle_saved_device">已收藏 · 仅本设备</string>
-    <string name="inbox_subtitle_saved_count_device">%1$d 条已收藏 · 仅本设备</string>
+    <plurals name="inbox_subtitle_saved_count_device">
+        <item quantity="other">%1$d 条已收藏 · 仅本设备</item>
+    </plurals>
     <string name="inbox_subtitle_done">已完成</string>
-    <string name="inbox_subtitle_done_count">%1$d 条已完成</string>
+    <plurals name="inbox_subtitle_done_count">
+        <item quantity="other">%1$d 条已完成</item>
+    </plurals>
     <string name="inbox_subtitle_new_items">有新消息</string>
-    <string name="inbox_subtitle_unread_count">%1$d 条未读</string>
+    <plurals name="inbox_subtitle_unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="inbox_subtitle_all_caught_up">已全部看完</string>
     <string name="inbox_subtitle_focus_suffix">%1$s · 专注模式</string>
     <string name="inbox_action_select">多选</string>
@@ -28,16 +34,21 @@
     <string name="inbox_section_done">已完成</string>
     <string name="inbox_section_saved_device">已收藏（仅本设备）</string>
     <string name="inbox_section_earlier">较早</string>
-    <string name="inbox_undo_marked_done_one">已标记为完成</string>
-    <string name="inbox_undo_marked_done_many">已将 %1$d 条标记为完成</string>
-    <string name="inbox_undo_muted_one">已静音会话</string>
-    <string name="inbox_undo_muted_many">已静音 %1$d 个会话</string>
-    <string name="inbox_undo_unsubscribed_one">已取消订阅会话</string>
-    <string name="inbox_undo_unsubscribed_many">已取消订阅 %1$d 个会话</string>
+    <plurals name="inbox_undo_marked_done">
+        <item quantity="other">已将 %1$d 条标记为完成</item>
+    </plurals>
+    <plurals name="inbox_undo_muted">
+        <item quantity="other">已静音 %1$d 个会话</item>
+    </plurals>
+    <plurals name="inbox_undo_unsubscribed">
+        <item quantity="other">已取消订阅 %1$d 个会话</item>
+    </plurals>
     <string name="inbox_action_undo">撤销</string>
     <string name="inbox_exit_selection_cd">退出多选模式</string>
     <string name="inbox_select_notifications">选择通知</string>
-    <string name="inbox_selected_count">已选 %1$d 项</string>
+    <plurals name="inbox_selected_count">
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
     <string name="inbox_action_clear">清除</string>
     <string name="inbox_action_select_all">全选</string>
     <string name="inbox_filter_label">筛选</string>
@@ -86,4 +97,30 @@
     <string name="inbox_reason_commented">发表了评论</string>
     <string name="inbox_reason_ci_activity">CI 动态</string>
     <string name="inbox_reason_state_updated">状态更新</string>
+    <string name="inbox_filter_save">保存筛选</string>
+    <string name="inbox_filter_manage">管理</string>
+    <string name="inbox_filter_saved_sheet_title">已保存的筛选</string>
+    <string name="inbox_filter_new_action">新建筛选</string>
+    <string name="inbox_filter_empty_saved">还没有已保存的筛选。可将标签页、仓库、原因或搜索词组合保存，实现一键分流。</string>
+    <string name="inbox_filter_active_badge">当前</string>
+    <string name="inbox_filter_move_up_cd">上移筛选</string>
+    <string name="inbox_filter_move_down_cd">下移筛选</string>
+    <string name="inbox_filter_edit_cd">编辑筛选</string>
+    <string name="inbox_filter_delete_cd">删除筛选</string>
+    <string name="inbox_filter_dialog_create_title">保存筛选预设</string>
+    <string name="inbox_filter_dialog_edit_title">编辑筛选预设</string>
+    <string name="inbox_filter_name_label">预设名称</string>
+    <string name="inbox_filter_name_placeholder">例如：移动端审核</string>
+    <string name="inbox_filter_name_error_blank">请输入预设名称</string>
+    <string name="inbox_filter_name_error_length">最多 %1$d 个字符</string>
+    <string name="inbox_filter_base_tab_label">基础标签</string>
+    <string name="inbox_filter_search_label">搜索关键词（可选）</string>
+    <string name="inbox_filter_search_placeholder">关键词、作者或 #编号</string>
+    <string name="inbox_filter_criteria_error">请至少选择一个非“全部”的筛选条件。</string>
+    <string name="inbox_action_save">保存</string>
+    <string name="inbox_action_cancel">取消</string>
+    <string name="inbox_mark_all_read_dialog_title">全部通知标为已读？</string>
+    <plurals name="inbox_mark_all_read_dialog_message">
+        <item quantity="other">要将你的 GitHub 账号下 %1$d 条未读通知全部标为已读吗？此操作无法撤销。</item>
+    </plurals>
 </resources>

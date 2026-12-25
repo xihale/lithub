@@ -1,7 +1,11 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -210,5 +214,83 @@ class GitHubErrorFormatterTest {
         assertFalse(GitHubErrorFormatter.isTimeoutFailure(UnknownHostException("api.github.com")))
         assertFalse(GitHubErrorFormatter.isTimeoutFailure(httpException(503)))
         assertFalse(GitHubErrorFormatter.isTimeoutFailure(null))
+    }
+
+    @Test
+    fun `filters GraphQL, node ID, payload, and MediaStore technical messages away from CustomMessage`() {
+        val rawMessages =
+            listOf(
+                "Missing GraphQL data",
+                "GraphQL request failed",
+                "Repository owner/repo is missing GraphQL node ID",
+                "Pull request #42 is missing node_id",
+                "Missing createDiscussion payload",
+                "Failed to create MediaStore entry for app.apk",
+                "Failed to open MediaStore output stream for app.apk",
+            )
+        rawMessages.forEach { raw ->
+            val classified = GitHubErrorFormatter.classify(IllegalStateException(raw))
+            assertFalse(
+                "Expected '$raw' not to pass through as CustomMessage",
+                classified is GitHubError.CustomMessage,
+            )
+            assertEquals(GitHubError.Unknown, classified)
+        }
+    }
+
+    @Test
+    fun `classifies typed GitHubErrorException directly and through cause chain`() {
+        assertEquals(
+            GitHubError.MissingOAuthClientId,
+            GitHubErrorFormatter.classify(GitHubErrorException(GitHubError.MissingOAuthClientId)),
+        )
+        assertEquals(
+            GitHubError.OAuthStateMismatch,
+            GitHubErrorFormatter.classify(GitHubErrorException(GitHubError.OAuthStateMismatch)),
+        )
+        assertEquals(
+            GitHubError.ServerUnavailable,
+            GitHubErrorFormatter.classify(
+                RuntimeException("wrapper", GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")),
+            ),
+        )
+    }
+
+    @Test
+    fun `MissingOAuthClientId default copy directs to sign-in dialog or PAT without mentioning Settings`() {
+        val copy = GitHubErrorFormatter.run { GitHubError.MissingOAuthClientId.defaultEnglish() }
+        assertTrue(copy.contains("sign-in dialog", ignoreCase = true))
+        assertTrue(copy.contains("Personal Access Token", ignoreCase = true))
+        assertFalse(copy.contains("Settings", ignoreCase = true))
+    }
+
+    @Test
+    fun `extractGraphQlError maps GraphQL errors to typed localized GitHubError variants`() {
+        val genericGraphQl =
+            buildJsonObject {
+                put(
+                    "errors",
+                    buildJsonArray {
+                        add(buildJsonObject { put("message", "Field 'foo' doesn't exist on type 'Repository'") })
+                    },
+                )
+            }
+        assertEquals(GitHubError.ServerUnavailable, genericGraphQl.extractGraphQlError()?.first)
+
+        val notFoundGraphQl =
+            buildJsonObject {
+                put(
+                    "errors",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("type", "NOT_FOUND")
+                                put("message", "Could not resolve to a Repository")
+                            },
+                        )
+                    },
+                )
+            }
+        assertEquals(GitHubError.NotFound, notFoundGraphQl.extractGraphQlError()?.first)
     }
 }

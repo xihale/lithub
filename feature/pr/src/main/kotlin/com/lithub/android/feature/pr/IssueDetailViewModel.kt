@@ -5,8 +5,12 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.ComposerAutocompleteController
+import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
@@ -15,6 +19,7 @@ import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
@@ -92,12 +97,17 @@ data class IssueDetailUiState(
     val timelineLastPage: Int? = null,
     val timelineHasMore: Boolean = false,
     val isLoadingMoreTimeline: Boolean = false,
+    val timelineError: GitHubError? = null,
+    val timelineLoadMoreError: GitHubError? = null,
     val isTracked: Boolean = false,
     val queuedCommentsCount: Int = 0,
     val failedOfflineActionsCount: Int = 0,
-    val snackbarMessage: String? = null,
+    val snackbar: DetailSnackbarState<IssueSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
 ) {
+    val snackbarMessage: String?
+        get() = snackbar?.message
+
     val isOpen: Boolean
         get() = !issue?.state.equals("CLOSED", ignoreCase = true)
 
@@ -136,6 +146,15 @@ class IssueDetailViewModel internal constructor(
     )
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
 
+    private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
+    val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
+
+    private val autocompleteController = ComposerAutocompleteController(
+        repository = repository,
+        scope = scope,
+    )
+    val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
     private var loadJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
@@ -143,6 +162,13 @@ class IssueDetailViewModel internal constructor(
     private var triageLoadJob: Job? = null
     private var trackedJob: Job? = null
     private var latestOfflineActions: List<OfflinePendingAction> = emptyList()
+    private var isTogglingIssueTaskCheckbox = false
+    private val togglingCommentTaskIds = mutableSetOf<Long>()
+    private var snackbarCounter: Long = 0L
+    private var stateMutationVersion: Long = 0L
+
+    private fun plainSnackbar(message: String): DetailSnackbarState<IssueSnackbarUndoAction> =
+        DetailSnackbarState(id = ++snackbarCounter, message = message)
 
     init {
         scope.launch {
@@ -159,6 +185,15 @@ class IssueDetailViewModel internal constructor(
                     updateOfflineQueueIndicators(actions)
                 }
         }
+        scope.launch {
+            repository.observeSavedReplies().collect { replies ->
+                _savedReplies.value = replies
+            }
+        }
+    }
+
+    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+        autocompleteController.onTriggerChanged(kind, query)
     }
 
     private fun updateOfflineQueueIndicators(actions: List<OfflinePendingAction>) {
@@ -186,18 +221,22 @@ class IssueDetailViewModel internal constructor(
     }
 
     fun bind(owner: String, repo: String, issueNumber: Int) {
+        autocompleteController.bindRepo(owner, repo)
         val current = _uiState.value
         val sameIssue = current.owner == owner && current.repo == repo && current.issueNumber == issueNumber
         if (sameIssue && (current.issue != null || loadJob?.isActive == true)) {
             return
         }
         if (!sameIssue) {
+            stateMutationVersion++
             loadJob?.cancel()
             timelineJob?.cancel()
             loadMoreTimelineJob?.cancel()
             reactionsJob?.cancel()
             triageLoadJob?.cancel()
             trackedJob?.cancel()
+            isTogglingIssueTaskCheckbox = false
+            togglingCommentTaskIds.clear()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
                 it.copy(
@@ -245,7 +284,11 @@ class IssueDetailViewModel internal constructor(
                     timelineLastPage = null,
                     timelineHasMore = false,
                     isLoadingMoreTimeline = false,
+                    timelineError = null,
+                    timelineLoadMoreError = null,
                     isTracked = false,
+                    snackbar = null,
+                    snackbarError = null,
                 )
             }
         } else {
@@ -291,7 +334,9 @@ class IssueDetailViewModel internal constructor(
             _uiState.update {
                 it.copy(
                     isTracked = nowTracked,
-                    snackbarMessage = if (nowTracked) "Tracking #${state.issueNumber}" else "Stopped tracking #${state.issueNumber}",
+                    snackbar = plainSnackbar(
+                        if (nowTracked) "Tracking #${state.issueNumber}" else "Stopped tracking #${state.issueNumber}",
+                    ),
                 )
             }
         }
@@ -354,6 +399,12 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
+    fun retryTimeline() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0 || state.isLoadingTimeline) return
+        loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = false)
+    }
+
     fun loadNextTimelinePage() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
@@ -365,7 +416,7 @@ class IssueDetailViewModel internal constructor(
 
         loadMoreTimelineJob?.cancel()
         loadMoreTimelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingMoreTimeline = true) }
+            _uiState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
             repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     _uiState.update { current ->
@@ -378,15 +429,19 @@ class IssueDetailViewModel internal constructor(
                             timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
                             timelineHasMore = pageResult.hasNextPage,
                             isLoadingMoreTimeline = false,
+                            timelineLoadMoreError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _uiState.update { current ->
                         if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
                             return@update current
                         }
-                        current.copy(isLoadingMoreTimeline = false)
+                        current.copy(
+                            isLoadingMoreTimeline = false,
+                            timelineLoadMoreError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }
@@ -396,7 +451,14 @@ class IssueDetailViewModel internal constructor(
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
         timelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
+            _uiState.update {
+                it.copy(
+                    isLoadingTimeline = true,
+                    isLoadingMoreTimeline = false,
+                    timelineError = null,
+                    timelineLoadMoreError = null,
+                )
+            }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1) }
             } else {
@@ -415,15 +477,20 @@ class IssueDetailViewModel internal constructor(
                             timelineLastPage = pageResult.lastPage,
                             timelineHasMore = pageResult.hasNextPage,
                             isLoadingMoreTimeline = false,
+                            timelineError = null,
+                            timelineLoadMoreError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
                         }
-                        state.copy(isLoadingTimeline = false)
+                        state.copy(
+                            isLoadingTimeline = false,
+                            timelineError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }
@@ -459,6 +526,23 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
+    private fun seedParticipantsFromIssue(detail: IssueDetail) {
+        val participants = buildList {
+            if (detail.author.isNotBlank()) {
+                add(SimpleUser(login = detail.author, avatarUrl = detail.authorAvatarUrl))
+            }
+            detail.assignees.forEach { login ->
+                if (login.isNotBlank()) add(SimpleUser(login = login))
+            }
+            detail.comments.forEach { comment ->
+                if (comment.authorLogin.isNotBlank()) {
+                    add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+                }
+            }
+        }
+        autocompleteController.seedParticipants(participants)
+    }
+
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         loadJob?.cancel()
         loadJob = scope.launch {
@@ -476,6 +560,7 @@ class IssueDetailViewModel internal constructor(
             }
             result
                 .onSuccess { detail ->
+                    seedParticipantsFromIssue(detail)
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
@@ -507,7 +592,7 @@ class IssueDetailViewModel internal constructor(
                             } else {
                                 null
                             },
-                            snackbarMessage = null,
+                            snackbar = null,
                         )
                     }
                 }
@@ -626,7 +711,7 @@ class IssueDetailViewModel internal constructor(
                             editCommentInitialDraft = "",
                             showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
-                            snackbarMessage = "Comment updated",
+                            snackbar = plainSnackbar("Comment updated"),
                         )
                     }
                 }
@@ -634,10 +719,88 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
+        }
+    }
+
+    fun toggleCommentTaskCheckbox(comment: TimelineComment, checkboxIndex: Int, checked: Boolean) {
+        val state = _uiState.value
+        val commentId = comment.databaseId
+        val canToggle = commentId > 0L &&
+            comment.authorLogin.equals(state.currentUserLogin, ignoreCase = true) &&
+            state.owner.isNotBlank() &&
+            state.repo.isNotBlank() &&
+            commentId !in togglingCommentTaskIds
+        if (!canToggle) return
+
+        val currentBody = state.issue?.comments
+            ?.firstOrNull { it.databaseId == commentId }
+            ?.body
+            ?: comment.body
+        val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
+        if (updatedBody == currentBody) return
+
+        val targetOwner = state.owner
+        val targetRepo = state.repo
+        val targetNumber = state.issueNumber
+        togglingCommentTaskIds.add(commentId)
+        updateIssueCommentBodyIfMatching(targetOwner, targetRepo, targetNumber, commentId, updatedBody)
+
+        scope.launch {
+            try {
+                repository.updateIssueComment(targetOwner, targetRepo, commentId, updatedBody)
+                    .onSuccess { updated ->
+                        updateIssueCommentBodyIfMatching(
+                            targetOwner,
+                            targetRepo,
+                            targetNumber,
+                            commentId,
+                            updated.body,
+                        )
+                    }
+                    .onFailure { error ->
+                        updateIssueCommentBodyIfMatching(
+                            owner = targetOwner,
+                            repo = targetRepo,
+                            issueNumber = targetNumber,
+                            commentId = commentId,
+                            body = currentBody,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                        )
+                    }
+            } finally {
+                togglingCommentTaskIds.remove(commentId)
+            }
+        }
+    }
+
+    private fun updateIssueCommentBodyIfMatching(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        commentId: Long,
+        body: String,
+        snackbarError: GitHubError? = null,
+    ) {
+        _uiState.update { current ->
+            if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                current
+            } else {
+                current.copy(
+                    issue = current.issue?.let { existing ->
+                        existing.copy(
+                            comments = existing.comments.map { item ->
+                                if (item.databaseId == commentId) item.copy(body = body) else item
+                            },
+                        )
+                    },
+                    snackbarError = snackbarError ?: current.snackbarError,
+                    snackbar = if (snackbarError != null) null else current.snackbar,
+                )
+            }
         }
     }
 
@@ -688,7 +851,7 @@ class IssueDetailViewModel internal constructor(
                             timelineEvents = updatedTimeline,
                             deletingCommentId = null,
                             isDeletingComment = false,
-                            snackbarMessage = "Comment deleted",
+                            snackbar = plainSnackbar("Comment deleted"),
                         )
                     }
                 }
@@ -696,7 +859,7 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
@@ -758,7 +921,7 @@ class IssueDetailViewModel internal constructor(
                         }
                         current.copy(
                             issue = revertedIssue,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
@@ -886,7 +1049,7 @@ class IssueDetailViewModel internal constructor(
                                     issue = current.issue?.copy(labels = updated.map { it.name }),
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbarMessage = "Updated labels",
+                                    snackbar = plainSnackbar("Updated labels"),
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
@@ -896,7 +1059,7 @@ class IssueDetailViewModel internal constructor(
                                 current.copy(
                                     issue = current.issue?.copy(labels = previousLabels),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                                 )
                             }
                         }
@@ -920,7 +1083,7 @@ class IssueDetailViewModel internal constructor(
                                     issue = current.issue?.copy(assignees = updated.assignees),
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbarMessage = "Updated assignees",
+                                    snackbar = plainSnackbar("Updated assignees"),
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
@@ -930,7 +1093,7 @@ class IssueDetailViewModel internal constructor(
                                 current.copy(
                                     issue = current.issue?.copy(assignees = previousAssignees),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                                 )
                             }
                         }
@@ -961,7 +1124,9 @@ class IssueDetailViewModel internal constructor(
                                     ),
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbarMessage = if (nextNumber == null) "Cleared milestone" else "Updated milestone",
+                                    snackbar = plainSnackbar(
+                                        if (nextNumber == null) "Cleared milestone" else "Updated milestone",
+                                    ),
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
@@ -974,7 +1139,7 @@ class IssueDetailViewModel internal constructor(
                                         milestoneNumber = previousMilestoneNumber,
                                     ),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                                 )
                             }
                         }
@@ -1003,7 +1168,7 @@ class IssueDetailViewModel internal constructor(
                             issue = updatedIssue,
                             commentDraft = "",
                             isPostingComment = false,
-                            snackbarMessage = "Comment posted to #${current.issueNumber}",
+                            snackbar = plainSnackbar("Comment posted to #${current.issueNumber}"),
                         )
                     }
                     refreshTimelineTail(state.owner, state.repo, state.issueNumber)
@@ -1025,7 +1190,7 @@ class IssueDetailViewModel internal constructor(
                             current.copy(
                                 commentDraft = "",
                                 isPostingComment = false,
-                                snackbarMessage = queuedMessage,
+                                snackbar = plainSnackbar(queuedMessage),
                                 snackbarError = null,
                             )
                         }
@@ -1034,7 +1199,7 @@ class IssueDetailViewModel internal constructor(
                             it.copy(
                                 isPostingComment = false,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                     }
@@ -1107,7 +1272,7 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             reactionCounts = reverted.toImmutableMap(),
                             userReactedContents = nextViewer.toImmutableSet(),
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
@@ -1197,16 +1362,88 @@ class IssueDetailViewModel internal constructor(
                         editInitialTitle = "",
                         editInitialBody = "",
                         showEditIssueDiscardDialog = false,
-                        snackbarMessage = "Updated issue #${current.issueNumber}",
+                        snackbar = plainSnackbar("Updated issue #${current.issueNumber}"),
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(
                         isSavingEdit = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                     )
                 }
+            }
+        }
+    }
+
+    fun toggleIssueTaskCheckbox(checkboxIndex: Int, checked: Boolean) {
+        val state = _uiState.value
+        val issue = state.issue
+        val canToggle = issue != null &&
+            issue.viewerCanEdit &&
+            state.owner.isNotBlank() &&
+            state.repo.isNotBlank() &&
+            !isTogglingIssueTaskCheckbox &&
+            !state.isSavingEdit
+        if (!canToggle) return
+
+        val previousBody = issue.body
+        val updatedBody = toggleMarkdownTaskCheckbox(previousBody, checkboxIndex, checked)
+        if (updatedBody == previousBody) return
+
+        val targetOwner = state.owner
+        val targetRepo = state.repo
+        val targetNumber = state.issueNumber
+        isTogglingIssueTaskCheckbox = true
+        _uiState.update { current ->
+            if (current.owner == targetOwner && current.repo == targetRepo && current.issueNumber == targetNumber) {
+                current.copy(issue = current.issue?.copy(body = updatedBody))
+            } else {
+                current
+            }
+        }
+
+        scope.launch {
+            try {
+                repository.updateIssue(
+                    owner = targetOwner,
+                    repo = targetRepo,
+                    number = targetNumber,
+                    body = updatedBody,
+                ).onSuccess { updated ->
+                    _uiState.update { current ->
+                        if (current.owner == targetOwner &&
+                            current.repo == targetRepo &&
+                            current.issueNumber == targetNumber
+                        ) {
+                            val merged = updated.copy(
+                                comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
+                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                            )
+                            current.copy(issue = merged)
+                        } else {
+                            current
+                        }
+                    }
+                }.onFailure { error ->
+                    _uiState.update { current ->
+                        if (current.owner == targetOwner &&
+                            current.repo == targetRepo &&
+                            current.issueNumber == targetNumber
+                        ) {
+                            current.copy(
+                                issue = current.issue?.copy(body = previousBody),
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbar = null,
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+            } finally {
+                isTogglingIssueTaskCheckbox = false
             }
         }
     }
@@ -1218,6 +1455,7 @@ class IssueDetailViewModel internal constructor(
 
         val nextState = if (state.isOpen) "closed" else "open"
         val effectiveReason = if (nextState == "closed") stateReason else null
+        val mutationVersion = ++stateMutationVersion
         scope.launch {
             _uiState.update { it.copy(isUpdatingState = true) }
             repository.updateIssue(
@@ -1227,6 +1465,100 @@ class IssueDetailViewModel internal constructor(
                 state = nextState,
                 stateReason = effectiveReason,
             ).onSuccess { updated ->
+                val stillSameIssue = _uiState.value.let {
+                    it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                }
+                if (!stillSameIssue) return@onSuccess
+                _uiState.update { current ->
+                    val merged = updated.copy(
+                        comments = updated.comments.ifEmpty { issue.comments },
+                        reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                    )
+                    val message = when {
+                        nextState == "closed" && effectiveReason == "not_planned" ->
+                            "Closed issue #${current.issueNumber} as not planned"
+                        nextState == "closed" && effectiveReason == "completed" ->
+                            "Closed issue #${current.issueNumber} as completed"
+                        nextState == "closed" && effectiveReason == "duplicate" ->
+                            "Closed issue #${current.issueNumber} as duplicate"
+                        nextState == "closed" ->
+                            "Closed issue #${current.issueNumber}"
+                        else ->
+                            "Reopened issue #${current.issueNumber}"
+                    }
+                    val snackbar = if (nextState == "closed") {
+                        DetailSnackbarState(
+                            id = ++snackbarCounter,
+                            message = message,
+                            actionLabel = "Undo",
+                            undoAction = IssueSnackbarUndoAction.ReopenIssue(
+                                owner = state.owner,
+                                repo = state.repo,
+                                issueNumber = state.issueNumber,
+                                mutationVersion = mutationVersion,
+                            ),
+                        )
+                    } else {
+                        plainSnackbar(message)
+                    }
+                    current.copy(
+                        issue = merged,
+                        isUpdatingState = false,
+                        snackbar = snackbar,
+                        snackbarError = null,
+                    )
+                }
+                refreshTimelineTail(state.owner, state.repo, state.issueNumber)
+            }.onFailure { error ->
+                val stillSameIssue = _uiState.value.let {
+                    it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                }
+                if (!stillSameIssue) return@onFailure
+                _uiState.update {
+                    it.copy(
+                        isUpdatingState = false,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun performSnackbarUndo(action: IssueSnackbarUndoAction) {
+        when (action) {
+            is IssueSnackbarUndoAction.ReopenIssue -> reopenIssueFromUndo(action)
+        }
+    }
+
+    private fun reopenIssueFromUndo(action: IssueSnackbarUndoAction.ReopenIssue) {
+        val state = _uiState.value
+        val issue = state.issue
+        val canReopen = state.owner == action.owner &&
+            state.repo == action.repo &&
+            state.issueNumber == action.issueNumber &&
+            action.mutationVersion == stateMutationVersion &&
+            issue != null &&
+            issue.viewerCanEdit &&
+            !state.isUpdatingState &&
+            !state.isOpen
+        if (!canReopen) return
+
+        stateMutationVersion++
+        scope.launch {
+            _uiState.update { it.copy(isUpdatingState = true) }
+            repository.updateIssue(
+                owner = action.owner,
+                repo = action.repo,
+                number = action.issueNumber,
+                state = "open",
+                stateReason = null,
+            ).onSuccess { updated ->
+                val stillSameIssue = _uiState.value.let {
+                    it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
+                }
+                if (!stillSameIssue) return@onSuccess
                 _uiState.update { current ->
                     val merged = updated.copy(
                         comments = updated.comments.ifEmpty { issue.comments },
@@ -1236,26 +1568,21 @@ class IssueDetailViewModel internal constructor(
                     current.copy(
                         issue = merged,
                         isUpdatingState = false,
-                        snackbarMessage = when {
-                            nextState == "closed" && effectiveReason == "not_planned" ->
-                                "Closed issue #${current.issueNumber} as not planned"
-                            nextState == "closed" && effectiveReason == "completed" ->
-                                "Closed issue #${current.issueNumber} as completed"
-                            nextState == "closed" && effectiveReason == "duplicate" ->
-                                "Closed issue #${current.issueNumber} as duplicate"
-                            nextState == "closed" ->
-                                "Closed issue #${current.issueNumber}"
-                            else ->
-                                "Reopened issue #${current.issueNumber}"
-                        },
+                        snackbar = plainSnackbar("Reopened issue #${current.issueNumber}"),
+                        snackbarError = null,
                     )
                 }
-                refreshTimelineTail(state.owner, state.repo, state.issueNumber)
+                refreshTimelineTail(action.owner, action.repo, action.issueNumber)
             }.onFailure { error ->
+                val stillSameIssue = _uiState.value.let {
+                    it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
+                }
+                if (!stillSameIssue) return@onFailure
                 _uiState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
                     )
                 }
             }
@@ -1292,7 +1619,7 @@ class IssueDetailViewModel internal constructor(
                             issue = current.issue?.copy(locked = true, activeLockReason = reason),
                             isUpdatingLock = false,
                             isLockDialogOpen = false,
-                            snackbarMessage = "Locked conversation on #${current.issueNumber}",
+                            snackbar = plainSnackbar("Locked conversation on #${current.issueNumber}"),
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
@@ -1302,7 +1629,7 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
@@ -1326,7 +1653,7 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             issue = current.issue?.copy(locked = false, activeLockReason = null),
                             isUpdatingLock = false,
-                            snackbarMessage = "Unlocked conversation on #${current.issueNumber}",
+                            snackbar = plainSnackbar("Unlocked conversation on #${current.issueNumber}"),
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
@@ -1336,15 +1663,22 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
                         )
                     }
                 }
         }
     }
 
-    fun clearSnackbar() {
-        _uiState.update { it.copy(snackbarMessage = null, snackbarError = null) }
+    fun clearSnackbar(expectedId: Long? = null) {
+        _uiState.update { current ->
+            val nextSnackbar = if (expectedId == null || current.snackbar?.id == expectedId) {
+                null
+            } else {
+                current.snackbar
+            }
+            current.copy(snackbar = nextSnackbar, snackbarError = null)
+        }
     }
 
     companion object {

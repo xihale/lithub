@@ -111,6 +111,7 @@ data class RepoSummary(
     val readmeError: GitHubError? = null,
     val viewerCanPush: Boolean? = null,
     val viewerIsAdmin: Boolean? = null,
+    val viewerCanTriage: Boolean? = null,
     val isArchived: Boolean = false,
 ) {
     val fullName: String get() = "$owner/$name"
@@ -127,6 +128,7 @@ data class PrCheckRun(
     val appSlug: String? = null,
     val outputTitle: String? = null,
     val outputSummary: String? = null,
+    val workflowRunId: Long? = null,
 )
 
 @Serializable
@@ -377,6 +379,13 @@ data class CodeSearchMatch(
 )
 
 @Serializable
+enum class ActivityTargetKind {
+    PULL_REQUEST,
+    ISSUE,
+    REPOSITORY,
+}
+
+@Serializable
 data class ActivityEvent(
     val id: String,
     val actorLogin: String,
@@ -384,6 +393,7 @@ data class ActivityEvent(
     val repoFullName: String,
     val targetRef: String,
     val timestampRelative: String,
+    val targetKind: ActivityTargetKind = ActivityTargetKind.REPOSITORY,
 )
 
 @Serializable
@@ -435,6 +445,27 @@ data class UserSummary(
 )
 
 @Serializable
+sealed interface EventTarget {
+    @Serializable
+    data class PullRequest(val number: Int, val commentId: Long? = null) : EventTarget
+
+    @Serializable
+    data class Issue(val number: Int, val commentId: Long? = null) : EventTarget
+
+    @Serializable
+    data class Release(val releaseId: Long? = null, val tagName: String? = null) : EventTarget
+
+    @Serializable
+    data class Commit(val sha: String) : EventTarget
+
+    @Serializable
+    data class Discussion(val number: Int? = null) : EventTarget
+
+    @Serializable
+    data object Repository : EventTarget
+}
+
+@Serializable
 data class GitHubEventItem(
     val id: String,
     val type: String,
@@ -443,7 +474,69 @@ data class GitHubEventItem(
     val repoFullName: String,
     val summary: String,
     val createdAt: String = "",
+    val target: EventTarget = EventTarget.Repository,
 )
+
+fun GitHubEventItem.repoOwnerAndName(): Pair<String, String>? {
+    val slash = repoFullName.indexOf('/')
+    if (slash <= 0 || slash >= repoFullName.lastIndex) return null
+    val owner = repoFullName.substring(0, slash).trim()
+    val repo = repoFullName.substring(slash + 1).trim()
+    if (owner.isEmpty() || repo.isEmpty()) return null
+    return owner to repo
+}
+
+fun GitHubEventItem.dispatchTarget(
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
+) {
+    val (owner, repo) = repoOwnerAndName() ?: return
+    when (val resolvedTarget = target) {
+        is EventTarget.PullRequest -> {
+            if (onOpenPr != null && resolvedTarget.number > 0) {
+                onOpenPr("$owner/$repo", resolvedTarget.number, resolvedTarget.commentId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Issue -> {
+            if (onOpenIssue != null && resolvedTarget.number > 0) {
+                onOpenIssue(owner, repo, resolvedTarget.number, resolvedTarget.commentId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Release -> {
+            if (
+                onOpenRelease != null &&
+                (resolvedTarget.releaseId != null || !resolvedTarget.tagName.isNullOrBlank())
+            ) {
+                onOpenRelease(owner, repo, resolvedTarget.tagName, resolvedTarget.releaseId)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Commit -> {
+            if (onOpenCommit != null && resolvedTarget.sha.isNotBlank()) {
+                onOpenCommit(owner, repo, resolvedTarget.sha)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        is EventTarget.Discussion -> {
+            if (onOpenDiscussions != null) {
+                onOpenDiscussions(owner, repo)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+        EventTarget.Repository -> onOpenRepo(owner, repo)
+    }
+}
 
 @Serializable
 data class ContributionDay(val date: String, val count: Int, val level: Int)
@@ -498,6 +591,24 @@ data class CommitDetail(
     val deletions: Int = 0,
     val files: List<DiffFile> = emptyList(),
 )
+
+@Serializable
+data class RepoComparison(
+    val baseRef: String,
+    val headRef: String,
+    val status: String = "",
+    val aheadBy: Int = 0,
+    val behindBy: Int = 0,
+    val totalCommits: Int = 0,
+    val commits: List<CommitSummary> = emptyList(),
+    val files: List<DiffFile> = emptyList(),
+) {
+    val totalAdditions: Int
+        get() = files.sumOf { it.additions }
+
+    val totalDeletions: Int
+        get() = files.sumOf { it.deletions }
+}
 
 @Serializable
 data class ReleaseAsset(
@@ -791,6 +902,29 @@ data class SecurityAlertItem(
 data class SavedReply(val id: Long = 0L, val title: String, val body: String, val updatedAtMs: Long = 0L)
 
 @Serializable
+enum class ComposerTriggerKind {
+    MENTION,
+    REFERENCE,
+}
+
+@Serializable
+enum class ComposerSuggestionKind {
+    USER,
+    ISSUE,
+    PULL_REQUEST,
+}
+
+@Serializable
+data class ComposerSuggestion(
+    val kind: ComposerSuggestionKind,
+    val insertToken: String,
+    val primaryText: String,
+    val secondaryText: String = "",
+    val avatarUrl: String? = null,
+    val badgeText: String? = null,
+)
+
+@Serializable
 data class OfflinePendingAction(
     val id: Long = 0L,
     val accountLogin: String,
@@ -850,3 +984,11 @@ data class UpdateRepoSettingsRequest(
     val allowRebaseMerge: Boolean? = null,
     val deleteBranchOnMerge: Boolean? = null,
 )
+
+@Serializable
+data class RawRepoFile(
+    val path: String,
+    val sha: String,
+    val contentUtf8: String,
+)
+

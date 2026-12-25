@@ -2,6 +2,7 @@ package com.lithub.android.core.network
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -192,6 +193,7 @@ data class GitHubCompareCommitsDto(
     @SerialName("ahead_by") val aheadBy: Int = 0,
     @SerialName("behind_by") val behindBy: Int = 0,
     @SerialName("total_commits") val totalCommits: Int = 0,
+    val commits: List<GitHubCommitDto> = emptyList(),
     val files: List<GitHubPullRequestFileDto> = emptyList(),
 )
 
@@ -255,6 +257,8 @@ data class GitHubCheckRunDto(
     val conclusion: String? = null,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("details_url") val detailsUrl: String? = null,
+    @SerialName("html_url") val htmlUrl: String? = null,
     val app: GitHubCheckRunAppDto? = null,
     val output: GitHubCheckRunOutputDto? = null,
 )
@@ -299,15 +303,37 @@ data class GitHubSearchIssuesResponseDto(
 )
 
 @Serializable
-data class GitHubEventNumberRefDto(val number: Int? = null)
+data class GitHubEventNumberRefDto(
+    val number: Int? = null,
+    @SerialName("pull_request") val pullRequest: JsonElement? = null,
+)
+
+@Serializable
+data class GitHubEventCommentRefDto(val id: Long? = null)
+
+@Serializable
+data class GitHubEventReleaseRefDto(
+    val id: Long? = null,
+    @SerialName("tag_name") val tagName: String? = null,
+)
+
+@Serializable
+data class GitHubEventDiscussionRefDto(
+    val number: Int? = null,
+    val title: String? = null,
+)
 
 @Serializable
 data class GitHubEventPayloadDto(
     val action: String? = null,
     val ref: String? = null,
     @SerialName("ref_type") val refType: String? = null,
+    val head: String? = null,
     @SerialName("pull_request") val pullRequest: GitHubEventNumberRefDto? = null,
     val issue: GitHubEventNumberRefDto? = null,
+    val comment: GitHubEventCommentRefDto? = null,
+    val release: GitHubEventReleaseRefDto? = null,
+    val discussion: GitHubEventDiscussionRefDto? = null,
 )
 
 @Serializable
@@ -359,7 +385,13 @@ data class GitHubMergePullRequestResponseDto(
 )
 
 @Serializable
-data class GitHubCreateIssueRequestDto(val title: String, val body: String = "")
+data class GitHubCreateIssueRequestDto(
+    val title: String,
+    val body: String = "",
+    val labels: List<String>? = null,
+    val assignees: List<String>? = null,
+    val milestone: Int? = null,
+)
 
 @Serializable
 data class GitHubCreatedIssueDto(

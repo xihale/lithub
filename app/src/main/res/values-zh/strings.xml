@@ -38,6 +38,9 @@
     <string name="widget_tracked_config_repos_selected">已选 %d 个</string>
     <string name="widget_tracked_config_repos_loading">正在加载维护的仓库…</string>
     <string name="widget_tracked_config_repos_empty">未找到可维护的仓库</string>
+    <string name="widget_tracked_config_repos_error_title">无法加载维护的仓库</string>
+    <string name="widget_tracked_config_repos_error_subtitle">请检查网络连接后重试</string>
+    <string name="widget_tracked_config_repos_retry">重试</string>
     <string name="widget_tracked_config_save">保存小组件</string>
 
     <!-- Shared Widget Config Strings -->
@@ -48,6 +51,7 @@
     <string name="widget_config_preview_light">浅色</string>
     <string name="widget_config_preview_dark">深色</string>
     <string name="widget_tracked_config_preview_hint">4×2 · 点击桌面微件可直接刷新</string>
+    <string name="widget_tracked_config_preview_hint_prefilled">4×2 · 已从桌面微件中心预填</string>
     <string name="widget_spotlight_config_preview_hint">2×2 · 点击桌面微件可切换仓库</string>
     <string name="widget_spotlight_config_title">配置仓库星标小组件</string>
     <string name="widget_spotlight_config_auto">自动 / 默认</string>
@@ -134,6 +138,8 @@
     <string name="settings_widgets_hub_summary_active">共 5 款微件 · 已添加 %d 个</string>
     <string name="settings_widgets_refresh_all">全部刷新</string>
     <string name="settings_widgets_refreshed">已刷新全部桌面微件</string>
+    <string name="settings_widgets_refresh_partial">已刷新 %1$d 个微件，%2$d 个失败</string>
+    <string name="settings_widgets_refresh_failed">无法刷新桌面微件，请重试。</string>
     <string name="settings_widgets_preview_theme">预览主题</string>
     <string name="settings_widgets_overview_none">实时预览 LitHub 桌面微件，一键添加到主屏幕。</string>
     <string name="settings_widgets_overview_active">桌面已添加 %d 个微件</string>
@@ -270,6 +276,21 @@
     <string name="settings_background_sync_title">后台同步</string>
     <string name="settings_background_sync_desc">在后台定期刷新通知、PR 和主屏幕小组件</string>
     <string name="settings_sync_interval_title">同步间隔</string>
+    <string name="settings_section_working_hours">工作时段</string>
+    <string name="settings_working_hours_title">工作时段</string>
+    <string name="settings_working_hours_desc">仅在设定的活跃日期与时间段内发送收件箱推送提醒</string>
+    <string name="settings_working_hours_days_label">活跃日期</string>
+    <string name="settings_working_hours_days_empty">未选择活跃日期 — 推送提醒将保持静默</string>
+    <string name="settings_working_hours_start_title">开始时间</string>
+    <string name="settings_working_hours_end_title">结束时间</string>
+    <string name="settings_working_hours_pick_start">选择开始时间</string>
+    <string name="settings_working_hours_pick_end">选择结束时间</string>
+    <string name="settings_working_hours_deferred_digest_title">恢复时段汇总</string>
+    <string name="settings_working_hours_deferred_digest_desc">非工作时段未读的提醒将在下一个工作时段开始时合并推送</string>
+    <string name="settings_working_hours_security_bypass_title">始终推送安全警报</string>
+    <string name="settings_working_hours_security_bypass_desc">允许安全警报跳过工作时段限制；关闭时安全警报也会遵循工作时段</string>
+    <string name="settings_section_alert_reasons">提醒类别</string>
+    <string name="settings_alert_reasons_helper">选择会触发推送提醒的 GitHub 通知原因。关闭的类别仍会显示在收件箱中。</string>
     <string name="settings_section_manual_sync">手动同步与离线队列</string>
     <string name="settings_syncing">正在同步…</string>
     <string name="settings_sync_now">立即同步</string>
@@ -374,4 +395,68 @@
     <string name="settings_cat_connection_desc">加密 DNS、连接隐私、GitHub 服务器与诊断</string>
     <string name="settings_cat_about_lithub_title">关于 LitHub</string>
     <string name="settings_cat_about_lithub_desc">应用版本、GitHub 状态与诊断</string>
+
+    <!-- Settings Hub & DNS Refresh -->
+    <string name="settings_advanced_about_label">高级与关于</string>
+    <string name="settings_advanced_about_subtitle">连接加速、网络诊断与应用版本</string>
+    <string name="settings_version_formatted">版本 %1$s</string>
+    <string name="settings_dns_never_refreshed">从未刷新</string>
+    <string name="settings_dns_refreshing_subtitle">正在检测加密 DNS 并测试服务器速度…</string>
+    <string name="settings_dns_only_subtitle">%1$s · 仅使用加密 DNS（跳过测速）</string>
+    <string name="settings_dns_refresh_subtitle">%1$s · 刷新解析地址并优选最快的 GitHub 服务器</string>
+
+    <!-- Account Confirmation Dialogs -->
+    <string name="account_confirm_sign_out_title_with_handle">退出登录 %1$s？</string>
+    <string name="account_confirm_sign_out_title">确定退出登录？</string>
+    <string name="account_confirm_remove_title">移除 %1$s？</string>
+    <string name="account_confirm_remove_last_message">移除 %1$s 将完全退出 LitHub。你需要重新登录才能访问此账号。</string>
+    <string name="account_confirm_remove_active_message">移除 %1$s 将删除其已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_remove_inactive_message">移除 %1$s 将从此设备删除其已保存的凭据，你当前的登录会话将保持不变。</string>
+    <string name="account_confirm_sign_out_multi_with_handle_message">退出 %1$s 将删除其已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_sign_out_multi_message">退出登录将删除当前账号已保存的凭据，并切换到另一个已登录的账号。</string>
+    <string name="account_confirm_sign_out_single_with_handle_message">退出 %1$s 将完全退出 LitHub。你需要重新登录才能访问此账号。</string>
+    <string name="account_confirm_sign_out_single_message">退出登录将完全退出 LitHub。你需要重新登录才能继续使用。</string>
+    <string name="account_confirm_sign_out_action">退出登录</string>
+    <string name="account_confirm_remove_action">移除</string>
+
+    <!-- Saved Replies -->
+    <string name="saved_replies_title">快捷回复</string>
+    <string name="saved_replies_subtitle">仅保存在本设备</string>
+    <plurals name="saved_replies_count">
+        <item quantity="other">%1$d 条回复</item>
+    </plurals>
+    <string name="saved_replies_empty">还没有快捷回复。在下方创建常用片段，方便在 Issue 和 PR 中快速评论。</string>
+    <string name="saved_replies_delete_cd">删除 %1$s</string>
+    <string name="saved_replies_deleted_snackbar">已删除“%1$s”</string>
+    <string name="saved_replies_undo">撤销</string>
+    <string name="saved_replies_field_title">回复标题</string>
+    <string name="saved_replies_field_title_placeholder">例如：LGTM / 请求日志</string>
+    <string name="saved_replies_field_body">回复内容</string>
+    <string name="saved_replies_field_body_placeholder">Markdown 评论模板…</string>
+    <string name="saved_replies_add_action">添加快捷回复</string>
+
+    <!-- Sign In (Extended) -->
+    <string name="signin_with_github">使用 GitHub 登录</string>
+    <string name="signin_enterprise_title">GitHub 企业版服务器</string>
+    <string name="signin_server_host_label">服务器主机</string>
+    <string name="signin_server_host_placeholder">github.company.com</string>
+    <string name="signin_pat_label">个人访问令牌 (PAT)</string>
+    <string name="signin_pat_placeholder">ghp_… 或 github_pat_…</string>
+    <string name="signin_hide_token_cd">隐藏令牌</string>
+    <string name="signin_show_token_cd">显示令牌</string>
+    <string name="signin_enterprise_submit">登录企业版</string>
+    <string name="signin_more_options">更多方式</string>
+    <string name="signin_more_options_title">更多登录方式</string>
+    <string name="signin_with_browser">通过浏览器登录</string>
+    <string name="signin_copied">已复制</string>
+    <string name="signin_copy">复制</string>
+    <string name="signin_open_github">打开 GitHub</string>
+    <string name="signin_client_id_title">GitHub Client ID</string>
+    <string name="signin_client_id_desc">Client ID 用于标识自定义 GitHub OAuth 应用。可在 GitHub 的 Settings → Developer settings → OAuth Apps 中查看或创建。</string>
+    <string name="signin_client_id_label">Client ID</string>
+    <string name="signin_client_id_placeholder">Ov23li…</string>
+    <string name="signin_with_pat">使用个人访问令牌登录</string>
+    <string name="signin_save">保存</string>
+    <string name="signin_github_token_label">GitHub 令牌</string>
+    <string name="signin_action">登录</string>
 </resources>

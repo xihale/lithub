@@ -111,6 +111,7 @@ data class TodayUiState(
     val followingEvents: ImmutableList<FollowingEventDisplayItem> = persistentListOf(),
     val rawFollowingEventCount: Int = 0,
     val followingFeedPreferences: FollowingFeedPreferences = FollowingFeedPreferences(),
+    val followingEventsError: GitHubError? = null,
     val trackedFilter: TrackedFilter = TrackedFilter.ASSIGNED,
     val trackedKind: TrackedItemKind = TrackedItemKind.ALL,
     val trackedItems: ImmutableList<TrackedItemSummary> = persistentListOf(),
@@ -140,12 +141,14 @@ data class TodaySheetState(
     val issueTitleDraft: String = "",
     val issueBodyDraft: String = "",
     val isSubmittingIssue: Boolean = false,
+    val issueSubmitError: GitHubError? = null,
     val isCreateRepoSheetOpen: Boolean = false,
     val repoNameDraft: String = "",
     val repoDescriptionDraft: String = "",
     val repoIsPrivate: Boolean = false,
     val repoAutoInit: Boolean = true,
     val isCreatingRepo: Boolean = false,
+    val createRepoError: GitHubError? = null,
     val isFollowingFilterSheetOpen: Boolean = false,
     val isPinnedReposSheetOpen: Boolean = false,
     val isTrackedMaintainedReposSheetOpen: Boolean = false,
@@ -198,6 +201,7 @@ private data class ProcessedFollowingSlice(
 private data class FeedStatusSlice(
     val quickFeedbackMessage: String? = null,
     val quickFeedbackError: GitHubError? = null,
+    val followingEventsError: GitHubError? = null,
     val hasResolvedInitialFollowing: Boolean = false,
     val isRefreshing: Boolean = false,
     val error: GitHubError? = null,
@@ -280,6 +284,7 @@ internal fun resolveTrackedCacheTransition(
 private data class TodayFeedLocalState(
     val showAllPrs: Boolean = false,
     val followingEvents: List<GitHubEventItem> = emptyList(),
+    val followingEventsError: GitHubError? = null,
     val quickFeedbackMessage: String? = null,
     val quickFeedbackError: GitHubError? = null,
     val hasResolvedInitialFollowing: Boolean = false,
@@ -329,6 +334,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private val followingFeedPrefsState = MutableStateFlow(FollowingFeedPreferences())
     private var followingFeedJob: Job? = null
     private var loadMoreFollowingJob: Job? = null
+    private var followingEventsRetryJob: Job? = null
 
     private val openPullRequestsFlow: Flow<ImmutableList<PullRequestDetail>> =
         repository.observeActivePullRequests()
@@ -414,6 +420,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             FeedStatusSlice(
                 quickFeedbackMessage = local.quickFeedbackMessage,
                 quickFeedbackError = local.quickFeedbackError,
+                followingEventsError = local.followingEventsError,
                 hasResolvedInitialFollowing = local.hasResolvedInitialFollowing,
                 isRefreshing = local.isRefreshing,
                 error = local.error,
@@ -513,7 +520,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             activity.isNotEmpty() ||
             following.rawCount > 0 ||
             tracked.items.isNotEmpty()
-        val feedError = feedStatus.error
+        val feedError = feedStatus.error ?: if (!hasAnyContent) feedStatus.followingEventsError else null
         val isLoading = !hasAnyContent &&
             (feedStatus.isRefreshing || !feedStatus.hasResolvedInitialFollowing) &&
             feedError == null
@@ -547,6 +554,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             followingEvents = following.events,
             rawFollowingEventCount = following.rawCount,
             followingFeedPreferences = following.preferences,
+            followingEventsError = feedStatus.followingEventsError,
             trackedFilter = tracked.filter,
             trackedKind = tracked.kind,
             trackedItems = tracked.items,
@@ -562,7 +570,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             quickFeedbackError = feedStatus.quickFeedbackError,
             isLoading = isLoading,
             isRefreshing = feedStatus.isRefreshing,
-            error = feedStatus.error,
+            error = feedError,
             feedLoadState = feedLoadState,
         )
     }
@@ -863,23 +871,75 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private fun loadFollowingEventsDeferred() {
         scope.launch(ioDispatcher) {
             if (initialFollowingDelayMs > 0L) delay(initialFollowingDelayMs)
-            repository.getReceivedEvents()
+            val result = try {
+                repository.getReceivedEvents()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            result
                 .onSuccess { events ->
                     feedLocalState.update { current ->
-                        if (current.followingEvents == events && current.hasResolvedInitialFollowing) {
+                        if (
+                            current.followingEvents == events &&
+                            current.hasResolvedInitialFollowing &&
+                            current.followingEventsError == null
+                        ) {
                             current
                         } else {
                             current.copy(
                                 followingEvents = events,
+                                followingEventsError = null,
                                 hasResolvedInitialFollowing = true,
                             )
                         }
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update { current ->
-                        if (current.hasResolvedInitialFollowing) current
-                        else current.copy(hasResolvedInitialFollowing = true)
+                        current.copy(
+                            followingEventsError = classified,
+                            hasResolvedInitialFollowing = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun retryFollowingEvents() {
+        followingEventsRetryJob?.cancel()
+        followingEventsRetryJob = scope.launch(ioDispatcher) {
+            feedLocalState.update { it.copy(followingEventsError = null) }
+            val result = try {
+                repository.withForceRefresh {
+                    repository.getReceivedEvents()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            result
+                .onSuccess { events ->
+                    feedLocalState.update {
+                        it.copy(
+                            followingEvents = events,
+                            followingEventsError = null,
+                            hasResolvedInitialFollowing = true,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    val classified = GitHubErrorFormatter.classify(error)
+                    feedLocalState.update {
+                        it.copy(
+                            followingEventsError = classified,
+                            hasResolvedInitialFollowing = true,
+                        )
                     }
                 }
         }
@@ -888,7 +948,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
     fun refresh() {
         if (feedLocalState.value.isRefreshing) return
         scope.launch {
-            feedLocalState.update { it.copy(isRefreshing = true, error = null) }
+            feedLocalState.update { it.copy(isRefreshing = true, error = null, followingEventsError = null) }
             loadTrackedItems(
                 filter = currentTrackedFilter,
                 kind = currentTrackedKind,
@@ -915,9 +975,21 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     } catch (t: Throwable) {
                         Result.failure(t)
                     }
-                    eventsResult.onSuccess { events ->
-                        feedLocalState.update { it.copy(followingEvents = events) }
-                    }
+                    eventsResult
+                        .onSuccess { events ->
+                            feedLocalState.update {
+                                it.copy(
+                                    followingEvents = events,
+                                    followingEventsError = null,
+                                )
+                            }
+                        }
+                        .onFailure { error ->
+                            val classified = GitHubErrorFormatter.classify(error)
+                            feedLocalState.update {
+                                it.copy(followingEventsError = classified)
+                            }
+                        }
                 }
                 refreshDeferred.await()
             }
@@ -938,7 +1010,6 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
                             error = classified,
-                            quickFeedbackError = classified,
                         )
                     }
                 }
@@ -976,24 +1047,25 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 isQuickActionSheetOpen = false,
                 isNewIssueSheetOpen = true,
                 selectedIssueRepoFullName = resolved,
+                issueSubmitError = null,
             )
         }
     }
 
     fun dismissNewIssueSheet() {
-        _sheetState.update { it.copy(isNewIssueSheetOpen = false) }
+        _sheetState.update { it.copy(isNewIssueSheetOpen = false, issueSubmitError = null) }
     }
 
     fun selectIssueRepo(fullName: String) {
-        _sheetState.update { it.copy(selectedIssueRepoFullName = fullName) }
+        _sheetState.update { it.copy(selectedIssueRepoFullName = fullName, issueSubmitError = null) }
     }
 
     fun updateIssueTitle(title: String) {
-        _sheetState.update { it.copy(issueTitleDraft = title) }
+        _sheetState.update { it.copy(issueTitleDraft = title, issueSubmitError = null) }
     }
 
     fun updateIssueBody(body: String) {
-        _sheetState.update { it.copy(issueBodyDraft = body) }
+        _sheetState.update { it.copy(issueBodyDraft = body, issueSubmitError = null) }
     }
 
     fun submitNewIssue() {
@@ -1010,7 +1082,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
         if (parts.size != 2) return
 
         scope.launch {
-            _sheetState.update { it.copy(isSubmittingIssue = true) }
+            _sheetState.update { it.copy(isSubmittingIssue = true, issueSubmitError = null) }
             repository.createIssue(
                 owner = parts[0],
                 repo = parts[1],
@@ -1023,6 +1095,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                         isNewIssueSheetOpen = false,
                         issueTitleDraft = "",
                         issueBodyDraft = "",
+                        issueSubmitError = null,
                     )
                 }
                 feedLocalState.update {
@@ -1031,10 +1104,11 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }.onFailure { error ->
-                _sheetState.update { it.copy(isSubmittingIssue = false) }
-                feedLocalState.update {
+                if (error is CancellationException) throw error
+                _sheetState.update {
                     it.copy(
-                        quickFeedbackError = GitHubErrorFormatter.classify(error),
+                        isSubmittingIssue = false,
+                        issueSubmitError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -1046,28 +1120,29 @@ class TodayViewModel @VisibleForTesting internal constructor(
             it.copy(
                 isQuickActionSheetOpen = false,
                 isCreateRepoSheetOpen = true,
+                createRepoError = null,
             )
         }
     }
 
     fun dismissCreateRepoSheet() {
-        _sheetState.update { it.copy(isCreateRepoSheetOpen = false) }
+        _sheetState.update { it.copy(isCreateRepoSheetOpen = false, createRepoError = null) }
     }
 
     fun updateRepoNameDraft(name: String) {
-        _sheetState.update { it.copy(repoNameDraft = name) }
+        _sheetState.update { it.copy(repoNameDraft = name, createRepoError = null) }
     }
 
     fun updateRepoDescriptionDraft(description: String) {
-        _sheetState.update { it.copy(repoDescriptionDraft = description) }
+        _sheetState.update { it.copy(repoDescriptionDraft = description, createRepoError = null) }
     }
 
     fun updateRepoIsPrivate(isPrivate: Boolean) {
-        _sheetState.update { it.copy(repoIsPrivate = isPrivate) }
+        _sheetState.update { it.copy(repoIsPrivate = isPrivate, createRepoError = null) }
     }
 
     fun updateRepoAutoInit(autoInit: Boolean) {
-        _sheetState.update { it.copy(repoAutoInit = autoInit) }
+        _sheetState.update { it.copy(repoAutoInit = autoInit, createRepoError = null) }
     }
 
     fun submitCreateRepo(onCreated: (owner: String, name: String) -> Unit = { _, _ -> }) {
@@ -1076,7 +1151,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
         if (name.isEmpty() || state.isCreatingRepo) return
 
         scope.launch {
-            _sheetState.update { it.copy(isCreatingRepo = true) }
+            _sheetState.update { it.copy(isCreatingRepo = true, createRepoError = null) }
             repository.createRepository(
                 CreateRepoRequest(
                     name = name,
@@ -1093,6 +1168,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                         repoDescriptionDraft = "",
                         repoIsPrivate = false,
                         repoAutoInit = true,
+                        createRepoError = null,
                     )
                 }
                 feedLocalState.update {
@@ -1104,10 +1180,11 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     onCreated(created.owner, created.name)
                 }
             }.onFailure { error ->
-                _sheetState.update { it.copy(isCreatingRepo = false) }
-                feedLocalState.update {
+                if (error is CancellationException) throw error
+                _sheetState.update {
                     it.copy(
-                        quickFeedbackError = GitHubErrorFormatter.classify(error),
+                        isCreatingRepo = false,
+                        createRepoError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -1401,8 +1478,11 @@ class TodayViewModel @VisibleForTesting internal constructor(
                         )
                     }
                     feedLocalState.update { current ->
-                        if (current.followingEvents == paged.items) current
-                        else current.copy(followingEvents = paged.items)
+                        if (current.followingEvents == paged.items && current.followingEventsError == null) {
+                            current
+                        } else {
+                            current.copy(followingEvents = paged.items, followingEventsError = null)
+                        }
                     }
                 },
                 onFailure = { error ->
@@ -1412,8 +1492,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
                         state.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = if (state.events.isEmpty()) classified else null,
-                            loadMoreError = if (state.events.isNotEmpty()) classified else null,
+                            error = classified,
+                            loadMoreError = null,
                         )
                     }
                 },

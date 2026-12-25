@@ -2,7 +2,9 @@ package com.lithub.android.core.database
 
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -343,6 +345,8 @@ data class FastSessionSnapshot(val hasStoredCredentials: Boolean, val cachedUser
 data class RootThemeSnapshot(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val codeFontSizeSp: Int = DEFAULT_CODE_FONT_SIZE_SP,
+    val codeWordWrapDefault: Boolean = false,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,
     val hideStatusBar: Boolean = false,
@@ -354,7 +358,15 @@ data class RootThemeSnapshot(
     val defaultStartTab: String = "TODAY",
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val onboardingCompleted: Boolean = false,
-)
+) {
+    companion object {
+        const val MIN_CODE_FONT_SIZE_SP = 11
+        const val MAX_CODE_FONT_SIZE_SP = 18
+        const val DEFAULT_CODE_FONT_SIZE_SP = 13
+
+        fun clampCodeFontSizeSp(sizeSp: Int): Int = sizeSp.coerceIn(MIN_CODE_FONT_SIZE_SP, MAX_CODE_FONT_SIZE_SP)
+    }
+}
 
 data class ProfilePrefsSnapshot(
     val rootTheme: RootThemeSnapshot = RootThemeSnapshot(),
@@ -372,6 +384,8 @@ data class ProfilePrefsSnapshot(
     val dnsAutoRefreshEnabled: Boolean = true,
     val dnsAutoRefreshIntervalMinutes: Int =
         com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+    val workingHours: WorkingHoursConfig = WorkingHoursConfig.Default,
+    val alertReasons: Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
 )
 
 sealed interface TokenReadResult {
@@ -501,6 +515,8 @@ interface UserPreferencesStore : AuthSessionStore {
         get() = kotlinx.coroutines.flow.flowOf(false)
     val inboxNotificationPromptDismissed: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
+    val inboxLastSelectedFilter: Flow<String?>
+        get() = kotlinx.coroutines.flow.flowOf(null)
 
     suspend fun setThemeMode(mode: ThemeMode)
 
@@ -560,6 +576,10 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun getInboxNotificationPromptDismissed(): Boolean = false
 
     suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
+
+    suspend fun getInboxLastSelectedFilter(): String? = null
+
+    suspend fun setInboxLastSelectedFilter(selection: String?) {}
 
     suspend fun getWidgetRepo(widgetId: Int): String? = null
 
@@ -715,6 +735,19 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun clearWidgetTrackedConfig(appWidgetId: Int) {}
 
+    suspend fun savePendingTrackedWidgetPreset(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        createdAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+
+    suspend fun consumePendingTrackedWidgetPreset(
+        ttlMs: Long = PendingTrackedWidgetPreset.DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PendingTrackedWidgetPreset? = null
+
+    suspend fun clearPendingTrackedWidgetPreset() {}
+
     fun observeZenModeConfig(): Flow<ZenModeConfig> = kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
 
     suspend fun setZenModeConfig(config: ZenModeConfig) {}
@@ -728,6 +761,20 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setZenImmersiveReading(enabled: Boolean) {}
 
     suspend fun setZenFocusFiltering(enabled: Boolean) {}
+
+    fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> =
+        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.Default)
+
+    suspend fun getWorkingHoursConfig(): WorkingHoursConfig = WorkingHoursConfig.Default
+
+    suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {}
+
+    fun observeAlertReasons(): Flow<Set<NotificationReason>> =
+        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.DEFAULT_ALERT_REASONS)
+
+    suspend fun getAlertReasons(): Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS
+
+    suspend fun setAlertReasons(reasons: Set<NotificationReason>) {}
 }
 
 data class MaintainedReposCacheEntry(
@@ -771,6 +818,19 @@ data class WidgetTrackedCacheEntry(
 
     companion object {
         const val DEFAULT_TTL_MS = 15L * 60_000L
+    }
+}
+
+data class PendingTrackedWidgetPreset(
+    val filter: com.lithub.android.core.model.TrackedFilter,
+    val kind: com.lithub.android.core.model.TrackedItemKind,
+    val createdAtEpochMs: Long,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        createdAtEpochMs > 0L && (nowMs - createdAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 2L * 60_000L
     }
 }
 

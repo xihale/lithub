@@ -8,11 +8,13 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.NotificationBatchResult
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
+import com.lithub.android.core.model.SavedInboxFilter
 import com.lithub.android.core.model.isHighSignalFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -77,6 +79,12 @@ enum class InboxFilter(val label: String) {
     ASSIGNED("Assigned"),
     SAVED("Saved"),
     DONE("Done"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): InboxFilter =
+            entries.firstOrNull { it.name.equals(key?.trim(), ignoreCase = true) } ?: ALL
+    }
 }
 
 enum class PendingInboxActionType {
@@ -103,6 +111,8 @@ data class InboxUiState(
     val selectedRepo: String? = null,
     val selectedReason: NotificationReason? = null,
     val searchQuery: String = "",
+    val savedFilters: ImmutableList<SavedInboxFilter> = persistentListOf(),
+    val activePresetId: Long? = null,
     val availableRepos: ImmutableList<String> = persistentListOf(),
     val newNotifications: ImmutableList<NotificationItem> = persistentListOf(),
     val earlierNotifications: ImmutableList<NotificationItem> = persistentListOf(),
@@ -148,6 +158,9 @@ data class InboxUiState(
 
     val hasActiveFilters: Boolean
         get() = selectedFilter != InboxFilter.ALL || hasSecondaryFilters || hasSearchQuery
+
+    val activePreset: SavedInboxFilter?
+        get() = activePresetId?.let { id -> savedFilters.firstOrNull { it.id == id } }
 }
 
 private data class InboxFilterState(
@@ -155,6 +168,15 @@ private data class InboxFilterState(
     val selectedRepo: String? = null,
     val selectedReason: NotificationReason? = null,
     val searchQuery: String = "",
+    val activePresetId: Long? = null,
+)
+
+private fun SavedInboxFilter.toInboxFilterState(): InboxFilterState = InboxFilterState(
+    filter = InboxFilter.fromStorageKey(baseFilterKey),
+    selectedRepo = repoFullName?.takeIf(String::isNotBlank),
+    selectedReason = reason,
+    searchQuery = searchQuery,
+    activePresetId = id,
 )
 
 private data class InboxPaginationState(
@@ -226,20 +248,83 @@ internal constructor(
     private val offlineActionsFlow =
         runCatching { repository.observePendingActions() }.getOrElse { flowOf(emptyList()) }
 
+    @Volatile
+    private var latestSavedFilters: List<SavedInboxFilter> = emptyList()
+    private var hasRestoredInitialSelection: Boolean = false
+    private var hasUserModifiedFilter: Boolean = false
+    private var pendingCreatedPresetId: Long? = null
+
+    init {
+        scope.launch {
+            combine(
+                repository.observeSavedInboxFilters(),
+                repository.observeLastSelectedInboxFilter(),
+            ) { savedFilters, persistedSelection ->
+                savedFilters to persistedSelection
+            }.collect { (savedFilters, persistedSelection) ->
+                latestSavedFilters = savedFilters
+                if (pendingCreatedPresetId != null && savedFilters.any { it.id == pendingCreatedPresetId }) {
+                    pendingCreatedPresetId = null
+                }
+                val current = filterState.value
+                if (!hasRestoredInitialSelection && !hasUserModifiedFilter) {
+                    hasRestoredInitialSelection = true
+                    when (persistedSelection) {
+                        is InboxFilterSelection.BuiltIn -> {
+                            val resolved = InboxFilter.fromStorageKey(persistedSelection.filterKey)
+                            filterState.value = InboxFilterState(filter = resolved)
+                        }
+                        is InboxFilterSelection.Preset -> {
+                            val matched = savedFilters.firstOrNull { it.id == persistedSelection.presetId }
+                            if (matched != null) {
+                                filterState.value = matched.toInboxFilterState()
+                            } else {
+                                filterState.value = InboxFilterState()
+                                persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+                            }
+                        }
+                        null -> Unit
+                    }
+                } else if (current.activePresetId != null) {
+                    val matched = savedFilters.firstOrNull { it.id == current.activePresetId }
+                    if (matched == null) {
+                        if (current.activePresetId != pendingCreatedPresetId) {
+                            filterState.value = InboxFilterState()
+                            persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+                        }
+                    } else {
+                        val synced = matched.toInboxFilterState()
+                        if (synced != current) {
+                            filterState.value = synced
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     val uiState: StateFlow<InboxUiState> =
         combine(
             combine(
                 repository.observeNotifications(),
                 repository.observeInboxNotificationPromptDismissed(),
                 offlineActionsFlow,
-            ) { items, promptDismissed, offlineActions ->
-                Triple(items, promptDismissed, offlineActions)
+                repository.observeSavedInboxFilters(),
+            ) { items, promptDismissed, offlineActions, savedFilters ->
+                listOf(items, promptDismissed, offlineActions, savedFilters)
             },
             filterState,
             pendingState,
             selectionState,
             combine(statusState, paginationState, ::Pair),
-        ) { (allItems, promptDismissed, offlineActions), filters, pending, selection, (status, pagination) ->
+        ) { baseData, filters, pending, selection, (status, pagination) ->
+            @Suppress("UNCHECKED_CAST")
+            val allItems = baseData[0] as List<NotificationItem>
+            val promptDismissed = baseData[1] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            val offlineActions = baseData[2] as List<OfflinePendingAction>
+            @Suppress("UNCHECKED_CAST")
+            val savedFilters = baseData[3] as List<SavedInboxFilter>
             latestItemsById = allItems.associateBy { it.id }
 
             val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
@@ -307,7 +392,7 @@ internal constructor(
                             message = statusErrorMessage.orEmpty(),
                             error = statusError,
                         )
-                    visibleAll.isEmpty() -> LoadState.Empty
+                    filtered.isEmpty() -> LoadState.Empty
                     statusError != null ->
                         LoadState.StaleContent(
                             data = Unit,
@@ -327,6 +412,8 @@ internal constructor(
                 selectedRepo = filters.selectedRepo,
                 selectedReason = filters.selectedReason,
                 searchQuery = filters.searchQuery,
+                savedFilters = savedFilters.toImmutableList(),
+                activePresetId = filters.activePresetId?.takeIf { id -> savedFilters.any { it.id == id } },
                 availableRepos = availableRepos.toImmutableList(),
                 newNotifications = newItems.toImmutableList(),
                 earlierNotifications = earlierItems.toImmutableList(),
@@ -382,7 +469,7 @@ internal constructor(
                         it.copy(
                             isRefreshing = false,
                             error = classified,
-                            snackbarError = classified,
+                            snackbarError = null,
                             snackbarMessage = null,
                         )
                     }
@@ -433,34 +520,223 @@ internal constructor(
     }
 
     fun updateSearchQuery(query: String) {
-        filterState.update { it.copy(searchQuery = query) }
+        hasUserModifiedFilter = true
+        val wasPreset = filterState.value.activePresetId != null
+        filterState.update { it.copy(searchQuery = query, activePresetId = null) }
+        if (wasPreset) {
+            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+        }
     }
 
     fun clearSearchQuery() {
-        filterState.update { it.copy(searchQuery = "") }
+        hasUserModifiedFilter = true
+        val wasPreset = filterState.value.activePresetId != null
+        filterState.update { it.copy(searchQuery = "", activePresetId = null) }
+        if (wasPreset) {
+            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+        }
     }
 
     fun selectFilter(filter: InboxFilter) {
-        if (filterState.value.filter != filter) {
+        hasUserModifiedFilter = true
+        val current = filterState.value
+        if (current.filter != filter || current.activePresetId != null) {
             commitPendingBatch()
         }
-        filterState.update { it.copy(filter = filter) }
+        if (current.activePresetId != null) {
+            filterState.value = InboxFilterState(filter = filter)
+        } else {
+            filterState.update { it.copy(filter = filter, activePresetId = null) }
+        }
+        persistSelection(InboxFilterSelection.BuiltIn(filter.name))
+    }
+
+    fun selectSavedFilter(preset: SavedInboxFilter) {
+        hasUserModifiedFilter = true
+        val next = preset.toInboxFilterState()
+        if (filterState.value != next) {
+            commitPendingBatch()
+        }
+        filterState.value = next
+        persistSelection(InboxFilterSelection.Preset(preset.id))
     }
 
     fun selectRepoFilter(repoFullName: String?) {
-        filterState.update { it.copy(selectedRepo = repoFullName?.takeIf(String::isNotBlank)) }
+        hasUserModifiedFilter = true
+        val wasPreset = filterState.value.activePresetId != null
+        filterState.update { it.copy(selectedRepo = repoFullName?.takeIf(String::isNotBlank), activePresetId = null) }
+        if (wasPreset) {
+            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+        }
     }
 
     fun selectReasonFilter(reason: NotificationReason?) {
-        filterState.update { it.copy(selectedReason = reason) }
+        hasUserModifiedFilter = true
+        val wasPreset = filterState.value.activePresetId != null
+        filterState.update { it.copy(selectedReason = reason, activePresetId = null) }
+        if (wasPreset) {
+            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+        }
     }
 
     fun clearSecondaryFilters() {
-        filterState.update { it.copy(selectedRepo = null, selectedReason = null) }
+        hasUserModifiedFilter = true
+        val wasPreset = filterState.value.activePresetId != null
+        filterState.update { it.copy(selectedRepo = null, selectedReason = null, activePresetId = null) }
+        if (wasPreset) {
+            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+        }
     }
 
     fun clearAllFilters() {
+        hasUserModifiedFilter = true
         filterState.value = InboxFilterState()
+        persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+    }
+
+    fun saveCurrentFilterAsPreset(name: String) {
+        val current = filterState.value
+        savePreset(
+            name = name,
+            baseFilter = current.filter,
+            repoFullName = current.selectedRepo,
+            reason = current.selectedReason,
+            searchQuery = current.searchQuery,
+            id = 0L,
+        )
+    }
+
+    fun savePreset(
+        name: String,
+        baseFilter: InboxFilter,
+        repoFullName: String?,
+        reason: NotificationReason?,
+        searchQuery: String,
+        id: Long = 0L,
+    ) {
+        val cleanName = SavedInboxFilter.normalizeName(name)
+        if (cleanName.isEmpty()) {
+            emitTransientSnackbar("Enter a filter name")
+            return
+        }
+        if (cleanName.length > SavedInboxFilter.MAX_NAME_LENGTH) {
+            emitTransientSnackbar("Filter name must be ${SavedInboxFilter.MAX_NAME_LENGTH} characters or fewer")
+            return
+        }
+        val cleanRepo = SavedInboxFilter.normalizeRepoFullName(repoFullName)
+        val cleanQuery = SavedInboxFilter.normalizeSearchQuery(searchQuery)
+        if (!SavedInboxFilter.hasActiveCriteria(baseFilter.name, cleanRepo, reason, cleanQuery)) {
+            emitTransientSnackbar("Select at least one filter criterion before saving")
+            return
+        }
+        hasUserModifiedFilter = true
+        scope.launch {
+            repository
+                .saveInboxFilter(
+                    name = cleanName,
+                    baseFilterKey = baseFilter.name,
+                    repoFullName = cleanRepo,
+                    reason = reason,
+                    searchQuery = cleanQuery,
+                    id = id,
+                )
+                .onSuccess { saved ->
+                    if (id <= 0L) {
+                        pendingCreatedPresetId = saved.id
+                        filterState.value = saved.toInboxFilterState()
+                        persistSelection(InboxFilterSelection.Preset(saved.id))
+                        emitTransientSnackbar("Saved filter \"${saved.name}\"")
+                    } else {
+                        if (filterState.value.activePresetId == saved.id) {
+                            filterState.value = saved.toInboxFilterState()
+                        }
+                        emitTransientSnackbar("Updated filter \"${saved.name}\"")
+                    }
+                }
+                .onFailure { error ->
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                }
+        }
+    }
+
+    fun reorderSavedFilters(orderedIds: List<Long>) {
+        if (orderedIds.size < 2) return
+        scope.launch {
+            repository
+                .reorderSavedInboxFilters(orderedIds)
+                .onFailure { error ->
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                }
+        }
+    }
+
+    fun moveSavedFilter(presetId: Long, moveUp: Boolean) {
+        val currentIds = latestSavedFilters.map { it.id }.toMutableList()
+        val index = currentIds.indexOf(presetId)
+        if (index == -1) return
+        val targetIndex = if (moveUp) index - 1 else index + 1
+        if (targetIndex !in currentIds.indices) return
+        val moved = currentIds.removeAt(index)
+        currentIds.add(targetIndex, moved)
+        reorderSavedFilters(currentIds)
+    }
+
+    fun deleteSavedFilter(presetId: Long) {
+        hasUserModifiedFilter = true
+        val wasActive = filterState.value.activePresetId == presetId
+        scope.launch {
+            repository
+                .deleteSavedInboxFilter(presetId)
+                .onSuccess {
+                    if (wasActive) {
+                        filterState.value = InboxFilterState()
+                        persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+                    }
+                    emitTransientSnackbar("Deleted saved filter")
+                }
+                .onFailure { error ->
+                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                }
+        }
+    }
+
+    fun suggestPresetName(): String {
+        val current = filterState.value
+        val parts = buildList {
+            current.selectedRepo?.substringAfter('/')?.takeIf(String::isNotBlank)?.let(::add)
+            if (current.filter != InboxFilter.ALL) {
+                add(current.filter.label)
+            }
+            current.selectedReason?.let { reason ->
+                add(
+                    when (reason) {
+                        NotificationReason.REVIEW_REQUESTED -> "Reviews"
+                        NotificationReason.APPROVAL_REQUESTED -> "Approvals"
+                        NotificationReason.MENTION -> "Mentions"
+                        NotificationReason.TEAM_MENTION -> "Team"
+                        NotificationReason.ASSIGN -> "Assigned"
+                        NotificationReason.COMMENT -> "Comments"
+                        NotificationReason.CI_ACTIVITY -> "CI"
+                        NotificationReason.STATE_CHANGE -> "Updates"
+                        NotificationReason.SECURITY_ALERT -> "Security"
+                        NotificationReason.AUTHOR -> "Author"
+                        NotificationReason.SUBSCRIBED -> "Subscribed"
+                        NotificationReason.MANUAL -> "Manual"
+                        NotificationReason.INVITATION -> "Invites"
+                        NotificationReason.OTHER -> "Other"
+                    },
+                )
+            }
+            current.searchQuery.trim().takeIf(String::isNotEmpty)?.let(::add)
+        }
+        val joined = parts.distinct().joinToString(" · ")
+        return joined.take(SavedInboxFilter.MAX_NAME_LENGTH).trim()
+    }
+
+    private fun persistSelection(selection: InboxFilterSelection?) {
+        scope.launch {
+            repository.setLastSelectedInboxFilter(selection)
+        }
     }
 
     fun markRead(notificationId: String) {

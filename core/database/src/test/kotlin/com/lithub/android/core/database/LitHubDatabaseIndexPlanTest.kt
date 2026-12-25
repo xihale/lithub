@@ -47,9 +47,9 @@ class LitHubDatabaseIndexPlanTest {
         try {
             createV8DatabaseFile(dbFile)
 
-            // Open with Room using MIGRATION_8_9 and NO destructive fallback so schema mismatches fail fast.
+            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback so schema mismatches fail fast.
             val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(LitHubDatabase.MIGRATION_8_9)
+                .addMigrations(LitHubDatabase.MIGRATION_8_9, LitHubDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -91,8 +91,75 @@ class LitHubDatabaseIndexPlanTest {
                 assertEquals(1, savedReplies.size)
                 assertEquals("LGTM", savedReplies.first().title)
 
+                // Verify activity_events rows migrated from v8 default targetKind to REPOSITORY.
+                val activityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
+                assertEquals(1, activityEvents.size)
+                assertEquals("evt-1", activityEvents.first().id)
+                assertEquals("#42", activityEvents.first().targetRef)
+                assertEquals("REPOSITORY", activityEvents.first().targetKind)
+
                 // Verify EXPLAIN QUERY PLAN on the upgraded v8->v9 database uses all new/rebuilt indexes.
                 assertIndexedQueryPlans(migratedDb.openHelper.readableDatabase)
+            } finally {
+                migratedDb.close()
+            }
+        } finally {
+            dbFile.delete()
+            File("${dbFile.path}-wal").delete()
+            File("${dbFile.path}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `MIGRATION_9_10 preserves following_events rows with null targetJson and supports writing targetJson`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_9_10_test_${UUID.randomUUID()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        try {
+            // Seed a v8 database, migrate it to v9 using MIGRATION_8_9, and insert legacy following_events rows.
+            createV8DatabaseFile(dbFile)
+            val sqlite = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                sqlite.execSQL(
+                    """
+                    INSERT INTO `following_events` (
+                        `id`, `type`, `actorLogin`, `actorAvatarUrl`, `repoFullName`,
+                        `summary`, `createdAt`, `orderIndex`
+                    ) VALUES (
+                        'legacy-evt-1', 'PullRequestEvent', 'octocat', 'https://avatars.example/o.png',
+                        'octocat/hello-world', 'opened pull request #42 in octocat/hello-world', '2h', 0
+                    )
+                    """.trimIndent(),
+                )
+            } finally {
+                sqlite.close()
+            }
+
+            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback.
+            val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
+                .addMigrations(LitHubDatabase.MIGRATION_8_9, LitHubDatabase.MIGRATION_9_10)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val legacyRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
+                assertEquals(1, legacyRows.size)
+                assertEquals("legacy-evt-1", legacyRows.first().id)
+                assertEquals("octocat/hello-world", legacyRows.first().repoFullName)
+                assertEquals(null, legacyRows.first().targetJson)
+
+                val updatedRow = legacyRows.first().copy(
+                    id = "typed-evt-2",
+                    orderIndex = 1,
+                    targetJson = """{"type":"com.lithub.android.core.model.EventTarget.PullRequest","number":42}""",
+                )
+                migratedDb.homeCacheDao().upsertFollowingEvents(listOf(updatedRow))
+
+                val allRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
+                assertEquals(2, allRows.size)
+                assertEquals(null, allRows[0].targetJson)
+                assertEquals(updatedRow.targetJson, allRows[1].targetJson)
             } finally {
                 migratedDb.close()
             }
@@ -486,6 +553,13 @@ class LitHubDatabaseIndexPlanTest {
             db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('room', 'repos', 1000)")
             db.execSQL("INSERT INTO `search_history` (`query`, `scope`, `updatedAtMs`) VALUES ('kotlin', 'repos', 2000)")
             db.execSQL("INSERT INTO `saved_replies` (`title`, `body`, `updatedAtMs`) VALUES ('LGTM', 'Looks good!', 3000)")
+            db.execSQL(
+                """
+                INSERT INTO `activity_events` VALUES (
+                    'evt-1', 'octocat', 'commented on', 'OctoCat/Hello-World', '#42', '5m ago', 0
+                )
+                """.trimIndent(),
+            )
             db.execSQL(
                 """
                 INSERT INTO `download_tasks` VALUES (

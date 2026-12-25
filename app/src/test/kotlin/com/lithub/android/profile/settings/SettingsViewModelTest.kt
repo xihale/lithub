@@ -8,7 +8,9 @@ import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflinePendingAction
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.profile.AccountPreferencesSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.time.DayOfWeek
 
 class SettingsViewModelTest {
 
@@ -132,13 +135,14 @@ class SettingsViewModelTest {
         authRepository: AuthRepository,
         repository: LitHubRepository,
         accountPrefs: AccountPreferencesSource,
+        profilePrefsSnapshotFlow: Flow<ProfilePrefsSnapshot> = MutableStateFlow(ProfilePrefsSnapshot()),
     ): SettingsViewModel = SettingsViewModel(
         appContext = null,
         repository = repository,
         authRepository = authRepository,
         userPreferences = null,
         accountPrefs = accountPrefs,
-        profilePrefsSnapshotFlow = MutableStateFlow(ProfilePrefsSnapshot()),
+        profilePrefsSnapshotFlow = profilePrefsSnapshotFlow,
         liveUpdateManager = null,
         syncScheduler = null,
         dnsOptimizationScheduler = null,

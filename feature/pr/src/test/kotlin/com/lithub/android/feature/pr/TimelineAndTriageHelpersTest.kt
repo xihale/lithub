@@ -259,7 +259,15 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
-    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
+    override suspend fun createIssue(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String,
+        labels: List<String>,
+        assignees: List<String>,
+        milestone: Int?,
+    ): Result<CreatedIssue> = TODO()
     override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
     override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)

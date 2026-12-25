@@ -140,20 +140,16 @@ class LitHubDatabaseProjectionBenchmarkTest {
             FROM repos ORDER BY isPinned DESC, starsCount DESC
             """.trimIndent(),
         )
-        val fullPrBytes = measureCursorPayloadBytes(
-            db,
-            "SELECT * FROM active_pull_requests ORDER BY orderIndex ASC",
-        )
-        val projectedPrBytes = measureCursorPayloadBytes(
-            db,
-            """
+        val fullPrSql = "SELECT * FROM active_pull_requests ORDER BY orderIndex ASC"
+        val projectedPrSql = """
             SELECT id, repoFullName, number, title, authorLogin, authorAvatarUrl,
                    state, sourceBranch, targetBranch, createdAtRelative, additions,
                    deletions, changedFilesCount, checksPassed, checksTotal,
                    checksStatus, labelsJoined, isDraft, orderIndex
             FROM active_pull_requests ORDER BY orderIndex ASC
-            """.trimIndent(),
-        )
+        """.trimIndent()
+        val fullPrBytes = measureCursorPayloadBytes(db, fullPrSql)
+        val projectedPrBytes = measureCursorPayloadBytes(db, projectedPrSql)
 
         assertTrue(
             "Expected projected repos cursor bytes ($projectedRepoBytes) << full SELECT * ($fullRepoBytes)",
@@ -164,12 +160,14 @@ class LitHubDatabaseProjectionBenchmarkTest {
             projectedPrBytes * 10 < fullPrBytes,
         )
 
-        // Warmup before timing Room Flow deserialization.
+        // Warmup before timing Room Flow and SQLite cursor deserialization.
         repeat(5) {
             repoDao.observeAll().first()
             repoDao.observeAllSummaries().first()
             homeCacheDao.getActivePrsOnce()
             homeCacheDao.observeActivePrSummaries().first()
+            measureCursorPayloadBytes(db, fullPrSql)
+            measureCursorPayloadBytes(db, projectedPrSql)
         }
 
         val iterations = 25
@@ -179,11 +177,13 @@ class LitHubDatabaseProjectionBenchmarkTest {
         val projectedRepoNs = measureNanoTime {
             repeat(iterations) { repoDao.observeAllSummaries().first() }
         }
+        // Compare PR projection vs SELECT * via identical SQLite cursor reads so the benchmark
+        // measures projection savings rather than Room Flow observer setup vs suspend one-shot overhead.
         val fullPrNs = measureNanoTime {
-            repeat(iterations) { homeCacheDao.getActivePrsOnce() }
+            repeat(iterations) { measureCursorPayloadBytes(db, fullPrSql) }
         }
         val projectedPrNs = measureNanoTime {
-            repeat(iterations) { homeCacheDao.observeActivePrSummaries().first() }
+            repeat(iterations) { measureCursorPayloadBytes(db, projectedPrSql) }
         }
 
         println(
@@ -199,15 +199,12 @@ class LitHubDatabaseProjectionBenchmarkTest {
             projectedRepoNs < fullRepoNs,
         )
         assertTrue(
-            "Expected observeActivePrSummaries (${projectedPrNs}ns) to run faster than getActivePrsOnce (${fullPrNs}ns)",
+            "Expected projected PR query (${projectedPrNs}ns) to run faster than SELECT * (${fullPrNs}ns)",
             projectedPrNs < fullPrNs,
         )
     }
 
-    private fun measureCursorPayloadBytes(
-        db: androidx.sqlite.db.SupportSQLiteDatabase,
-        sql: String,
-    ): Long {
+    private fun measureCursorPayloadBytes(db: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): Long {
         var totalBytes = 0L
         db.query(sql).use { cursor ->
             val columnCount = cursor.columnCount
@@ -219,7 +216,8 @@ class LitHubDatabaseProjectionBenchmarkTest {
                         android.database.Cursor.FIELD_TYPE_BLOB ->
                             cursor.getBlob(i)?.size?.toLong() ?: 0L
                         android.database.Cursor.FIELD_TYPE_INTEGER,
-                        android.database.Cursor.FIELD_TYPE_FLOAT -> 8L
+                        android.database.Cursor.FIELD_TYPE_FLOAT,
+                        -> 8L
                         else -> 0L
                     }
                 }

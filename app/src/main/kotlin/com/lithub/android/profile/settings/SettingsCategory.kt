@@ -245,18 +245,6 @@ internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {
     } ?: 2
 }
 
-internal fun formatRelativeRefreshTime(lastRefreshedAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-    if (lastRefreshedAtMs <= 0L) return "Never refreshed"
-    val diffMs = (nowMs - lastRefreshedAtMs).coerceAtLeast(0L)
-    val minutes = diffMs / 60_000L
-    return when {
-        minutes < 1L -> "Just now"
-        minutes < 60L -> "${minutes}m ago"
-        minutes < 24L * 60L -> "${minutes / 60L}h ago"
-        else -> "${minutes / (24L * 60L)}d ago"
-    }
-}
-
 /**
  * Pure formatting helpers for live category summaries and setting labels.
  */

@@ -75,10 +75,13 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -93,6 +96,7 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
+import com.lithub.android.core.model.dispatchTarget
 import com.lithub.android.feature.user.ProfileActivityRow
 import com.lithub.android.feature.user.ProfileHeroHeader
 import com.lithub.android.feature.user.UserProfileHeroSkeleton
@@ -109,6 +113,11 @@ fun ProfileScreen(
     ) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
     onOpenInbox: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onAddAccount: () -> Unit = {},
@@ -120,6 +129,33 @@ fun ProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showAccountSwitcher by rememberSaveable { mutableStateOf(false) }
+
+    val onOpenEvent = remember(
+        onOpenRepo,
+        onOpenPr,
+        onOpenPrComment,
+        onOpenIssue,
+        onOpenRelease,
+        onOpenCommit,
+        onOpenDiscussions,
+    ) {
+        { event: GitHubEventItem ->
+            event.dispatchTarget(
+                onOpenRepo = onOpenRepo,
+                onOpenPr = { repoFullName, number, commentId ->
+                    if (onOpenPrComment != null) {
+                        onOpenPrComment(repoFullName, number, commentId)
+                    } else {
+                        onOpenPr(repoFullName, number)
+                    }
+                },
+                onOpenIssue = onOpenIssue,
+                onOpenRelease = onOpenRelease,
+                onOpenCommit = onOpenCommit,
+                onOpenDiscussions = onOpenDiscussions,
+            )
+        }
+    }
 
     val signedInUser = uiState.signedInUser
     val zenMode = LitHubTheme.zenMode
@@ -338,7 +374,7 @@ fun ProfileScreen(
                                                 recentEventsState = eventsState,
                                                 onRetryCalendar = viewModel::retryContributionCalendar,
                                                 onRetryEvents = viewModel::retryRecentEvents,
-                                                onOpenRepo = onOpenRepo,
+                                                onOpenEvent = onOpenEvent,
                                             )
                                         }
                                     }
@@ -361,26 +397,15 @@ fun ProfileScreen(
                                         LitHubSectionHeader(
                                             title = "Repositories",
                                             trailing = {
-                                                Text(
-                                                    text = if (publicRepos > 0) {
-                                                        "All ${formatCompactCount(publicRepos)}"
-                                                    } else {
-                                                        "See all"
+                                                ProfileRepositoriesSeeAllAction(
+                                                    publicRepos = publicRepos,
+                                                    onClick = {
+                                                        onOpenUserProfile(
+                                                            profileLogin,
+                                                            UserProfileTab.REPOSITORIES,
+                                                            UserSocialSegment.FOLLOWERS,
+                                                        )
                                                     },
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(0.dp))
-                                                        .clickable(role = Role.Button) {
-                                                            onOpenUserProfile(
-                                                                profileLogin,
-                                                                UserProfileTab.REPOSITORIES,
-                                                                UserSocialSegment.FOLLOWERS,
-                                                            )
-                                                        }
-                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
                                                 )
                                             },
                                         )
@@ -508,14 +533,40 @@ private fun CleanSurfaceBand(
 }
 
 @Composable
-private fun StarredReposRow(
+internal fun ProfileRepositoriesSeeAllAction(
+    publicRepos: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
+        modifier = modifier,
+    ) {
+        Text(
+            text = if (publicRepos > 0) {
+                "All ${formatCompactCount(publicRepos)}"
+            } else {
+                "See all"
+            },
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+internal fun StarredReposRow(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .litHubMinTouchTarget()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -605,7 +656,7 @@ private fun ProfileActivityBand(
     recentEventsState: LoadState<List<GitHubEventItem>>,
     onRetryCalendar: () -> Unit,
     onRetryEvents: () -> Unit,
-    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenEvent: (GitHubEventItem) -> Unit,
 ) {
     CleanSurfaceBand {
         when (calendarState) {
@@ -658,12 +709,7 @@ private fun ProfileActivityBand(
                     previewEvents.forEach { event ->
                         CompactActivityRow(
                             event = event,
-                            onClick = {
-                                val parts = event.repoFullName.split("/")
-                                if (parts.size == 2) {
-                                    onOpenRepo(parts[0], parts[1])
-                                }
-                            },
+                            onClick = { onOpenEvent(event) },
                         )
                     }
                 }
@@ -675,12 +721,7 @@ private fun ProfileActivityBand(
                     previewEvents.forEach { event ->
                         CompactActivityRow(
                             event = event,
-                            onClick = {
-                                val parts = event.repoFullName.split("/")
-                                if (parts.size == 2) {
-                                    onOpenRepo(parts[0], parts[1])
-                                }
-                            },
+                            onClick = { onOpenEvent(event) },
                         )
                     }
                 }
@@ -703,7 +744,7 @@ private fun CompactActivityRow(
         "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
         else -> extended.textTertiary
     }
-    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(event.createdAt)
 
     Row(
         modifier = Modifier
@@ -846,8 +887,9 @@ private fun ProfileWorkRadarBand(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val relativeCreatedAt = rememberFormattedRelativeTime(pr.createdAtRelative)
                     Text(
-                        text = "${pr.repoFullName} #${pr.number} · ${pr.createdAtRelative}",
+                        text = "${pr.repoFullName} #${pr.number} · $relativeCreatedAt",
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         maxLines = 1,

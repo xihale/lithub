@@ -43,11 +43,26 @@ sealed interface GitHubError {
     data class OAuthOrgRestricted(val orgName: String? = null) : GitHubError
 
     @Serializable
+    data object MissingOAuthClientId : GitHubError
+
+    @Serializable
+    data object OAuthStateMismatch : GitHubError
+
+    @Serializable
     data class CustomMessage(val message: String) : GitHubError
 
     @Serializable
     data object Unknown : GitHubError
 }
+
+class GitHubErrorException(
+    val githubError: GitHubError,
+    message: String? = null,
+    cause: Throwable? = null,
+) : IllegalStateException(
+    message ?: GitHubErrorFormatter.run { githubError.defaultEnglish() },
+    cause,
+)
 
 object GitHubErrorFormatter {
     private val rawHttpRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
@@ -62,6 +77,11 @@ object GitHubErrorFormatter {
 
     fun classify(error: Throwable?): GitHubError {
         if (error == null) return GitHubError.Unknown
+
+        val typedError = findTypedGitHubError(error)
+        if (typedError != null) {
+            return typedError
+        }
 
         val oauthRestrictionMessage = extractOAuthAppRestrictionMessage(error)
         if (oauthRestrictionMessage != null) {
@@ -221,6 +241,10 @@ object GitHubErrorFormatter {
             } else {
                 "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
             }
+        GitHubError.MissingOAuthClientId ->
+            "GitHub OAuth Client ID is not configured. Enter a Client ID in the sign-in dialog or sign in with a " +
+                "Personal Access Token."
+        GitHubError.OAuthStateMismatch -> "Sign-in verification failed. Please try signing in again."
         is GitHubError.CustomMessage -> message
         GitHubError.Unknown -> "Something went wrong. Please try again."
     }
@@ -332,6 +356,19 @@ object GitHubErrorFormatter {
         return null
     }
 
+    private fun findTypedGitHubError(error: Throwable): GitHubError? {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 5) {
+            if (current is GitHubErrorException) {
+                return current.githubError
+            }
+            current = current.cause
+            depth++
+        }
+        return null
+    }
+
     private fun looksLikeRawTechnicalMessage(message: String): Boolean {
         val trimmed = message.trim()
         if (rawHttpRegex.containsMatchIn(trimmed)) return true
@@ -352,11 +389,23 @@ object GitHubErrorFormatter {
         ) {
             return true
         }
+        if (isGraphQlOrStorageTechnicalMessage(trimmed)) {
+            return true
+        }
         if (trimmed.startsWith("Failed to connect to", ignoreCase = true) ||
             trimmed.startsWith("Unable to resolve host", ignoreCase = true)
         ) {
             return true
         }
         return false
+    }
+
+    private fun isGraphQlOrStorageTechnicalMessage(trimmed: String): Boolean {
+        val keywords = listOf("GraphQL", "node_id", "node ID", "MediaStore")
+        val hasKeyword = keywords.any { trimmed.contains(it, ignoreCase = true) }
+        val isMissingPayload =
+            trimmed.contains("Missing ", ignoreCase = true) &&
+                trimmed.contains("payload", ignoreCase = true)
+        return hasKeyword || isMissingPayload
     }
 }

@@ -162,8 +162,8 @@ fun SettingsHubScreen(
             item(key = "settings-advanced-disclosure") {
                 Spacer(modifier = Modifier.height(20.dp))
                 LitHubZenDisclosureRow(
-                    label = "Advanced & About",
-                    subtitle = "Connection acceleration, diagnostics, and app version",
+                    label = stringResource(R.string.settings_advanced_about_label),
+                    subtitle = stringResource(R.string.settings_advanced_about_subtitle),
                     expanded = advancedExpanded,
                     onToggle = {
                         haptics.segmentTick()
@@ -441,7 +441,7 @@ private fun categorySummary(category: SettingsCategory, state: SettingsDisplaySt
                 add(stringResource(R.string.settings_summary_saved_replies_other, state.savedRepliesCount))
             }
         }.joinToString(" · ").ifBlank { stringResource(R.string.settings_summary_accounts_fallback) }
-        SettingsCategory.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
+        SettingsCategory.ABOUT -> stringResource(R.string.settings_version_formatted, BuildConfig.VERSION_NAME)
     }
 
 @Composable

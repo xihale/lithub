@@ -3,6 +3,8 @@ package com.lithub.android.feature.user
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import com.lithub.android.core.designsystem.theme.LitHubMotion
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +59,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -97,10 +101,14 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubInlineCodeBlock
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
@@ -108,9 +116,10 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -118,6 +127,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -660,16 +670,20 @@ internal fun FollowActionButton(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val reducedMotion = LocalReducedMotion.current
+    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val scaleSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val followColorSpec = LitHubMotion.colorSpec()
     val containerColor by animateColorAsState(
         targetValue = if (isFollowing) {
             extended.surfaceInset
         } else {
             MaterialTheme.colorScheme.primary
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = followColorSpec,
         label = "followContainer",
     )
     val contentColor by animateColorAsState(
@@ -678,17 +692,17 @@ internal fun FollowActionButton(
         } else {
             MaterialTheme.colorScheme.onPrimary
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = followColorSpec,
         label = "followContent",
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFollowing) extended.hairline else Color.Transparent,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = followColorSpec,
         label = "followBorder",
     )
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = LitHubMotion.spatialSpec(fast = true),
         label = "followScale",
     )
 
@@ -838,12 +852,12 @@ internal fun UserProfileTabStrip(
                 val isSelected = tab == selectedTab
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) onSurface else onSurfaceVariant,
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    animationSpec = LitHubMotion.colorSpec(),
                     label = "tabText_${tab.name}",
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    animationSpec = LitHubMotion.effectsSpec(fast = true),
                     label = "tabIndicator_${tab.name}",
                 )
 
@@ -921,6 +935,7 @@ internal fun LazyListScope.overviewTabItems(
     onRetryEvents: () -> Unit,
     onViewAllRepos: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
+    onEventClick: ((GitHubEventItem) -> Unit)? = null,
 ) {
     val isShowingPinned = pinnedRepos.isNotEmpty()
     val showcaseRepos = if (isShowingPinned) pinnedRepos else popularRepos
@@ -1002,22 +1017,37 @@ internal fun LazyListScope.overviewTabItems(
         )
     }
 
-    when {
-        isLoadingEvents && events.isEmpty() -> {
+    val eventsSectionState = resolveLoadableSectionState(
+        isLoading = isLoadingEvents,
+        isEmpty = events.isEmpty(),
+        errorMessage = if (eventsError != null) "error" else null,
+    )
+
+    if (eventsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && eventsError != null) {
+        item(key = "events_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = eventsError.asString(),
+                onRetry = onRetryEvents,
+            )
+        }
+    }
+
+    when (eventsSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "events_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 4, showDividers = false)
             }
         }
-        eventsError != null && events.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "events_error", contentType = "error") {
                 LitHubErrorState(
-                    message = eventsError.asString(),
+                    message = (eventsError ?: GitHubError.Unknown).asString(),
                     onRetry = onRetryEvents,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         }
-        events.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "events_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_activity_title),
@@ -1027,7 +1057,9 @@ internal fun LazyListScope.overviewTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = events,
                 key = { index, event ->
@@ -1039,6 +1071,7 @@ internal fun LazyListScope.overviewTabItems(
                     ProfileActivityRow(
                         event = event,
                         onRepoClick = onRepoClick,
+                        onEventClick = onEventClick,
                     )
                     if (index < events.lastIndex) {
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -1054,6 +1087,7 @@ fun ProfileActivityRow(
     event: GitHubEventItem,
     onRepoClick: (owner: String, repo: String) -> Unit,
     modifier: Modifier = Modifier,
+    onEventClick: ((GitHubEventItem) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val repoParts = remember(event.repoFullName) {
@@ -1064,14 +1098,16 @@ fun ProfileActivityRow(
             null
         }
     }
-    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(event.createdAt)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(
                 if (repoParts != null) {
-                    Modifier.clickable { onRepoClick(repoParts.first, repoParts.second) }
+                    Modifier.clickable {
+                        onEventClick?.invoke(event) ?: onRepoClick(repoParts.first, repoParts.second)
+                    }
                 } else {
                     Modifier
                 },
@@ -1177,22 +1213,37 @@ internal fun LazyListScope.repositoriesTabItems(
         }
     }
 
-    when {
-        isLoading && repos.isEmpty() -> {
+    val reposSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = repos.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+
+    if (reposSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "repos_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
+
+    when (reposSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "repos_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
-        errorMessage != null && repos.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "repos_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        repos.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "repos_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_repos_title),
@@ -1202,7 +1253,9 @@ internal fun LazyListScope.repositoriesTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = repos,
                 key = { _, repo -> repo.id },
@@ -1256,22 +1309,37 @@ internal fun LazyListScope.starredTabItems(
     loadMoreError: GitHubError? = null,
     onLoadMore: () -> Unit = {},
 ) {
-    when {
-        isLoading && starredRepos.isEmpty() -> {
+    val starredSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = starredRepos.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+
+    if (starredSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "starred_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
+
+    when (starredSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "starred_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
-        errorMessage != null && starredRepos.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "starred_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        starredRepos.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "starred_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_starred_title),
@@ -1281,7 +1349,9 @@ internal fun LazyListScope.starredTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = starredRepos,
                 key = { _, repo -> "starred_${repo.id}" },
@@ -1375,12 +1445,12 @@ internal fun SocialTabContent(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = LitHubMotion.colorSpec(),
                         label = "socialFg_${option.name}",
                     )
                     val indicatorAlpha by animateFloatAsState(
                         targetValue = if (isSelected) 1f else 0f,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = LitHubMotion.effectsSpec(fast = true),
                         label = "socialIndicator_${option.name}",
                     )
                     Box(
@@ -1467,22 +1537,35 @@ internal fun SocialTabContent(
                 .weight(1f),
             contentPadding = tabListContentPadding(),
         ) {
-            when {
-                isLoading && users.isEmpty() -> {
+            val socialSectionState = resolveLoadableSectionState(
+                isLoading = isLoading,
+                isEmpty = users.isEmpty(),
+                errorMessage = if (error != null) "error" else null,
+            )
+            if (socialSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && error != null) {
+                item(key = "social_${segment.name}_refresh_error", contentType = "status_pill") {
+                    LitHubInlineStatusPill(
+                        message = error.asString(),
+                        onRetry = onRetry,
+                    )
+                }
+            }
+            when (socialSectionState) {
+                LitHubLoadableSectionState.LOADING -> {
                     item(key = "social_skeleton", contentType = "skeleton") {
                         LitHubListSkeleton(itemCount = 6, showDividers = false)
                     }
                 }
-                error != null && users.isEmpty() -> {
+                LitHubLoadableSectionState.ERROR_EMPTY -> {
                     item(key = "social_error", contentType = "error") {
                         LitHubErrorState(
-                            error = error,
+                            error = error ?: GitHubError.Unknown,
                             onRetry = onRetry,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
                     }
                 }
-                users.isEmpty() -> {
+                LitHubLoadableSectionState.EMPTY -> {
                     item(key = "social_empty", contentType = "empty") {
                         LitHubEmptyState(
                             title = if (segment == UserSocialSegment.FOLLOWERS) {
@@ -1500,7 +1583,9 @@ internal fun SocialTabContent(
                         )
                     }
                 }
-                else -> {
+                LitHubLoadableSectionState.CONTENT,
+                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                -> {
                     itemsIndexed(
                         items = users,
                         key = { _, user -> "${segment.name}_${user.login}" },
@@ -1652,22 +1737,37 @@ internal fun LazyListScope.gistsTabItems(
         }
     }
 
-    when {
-        isLoading && gists.isEmpty() -> {
+    val gistsSectionState = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = gists.isEmpty(),
+        errorMessage = if (errorMessage != null) "error" else null,
+    )
+
+    if (gistsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
+        item(key = "gists_refresh_error", contentType = "status_pill") {
+            LitHubInlineStatusPill(
+                message = errorMessage.asString(),
+                onRetry = onRetry,
+            )
+        }
+    }
+
+    when (gistsSectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             item(key = "gists_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
-        errorMessage != null && gists.isEmpty() -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "gists_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage.asString(),
+                    message = (errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
-        gists.isEmpty() -> {
+        LitHubLoadableSectionState.EMPTY -> {
             item(key = "gists_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_gists_title),
@@ -1677,7 +1777,9 @@ internal fun LazyListScope.gistsTabItems(
                 )
             }
         }
-        else -> {
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
             itemsIndexed(
                 items = gists,
                 key = { _, gist -> gist.id },
@@ -1711,7 +1813,7 @@ private fun GistListRow(
     val primaryFile = gist.files.firstOrNull()
     val title = primaryFile?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
     val fileCount = gist.files.size
-    val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
+    val relativeUpdated = rememberFormattedRelativeTime(gist.updatedAt)
 
     Column(
         modifier = modifier
@@ -1849,6 +1951,37 @@ internal data class GistLineQuote(
     }
 }
 
+private val GistLineQuoteSaver = listSaver<GistLineQuote?, Any>(
+    save = { quote ->
+        if (quote == null) {
+            emptyList()
+        } else {
+            listOf(
+                quote.fileIndex,
+                quote.filename,
+                quote.language,
+                quote.startLine,
+                quote.endLine,
+                quote.snippet,
+            )
+        }
+    },
+    restore = { list ->
+        if (list.size == 6) {
+            GistLineQuote(
+                fileIndex = list[0] as Int,
+                filename = list[1] as String,
+                language = list[2] as String,
+                startLine = list[3] as Int,
+                endLine = list[4] as Int,
+                snippet = list[5] as String,
+            )
+        } else {
+            null
+        }
+    },
+)
+
 private const val GIST_INITIAL_VISIBLE_LINES = 250
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1860,13 +1993,15 @@ internal fun GistDetailScreen(
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry,
     isOwnProfile: Boolean = false,
     comments: ImmutableList<GistCommentItem> = persistentListOf(),
     isLoadingComments: Boolean = false,
     commentsError: GitHubError? = null,
     isPostingComment: Boolean = false,
     onRetryComments: () -> Unit = {},
-    onPostComment: (String) -> Unit = {},
+    onPostComment: (String, () -> Unit) -> Unit = { _, _ -> },
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
 ) {
@@ -1875,13 +2010,17 @@ internal fun GistDetailScreen(
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
     val isSingleFile = gist.files.size == 1
-    val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
+    val relativeUpdated = rememberFormattedRelativeTime(gist.updatedAt)
     var menuExpanded by remember { mutableStateOf(false) }
 
-    var singleFileWrap by remember(gist.id) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var singleFileWrapOverride by remember(gist.id) { mutableStateOf<Boolean?>(null) }
+    val singleFileWrap = singleFileWrapOverride ?: defaultWordWrap
     var singleFileCopied by remember(gist.id) { mutableStateOf(false) }
-    var draft by remember(gist.id) { mutableStateOf("") }
-    var pendingQuote by remember(gist.id) { mutableStateOf<GistLineQuote?>(null) }
+    var draft by rememberSaveable(gist.id) { mutableStateOf("") }
+    var pendingQuote by rememberSaveable(gist.id, stateSaver = GistLineQuoteSaver) {
+        mutableStateOf<GistLineQuote?>(null)
+    }
     val composerFocusRequester = remember(gist.id) { FocusRequester() }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
@@ -1945,7 +2084,8 @@ internal fun GistDetailScreen(
                         }
                     },
                     actions = {
-                        if (isSingleFile && primaryFile?.content != null && !isLoading && errorMessage == null) {
+                        val hasLoadedFiles = gist.files.any { it.content != null }
+                        if (isSingleFile && primaryFile?.content != null && !isLoading && (errorMessage == null || hasLoadedFiles)) {
                             IconButton(
                                 onClick = {
                                     if (copyTextToClipboard(context, primaryTitle, primaryFile.content.orEmpty()).copied) {
@@ -1964,7 +2104,7 @@ internal fun GistDetailScreen(
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
-                            IconButton(onClick = { singleFileWrap = !singleFileWrap }) {
+                            IconButton(onClick = { singleFileWrapOverride = !singleFileWrap }) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
                                     contentDescription = stringResource(if (singleFileWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
@@ -2008,7 +2148,7 @@ internal fun GistDetailScreen(
                                         },
                                     )
                                 }
-                                if (isOwnProfile && !isLoading && errorMessage == null) {
+                                if (isOwnProfile && !isLoading && (errorMessage == null || hasLoadedFiles)) {
                                     LitHubDropdownMenuItem(
                                         text = stringResource(R.string.user_edit_gist),
                                         leadingIcon = LitHubIcons.Edit,
@@ -2034,32 +2174,54 @@ internal fun GistDetailScreen(
             }
         },
     ) { innerPadding ->
-        Column(
+        val hasLoadedContent = gist.files.any { it.content != null }
+        val gistErrorText = errorMessage?.asString()
+        val gistSectionState = resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = !hasLoadedContent && (isLoading || errorMessage != null || gist.files.isEmpty()),
+            errorMessage = gistErrorText,
+        )
+
+        LitHubPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when {
-                isLoading -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        LitHubListSkeleton(itemCount = 4, showDividers = false)
-                    }
-                }
-                errorMessage != null -> {
-                    LitHubErrorState(
-                        message = errorMessage.asString(),
+            Column(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (gistSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                    LitHubInlineStatusPill(
+                        message = gistErrorText.orEmpty(),
                         onRetry = onRetry,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
-                gist.files.isEmpty() -> {
-                    LitHubEmptyState(
-                        title = stringResource(R.string.user_empty_gist_files),
-                        icon = LitHubIcons.Description,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                    )
-                }
-                else -> {
+
+                when (gistSectionState) {
+                    LitHubLoadableSectionState.LOADING -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            LitHubListSkeleton(itemCount = 4, showDividers = false)
+                        }
+                    }
+                    LitHubLoadableSectionState.ERROR_EMPTY -> {
+                        LitHubErrorState(
+                            message = (errorMessage ?: GitHubError.Unknown).asString(),
+                            onRetry = onRetry,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                        )
+                    }
+                    LitHubLoadableSectionState.EMPTY -> {
+                        LitHubEmptyState(
+                            title = stringResource(R.string.user_empty_gist_files),
+                            icon = LitHubIcons.Description,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                        )
+                    }
+                    LitHubLoadableSectionState.CONTENT,
+                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                    -> {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2139,25 +2301,40 @@ internal fun GistDetailScreen(
                             }
                         }
 
-                        when {
-                            isLoadingComments && comments.isEmpty() -> {
+                        val commentsSectionState = resolveLoadableSectionState(
+                            isLoading = isLoadingComments,
+                            isEmpty = comments.isEmpty(),
+                            errorMessage = if (commentsError != null) "error" else null,
+                        )
+
+                        if (commentsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && commentsError != null) {
+                            item(key = "gist_comments_refresh_error", contentType = "status_pill") {
+                                LitHubInlineStatusPill(
+                                    message = commentsError.asString(),
+                                    onRetry = onRetryComments,
+                                )
+                            }
+                        }
+
+                        when (commentsSectionState) {
+                            LitHubLoadableSectionState.LOADING -> {
                                 item(key = "gist_comments_loading") {
                                     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                         LitHubCommentLoadingCard()
                                     }
                                 }
                             }
-                            commentsError != null && comments.isEmpty() -> {
+                            LitHubLoadableSectionState.ERROR_EMPTY -> {
                                 item(key = "gist_comments_error") {
                                     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                         LitHubCommentErrorCard(
-                                            message = commentsError.asString(),
+                                            message = (commentsError ?: GitHubError.Unknown).asString(),
                                             onRetry = onRetryComments,
                                         )
                                     }
                                 }
                             }
-                            comments.isEmpty() -> {
+                            LitHubLoadableSectionState.EMPTY -> {
                                 item(key = "gist_comments_empty") {
                                     Text(
                                         text = stringResource(R.string.user_empty_gist_comments_inline),
@@ -2169,7 +2346,9 @@ internal fun GistDetailScreen(
                                     )
                                 }
                             }
-                            else -> {
+                            LitHubLoadableSectionState.CONTENT,
+                            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                            -> {
                                 itemsIndexed(
                                     items = comments,
                                     key = { index, item -> "gist_comment_${item.id}_$index" },
@@ -2191,15 +2370,16 @@ internal fun GistDetailScreen(
                                 onDraftChange = { draft = it },
                                 onSubmit = {
                                     val trimmed = draft.trim()
-                                    if (trimmed.isNotEmpty()) {
+                                    if (trimmed.isNotEmpty() && !isPostingComment) {
                                         val finalBody = if (quote != null) {
                                             quote.toMarkdownPrefix() + trimmed
                                         } else {
                                             trimmed
                                         }
-                                        onPostComment(finalBody)
-                                        draft = ""
-                                        pendingQuote = null
+                                        onPostComment(finalBody) {
+                                            draft = ""
+                                            pendingQuote = null
+                                        }
                                     }
                                 },
                                 placeholder = if (quote != null) {
@@ -2228,6 +2408,7 @@ internal fun GistDetailScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -2239,7 +2420,7 @@ private fun GistCommentTimelineRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val author = comment.authorLogin.ifBlank { "ghost" }
-    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 
     Row(
         modifier = modifier
@@ -2304,7 +2485,9 @@ private fun GistInlineCodeBlock(
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
 
-    var localWrap by remember(file.filename) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var localWrapOverride by remember(file.filename) { mutableStateOf<Boolean?>(null) }
+    val localWrap = localWrapOverride ?: defaultWordWrap
     val wrapLines = wrapLinesOverride ?: localWrap
     var copied by remember(file.filename) { mutableStateOf(false) }
     var showAllLines by remember(file.filename) { mutableStateOf(false) }
@@ -2394,7 +2577,7 @@ private fun GistInlineCodeBlock(
                             )
                         }
                         LitHubIconButton(
-                            onClick = { localWrap = !localWrap },
+                            onClick = { localWrapOverride = !localWrap },
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.WrapText,
