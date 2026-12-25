@@ -112,6 +112,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -127,7 +128,6 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -160,6 +160,7 @@ fun SearchScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -173,6 +174,7 @@ fun SearchScreen(
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenCommit = onOpenCommit,
+        onOpenCodeFile = onOpenCodeFile,
         initialQuery = initialQuery,
         autoFocusSearch = autoFocusSearch,
         isStandaloneSearch = isStandaloneSearch,
@@ -190,6 +192,7 @@ fun SearchCodeScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -515,7 +518,7 @@ fun SearchCodeScreen(
             val isPullRefreshing = if (uiState.query.isBlank()) {
                 uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
             } else {
-                uiState.isLoading && uiState.hasSearched
+                uiState.isLoading && !uiState.activeScopeIsEmpty()
             }
 
             if ((isSearchFocused || isStandaloneSearch) && uiState.query.isBlank()) {
@@ -628,6 +631,15 @@ fun SearchCodeScreen(
                                 dismissKeyboard()
                                 viewModel.recordCurrentSearchHistory()
                                 onOpenPr(repoFullName, number)
+                            },
+                            onOpenCodeFile = { owner, repo, path, lineNumber ->
+                                dismissKeyboard()
+                                viewModel.recordCurrentSearchHistory()
+                                if (onOpenCodeFile != null) {
+                                    onOpenCodeFile(owner, repo, path, lineNumber)
+                                } else {
+                                    onOpenRepo(owner, repo)
+                                }
                             },
                             onOpenCommit = { commit ->
                                 dismissKeyboard()
@@ -2129,13 +2141,10 @@ internal fun ExploreTopicPickerSheet(
                             }
                         } else if (error != null && topics.isNotEmpty()) {
                             item(key = "sheet-topics-error", contentType = "error") {
-                                LitHubSyncErrorBanner(
-                                    title = "Couldn't load more topics",
+                                LitHubInlineStatusPill(
                                     message = error.asString(),
                                     retryLabel = stringResource(R.string.search_action_retry),
                                     onRetry = onRetry,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
                             }
                         }
@@ -2345,14 +2354,11 @@ private fun ExploreDiscoveryFeed(
 
         if (trendingSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
             item(key = "trending-error-banner", contentType = "banner") {
-                LitHubSyncErrorBanner(
-                    title = "Couldn't refresh trending",
+                LitHubInlineStatusPill(
                     message = trendingErrorText.orEmpty(),
                     retryLabel = stringResource(R.string.search_action_retry),
                     onRetry = onRetryTrending,
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .animateItem(),
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -2439,8 +2445,17 @@ private fun ExploreDiscoveryFeed(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun SearchUiState.activeScopeIsEmpty(): Boolean = when (activeScope) {
+    SearchScope.REPOSITORIES -> repos.isEmpty()
+    SearchScope.USERS -> users.isEmpty()
+    SearchScope.ISSUES -> issues.isEmpty()
+    SearchScope.PULL_REQUESTS -> pullRequests.isEmpty()
+    SearchScope.CODE -> codeMatches.isEmpty()
+    SearchScope.COMMITS -> commits.isEmpty()
+}
+
 @Composable
-private fun ActiveSearchResultsPane(
+internal fun ActiveSearchResultsPane(
     uiState: SearchUiState,
     parsedQuery: ParsedSearchQuery,
     onRetry: () -> Unit,
@@ -2451,36 +2466,58 @@ private fun ActiveSearchResultsPane(
     onUserClick: (String) -> Unit,
     onIssueClick: (IssueSearchItem) -> Unit,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenCodeFile: (owner: String, repo: String, path: String, lineNumber: Int?) -> Unit = { owner, repo, _, _ ->
+        onOpenRepo(owner, repo)
+    },
     onOpenCommit: (CommitSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    val searchErrorText = uiState.error?.asString()
+    val sectionState = resolveLoadableSectionState(
+        isLoading = uiState.isLoading,
+        isEmpty = uiState.activeScopeIsEmpty(),
+        errorMessage = searchErrorText,
+    )
 
-    when {
-        uiState.isLoading -> {
+    when (sectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             Box(modifier = modifier) {
                 LitHubListSkeleton(itemCount = 6)
             }
         }
-        uiState.error != null -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             Box(modifier = modifier.padding(horizontal = 16.dp)) {
                 LitHubErrorState(
-                    error = uiState.error,
+                    error = uiState.error ?: GitHubError.Unknown,
                     title = stringResource(R.string.search_failed_title),
                     onRetry = onRetry,
                 )
             }
         }
-        else -> {
-            AnimatedContent(
-                targetState = uiState.activeScope,
-                modifier = modifier,
-                transitionSpec = {
-                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    LitHubMotion.tabSwitchTransform(direction = dir)
-                },
-                label = "searchScopeResults",
-            ) { scope ->
+        LitHubLoadableSectionState.EMPTY,
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
+            Column(modifier = modifier) {
+                if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                    LitHubInlineStatusPill(
+                        message = searchErrorText.orEmpty(),
+                        retryLabel = stringResource(R.string.search_action_retry),
+                        onRetry = onRetry,
+                    )
+                }
+                AnimatedContent(
+                    targetState = uiState.activeScope,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    transitionSpec = {
+                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        LitHubMotion.tabSwitchTransform(direction = dir)
+                    },
+                    label = "searchScopeResults",
+                ) { scope ->
                 val pagination = uiState.paginationByScope[scope] ?: ScopePaginationState()
                 when (scope) {
                     SearchScope.REPOSITORIES -> {
@@ -2717,7 +2754,17 @@ private fun ActiveSearchResultsPane(
                                             onClick = {
                                                 val parts = match.repoFullName.split("/")
                                                 if (parts.size == 2) {
-                                                    onOpenRepo(parts[0], parts[1])
+                                                    val cleanPath = match.filePath.trim().trim('/')
+                                                    if (cleanPath.isNotEmpty()) {
+                                                        onOpenCodeFile(
+                                                            parts[0],
+                                                            parts[1],
+                                                            cleanPath,
+                                                            match.lineNumber.takeIf { it > 0 },
+                                                        )
+                                                    } else {
+                                                        onOpenRepo(parts[0], parts[1])
+                                                    }
                                                 }
                                             },
                                         )
@@ -2782,6 +2829,7 @@ private fun ActiveSearchResultsPane(
                 }
             }
         }
+    }
     }
 }
 

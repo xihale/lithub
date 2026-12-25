@@ -93,8 +93,12 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -124,6 +128,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -179,7 +184,9 @@ internal fun CodeBrowserScreen(
     var showSource by rememberSaveable(selectedFile?.path, browserState.targetStartLine != null) {
         mutableStateOf(browserState.targetStartLine != null)
     }
-    var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var wrapLinesOverride by rememberSaveable(selectedFile?.path) { mutableStateOf<Boolean?>(null) }
+    val wrapLines = wrapLinesOverride ?: defaultWordWrap
     var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
     var isExplicitImmersive by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     val scrollChromeState = rememberZenScrollChromeState(
@@ -234,19 +241,39 @@ internal fun CodeBrowserScreen(
                     }
                 },
                 title = {
+                    val canSwitchBranch = onOpenBranchSwitcher != null && branch.isNotBlank()
+                    val branchClickableModifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(LitHubControlShape)
+                        .then(
+                            if (canSwitchBranch) {
+                                Modifier.clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "Switch branch or tag",
+                                    onClick = onOpenBranchSwitcher,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(vertical = 2.dp)
+
                     if (selectedFile != null) {
                         val fileName = selectedFile.path.substringAfterLast('/')
-                        val metaDetail = if (zenMode.isMinimalistUiActive) {
-                            selectedFile.path
+                        val fileMeta = if (zenMode.isMinimalistUiActive) {
+                            ""
                         } else if (browserState.selectedFileSize > 0L) {
-                            "${selectedFile.path} · ${Formatter.formatShortFileSize(context, browserState.selectedFileSize)}"
+                            Formatter.formatShortFileSize(context, browserState.selectedFileSize)
                         } else if (isBinaryImage) {
-                            "${selectedFile.path} · Image"
+                            "Image"
                         } else {
                             val count = selectedFile.lines.size
-                            "${selectedFile.path} · $count ${if (count == 1) "line" else "lines"}"
+                            "$count ${if (count == 1) "line" else "lines"}"
                         }
-                        Column {
+                        Column(
+                            modifier = branchClickableModifier,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             Text(
                                 text = fileName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -254,17 +281,61 @@ internal fun CodeBrowserScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = metaDetail,
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (canSwitchBranch) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = branch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = LitHubIcons.KeyboardArrowDown,
+                                        contentDescription = "Switch branch or tag",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    if (fileMeta.isNotBlank()) {
+                                        Text(
+                                            text = "· $fileMeta",
+                                            style = LitHubMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                val fallbackSubtitle = listOf(branch, fileMeta)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                                    .ifBlank { selectedFile.path }
+                                Text(
+                                    text = fallbackSubtitle,
+                                    style = LitHubMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     } else if (!initialFilePath.isNullOrBlank()) {
                         val fileName = initialFilePath.substringAfterLast('/')
-                        Column {
+                        Column(
+                            modifier = branchClickableModifier,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             Text(
                                 text = fileName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -272,35 +343,48 @@ internal fun CodeBrowserScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = initialFilePath,
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (canSwitchBranch) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = branch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = LitHubIcons.KeyboardArrowDown,
+                                        contentDescription = "Switch branch or tag",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = branch.ifBlank { initialFilePath },
+                                    style = LitHubMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     } else {
                         val dirTitle = browserState.currentPath
                             .substringAfterLast('/', missingDelimiterValue = "")
                             .ifBlank { repoName }
-                        val canSwitchBranch = onOpenBranchSwitcher != null && branch.isNotBlank()
                         Column(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(LitHubControlShape)
-                                .then(
-                                    if (onOpenBranchSwitcher != null && branch.isNotBlank()) {
-                                        Modifier.clickable(
-                                            role = Role.Button,
-                                            onClickLabel = "Switch branch or tag",
-                                            onClick = onOpenBranchSwitcher,
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(vertical = 2.dp),
+                            modifier = branchClickableModifier,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
@@ -386,7 +470,7 @@ internal fun CodeBrowserScreen(
                         }
                         if (!isBinaryImage && (!canTogglePreviewSource || showSource)) {
                             IconButton(
-                                onClick = { wrapLines = !wrapLines },
+                                onClick = { wrapLinesOverride = !wrapLines },
                                 colors = if (wrapLines) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -533,29 +617,51 @@ internal fun CodeBrowserScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (selectedFile == null && initialFilePath.isNullOrBlank() && browserState.currentPath.isNotEmpty()) {
+            val activeBreadcrumbPath = selectedFile?.path?.takeIf { it.isNotBlank() }
+                ?: initialFilePath?.takeIf { it.isNotBlank() }
+                ?: browserState.currentPath
+            val isViewingFile = selectedFile != null || !initialFilePath.isNullOrBlank()
+            if (activeBreadcrumbPath.isNotEmpty()) {
                 CodeBreadcrumbBar(
                     repoName = repoName,
-                    currentPath = browserState.currentPath,
-                    isFile = false,
+                    currentPath = activeBreadcrumbPath,
+                    isFile = isViewingFile,
                     onSelectPath = onNavigateToPath,
                 )
             }
 
+            val codeErrorText = browserState.errorMessage?.asString()
+            val hasActiveContent = selectedFile != null || browserState.entries.isNotEmpty()
+            val isInitialFileLoading = selectedFile == null &&
+                !initialFilePath.isNullOrBlank() &&
+                browserState.errorMessage == null
+            val codeSectionState = resolveLoadableSectionState(
+                isLoading = browserState.isLoading || isInitialFileLoading,
+                isEmpty = !hasActiveContent,
+                errorMessage = codeErrorText,
+            )
+
+            if (codeSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                LitHubInlineStatusPill(
+                    message = codeErrorText.orEmpty(),
+                    onRetry = onRetry,
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                )
+            }
+
             when {
-                browserState.isLoading ||
-                    (selectedFile == null && !initialFilePath.isNullOrBlank() && browserState.errorMessage == null) -> {
+                codeSectionState == LitHubLoadableSectionState.LOADING -> {
                     LitHubListSkeleton(itemCount = 8)
                 }
 
-                browserState.errorMessage != null -> {
+                codeSectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(16.dp),
                     ) {
                         LitHubErrorState(
-                            error = browserState.errorMessage,
+                            error = browserState.errorMessage ?: GitHubError.Unknown,
                             onRetry = onRetry,
                         )
                     }

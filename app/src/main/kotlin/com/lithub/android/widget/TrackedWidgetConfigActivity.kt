@@ -21,6 +21,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,20 +64,26 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
             appLockManager = appLockManager,
             expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
         ) { appWidgetId, darkTheme ->
-            var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
-            var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
-            var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
+            var selectedFilter by rememberSaveable(appWidgetId) { mutableStateOf(TrackedFilter.ASSIGNED) }
+            var selectedKind by rememberSaveable(appWidgetId) { mutableStateOf(TrackedItemKind.ALL) }
+            var selectedRepos by rememberSaveable(appWidgetId, stateSaver = StringListSaver) {
+                mutableStateOf(emptyList())
+            }
+            var hasInitialized by rememberSaveable(appWidgetId) { mutableStateOf(false) }
             var maintainedRepos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
             var isLoadingMaintained by remember { mutableStateOf(false) }
             var maintainedLoaded by remember { mutableStateOf(false) }
             var isSaving by remember { mutableStateOf(false) }
 
             LaunchedEffect(appWidgetId) {
-                selectedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
-                    ?: TrackedFilter.ASSIGNED
-                selectedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
-                    ?: TrackedItemKind.ALL
-                selectedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId).orEmpty()
+                if (!hasInitialized) {
+                    selectedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
+                        ?: TrackedFilter.ASSIGNED
+                    selectedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
+                        ?: TrackedItemKind.ALL
+                    selectedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId).orEmpty()
+                    hasInitialized = true
+                }
             }
 
             LaunchedEffect(selectedFilter) {
@@ -174,6 +182,11 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
         }
     }
 }
+
+private val StringListSaver = listSaver<List<String>, String>(
+    save = { it },
+    restore = { it.toList() },
+)
 
 @Composable
 private fun TrackedWidgetConfigScreen(

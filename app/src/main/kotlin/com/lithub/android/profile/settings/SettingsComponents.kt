@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -277,7 +279,12 @@ fun SettingsToggleRow(
         modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -310,7 +317,7 @@ fun SettingsToggleRow(
         Switch(
             checked = checked,
             enabled = enabled,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
     }
 }
@@ -370,6 +377,28 @@ fun SettingsActionRow(
             Spacer(modifier = Modifier.width(8.dp))
             trailing()
         }
+    }
+}
+
+@Composable
+internal fun SystemPermissionStatusTrailing(statusText: String, isEnabled: Boolean) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = statusText,
+            style = LitHubMetaTextStyle,
+            color = if (isEnabled) MaterialTheme.colorScheme.primary else extended.textTertiary,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = LitHubIcons.OpenInNew,
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -444,7 +473,7 @@ fun SettingsChoiceRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 60.dp)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

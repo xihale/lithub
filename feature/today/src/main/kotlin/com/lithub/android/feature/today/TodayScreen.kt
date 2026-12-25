@@ -116,6 +116,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
@@ -993,19 +994,14 @@ fun TodayScreen(
                             val onActorClick = remember(event.actorLogin, onUserClick) {
                                 { onUserClick(event.actorLogin) }
                             }
-                            val onActivityClick = remember(event.targetRef, event.repoFullName, onOpenPr, onOpenRepo) {
+                            val onActivityClick = remember(event, onOpenPr, onOpenIssue, onOpenRepo) {
                                 {
-                                    val prNum = event.targetRef
-                                        .removePrefix("#")
-                                        .toIntOrNull()
-                                    if (prNum != null) {
-                                        onOpenPr(event.repoFullName, prNum)
-                                    } else {
-                                        val parts = event.repoFullName.split("/")
-                                        if (parts.size == 2) {
-                                            onOpenRepo(parts[0], parts[1])
-                                        }
-                                    }
+                                    dispatchActivityEventClick(
+                                        event = event,
+                                        onOpenPr = onOpenPr,
+                                        onOpenIssue = onOpenIssue,
+                                        onOpenRepo = onOpenRepo,
+                                    )
                                 }
                             }
                             Column(
@@ -1224,6 +1220,20 @@ private fun FollowingActivitySubpage(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
+                        if (state.error != null) {
+                            item(key = "following-feed-error-banner", contentType = "banner") {
+                                val localizedError = state.error.asString()
+                                LitHubInlineStatusPill(
+                                    message = "Could not refresh · $localizedError",
+                                    onRetry = onRefresh,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                )
+                            }
+                        }
                         itemsIndexed(
                             items = state.events,
                             key = { _, item -> "following-feed-${item.event.id}" },
@@ -1831,6 +1841,39 @@ private fun FollowingEventRow(
                 maxLines = 1,
             )
         }
+    }
+}
+
+internal fun dispatchActivityEventClick(
+    event: ActivityEvent,
+    onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+) {
+    val number = event.targetRef.removePrefix("#").toIntOrNull()?.takeIf { it > 0 }
+    val repoParts = event.repoFullName.split("/")
+    val owner = repoParts.getOrNull(0)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
+    val repo = repoParts.getOrNull(1)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
+    if (owner == null || repo == null) return
+
+    when (event.targetKind) {
+        ActivityTargetKind.PULL_REQUEST -> {
+            if (number != null) {
+                onOpenPr(event.repoFullName, number)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+
+        ActivityTargetKind.ISSUE -> {
+            if (number != null) {
+                onOpenIssue(owner, repo, number)
+            } else {
+                onOpenRepo(owner, repo)
+            }
+        }
+
+        ActivityTargetKind.REPOSITORY -> onOpenRepo(owner, repo)
     }
 }
 
