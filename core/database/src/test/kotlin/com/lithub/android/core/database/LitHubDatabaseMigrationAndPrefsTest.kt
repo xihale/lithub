@@ -509,4 +509,64 @@ class LitHubDatabaseMigrationAndPrefsTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `MIGRATION_10_11 creates saved_inbox_filters table and sortOrder index`() {
+        assertEquals(10, LitHubDatabase.MIGRATION_10_11.startVersion)
+        assertEquals(11, LitHubDatabase.MIGRATION_10_11.endVersion)
+
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_10_11.migrate(fakeDb)
+
+        assertEquals(2, executedSql.size)
+        val createTableSql = executedSql[0]
+        assertTrue(createTableSql.contains("CREATE TABLE IF NOT EXISTS `saved_inbox_filters`"))
+        assertTrue(createTableSql.contains("`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL"))
+        assertTrue(createTableSql.contains("`name` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`baseFilter` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`repoFullName` TEXT"))
+        assertTrue(createTableSql.contains("`reason` TEXT"))
+        assertTrue(createTableSql.contains("`searchQuery` TEXT NOT NULL"))
+        assertTrue(createTableSql.contains("`sortOrder` INTEGER NOT NULL"))
+        assertTrue(createTableSql.contains("`createdAtMs` INTEGER NOT NULL"))
+        assertTrue(createTableSql.contains("`updatedAtMs` INTEGER NOT NULL"))
+        assertEquals(
+            "CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)",
+            executedSql[1],
+        )
+    }
+
+    @Test
+    fun `UserPreferencesDataStore inboxLastSelectedFilter persists and clears on transient cache clear`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "inbox_filter_selection_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+            assertNull(store.getInboxLastSelectedFilter())
+
+            store.setInboxLastSelectedFilter("PRESET:7")
+            assertEquals("PRESET:7", store.inboxLastSelectedFilter.first())
+            assertEquals("PRESET:7", store.getInboxLastSelectedFilter())
+
+            store.clearTransientDataStoreCaches()
+            assertNull(store.inboxLastSelectedFilter.first())
+            assertNull(store.getInboxLastSelectedFilter())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -515,6 +515,8 @@ interface UserPreferencesStore : AuthSessionStore {
         get() = kotlinx.coroutines.flow.flowOf(false)
     val inboxNotificationPromptDismissed: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
+    val inboxLastSelectedFilter: Flow<String?>
+        get() = kotlinx.coroutines.flow.flowOf(null)
 
     suspend fun setThemeMode(mode: ThemeMode)
 
@@ -574,6 +576,10 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun getInboxNotificationPromptDismissed(): Boolean = false
 
     suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
+
+    suspend fun getInboxLastSelectedFilter(): String? = null
+
+    suspend fun setInboxLastSelectedFilter(selection: String?) {}
 
     suspend fun getWidgetRepo(widgetId: Int): String? = null
 

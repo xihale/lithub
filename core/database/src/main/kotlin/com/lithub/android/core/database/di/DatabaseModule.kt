@@ -10,6 +10,7 @@ import com.lithub.android.core.database.LitHubDatabase
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.RepoDao
+import com.lithub.android.core.database.SavedInboxFilterDao
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.UserPreferencesDataStore
@@ -45,6 +46,7 @@ object DatabaseModule {
             LitHubDatabase.MIGRATION_7_8,
             LitHubDatabase.MIGRATION_8_9,
             LitHubDatabase.MIGRATION_9_10,
+            LitHubDatabase.MIGRATION_10_11,
         )
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         .fallbackToDestructiveMigration(dropAllTables = true)
@@ -64,6 +66,9 @@ object DatabaseModule {
 
     @Provides
     fun provideSavedReplyDao(db: LitHubDatabase): SavedReplyDao = db.savedReplyDao()
+
+    @Provides
+    fun provideSavedInboxFilterDao(db: LitHubDatabase): SavedInboxFilterDao = db.savedInboxFilterDao()
 
     @Provides
     fun provideOfflinePendingActionDao(db: LitHubDatabase): OfflinePendingActionDao = db.offlinePendingActionDao()

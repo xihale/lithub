@@ -15,6 +15,8 @@ import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.OfflinePendingActionEntity
 import com.lithub.android.core.database.OfflinePendingActionStatusUpdate
 import com.lithub.android.core.database.RepoDao
+import com.lithub.android.core.database.SavedInboxFilterDao
+import com.lithub.android.core.database.SavedInboxFilterEntity
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SavedReplyEntity
 import com.lithub.android.core.database.SearchHistoryDao
@@ -50,6 +52,7 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplate
@@ -57,6 +60,7 @@ import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.NotificationItem
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
@@ -82,6 +86,7 @@ import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoStarListsState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.SavedInboxFilter
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
@@ -208,6 +213,7 @@ class DefaultLitHubRepository private constructor(
     private val searchHistoryDaoProvider: (() -> SearchHistoryDao)? = null,
     private val okHttpClientProvider: (() -> OkHttpClient)? = null,
     private val savedReplyDaoProvider: (() -> SavedReplyDao)? = null,
+    private val savedInboxFilterDaoProvider: (() -> SavedInboxFilterDao)? = null,
     private val offlinePendingActionDaoProvider: (() -> OfflinePendingActionDao)? = null,
 ) : LitHubRepository {
 
@@ -225,6 +231,7 @@ class DefaultLitHubRepository private constructor(
         searchHistoryDao: SearchHistoryDao? = null,
         okHttpClient: OkHttpClient? = null,
         savedReplyDao: SavedReplyDao? = null,
+        savedInboxFilterDao: SavedInboxFilterDao? = null,
         offlinePendingActionDao: OfflinePendingActionDao? = null,
     ) : this(
         repoDaoProvider = { repoDao },
@@ -240,6 +247,7 @@ class DefaultLitHubRepository private constructor(
         searchHistoryDaoProvider = searchHistoryDao?.let { dao -> { dao } },
         okHttpClientProvider = okHttpClient?.let { client -> { client } },
         savedReplyDaoProvider = savedReplyDao?.let { dao -> { dao } },
+        savedInboxFilterDaoProvider = savedInboxFilterDao?.let { dao -> { dao } },
         offlinePendingActionDaoProvider = offlinePendingActionDao?.let { dao -> { dao } },
     )
 
@@ -251,6 +259,7 @@ class DefaultLitHubRepository private constructor(
         homeCacheDao: Lazy<HomeCacheDao>,
         searchHistoryDao: Lazy<SearchHistoryDao>,
         savedReplyDao: Lazy<SavedReplyDao>,
+        savedInboxFilterDao: Lazy<SavedInboxFilterDao>,
         offlinePendingActionDao: Lazy<OfflinePendingActionDao>,
         preferences: UserPreferencesDataStore,
         apiService: Lazy<GitHubApiService>,
@@ -271,6 +280,7 @@ class DefaultLitHubRepository private constructor(
         searchHistoryDaoProvider = { searchHistoryDao.get() },
         okHttpClientProvider = { okHttpClient.get() },
         savedReplyDaoProvider = { savedReplyDao.get() },
+        savedInboxFilterDaoProvider = { savedInboxFilterDao.get() },
         offlinePendingActionDaoProvider = { offlinePendingActionDao.get() },
     )
 
@@ -282,6 +292,7 @@ class DefaultLitHubRepository private constructor(
     private val searchHistoryDao: SearchHistoryDao? get() = searchHistoryDaoProvider?.invoke()
     private val okHttpClient: OkHttpClient? get() = okHttpClientProvider?.invoke()
     private val savedReplyDao: SavedReplyDao? get() = savedReplyDaoProvider?.invoke()
+    private val savedInboxFilterDao: SavedInboxFilterDao? get() = savedInboxFilterDaoProvider?.invoke()
     private val offlinePendingActionDao: OfflinePendingActionDao? get() = offlinePendingActionDaoProvider?.invoke()
 
     private val pullRequestsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
@@ -2213,6 +2224,11 @@ class DefaultLitHubRepository private constructor(
                     dao.deleteAllActivityEvents()
                     dao.deleteAllFollowingEvents()
                     dao.deleteAllMetadata()
+                }
+            }
+            savedInboxFilterDao?.let { dao ->
+                withContext(Dispatchers.IO) {
+                    dao.deleteAll()
                 }
             }
         }
@@ -5653,12 +5669,100 @@ class DefaultLitHubRepository private constructor(
                 ),
             )
         }
-
     override suspend fun deleteSavedReply(id: Long): Result<Unit> =
         runCatchingLogged("Failed to delete saved reply id=%d", id) {
             val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
             dao.deleteById(id)
         }
+
+    override fun observeSavedInboxFilters(): Flow<List<SavedInboxFilter>> = savedInboxFilterDao?.observeAll()
+        ?.map { entities ->
+            entities.map { entity -> entity.toDomainModel() }
+        }
+        ?.distinctUntilChanged()
+        ?: flowOf(emptyList())
+
+    override suspend fun saveInboxFilter(
+        name: String,
+        baseFilterKey: String,
+        repoFullName: String?,
+        reason: NotificationReason?,
+        searchQuery: String,
+        id: Long,
+    ): Result<SavedInboxFilter> = runCatchingLogged("Failed to save inbox filter") {
+        val dao = savedInboxFilterDao ?: error("Saved inbox filters storage is unavailable")
+        val cleanName = SavedInboxFilter.normalizeName(name)
+        require(cleanName.isNotEmpty()) { "Filter name cannot be empty" }
+        require(cleanName.length <= SavedInboxFilter.MAX_NAME_LENGTH) {
+            "Filter name cannot exceed ${SavedInboxFilter.MAX_NAME_LENGTH} characters"
+        }
+        val cleanBaseFilter = SavedInboxFilter.normalizeBaseFilterKey(baseFilterKey)
+        val cleanRepo = SavedInboxFilter.normalizeRepoFullName(repoFullName)
+        val cleanQuery = SavedInboxFilter.normalizeSearchQuery(searchQuery)
+        require(
+            SavedInboxFilter.hasActiveCriteria(
+                baseFilterKey = cleanBaseFilter,
+                repoFullName = cleanRepo,
+                reason = reason,
+                searchQuery = cleanQuery,
+            ),
+        ) { "Select at least one filter criterion beyond All" }
+
+        val now = clock()
+        val existing = if (id > 0L) withContext(Dispatchers.IO) { dao.getById(id) } else null
+        val sortOrder = existing?.sortOrder ?: (withContext(Dispatchers.IO) { dao.getMaxSortOrder() } + 1)
+        val createdAtMs = existing?.createdAtMs ?: now
+        val entity = SavedInboxFilterEntity(
+            id = existing?.id ?: 0L,
+            name = cleanName,
+            baseFilter = cleanBaseFilter,
+            repoFullName = cleanRepo,
+            reason = reason?.name,
+            searchQuery = cleanQuery,
+            sortOrder = sortOrder,
+            createdAtMs = createdAtMs,
+            updatedAtMs = now,
+        )
+        val savedId = withContext(Dispatchers.IO) { dao.upsert(entity) }
+        entity.copy(id = if (existing != null) existing.id else savedId).toDomainModel()
+    }
+
+    override suspend fun reorderSavedInboxFilters(orderedIds: List<Long>): Result<Unit> =
+        runCatchingLogged("Failed to reorder saved inbox filters") {
+            val dao = savedInboxFilterDao ?: error("Saved inbox filters storage is unavailable")
+            if (orderedIds.isEmpty()) return@runCatchingLogged
+            withContext(Dispatchers.IO) {
+                dao.reorder(orderedIds = orderedIds, updatedAtMs = clock())
+            }
+        }
+
+    override suspend fun deleteSavedInboxFilter(id: Long): Result<Unit> =
+        runCatchingLogged("Failed to delete saved inbox filter id=%d", id) {
+            val dao = savedInboxFilterDao ?: error("Saved inbox filters storage is unavailable")
+            withContext(Dispatchers.IO) {
+                dao.deleteById(id)
+            }
+        }
+
+    override fun observeLastSelectedInboxFilter(): Flow<InboxFilterSelection?> = preferences.inboxLastSelectedFilter
+        .map { raw -> InboxFilterSelection.fromStorageValue(raw) }
+        .distinctUntilChanged()
+
+    override suspend fun setLastSelectedInboxFilter(selection: InboxFilterSelection?) {
+        preferences.setInboxLastSelectedFilter(selection?.toStorageValue())
+    }
+
+    private fun SavedInboxFilterEntity.toDomainModel(): SavedInboxFilter = SavedInboxFilter(
+        id = id,
+        name = name,
+        baseFilterKey = SavedInboxFilter.normalizeBaseFilterKey(baseFilter),
+        repoFullName = SavedInboxFilter.normalizeRepoFullName(repoFullName),
+        reason = reason?.let { raw -> NotificationReason.entries.firstOrNull { it.name == raw } },
+        searchQuery = searchQuery,
+        sortOrder = sortOrder,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
 
     override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlinePendingActionDao?.observeAll()
         ?.map { entities ->

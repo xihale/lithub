@@ -550,6 +550,55 @@ interface SavedReplyDao {
 }
 
 @Entity(
+    tableName = "saved_inbox_filters",
+    indices = [
+        Index(value = ["sortOrder", "id"]),
+    ],
+)
+data class SavedInboxFilterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val baseFilter: String,
+    val repoFullName: String?,
+    val reason: String?,
+    val searchQuery: String,
+    val sortOrder: Int,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface SavedInboxFilterDao {
+    @Query("SELECT * FROM saved_inbox_filters ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<SavedInboxFilterEntity>>
+
+    @Query("SELECT * FROM saved_inbox_filters WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): SavedInboxFilterEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM saved_inbox_filters")
+    suspend fun getMaxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SavedInboxFilterEntity): Long
+
+    @Query("UPDATE saved_inbox_filters SET sortOrder = :sortOrder, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int, updatedAtMs: Long)
+
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>, updatedAtMs: Long) {
+        orderedIds.distinct().forEachIndexed { index, id ->
+            updateSortOrder(id = id, sortOrder = index, updatedAtMs = updatedAtMs)
+        }
+    }
+
+    @Query("DELETE FROM saved_inbox_filters WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_inbox_filters")
+    suspend fun deleteAll()
+}
+
+@Entity(
     tableName = "offline_pending_actions",
     indices = [
         Index(value = ["accountLogin", "status", "createdAtMs"]),
@@ -651,11 +700,12 @@ fun interface DatabaseCleaner {
         CacheMetadataEntity::class,
         SearchHistoryEntity::class,
         SavedReplyEntity::class,
+        SavedInboxFilterEntity::class,
         OfflinePendingActionEntity::class,
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -666,6 +716,7 @@ abstract class LitHubDatabase :
     abstract fun homeCacheDao(): HomeCacheDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun savedReplyDao(): SavedReplyDao
+    abstract fun savedInboxFilterDao(): SavedInboxFilterDao
     abstract fun offlinePendingActionDao(): OfflinePendingActionDao
     abstract fun downloadDao(): DownloadDao
 
@@ -682,8 +733,9 @@ abstract class LitHubDatabase :
 
     /**
      * Wipes only account-scoped Room tables (`repos`, `notifications`, `active_pull_requests`,
-     * `activity_events`, `following_events`, `cache_metadata`, `offline_pending_actions`)
-     * without deleting device-level `download_tasks`, `download_chunks`, or `saved_replies`.
+     * `activity_events`, `following_events`, `cache_metadata`, `offline_pending_actions`,
+     * `saved_inbox_filters`) without deleting device-level `download_tasks`, `download_chunks`,
+     * or `saved_replies`.
      * Must be called off the main thread.
      */
     override fun clearAccountScopedTables() {
@@ -708,6 +760,7 @@ abstract class LitHubDatabase :
             "following_events",
             "cache_metadata",
             "offline_pending_actions",
+            "saved_inbox_filters",
         )
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -1041,6 +1094,29 @@ abstract class LitHubDatabase :
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'",
+                )
+            }
+        }
+
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_inbox_filters` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `baseFilter` TEXT NOT NULL,
+                        `repoFullName` TEXT,
+                        `reason` TEXT,
+                        `searchQuery` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)",
                 )
             }
         }
