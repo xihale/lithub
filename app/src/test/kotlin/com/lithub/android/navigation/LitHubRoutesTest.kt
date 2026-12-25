@@ -119,4 +119,23 @@ class LitHubRoutesTest {
         val decodedDetail = Json.decodeFromString<LitHubRoute>(encodedDetail)
         assertEquals(detailRoute, decodedDetail)
     }
+
+    @Test
+    fun gistDetailRouteIsSerializableAndBuildsShareableGistUrls() {
+        val withOwner = GistDetailRoute(gistId = "6cad326836d38bd3a7ae", owner = "octocat")
+        val decodedWithOwner = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(withOwner))
+        assertEquals(withOwner, decodedWithOwner)
+        assertEquals(
+            "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
+            shareableGitHubUrlFor(withOwner),
+        )
+
+        val ownerless = GistDetailRoute(gistId = "6cad326836d38bd3a7ae")
+        val decodedOwnerless = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(ownerless))
+        assertEquals(ownerless, decodedOwnerless)
+        assertEquals(
+            "https://gist.github.com/6cad326836d38bd3a7ae",
+            shareableGitHubUrlFor(ownerless),
+        )
+    }
 }

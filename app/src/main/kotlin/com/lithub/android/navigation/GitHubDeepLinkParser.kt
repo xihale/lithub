@@ -8,16 +8,18 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
- * Pure JVM parser mapping `https://github.com/...` and `http://github.com/...` URIs
- * to [LitHubRoute] navigation destinations.
+ * Pure JVM parser mapping `https://github.com/...`, `http://github.com/...`, and
+ * `https://gist.github.com/...` URIs to [LitHubRoute] navigation destinations.
  */
 object GitHubDeepLinkParser {
     private val SUPPORTED_SCHEMES = setOf("https", "http")
-    private val SUPPORTED_HOSTS = setOf("github.com", "www.github.com")
+    private const val GIST_HOST = "gist.github.com"
+    private val SUPPORTED_HOSTS = setOf("github.com", "www.github.com", GIST_HOST)
     private const val MAX_OWNER_LENGTH = 39
     private const val MAX_REPO_LENGTH = 100
     private val OWNER_SEGMENT_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*$")
     private val REPO_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
+    private val GIST_ID_REGEX = Regex("^(?:[0-9a-fA-F]{20}|[0-9a-fA-F]{32})$")
 
     /**
      * Validates an incoming intent fallback URL against allowlisted GitHub hosts (`github.com`,
@@ -126,6 +128,21 @@ object GitHubDeepLinkParser {
             "why-github",
         )
 
+    /**
+     * Top-level `gist.github.com` paths that are platform routes rather than usernames or gist IDs.
+     */
+    val RESERVED_GIST_PATHS: Set<String> =
+        setOf(
+            "discover",
+            "forked",
+            "starred",
+            "search",
+            "mine",
+            "new",
+            "login",
+            "join",
+        )
+
     fun parse(rawUrl: String?): LitHubRoute? {
         val trimmed = rawUrl?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
@@ -147,6 +164,10 @@ object GitHubDeepLinkParser {
                 .map { decodeSegment(it) }
 
         if (segments.isEmpty()) return null
+
+        if (host == GIST_HOST) {
+            return parseGistPath(segments)
+        }
 
         val first = segments[0]
         val firstLower = first.lowercase()
@@ -509,6 +530,34 @@ object GitHubDeepLinkParser {
         if (!isValidCommitRef(base) || !isValidCommitRef(head)) return null
         return base to head
     }
+
+    private fun parseGistPath(segments: List<String>): LitHubRoute? {
+        val first = segments[0]
+        val firstLower = first.lowercase(Locale.ROOT)
+        if (firstLower in RESERVED_GIST_PATHS) return null
+
+        return when (segments.size) {
+            1 -> when {
+                isValidGistId(first) -> GistDetailRoute(gistId = first, owner = null)
+                isValidOwner(first) -> UserProfileRoute(
+                    username = first,
+                    initialTab = UserProfileTab.GISTS.ordinal,
+                )
+                else -> null
+            }
+            2 -> {
+                val second = segments[1]
+                if (isValidOwner(first) && isValidGistId(second)) {
+                    GistDetailRoute(gistId = second, owner = first)
+                } else {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun isValidGistId(segment: String): Boolean = GIST_ID_REGEX.matches(segment)
 
     private fun isValidOwner(segment: String): Boolean =
         segment.length in 1..MAX_OWNER_LENGTH && OWNER_SEGMENT_REGEX.matches(segment)

@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,7 +113,9 @@ import com.lithub.android.core.designsystem.component.resolveLoadableSectionStat
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -2004,8 +2007,10 @@ internal fun GistDetailScreen(
     onPostComment: (String, () -> Unit) -> Unit = { _, _ -> },
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val context = LocalContext.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
     val extended = LitHubTheme.extendedColors
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
@@ -2047,6 +2052,11 @@ internal fun GistDetailScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                LitHubSnackbarHost(hostState = snackbarHostState)
+            }
+        },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 LitHubTopAppBar(
@@ -2136,7 +2146,7 @@ internal fun GistDetailScreen(
                                         leadingIcon = LitHubIcons.OpenInNew,
                                         onClick = {
                                             menuExpanded = false
-                                            onOpenUrl(gist.htmlUrl)
+                                            externalUrlOpener?.invoke(gist.htmlUrl) ?: onOpenUrl(gist.htmlUrl)
                                         },
                                     )
                                     LitHubDropdownMenuItem(

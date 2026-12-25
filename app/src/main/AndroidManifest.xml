@@ -67,6 +67,7 @@
                 <data android:scheme="http" />
                 <data android:host="github.com" />
                 <data android:host="www.github.com" />
+                <data android:host="gist.github.com" />
                 <data android:pathPrefix="/" />
             </intent-filter>
             <intent-filter>

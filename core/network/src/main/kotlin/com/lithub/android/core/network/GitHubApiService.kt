@@ -431,6 +431,7 @@ data class GitHubGistFileDto(
 @Serializable
 data class GitHubGistDto(
     val id: String = "",
+    val owner: GitHubOwnerDto? = null,
     val description: String? = null,
     val public: Boolean = true,
     @SerialName("updated_at") val updatedAt: String = "",
