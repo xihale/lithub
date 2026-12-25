@@ -1,8 +1,11 @@
 package com.lithub.android.navigation
 
+import com.lithub.android.feature.user.UserProfileTab
+import com.lithub.android.feature.user.UserSocialSegment
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 /**
  * Pure JVM parser mapping `https://github.com/...` and `http://github.com/...` URIs
@@ -11,6 +14,55 @@ import java.nio.charset.StandardCharsets
 object GitHubDeepLinkParser {
     private val SUPPORTED_SCHEMES = setOf("https", "http")
     private val SUPPORTED_HOSTS = setOf("github.com", "www.github.com")
+    private const val MAX_OWNER_LENGTH = 39
+    private const val MAX_REPO_LENGTH = 100
+    private val OWNER_SEGMENT_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*$")
+    private val REPO_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
+
+    /**
+     * Validates an incoming intent fallback URL against allowlisted GitHub hosts (`github.com`,
+     * `www.github.com`, or the active account's configured HTTPS `webBaseUrl` host).
+     *
+     * Rejects URIs with userinfo (`user@host`), unexpected schemes, non-allowlisted hosts, or
+     * unexpected ports. Upgrades allowed `http://` URLs to `https://` to avoid cleartext navigation.
+     *
+     * @return The normalized `https://` URL string if allowed, or `null` if rejected.
+     */
+    fun resolveAllowedFallbackUrl(
+        rawUrl: String?,
+        configuredWebBaseUrl: String? = null,
+    ): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val prefix = trimmed?.let(::matchingHttpSchemePrefix)
+        val uri = if (prefix != null) parseSupportedUri(trimmed) else null
+        val allowedPort =
+            uri?.let {
+                resolveAllowedFallbackPort(
+                    host = it.host.lowercase(Locale.ROOT),
+                    defaultHosts = SUPPORTED_HOSTS,
+                    configuredWebBaseUrl = configuredWebBaseUrl,
+                )
+            }
+        return if (
+            trimmed != null &&
+            prefix != null &&
+            uri != null &&
+            allowedPort != null &&
+            isAllowedFallbackPort(uri, uri.scheme.lowercase(Locale.ROOT), allowedPort)
+        ) {
+            HTTPS_SCHEME_PREFIX + trimmed.substring(prefix.length)
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Returns `true` when [rawUrl] is an allowlisted incoming deep-link fallback URL.
+     */
+    fun isAllowedFallbackUrl(
+        rawUrl: String?,
+        configuredWebBaseUrl: String? = null,
+    ): Boolean = resolveAllowedFallbackUrl(rawUrl, configuredWebBaseUrl) != null
 
     /**
      * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
@@ -32,35 +84,57 @@ object GitHubDeepLinkParser {
             "pricing",
             "about",
             "account",
+            "advisories",
             "apps",
+            "blog",
+            "cli",
             "codespaces",
             "collections",
             "contact",
             "copilot",
             "customer-stories",
+            "dashboard",
+            "desktop",
             "discussions",
+            "education",
             "enterprise",
             "events",
+            "gist",
+            "gists",
+            "import",
             "issues",
             "join",
             "logout",
+            "mobile",
             "new",
+            "open-source",
             "organizations",
+            "password_reset",
             "pulls",
             "readme",
+            "resources",
             "security",
+            "session",
             "sessions",
+            "site",
+            "solutions",
+            "stars",
+            "status",
             "team",
             "users",
+            "watching",
+            "why-github",
         )
 
     fun parse(rawUrl: String?): LitHubRoute? {
         val trimmed = rawUrl?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
 
-        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val normalized = normalizeRawUrl(trimmed)
+        val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme !in SUPPORTED_SCHEMES) return null
+        if (hasUserInfo(uri)) return null
 
         val host = uri.host?.lowercase() ?: return null
         if (host !in SUPPORTED_HOSTS) return null
@@ -91,7 +165,7 @@ object GitHubDeepLinkParser {
 
         // /orgs/{org}
         if (firstLower == "orgs") {
-            val org = segments.getOrNull(1)?.takeIf { it.isNotBlank() }
+            val org = segments.getOrNull(1)?.takeIf(::isValidOwner)
             return if (segments.size == 2 && org != null) {
                 UserProfileRoute(username = org)
             } else {
@@ -99,18 +173,43 @@ object GitHubDeepLinkParser {
             }
         }
 
+        // /explore
+        if (firstLower == "explore") {
+            return if (segments.size == 1) LitHubRoute.Explore else null
+        }
+
         // Exclude reserved GitHub top-level paths
         if (firstLower in RESERVED_TOP_LEVEL_PATHS) {
             return null
         }
 
+        if (!isValidOwner(first)) {
+            return null
+        }
+
         // /{owner}
         if (segments.size == 1) {
-            return UserProfileRoute(username = first)
+            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase()
+            val (initialTab, initialSocialSegment) =
+                when (tab) {
+                    "repositories" -> UserProfileTab.REPOSITORIES.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "stars" -> UserProfileTab.STARRED.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "followers" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    "following" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWING.ordinal
+                    else -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                }
+            return UserProfileRoute(
+                username = first,
+                initialTab = initialTab,
+                initialSocialSegment = initialSocialSegment,
+            )
         }
 
         val owner = first
         val repo = segments[1]
+        if (!isValidRepo(repo)) {
+            return null
+        }
 
         // /{owner}/{repo}
         if (segments.size == 2) {
@@ -152,6 +251,18 @@ object GitHubDeepLinkParser {
                             number = number,
                             targetCommentId = parseCommentId(uri.fragment),
                         )
+                    segments.size == 5 && segments[4].equals("commits", ignoreCase = true) ->
+                        LitHubRoute.PrDetail(
+                            repoFullName = repoFullName,
+                            number = number,
+                            initialSection = PrInitialSection.COMMITS,
+                        )
+                    segments.size == 5 && segments[4].equals("checks", ignoreCase = true) ->
+                        LitHubRoute.PrDetail(
+                            repoFullName = repoFullName,
+                            number = number,
+                            initialSection = PrInitialSection.CHECKS,
+                        )
                     segments.size == 5 &&
                         (
                             segments[4].equals("files", ignoreCase = true) ||
@@ -181,10 +292,17 @@ object GitHubDeepLinkParser {
             }
 
             "commits" -> {
-                if (segments.size == 3) {
-                    LitHubRoute.RepoCommits(owner = owner, repo = repo)
-                } else {
-                    null
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoCommits(owner = owner, repo = repo)
+                    segments.size >= 4 -> {
+                        val branch = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
+                        if (branch != null) {
+                            LitHubRoute.RepoCommits(owner = owner, repo = repo, branch = branch)
+                        } else {
+                            null
+                        }
+                    }
+                    else -> null
                 }
             }
 
@@ -192,7 +310,16 @@ object GitHubDeepLinkParser {
                 if (segments.size == 3) {
                     LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
                 } else {
-                    null
+                    val number = segments.getOrNull(3)?.toIntOrNull()
+                    if (number != null && number > 0 && segments.size == 4) {
+                        LitHubRoute.RepoDiscussions(
+                            owner = owner,
+                            repo = repo,
+                            discussionNumber = number,
+                        )
+                    } else {
+                        null
+                    }
                 }
             }
 
@@ -210,6 +337,7 @@ object GitHubDeepLinkParser {
                 if (segments.size < 5) return null
                 val path = segments.drop(4).joinToString("/")
                 if (path.isBlank()) return null
+                val refAndPath = segments.drop(3).joinToString("/")
                 val lineRange = parseLineAnchor(uri.fragment)
                 LitHubRoute.CodeViewer(
                     owner = owner,
@@ -218,13 +346,21 @@ object GitHubDeepLinkParser {
                     path = path,
                     startLine = lineRange?.first,
                     endLine = lineRange?.second,
+                    refAndPath = refAndPath,
                 )
             }
 
             "tree" -> {
                 val ref = segments.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return null
                 val path = if (segments.size >= 5) segments.drop(4).joinToString("/") else ""
-                LitHubRoute.CodeBrowser(owner = owner, repo = repo, ref = ref, path = path)
+                val refAndPath = segments.drop(3).joinToString("/")
+                LitHubRoute.CodeBrowser(
+                    owner = owner,
+                    repo = repo,
+                    ref = ref,
+                    path = path,
+                    refAndPath = refAndPath,
+                )
             }
 
             "actions" -> {
@@ -244,7 +380,23 @@ object GitHubDeepLinkParser {
 
             "releases" -> {
                 when {
-                    segments.size == 3 -> LitHubRoute.RepoReleases(owner = owner, repo = repo)
+                    segments.size == 3 -> {
+                        val releaseId =
+                            extractQueryParam(uri.rawQuery, "release_id")
+                                ?.toLongOrNull()
+                                ?.takeIf { it > 0L }
+                        LitHubRoute.RepoReleases(owner = owner, repo = repo, releaseId = releaseId)
+                    }
+                    segments.size == 4 && segments[3].equals("latest", ignoreCase = true) ->
+                        LitHubRoute.RepoReleases(owner = owner, repo = repo, selectLatest = true)
+                    segments.size == 4 -> {
+                        val releaseId = segments[3].toLongOrNull()?.takeIf { it > 0L }
+                        if (releaseId != null) {
+                            LitHubRoute.RepoReleases(owner = owner, repo = repo, releaseId = releaseId)
+                        } else {
+                            null
+                        }
+                    }
                     segments.size >= 5 && segments[3].equals("tag", ignoreCase = true) -> {
                         val tag = segments.drop(4).joinToString("/").takeIf { it.isNotBlank() }
                         if (tag != null) {
@@ -254,6 +406,39 @@ object GitHubDeepLinkParser {
                         }
                     }
                     else -> null
+                }
+            }
+
+            "security" -> {
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+                    segments.size == 4 && segments[3].equals("dependabot", ignoreCase = true) ->
+                        LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+                    else -> null
+                }
+            }
+
+            "settings" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoSettings(owner = owner, repo = repo)
+                } else {
+                    null
+                }
+            }
+
+            "forks" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoForks(owner = owner, repo = repo)
+                } else {
+                    null
+                }
+            }
+
+            "stargazers" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoPeople(owner = owner, repo = repo, initialTab = 1)
+                } else {
+                    null
                 }
             }
 
@@ -309,7 +494,96 @@ object GitHubDeepLinkParser {
         return base to head
     }
 
+    private fun isValidOwner(segment: String): Boolean =
+        segment.length in 1..MAX_OWNER_LENGTH && OWNER_SEGMENT_REGEX.matches(segment)
+
+    private fun isValidRepo(segment: String): Boolean =
+        segment.length in 1..MAX_REPO_LENGTH &&
+            segment != "." &&
+            segment != ".." &&
+            REPO_SEGMENT_REGEX.matches(segment)
+
     private fun isValidCommitRef(ref: String): Boolean = ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+
+    private val HEX_DIGITS = "0123456789ABCDEF".toCharArray()
+    private const val SCHEME_SEPARATOR = "://"
+    private const val URL_ENCODE_PADDING = 16
+    private const val BYTE_MASK = 0xFF
+    private const val NIBBLE_MASK = 0x0F
+    private const val HIGH_NIBBLE_SHIFT = 4
+
+    internal fun normalizeRawUrl(rawUrl: String): String {
+        val schemeEnd = rawUrl.indexOf(SCHEME_SEPARATOR)
+        val pathStart = if (schemeEnd > 0) {
+            rawUrl.indexOfAny(charArrayOf('/', '?', '#'), startIndex = schemeEnd + SCHEME_SEPARATOR.length)
+        } else {
+            -1
+        }
+        if (pathStart < 0) return rawUrl
+
+        val prefix = rawUrl.substring(0, pathStart)
+        val remainder = rawUrl.substring(pathStart)
+
+        val hashIdx = remainder.indexOf('#')
+        val beforeFragment = if (hashIdx >= 0) remainder.substring(0, hashIdx) else remainder
+        val rawFragment = if (hashIdx >= 0) remainder.substring(hashIdx + 1) else null
+
+        val queryIdx = beforeFragment.indexOf('?')
+        val rawPath = if (queryIdx >= 0) beforeFragment.substring(0, queryIdx) else beforeFragment
+        val rawQuery = if (queryIdx >= 0) beforeFragment.substring(queryIdx + 1) else null
+
+        return buildString(rawUrl.length + URL_ENCODE_PADDING) {
+            append(prefix)
+            append(encodeUriComponentPreservingEscapes(rawPath, allowQueryChars = false))
+            if (rawQuery != null) {
+                append('?')
+                append(encodeUriComponentPreservingEscapes(rawQuery, allowQueryChars = true))
+            }
+            if (rawFragment != null) {
+                append('#')
+                append(encodeUriComponentPreservingEscapes(rawFragment, allowQueryChars = true))
+            }
+        }
+    }
+
+    private fun encodeUriComponentPreservingEscapes(component: String, allowQueryChars: Boolean): String {
+        val out = StringBuilder(component.length)
+        var i = 0
+        while (i < component.length) {
+            val ch = component[i]
+            if (ch == '%' && i + 2 < component.length && isHexDigit(component[i + 1]) && isHexDigit(component[i + 2])) {
+                out.append(ch).append(component[i + 1]).append(component[i + 2])
+                i += 3
+            } else if (isAllowedUriChar(ch, allowQueryChars)) {
+                out.append(ch)
+                i++
+            } else {
+                val codePoint = component.codePointAt(i)
+                val charCount = Character.charCount(codePoint)
+                val bytes = component.substring(i, i + charCount).toByteArray(StandardCharsets.UTF_8)
+                for (rawByte in bytes) {
+                    val code = rawByte.toInt() and BYTE_MASK
+                    out.append('%')
+                    out.append(HEX_DIGITS[code ushr HIGH_NIBBLE_SHIFT])
+                    out.append(HEX_DIGITS[code and NIBBLE_MASK])
+                }
+                i += charCount
+            }
+        }
+        return out.toString()
+    }
+
+    private fun isHexDigit(ch: Char): Boolean =
+        ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+
+    private fun isAllowedUriChar(ch: Char, allowQueryChars: Boolean): Boolean {
+        if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') return true
+        return when (ch) {
+            '-', '.', '_', '~', '!', '$', '&', '\'', '(', ')', '*', '+', ',', ';', '=', ':', '@', '/' -> true
+            '?' -> allowQueryChars
+            else -> false
+        }
+    }
 
     private fun decodeSegment(segment: String): String = runCatching {
         // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)
@@ -336,3 +610,70 @@ object GitHubDeepLinkParser {
         return null
     }
 }
+
+private const val HTTPS_SCHEME_PREFIX = "https://"
+private const val HTTP_SCHEME_PREFIX = "http://"
+private const val DEFAULT_HTTPS_PORT = 443
+
+private data class AllowedHostPort(
+    val host: String,
+    val port: Int = -1,
+)
+
+private fun hasUserInfo(uri: URI): Boolean =
+    uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true
+
+private fun matchingHttpSchemePrefix(url: String): String? =
+    when {
+        url.startsWith(HTTPS_SCHEME_PREFIX, ignoreCase = true) -> HTTPS_SCHEME_PREFIX
+        url.startsWith(HTTP_SCHEME_PREFIX, ignoreCase = true) -> HTTP_SCHEME_PREFIX
+        else -> null
+    }
+
+private fun parseSupportedUri(url: String): URI? =
+    runCatching { URI(url) }
+        .getOrNull()
+        ?.takeIf { uri ->
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            (scheme == "https" || scheme == "http") &&
+                !hasUserInfo(uri) &&
+                !uri.host.isNullOrBlank()
+        }
+
+private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? =
+    webBaseUrl
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { URI(it) }.getOrNull() }
+        ?.takeIf { parsed ->
+            parsed.scheme.equals("https", ignoreCase = true) &&
+                !hasUserInfo(parsed) &&
+                !parsed.host.isNullOrBlank()
+        }?.let { parsed ->
+            val normalizedPort = if (parsed.port == DEFAULT_HTTPS_PORT) -1 else parsed.port
+            AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
+        }
+
+private fun resolveAllowedFallbackPort(
+    host: String,
+    defaultHosts: Set<String>,
+    configuredWebBaseUrl: String?,
+): Int? {
+    val configured = extractAllowedWebHostPort(configuredWebBaseUrl)
+    return when {
+        configured != null && host == configured.host -> configured.port
+        host in defaultHosts -> -1
+        else -> null
+    }
+}
+
+private fun isAllowedFallbackPort(
+    uri: URI,
+    scheme: String,
+    allowedPort: Int,
+): Boolean =
+    if (allowedPort == -1) {
+        uri.port == -1 || (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT)
+    } else {
+        scheme == "https" && uri.port == allowedPort
+    }

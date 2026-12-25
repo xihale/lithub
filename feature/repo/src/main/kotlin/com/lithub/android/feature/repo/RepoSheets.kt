@@ -1,6 +1,8 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.SavedReply
 
 import com.lithub.android.core.designsystem.component.asString
 
@@ -63,9 +65,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -88,16 +90,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
-import com.lithub.android.core.designsystem.component.LitHubGuardedPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -117,7 +120,6 @@ import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
-import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedChangesGuardState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -132,6 +134,7 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseAsset
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
@@ -145,17 +148,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
-private fun RepoMicroTag(
+internal fun RepoMicroTag(
     label: String,
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .clip(LitHubControlShape)
             .background(containerColor)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1088,6 +1093,7 @@ internal fun RepoIssuesScreen(
     owner: String,
     repoName: String,
     state: RepoIssuesSheetState,
+    canTriageIssues: Boolean = false,
     onSelectFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit = {},
     onSearchSubmit: () -> Unit = {},
@@ -1101,8 +1107,21 @@ internal fun RepoIssuesScreen(
     onOpenIssue: (Int) -> Unit,
     onOpenComposer: () -> Unit,
     onDismissComposer: () -> Unit,
-    onCreateIssue: (title: String, body: String) -> Unit,
+    onLoadTriageOptions: (IssueComposerTriageKind, Boolean) -> Unit = { _, _ -> },
+    onOpenExternalUrl: (String) -> Unit = {},
+    onCreateIssue: (
+        title: String,
+        body: String,
+        labels: List<String>,
+        assignees: List<String>,
+        milestone: Int?,
+    ) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1126,6 +1145,7 @@ internal fun RepoIssuesScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
@@ -1235,9 +1255,12 @@ internal fun RepoIssuesScreen(
             }
         },
         composerContent = {
-            NewIssueComposerContent(
+            NewIssueComposerFlow(
                 repoFullName = "$owner/$repoName",
-                isSubmitting = state.isCreatingIssue,
+                state = state,
+                canTriageIssues = canTriageIssues,
+                onLoadTriageOptions = onLoadTriageOptions,
+                onOpenExternalUrl = onOpenExternalUrl,
                 onCancel = onDismissComposer,
                 onSubmit = onCreateIssue,
             )
@@ -1407,253 +1430,6 @@ private fun RepoIssueRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun NewIssueComposerContent(
-    repoFullName: String,
-    isSubmitting: Boolean,
-    onCancel: () -> Unit,
-    onSubmit: (title: String, body: String) -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    var title by rememberSaveable { mutableStateOf("") }
-    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(""))
-    }
-    val hasUnsavedChanges = title.isNotEmpty() || bodyValue.text.isNotEmpty()
-    val guardState = rememberLitHubUnsavedChangesGuardState(
-        hasUnsavedChanges = hasUnsavedChanges,
-        isSubmitting = isSubmitting,
-        onDiscard = onCancel,
-    )
-    val bodyFocusRequester = remember { FocusRequester() }
-    val bodyScrollState = rememberScrollState()
-    val canSubmit = title.isNotBlank() && !isSubmitting
-
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = bodyValue.text
-        val start = bodyValue.selection.start.coerceIn(0, text.length)
-        val end = bodyValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue = TextFieldValue(
-            text = updated,
-            selection = TextRange(nextCursor),
-        )
-        bodyFocusRequester.requestFocus()
-    }
-
-    LitHubGuardedPredictiveBackContainer(
-        state = guardState,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        navigationIcon = {
-                            IconButton(
-                                onClick = guardState::requestDismiss,
-                                enabled = !isSubmitting,
-                            ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Issue",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { onSubmit(title.trim(), bodyValue.text) },
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = "Create",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            // Full-width borderless Title input directly on the canvas
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            ) {
-                if (title.isEmpty()) {
-                    Text(
-                        text = "Issue title",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = extended.textTertiary,
-                    )
-                }
-                BasicTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    enabled = !isSubmitting,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Next,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { bodyFocusRequester.requestFocus() },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-
-            // Full-height borderless Markdown body canvas
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(bodyScrollState)
-                    .clickable(enabled = !isSubmitting) {
-                        bodyFocusRequester.requestFocus()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            ) {
-                if (bodyValue.text.isEmpty()) {
-                    Text(
-                        text = "Describe the issue, steps to reproduce, or add Markdown…",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = extended.textTertiary,
-                    )
-                }
-                BasicTextField(
-                    value = bodyValue,
-                    onValueChange = { bodyValue = it },
-                    enabled = !isSubmitting,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 240.dp)
-                        .focusRequester(bodyFocusRequester),
-                )
-            }
-
-            // Docked flat Markdown helper bar above keyboard / navigation bar
-            LitHubHairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val shortcuts = listOf(
-                        "H" to ("## " to 3),
-                        "B" to ("****" to 2),
-                        "`" to ("``" to 1),
-                        "Task" to ("- [ ] " to 6),
-                        "Code" to ("```\n\n```" to 4),
-                    )
-                    shortcuts.forEach { (label, insertion) ->
-                        val (snippet, offset) = insertion
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable(enabled = !isSubmitting) {
-                                    insertMarkdown(snippet, offset)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "Markdown",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        }
-    }
-    }
-}
-
 // --- 4. Repo Pull Requests Sheet ---
 
 @Composable
@@ -1677,8 +1453,15 @@ internal fun RepoPullRequestsScreen(
     onOpenComposer: () -> Unit,
     onDismissComposer: () -> Unit,
     onRetryBranches: () -> Unit,
+    onBaseBranchChange: (String) -> Unit = {},
+    onOpenExternalUrl: (String) -> Unit = {},
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val labelColors = remember(state.availableLabels) {
         state.availableLabels.associate { it.name to it.colorHex }
@@ -1702,6 +1485,7 @@ internal fun RepoPullRequestsScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
@@ -1776,10 +1560,19 @@ internal fun RepoPullRequestsScreen(
                 branches = state.branches,
                 isLoadingBranches = state.isLoadingBranches,
                 branchesError = state.branchesError,
+                prTemplates = state.prTemplates,
+                isLoadingPrTemplates = state.isLoadingPrTemplates,
                 isSubmitting = state.isCreatingPr,
                 onRetryBranches = onRetryBranches,
+                onBaseBranchChange = onBaseBranchChange,
+                onOpenExternalUrl = onOpenExternalUrl,
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
             )
         },
         itemContent = { pr ->
@@ -1798,17 +1591,26 @@ internal fun RepoPullRequestsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CreatePullRequestSheetContent(
+private fun CreatePullRequestSheetContent(
     repoFullName: String,
     defaultBranch: String,
     activeBranch: String,
     branches: List<RepoBranchItem>,
     isLoadingBranches: Boolean,
     branchesError: GitHubError?,
+    prTemplates: List<PullRequestTemplate>,
+    isLoadingPrTemplates: Boolean,
     isSubmitting: Boolean,
     onRetryBranches: () -> Unit,
+    onBaseBranchChange: (String) -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val branchNames = remember(branches, defaultBranch, activeBranch) {
@@ -1818,40 +1620,106 @@ internal fun CreatePullRequestSheetContent(
             if (activeBranch.isNotBlank() && none { it == activeBranch }) add(activeBranch)
         }.distinct()
     }
-    val initialHeadBranch = remember(branchNames, defaultBranch, activeBranch) {
-        branchNames.firstOrNull { it != defaultBranch }
-            ?: activeBranch.takeIf { it.isNotBlank() && it != defaultBranch }
-            ?: ""
+
+    var baseBranch by remember(defaultBranch) { mutableStateOf(defaultBranch) }
+    var headBranch by remember {
+        mutableStateOf(
+            branchNames.firstOrNull { it != defaultBranch }
+                ?: activeBranch.takeIf { it.isNotBlank() && it != defaultBranch }
+                ?: "",
+        )
+    }
+    var hasUserPickedHead by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
+    var isDraft by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
+    var selectedTemplatePath by remember { mutableStateOf<String?>(null) }
+    var lastAutoPrefilledBody by remember { mutableStateOf<String?>(null) }
+    var pendingTemplateToApply by remember { mutableStateOf<PullRequestTemplate?>(null) }
+    val bodyFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(baseBranch) {
+        if (baseBranch.isNotBlank()) {
+            onBaseBranchChange(baseBranch)
+        }
     }
 
-    var baseBranch by rememberSaveable(defaultBranch) { mutableStateOf(defaultBranch) }
-    var headBranch by rememberSaveable(defaultBranch) { mutableStateOf(initialHeadBranch) }
-    var autoSelectedHeadBranch by rememberSaveable(defaultBranch) { mutableStateOf(initialHeadBranch) }
-    var hasUserPickedHead by rememberSaveable(defaultBranch) { mutableStateOf(false) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
-    var isDraft by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(prTemplates) {
+        if (prTemplates.size == 1) {
+            val single = prTemplates.first()
+            val canAutoFill = bodyValue.text.isBlank() || bodyValue.text == lastAutoPrefilledBody
+            if (canAutoFill && selectedTemplatePath != single.path) {
+                bodyValue = TextFieldValue(single.body)
+                lastAutoPrefilledBody = single.body
+                selectedTemplatePath = single.path
+            }
+        }
+    }
 
     LaunchedEffect(branchNames, baseBranch) {
         if (!hasUserPickedHead && (headBranch.isBlank() || headBranch == baseBranch)) {
             val candidate = branchNames.firstOrNull { it != baseBranch }
             if (candidate != null) {
                 headBranch = candidate
-                autoSelectedHeadBranch = candidate
             }
         }
     }
 
-    val hasUnsavedChanges = title.isNotEmpty() ||
-        body.isNotEmpty() ||
-        isDraft ||
-        baseBranch != defaultBranch ||
-        (hasUserPickedHead && headBranch != autoSelectedHeadBranch)
-    val guardState = rememberLitHubUnsavedChangesGuardState(
-        hasUnsavedChanges = hasUnsavedChanges,
-        isSubmitting = isSubmitting,
-        onDiscard = onCancel,
-    )
+    val applyPrTemplate: (PullRequestTemplate) -> Unit = { template ->
+        bodyValue = TextFieldValue(template.body)
+        lastAutoPrefilledBody = template.body
+        selectedTemplatePath = template.path
+        activeTab = 0
+    }
+
+    val requestPrTemplate: (PullRequestTemplate) -> Unit = { template ->
+        val isUserEdited = bodyValue.text.isNotBlank() && bodyValue.text != lastAutoPrefilledBody
+        if (isUserEdited) {
+            pendingTemplateToApply = template
+        } else {
+            applyPrTemplate(template)
+        }
+    }
+
+    if (pendingTemplateToApply != null) {
+        LitHubAlertDialog(
+            onDismissRequest = { pendingTemplateToApply = null },
+            title = { Text("Replace pull request description?") },
+            text = {
+                Text("Applying this template will replace your current pull request description.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val next = pendingTemplateToApply
+                        pendingTemplateToApply = null
+                        if (next != null) applyPrTemplate(next)
+                    },
+                ) {
+                    Text("Replace")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingTemplateToApply = null }) {
+                    Text(stringResource(R.string.repo_action_cancel))
+                }
+            },
+        )
+    }
+
+    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
+        val text = bodyValue.text
+        val start = bodyValue.selection.start.coerceIn(0, text.length)
+        val end = bodyValue.selection.end.coerceIn(start, text.length)
+        val updated = text.substring(0, start) + snippet + text.substring(end)
+        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
+        bodyValue = TextFieldValue(
+            text = updated,
+            selection = TextRange(nextCursor),
+        )
+        bodyFocusRequester.requestFocus()
+    }
 
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
     val canSubmit = title.isNotBlank() &&
@@ -1860,24 +1728,20 @@ internal fun CreatePullRequestSheetContent(
         !sameBranchError &&
         !isSubmitting
 
-    LitHubGuardedPredictiveBackContainer(
-        state = guardState,
+    Scaffold(
         modifier = Modifier.fillMaxSize(),
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = guardState::requestDismiss,
-                                enabled = !isSubmitting,
-                            ) {
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (!isSubmitting) onCancel() },
+                            enabled = !isSubmitting,
+                        ) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
                                 contentDescription = stringResource(R.string.repo_back_cd),
@@ -1906,6 +1770,13 @@ internal fun CreatePullRequestSheetContent(
                         }
                     },
                 )
+                if (isLoadingPrTemplates) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = extended.codeWell,
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -1914,150 +1785,266 @@ internal fun CreatePullRequestSheetContent(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .imePadding(),
         ) {
-            // Branch pickers: Base <- Head
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
+                // Branch pickers: Base <- Head
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FlatBranchPickerField(
-                        label = "Base",
-                        selectedBranch = baseBranch,
-                        branches = branchNames,
-                        isLoading = isLoadingBranches,
-                        enabled = !isSubmitting,
-                        onSelect = { baseBranch = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatBranchPickerField(
-                        label = "Compare (head)",
-                        selectedBranch = headBranch.ifBlank { "Select branch" },
-                        branches = branchNames,
-                        isLoading = isLoadingBranches,
-                        enabled = !isSubmitting,
-                        onSelect = {
-                            hasUserPickedHead = true
-                            headBranch = it
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                if (branchesError != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = branchesError.asString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        FlatBranchPickerField(
+                            label = "Base",
+                            selectedBranch = baseBranch,
+                            branches = branchNames,
+                            isLoading = isLoadingBranches,
+                            enabled = !isSubmitting,
+                            onSelect = { baseBranch = it },
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = onRetryBranches, enabled = !isSubmitting) {
-                            Text(stringResource(R.string.repo_action_retry))
+                        FlatBranchPickerField(
+                            label = "Compare (head)",
+                            selectedBranch = headBranch.ifBlank { "Select branch" },
+                            branches = branchNames,
+                            isLoading = isLoadingBranches,
+                            enabled = !isSubmitting,
+                            onSelect = {
+                                hasUserPickedHead = true
+                                headBranch = it
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (branchesError != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = branchesError.asString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRetryBranches, enabled = !isSubmitting) {
+                                Text(stringResource(R.string.repo_action_retry))
+                            }
+                        }
+                    } else if (sameBranchError) {
+                        Text(
+                            text = "Head and base branches must be different.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else if (!isLoadingBranches && branchNames.size <= 1) {
+                        Text(
+                            text = "Only one branch found. Push another branch to open a pull request.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                        )
+                    }
+                }
+
+                LitHubOutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    placeholder = { Text("Concise summary of the pull request") },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (prTemplates.size > 1) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Templates",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extended.textTertiary,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            prTemplates.forEach { template ->
+                                val isSelected = selectedTemplatePath == template.path
+                                val containerColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    extended.surfaceInset
+                                }
+                                val contentColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(LitHubControlShape)
+                                        .background(containerColor)
+                                        .clickable(enabled = !isSubmitting) {
+                                            requestPrTemplate(template)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.Description,
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = template.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = contentColor,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
-                } else if (sameBranchError) {
-                    Text(
-                        text = "Head and base branches must be different.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                }
+
+                ComposerWritePreviewToggle(
+                    selectedTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                )
+
+                if (activeTab == 1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 140.dp)
+                            .background(extended.codeWell, LitHubControlShape)
+                            .padding(12.dp),
+                    ) {
+                        if (bodyValue.text.isBlank()) {
+                            Text(
+                                text = "Nothing to preview yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = extended.textTertiary,
+                            )
+                        } else {
+                            LitHubMarkdown(
+                                markdown = bodyValue.text,
+                                onLinkClick = onOpenExternalUrl,
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 140.dp)
+                            .background(extended.codeWell, LitHubControlShape)
+                            .clickable(enabled = !isSubmitting) { bodyFocusRequester.requestFocus() }
+                            .padding(12.dp),
+                    ) {
+                        if (bodyValue.text.isEmpty()) {
+                            Text(
+                                text = "Explain what changed and why...",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = extended.textTertiary,
+                            )
+                        }
+                        BasicTextField(
+                            value = bodyValue,
+                            onValueChange = { bodyValue = it },
+                            enabled = !isSubmitting,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 120.dp)
+                                .focusRequester(bodyFocusRequester),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Create as draft",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Cannot be merged until marked ready for review.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = isDraft,
+                        onCheckedChange = { isDraft = it },
+                        enabled = !isSubmitting,
                     )
-                } else if (!isLoadingBranches && branchNames.size <= 1) {
-                    Text(
-                        text = "Only one branch found. Push another branch to open a pull request.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = { onSubmit(title, bodyValue.text, headBranch, baseBranch, isDraft) },
+                        enabled = canSubmit,
+                        shape = LitHubControlShape,
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
+                    }
                 }
             }
 
-            LitHubOutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Title") },
-                placeholder = { Text("Concise summary of the pull request") },
-                singleLine = true,
-                enabled = !isSubmitting,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            LitHubOutlinedTextField(
-                value = body,
-                onValueChange = { body = it },
-                label = { Text("Description (Markdown)") },
-                placeholder = { Text("Explain what changed and why...") },
-                minLines = 5,
-                maxLines = 14,
-                enabled = !isSubmitting,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "Create as draft",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Cannot be merged until marked ready for review.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = isDraft,
-                    onCheckedChange = { isDraft = it },
+            if (activeTab == 0) {
+                ComposerMarkdownToolbar(
                     enabled = !isSubmitting,
+                    onInsert = insertMarkdown,
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = { onSubmit(title, body, headBranch, baseBranch, isDraft) },
-                    enabled = canSubmit,
-                    shape = LitHubControlShape,
-                ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
-                }
-            }
         }
-    }
     }
 }
 
@@ -2321,6 +2308,7 @@ internal fun RepoReleasesScreen(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onSelectRelease: (ReleaseItem) -> Unit = {},
     onDismissReleaseDetail: () -> Unit = {},
@@ -2459,6 +2447,7 @@ internal fun RepoReleasesScreen(
                                 onRetryDownload = onRetryDownload,
                                 onCancelDownload = onCancelDownload,
                                 onOpenUrl = onOpenUrl,
+                                onTagClick = onTagClick,
                                 onUserClick = onUserClick,
                                 onClick = { onSelectRelease(release) },
                             )
@@ -2531,6 +2520,7 @@ internal fun RepoReleasesScreen(
             onRetryDownload = onRetryDownload,
             onCancelDownload = onCancelDownload,
             onOpenUrl = onOpenUrl,
+            onTagClick = onTagClick,
             onUserClick = onUserClick,
             onEdit = { onOpenEditRelease(selectedRelease) },
             onDelete = { onDeleteRelease(selectedRelease) },
@@ -2553,7 +2543,7 @@ internal fun RepoReleasesScreen(
 }
 
 @Composable
-private fun ReleaseCard(
+internal fun ReleaseCard(
     release: ReleaseItem,
     isLatest: Boolean,
     baseRawImageUrl: String?,
@@ -2565,6 +2555,7 @@ private fun ReleaseCard(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onClick: () -> Unit = {},
 ) {
@@ -2588,6 +2579,7 @@ private fun ReleaseCard(
                     release = release,
                     isLatest = isLatest,
                     horizontalSpacing = 8.dp,
+                    onTagClick = onTagClick,
                     modifier = Modifier.weight(1f),
                 )
                 if (release.htmlUrl.isNotBlank()) {
@@ -2613,16 +2605,11 @@ private fun ReleaseCard(
                 )
             }
 
-            val metaLine = listOf(release.authorLogin, publishedRelative)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReleaseAuthorMetaRow(
+                authorLogin = release.authorLogin,
+                publishedRelative = publishedRelative,
+                onUserClick = onUserClick,
+            )
 
             if (release.body.isNotBlank()) {
                 val (previewMarkdown, isTruncated) = remember(release.body) {
@@ -2939,7 +2926,7 @@ private fun ReleaseAssetRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReleaseDetailSheet(
+internal fun ReleaseDetailSheet(
     release: ReleaseItem,
     isLatest: Boolean,
     canManageReleases: Boolean,
@@ -2953,6 +2940,7 @@ private fun ReleaseDetailSheet(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -3084,19 +3072,15 @@ private fun ReleaseDetailSheet(
                             release = release,
                             isLatest = isLatest,
                             horizontalSpacing = 6.dp,
+                            onTagClick = onTagClick,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        val metaLine = listOf(release.authorLogin, publishedRelative)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                        if (metaLine.isNotBlank()) {
-                            Text(
-                                text = metaLine,
-                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        ReleaseAuthorMetaRow(
+                            authorLogin = release.authorLogin,
+                            publishedRelative = publishedRelative,
+                            onUserClick = onUserClick,
+                        )
                     }
                 }
 
@@ -3208,7 +3192,7 @@ private fun ReleaseDetailSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReleaseComposerSheet(
+private fun ReleaseComposerSheet(
     editingRelease: ReleaseItem?,
     isSaving: Boolean,
     isGeneratingNotes: Boolean,
@@ -3216,31 +3200,16 @@ internal fun ReleaseComposerSheet(
     onSave: (tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialTagName = editingRelease?.tagName.orEmpty()
-    val initialReleaseName = editingRelease?.name.orEmpty()
-    val initialReleaseBody = editingRelease?.body.orEmpty()
-    val initialIsDraft = editingRelease?.isDraft ?: false
-    val initialIsPrerelease = editingRelease?.isPrerelease ?: false
-
-    var tagName by rememberSaveable(editingRelease?.id) { mutableStateOf(initialTagName) }
-    var releaseName by rememberSaveable(editingRelease?.id) { mutableStateOf(initialReleaseName) }
-    var releaseBody by rememberSaveable(editingRelease?.id) { mutableStateOf(initialReleaseBody) }
-    var isDraft by rememberSaveable(editingRelease?.id) { mutableStateOf(initialIsDraft) }
-    var isPrerelease by rememberSaveable(editingRelease?.id) { mutableStateOf(initialIsPrerelease) }
+    var tagName by remember(editingRelease) { mutableStateOf(editingRelease?.tagName.orEmpty()) }
+    var releaseName by remember(editingRelease) { mutableStateOf(editingRelease?.name.orEmpty()) }
+    var releaseBody by remember(editingRelease) { mutableStateOf(editingRelease?.body.orEmpty()) }
+    var isDraft by remember(editingRelease) { mutableStateOf(editingRelease?.isDraft ?: false) }
+    var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
-    val hasUnsavedChanges = tagName != initialTagName ||
-        releaseName != initialReleaseName ||
-        releaseBody != initialReleaseBody ||
-        isDraft != initialIsDraft ||
-        isPrerelease != initialIsPrerelease
-    val guardState = rememberLitHubUnsavedChangesGuardState(
-        hasUnsavedChanges = hasUnsavedChanges,
-        isSubmitting = isSaving,
-        onDiscard = onDismiss,
-    )
 
-    LitHubGuardedPredictiveBackContainer(
-        state = guardState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = { if (!isSaving) onDismiss() },
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -3253,7 +3222,7 @@ internal fun ReleaseComposerSheet(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         navigationIcon = {
                             IconButton(
-                                onClick = guardState::requestDismiss,
+                                onClick = { if (!isSaving) onDismiss() },
                                 enabled = !isSaving,
                             ) {
                                 Icon(
@@ -3755,13 +3724,61 @@ internal fun RepoForksScreen(
 }
 
 @Composable
-private fun ReleaseTagBadgesRow(
+private fun ReleaseAuthorMetaRow(
+    authorLogin: String,
+    publishedRelative: String,
+    onUserClick: (String) -> Unit,
+) {
+    val rawAuthor = authorLogin.trim()
+    val clickableAuthor = rawAuthor.takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+    val hasPublished = publishedRelative.isNotBlank()
+    if (rawAuthor.isEmpty() && !hasPublished) return
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (rawAuthor.isNotEmpty()) {
+            Text(
+                text = rawAuthor,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (clickableAuthor != null) {
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(clickableAuthor) }
+                } else {
+                    Modifier
+                },
+            )
+        }
+        if (rawAuthor.isNotEmpty() && hasPublished) {
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (hasPublished) {
+            Text(
+                text = publishedRelative,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReleaseTagBadgesRow(
     release: ReleaseItem,
     isLatest: Boolean,
     horizontalSpacing: Dp,
+    onTagClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val clickableTag = release.tagName.trim().takeIf { it.isNotEmpty() && !release.isDraft }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -3772,6 +3789,7 @@ private fun ReleaseTagBadgesRow(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f, fill = false),
+            onClick = clickableTag?.let { tag -> { onTagClick(tag) } },
             leadingIcon = {
                 Icon(
                     imageVector = LitHubIcons.LocalOffer,

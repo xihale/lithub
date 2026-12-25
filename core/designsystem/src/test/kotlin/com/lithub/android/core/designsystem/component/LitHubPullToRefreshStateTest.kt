@@ -1,5 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,5 +108,50 @@ class LitHubPullToRefreshStateTest {
 
         assertEquals(0f, consumed, 0.001f)
         assertEquals(0f, settledTo)
+    }
+
+    @Test
+    fun `reduced motion animateTo snaps offset immediately`() {
+        val state = newState()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+
+        state.animateTo(targetPx = 140f, scope = scope, reducedMotion = true)
+        assertEquals(140f, state.offsetPx, 0.001f)
+
+        state.animateTo(targetPx = 0f, scope = scope, reducedMotion = true)
+        assertEquals(0f, state.offsetPx, 0.001f)
+    }
+
+    @Test
+    fun `threshold callback fires once per crossing and resets on drag below threshold or release`() {
+        val state = newState()
+        var crossings = 0
+
+        // Pull below threshold: no crossing
+        state.onPullDelta(200f) { crossings++ } // offsetPx = 100f
+        assertEquals(0, crossings)
+
+        // Cross threshold: fires once
+        state.onPullDelta(220f) { crossings++ } // offsetPx = 210f (>= 200f)
+        assertEquals(1, crossings)
+
+        // Continue pulling above threshold: does not fire again
+        state.onPullDelta(100f) { crossings++ } // offsetPx = 260f
+        assertEquals(1, crossings)
+
+        // Drag back below threshold: resets latch
+        state.onDragUp(-80f) // offsetPx = 180f (< 200f)
+        state.onPullDelta(80f) { crossings++ } // offsetPx = 220f (>= 200f)
+        assertEquals(2, crossings)
+
+        // Release resets latch for subsequent pull gesture
+        state.resolveRelease(
+            availableVelocityY = 0f,
+            onRefresh = {},
+            onSettleTo = {},
+        )
+        state.onDragUp(-220f) // offsetPx = 0f
+        state.onPullDelta(420f) { crossings++ } // offsetPx = 210f (>= 200f)
+        assertEquals(3, crossings)
     }
 }
