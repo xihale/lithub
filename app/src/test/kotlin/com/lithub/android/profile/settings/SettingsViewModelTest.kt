@@ -8,6 +8,8 @@ import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.profile.AccountPreferencesSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.time.DayOfWeek
 
 class SettingsViewModelTest {
 
@@ -89,13 +92,14 @@ class SettingsViewModelTest {
         authRepository: AuthRepository,
         repository: LitHubRepository,
         accountPrefs: AccountPreferencesSource,
+        profilePrefsSnapshotFlow: Flow<ProfilePrefsSnapshot> = MutableStateFlow(ProfilePrefsSnapshot()),
     ): SettingsViewModel = SettingsViewModel(
         appContext = null,
         repository = repository,
         authRepository = authRepository,
         userPreferences = null,
         accountPrefs = accountPrefs,
-        profilePrefsSnapshotFlow = MutableStateFlow(ProfilePrefsSnapshot()),
+        profilePrefsSnapshotFlow = profilePrefsSnapshotFlow,
         liveUpdateManager = null,
         syncScheduler = null,
         dnsOptimizationScheduler = null,
@@ -204,6 +208,44 @@ class SettingsViewModelTest {
             repo.refreshResult = Result.failure(IOException("network error"))
             vm.syncNow()
             assertEquals("Sync failed", vm.uiState.value.statusMessage)
+
+            collector.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `uiState exposes workingHours and alertReasons from profilePrefsSnapshotFlow`() {
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
+        val prefs = FakeAccountPreferencesSource(initialUser = user)
+        val repo = FakeSettingsRepository()
+        val snapshotFlow = MutableStateFlow(ProfilePrefsSnapshot())
+        try {
+            val vm = createViewModel(scope, authRepo, repo, prefs, snapshotFlow)
+            val collector = scope.launch { vm.uiState.collect {} }
+
+            assertFalse(vm.uiState.value.displayState.workingHours.enabled)
+            assertEquals(WorkingHoursConfig.DEFAULT_ALERT_REASONS, vm.uiState.value.displayState.alertReasons)
+
+            val updatedWorkingHours = WorkingHoursConfig(
+                enabled = true,
+                activeDays = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+                startMinuteOfDay = 8 * 60 + 30,
+                endMinuteOfDay = 17 * 60,
+                deferredDigestEnabled = true,
+                securityAlertsBypassWorkingHours = true,
+            )
+            val updatedReasons = setOf(NotificationReason.REVIEW_REQUESTED, NotificationReason.MENTION)
+            snapshotFlow.value = ProfilePrefsSnapshot(
+                workingHours = updatedWorkingHours,
+                alertReasons = updatedReasons,
+            )
+
+            assertEquals(updatedWorkingHours, vm.uiState.value.displayState.workingHours)
+            assertEquals(updatedReasons, vm.uiState.value.displayState.alertReasons)
 
             collector.cancel()
         } finally {

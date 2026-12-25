@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -110,6 +111,12 @@ fun SavedRepliesContent(
     val extended = LitHubTheme.extendedColors
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
+    val draftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = title.isNotBlank() || body.isNotBlank(),
+        onConfirmExit = onBack,
+        interceptSystemBack = true,
+        alwaysInterceptSystemBack = true,
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -129,7 +136,7 @@ fun SavedRepliesContent(
             LitHubTopAppBar(
                 title = "Saved Replies",
                 subtitle = "Saved on this device",
-                onBack = onBack,
+                onBack = draftGuard::requestExit,
                 actions = {
                     Text(
                         text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,11 +32,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,12 +193,19 @@ internal fun UnifiedReviewComposerBottomSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val hasPendingReview = pendingReview != null
     val effectivePendingCount = if (hasPendingReview) pendingCommentCount else 0
     val isBusy = isSubmitting || isDiscarding
+    val latestIsBusy by rememberUpdatedState(isBusy)
+    val latestHasSummaryDraft by rememberUpdatedState(summaryDraft.isNotBlank())
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            !(targetValue == SheetValue.Hidden && (latestIsBusy || latestHasSummaryDraft))
+        },
+    )
     val canSubmit = canSubmitPrReview(
         option = selectedOption,
         summaryDraft = summaryDraft,
@@ -220,6 +230,7 @@ internal fun UnifiedReviewComposerBottomSheet(
     LitHubModalBottomSheet(
         onDismissRequest = { if (!isBusy) onDismiss() },
         sheetState = sheetState,
+        dismissEnabled = !isBusy,
     ) {
         Column(
             modifier = Modifier
@@ -350,10 +361,12 @@ internal fun UnifiedReviewComposerBottomSheet(
                             .fillMaxWidth()
                             .clip(LitHubControlShape)
                             .background(rowBg)
-                            .clickable(
+                            .selectable(
+                                selected = selected,
                                 enabled = !isBusy,
                                 role = Role.RadioButton,
-                            ) { onSelectOption(option) }
+                                onClick = { onSelectOption(option) },
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

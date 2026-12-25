@@ -296,7 +296,7 @@ internal constructor(
                             message = statusErrorMessage.orEmpty(),
                             error = statusError,
                         )
-                    visibleAll.isEmpty() -> LoadState.Empty
+                    filtered.isEmpty() -> LoadState.Empty
                     statusError != null ->
                         LoadState.StaleContent(
                             data = Unit,
@@ -369,7 +369,7 @@ internal constructor(
                         it.copy(
                             isRefreshing = false,
                             error = classified,
-                            snackbarError = classified,
+                            snackbarError = null,
                             snackbarMessage = null,
                         )
                     }

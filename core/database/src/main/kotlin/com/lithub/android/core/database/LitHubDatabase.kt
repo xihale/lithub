@@ -333,6 +333,7 @@ data class ActivityEventEntity(
     val targetRef: String,
     val timestampRelative: String,
     val orderIndex: Int,
+    val targetKind: String = "REPOSITORY",
 )
 
 @Entity(
@@ -565,11 +566,7 @@ data class OfflinePendingActionEntity(
     val createdAtMs: Long,
 )
 
-data class OfflinePendingActionStatusUpdate(
-    val id: Long,
-    val status: String,
-    val retryCount: Int,
-)
+data class OfflinePendingActionStatusUpdate(val id: Long, val status: String, val retryCount: Int)
 
 @Dao
 interface OfflinePendingActionDao {
@@ -610,10 +607,7 @@ interface OfflinePendingActionDao {
     suspend fun deleteByIds(ids: List<Long>)
 
     @Transaction
-    suspend fun reconcileReplayResults(
-        deleteIds: List<Long>,
-        statusUpdates: List<OfflinePendingActionStatusUpdate>,
-    ) {
+    suspend fun reconcileReplayResults(deleteIds: List<Long>, statusUpdates: List<OfflinePendingActionStatusUpdate>) {
         if (deleteIds.isNotEmpty()) {
             deleteIds.chunked(OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
                 deleteByIds(chunk)
@@ -661,7 +655,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -973,7 +967,9 @@ abstract class LitHubDatabase :
                 db.execSQL("DROP TABLE `repos`")
                 db.execSQL("ALTER TABLE `repos_new` RENAME TO `repos`")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)",
+                )
 
                 db.execSQL(
                     """
@@ -1022,12 +1018,30 @@ abstract class LitHubDatabase :
                 )
                 db.execSQL("DROP TABLE `active_pull_requests`")
                 db.execSQL("ALTER TABLE `active_pull_requests_new` RENAME TO `active_pull_requests`")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)",
+                )
 
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_search_history_updatedAtMs` ON `search_history` (`updatedAtMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_tasks_createdAtMs` ON `download_tasks` (`createdAtMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)",
+                )
+            }
+        }
+
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'",
+                )
             }
         }
     }
