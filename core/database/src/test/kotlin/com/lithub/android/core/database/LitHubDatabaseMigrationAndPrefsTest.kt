@@ -202,17 +202,28 @@ class LitHubDatabaseMigrationAndPrefsTest {
             assertTrue(store.biometricLockEnabled.first())
             assertEquals(0, store.biometricLockTimeoutSeconds.first())
             assertTrue(store.privacyScreenEnabled.first())
-            assertEquals(24, store.codeFontSizeSp.first())
+            assertEquals(18, store.codeFontSizeSp.first())
             assertTrue(store.codeWordWrapDefault.first())
             assertEquals("zh-CN", store.appLanguageTag.first())
             assertEquals("octocat/hello-world", store.getWidgetRepo(42))
 
+            val updatedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(18, updatedSnapshot.codeFontSizeSp)
+            assertTrue(updatedSnapshot.codeWordWrapDefault)
+            assertEquals(updatedSnapshot, store.getCachedRootThemeSnapshot())
+
             store.setCodeFontSizeSp(6)
+            store.setCodeWordWrapDefault(false)
             store.setWidgetRepo(42, null)
             store.setAppLanguageTag("   ")
-            assertEquals(10, store.codeFontSizeSp.first())
+            assertEquals(11, store.codeFontSizeSp.first())
+            assertFalse(store.codeWordWrapDefault.first())
             assertNull(store.getWidgetRepo(42))
             assertEquals("", store.appLanguageTag.first())
+
+            val clampedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(11, clampedSnapshot.codeFontSizeSp)
+            assertFalse(clampedSnapshot.codeWordWrapDefault)
         } finally {
             scope.cancel()
         }
@@ -414,6 +425,30 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(
             "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)",
             executedSql[14],
+        )
+    }
+
+    @Test
+    fun `MIGRATION_9_10 adds targetKind column defaulting to REPOSITORY on activity_events`() {
+        assertEquals(9, LitHubDatabase.MIGRATION_9_10.startVersion)
+        assertEquals(10, LitHubDatabase.MIGRATION_9_10.endVersion)
+
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        LitHubDatabase.MIGRATION_9_10.migrate(fakeDb)
+
+        assertEquals(
+            listOf("ALTER TABLE `activity_events` ADD COLUMN `targetKind` TEXT NOT NULL DEFAULT 'REPOSITORY'"),
+            executedSql,
         )
     }
 

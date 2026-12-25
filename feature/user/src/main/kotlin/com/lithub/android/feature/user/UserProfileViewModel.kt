@@ -113,6 +113,7 @@ data class UserProfileUiState(
     val gistsError: GitHubError? = null,
     val selectedGist: GistSummary? = null,
     val isLoadingGistDetail: Boolean = false,
+    val isRefreshingGistDetail: Boolean = false,
     val gistDetailError: GitHubError? = null,
     val gistComments: ImmutableList<GistCommentItem> = persistentListOf(),
     val isLoadingGistComments: Boolean = false,
@@ -499,6 +500,7 @@ class UserProfileViewModel : ViewModel {
             it.copy(
                 selectedGist = gist,
                 isLoadingGistDetail = true,
+                isRefreshingGistDetail = false,
                 gistDetailError = null,
                 gistComments = persistentListOf(),
                 isLoadingGistComments = true,
@@ -541,9 +543,78 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
+    fun refreshGistDetail() {
+        val current = _uiState.value.selectedGist ?: return
+        if (_uiState.value.isRefreshingGistDetail) return
+        gistDetailJob?.cancel()
+        gistCommentsJob?.cancel()
+        _uiState.update {
+            if (it.selectedGist?.id == current.id) {
+                it.copy(
+                    isRefreshingGistDetail = true,
+                    gistDetailError = null,
+                    gistCommentsError = null,
+                )
+            } else {
+                it
+            }
+        }
+        gistDetailJob = viewModelScope.launch {
+            try {
+                repository.withForceRefresh {
+                    coroutineScope {
+                        val detailDeferred = async { repository.getGistDetail(current.id) }
+                        val commentsDeferred = async { fetchGistComments(current.id) }
+                        detailDeferred.await().fold(
+                            onSuccess = { detail ->
+                                _uiState.update {
+                                    if (it.selectedGist?.id == current.id) {
+                                        it.copy(
+                                            selectedGist = detail,
+                                            isLoadingGistDetail = false,
+                                            gistDetailError = null,
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                            },
+                            onFailure = { error ->
+                                if (error is CancellationException) throw error
+                                _uiState.update {
+                                    if (it.selectedGist?.id == current.id) {
+                                        it.copy(
+                                            isLoadingGistDetail = false,
+                                            gistDetailError = GitHubErrorFormatter.classify(error),
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                            },
+                        )
+                        commentsDeferred.await()
+                    }
+                }
+            } finally {
+                _uiState.update {
+                    if (it.selectedGist?.id == current.id) {
+                        it.copy(isRefreshingGistDetail = false)
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
     fun retryGistDetail() {
         val current = _uiState.value.selectedGist ?: return
-        openGist(current)
+        if (current.files.any { it.content != null }) {
+            refreshGistDetail()
+        } else {
+            openGist(current)
+        }
     }
 
     fun retryGistComments() {
@@ -817,6 +888,7 @@ class UserProfileViewModel : ViewModel {
             it.copy(
                 selectedGist = null,
                 isLoadingGistDetail = false,
+                isRefreshingGistDetail = false,
                 gistDetailError = null,
                 gistComments = persistentListOf(),
                 isLoadingGistComments = false,

@@ -98,7 +98,7 @@ data class DiffReviewUiState(
     val showDiscardDialog: Boolean = false,
 ) {
     val isSubmittingDraft: Boolean
-        get() = isSubmittingInlineComment || isSubmittingReply
+        get() = isSubmittingInlineComment || isSubmittingReply || isSubmittingReview || isDiscardingReview
 
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
@@ -146,6 +146,7 @@ internal sealed interface PendingDiffDiscardAction {
     data class OpenThreadReply(val threadId: String) : PendingDiffDiscardAction
     data object DismissLineComposer : PendingDiffDiscardAction
     data object DismissThreadReply : PendingDiffDiscardAction
+    data object DismissReviewSheet : PendingDiffDiscardAction
     data object NavigateBack : PendingDiffDiscardAction
 }
 
@@ -169,7 +170,8 @@ private data class MergedDiffDomainState(
 private data class DiffLocalState(
     val selectedFileIndex: Int = 0,
     val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
-    val wrapLines: Boolean = false,
+    val defaultWrapLines: Boolean = false,
+    val wrapLinesOverride: Boolean? = null,
     val activeComposerLine: Int? = null,
     val composerStartLine: Int? = null,
     val composerSide: String = "RIGHT",
@@ -204,7 +206,10 @@ private data class DiffLocalState(
     val isLoadingMoreFiles: Boolean = false,
     val isRangeFallback: Boolean = false,
     val pendingDiscardAction: PendingDiffDiscardAction? = null,
-)
+) {
+    val effectiveWrapLines: Boolean
+        get() = wrapLinesOverride ?: defaultWrapLines
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -240,15 +245,22 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     private fun hasDirtyReplyDraft(): Boolean =
         _replyDraft.value.isNotBlank()
 
-    private fun hasUnsavedDraft(): Boolean =
+    private fun hasDirtyInlineDraft(): Boolean =
         hasDirtyComposerDraft() || hasDirtyReplyDraft()
+
+    private fun hasDirtyReviewSummaryDraft(): Boolean =
+        _reviewSummaryDraft.value.isNotBlank()
+
+    private fun hasUnsavedDraft(): Boolean =
+        hasDirtyInlineDraft() || hasDirtyReviewSummaryDraft()
 
     val hasUnsavedDraft: StateFlow<Boolean> = combine(
         _composerDraft,
         _composerInitialDraft,
         _replyDraft,
-    ) { composer, initial, reply ->
-        isComposerDraftDirty(composer, initial) || reply.isNotBlank()
+        _reviewSummaryDraft,
+    ) { composer, initial, reply, reviewSummary ->
+        isComposerDraftDirty(composer, initial) || reply.isNotBlank() || reviewSummary.isNotBlank()
     }
         .distinctUntilChanged()
         .stateIn(
@@ -396,7 +408,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 files = mergedFiles,
                 selectedFileIndex = clampedIndex,
                 diffMode = local.diffMode,
-                wrapLines = local.wrapLines,
+                wrapLines = local.effectiveWrapLines,
                 activeComposerLine = local.activeComposerLine,
                 composerStartLine = local.composerStartLine,
                 composerSide = local.composerSide,
@@ -458,6 +470,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             localState.update {
                 it.copy(
                     selectedFileIndex = 0,
+                    wrapLinesOverride = null,
                     isLoading = !hasCachedFiles,
                     errorMessage = null,
                     loadedFilesKey = if (hasCachedFiles) next else null,
@@ -684,7 +697,10 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     private fun isSubmittingDraft(): Boolean =
-        localState.value.isSubmittingInlineComment || localState.value.isSubmittingReply
+        localState.value.isSubmittingInlineComment ||
+            localState.value.isSubmittingReply ||
+            localState.value.isSubmittingReview ||
+            localState.value.isDiscardingReview
 
     private fun performSelectFile(index: Int) {
         _composerDraft.value = ""
@@ -719,7 +735,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             return
         }
         if (isSubmittingDraft()) return
-        if (hasUnsavedDraft()) {
+        if (hasDirtyInlineDraft()) {
             localState.update {
                 it.copy(
                     isFileTreeSheetOpen = false,
@@ -734,7 +750,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     fun previousFile() {
         val current = uiState.value
         if (!current.canGoPrev || isSubmittingDraft()) return
-        if (hasUnsavedDraft()) {
+        if (hasDirtyInlineDraft()) {
             localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.PreviousFile) }
             return
         }
@@ -744,7 +760,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     fun nextFile() {
         val current = uiState.value
         if (!current.canGoNext || isSubmittingDraft()) return
-        if (hasUnsavedDraft()) {
+        if (hasDirtyInlineDraft()) {
             localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.NextFile) }
             return
         }
@@ -789,9 +805,11 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             is PendingDiffDiscardAction.OpenThreadReply -> performOpenThreadReply(action.threadId)
             PendingDiffDiscardAction.DismissLineComposer -> performDismissLineComposer()
             PendingDiffDiscardAction.DismissThreadReply -> performDismissThreadReply()
+            PendingDiffDiscardAction.DismissReviewSheet -> performDismissReviewSheet()
             PendingDiffDiscardAction.NavigateBack -> {
                 performDismissLineComposer()
                 performDismissThreadReply()
+                performDismissReviewSheet()
                 onNavigateBack()
             }
         }
@@ -916,8 +934,16 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         localState.update { it.copy(diffMode = mode) }
     }
 
+    fun syncDefaultWrapLines(defaultWrap: Boolean) {
+        localState.update { state ->
+            if (state.defaultWrapLines == defaultWrap) state else state.copy(defaultWrapLines = defaultWrap)
+        }
+    }
+
     fun toggleWrapLines() {
-        localState.update { it.copy(wrapLines = !it.wrapLines) }
+        localState.update { state ->
+            state.copy(wrapLinesOverride = !state.effectiveWrapLines)
+        }
     }
 
     fun toggleRangeSelectionMode() {
@@ -1356,7 +1382,16 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     fun dismissReviewSheet() {
         if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
-        localState.update { it.copy(isReviewSheetOpen = false) }
+        if (hasDirtyReviewSummaryDraft()) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.DismissReviewSheet) }
+            return
+        }
+        performDismissReviewSheet()
+    }
+
+    private fun performDismissReviewSheet() {
+        _reviewSummaryDraft.value = ""
+        localState.update { it.copy(isReviewSheetOpen = false, pendingDiscardAction = null) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {

@@ -63,6 +63,10 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
@@ -71,7 +75,6 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -111,7 +114,6 @@ internal fun <T> RepoWorkItemListScaffold(
     hasMore: Boolean,
     isLoadingMore: Boolean,
     isComposerOpen: Boolean,
-    isComposerSubmitting: Boolean,
     onSelectFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
@@ -122,7 +124,6 @@ internal fun <T> RepoWorkItemListScaffold(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onDismissComposer: () -> Unit,
     onDismiss: () -> Unit,
     itemKey: (T) -> Any,
     itemContentType: (T) -> Any?,
@@ -208,9 +209,24 @@ internal fun <T> RepoWorkItemListScaffold(
                     )
                 }
 
-                when {
-                    isLoading && items.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                    errorMessage != null && items.isEmpty() -> Box(
+                val errorText = errorMessage?.asString()
+                val sectionState = resolveLoadableSectionState(
+                    isLoading = isLoading,
+                    isEmpty = items.isEmpty(),
+                    errorMessage = errorText,
+                )
+
+                if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                    LitHubInlineStatusPill(
+                        message = errorText.orEmpty(),
+                        onRetry = onRetry,
+                        retryLabel = stringResource(R.string.repo_action_retry),
+                    )
+                }
+
+                when (sectionState) {
+                    LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                    LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                         modifier = if (centerErrorState) {
                             Modifier
                                 .fillMaxWidth()
@@ -224,12 +240,14 @@ internal fun <T> RepoWorkItemListScaffold(
                         contentAlignment = if (centerErrorState) Alignment.Center else Alignment.TopStart,
                     ) {
                         LitHubErrorState(
-                            error = errorMessage,
+                            error = errorMessage ?: GitHubError.Unknown,
                             onRetry = onRetry,
                         )
                     }
-                    items.isEmpty() -> emptyContent()
-                    else -> {
+                    LitHubLoadableSectionState.EMPTY -> emptyContent()
+                    LitHubLoadableSectionState.CONTENT,
+                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                    -> {
                         val listState = rememberLazyListState()
                         LaunchedEffect(
                             listState,
@@ -281,13 +299,7 @@ internal fun <T> RepoWorkItemListScaffold(
         }
 
         if (isComposerOpen) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = { if (!isComposerSubmitting) onDismissComposer() },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                composerContent()
-            }
+            composerContent()
         }
     }
 }

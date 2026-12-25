@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdownSkeleton
@@ -154,11 +155,19 @@ sealed interface RepoInitialDestination {
     ) : RepoInitialDestination
     data class CommitDetail(val sha: String) : RepoInitialDestination
     data class Actions(val runId: Long? = null) : RepoInitialDestination
-    data class Releases(val tag: String? = null, val releaseId: Long? = null) : RepoInitialDestination
+    data class Releases(
+        val tag: String? = null,
+        val releaseId: Long? = null,
+        val selectLatest: Boolean = false,
+    ) : RepoInitialDestination
     data object Issues : RepoInitialDestination
     data object PullRequests : RepoInitialDestination
-    data object Commits : RepoInitialDestination
+    data class Commits(val branch: String? = null) : RepoInitialDestination
     data object Discussions : RepoInitialDestination
+    data object Security : RepoInitialDestination
+    data object Settings : RepoInitialDestination
+    data object Forks : RepoInitialDestination
+    data class People(val initialTab: Int = 0) : RepoInitialDestination
 }
 
 @Composable
@@ -369,10 +378,19 @@ fun RepoOverviewScreen(
     }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
     val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
+    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
+    val isDirectLatestSelected = isDirectLatestRelease &&
+        uiState.releasesSheet.autoSelectedLatestReleaseId != null &&
+        uiState.releasesSheet.selectedRelease?.id == uiState.releasesSheet.autoSelectedLatestReleaseId
     val isAtReleasesExit = isDirectReleases &&
         !uiState.releasesSheet.isComposerOpen &&
         (uiState.releasesSheet.selectedRelease == null ||
-            (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()))
+            (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()) ||
+            isDirectLatestSelected)
+    val isDirectPeople = initialDestination is RepoInitialDestination.People
+    val isDirectForks = initialDestination is RepoInitialDestination.Forks
+    val isDirectSettings = initialDestination is RepoInitialDestination.Settings
+    val isDirectSecurity = initialDestination is RepoInitialDestination.Security
     val activeSubpage = when {
         uiState.activeSubpage == RepoActiveSubpage.COMMITS &&
             uiState.commitsSheet.selectedCommitSha != null -> RepoActiveSubpage.COMMITS
@@ -382,6 +400,10 @@ fun RepoOverviewScreen(
         isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
         isDirectActions -> RepoActiveSubpage.ACTIONS
         isDirectReleases -> RepoActiveSubpage.RELEASES
+        isDirectPeople -> RepoActiveSubpage.PEOPLE
+        isDirectForks -> RepoActiveSubpage.FORKS
+        isDirectSettings -> RepoActiveSubpage.SETTINGS
+        isDirectSecurity -> RepoActiveSubpage.SECURITY
         uiState.activeSubpage == RepoActiveSubpage.CODE ||
             uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
             uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
@@ -443,11 +465,11 @@ fun RepoOverviewScreen(
                     viewModel.dismissReleasesSheet()
                 }
             }
-            RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
-            RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
-            RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
-            RepoActiveSubpage.DISCUSSIONS -> viewModel.dismissDiscussionsPage()
-            RepoActiveSubpage.SECURITY -> viewModel.dismissSecurityPage()
+            RepoActiveSubpage.PEOPLE -> if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+            RepoActiveSubpage.FORKS -> if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+            RepoActiveSubpage.SETTINGS -> if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+            RepoActiveSubpage.DISCUSSIONS -> if (isDirectDiscussions) onBack() else viewModel.dismissDiscussionsPage()
+            RepoActiveSubpage.SECURITY -> if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
         }
     }
 
@@ -618,6 +640,17 @@ fun RepoOverviewScreen(
                             bottom = navBarBottom + 24.dp,
                         ),
                     ) {
+                        val overviewError = uiState.errorMessage
+                        if (overviewError != null) {
+                            item(key = "repo_refresh_error", contentType = "status_pill") {
+                                LitHubInlineStatusPill(
+                                    message = overviewError.asString(),
+                                    onRetry = viewModel::refresh,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+                        }
+
                         item(key = "repo_hero", contentType = "repo_hero") {
                             RepoHeroCard(
                                 repo = repo,
@@ -747,14 +780,20 @@ fun RepoOverviewScreen(
     }
 
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
-        val handleSubpageBackInternally =
-            activeSubpage != RepoActiveSubpage.NONE &&
-                !(isAtCommitsExit && activeSubpage == RepoActiveSubpage.COMMITS) &&
-                !(isAtIssuesExit && activeSubpage == RepoActiveSubpage.ISSUES) &&
-                !(isAtPullRequestsExit && activeSubpage == RepoActiveSubpage.PULL_REQUESTS) &&
-                !(isAtCodeExit && activeSubpage == RepoActiveSubpage.CODE) &&
-                !(isAtActionsExit && activeSubpage == RepoActiveSubpage.ACTIONS) &&
-                !(isAtReleasesExit && activeSubpage == RepoActiveSubpage.RELEASES)
+        val isAtDirectSubpageExit = when (activeSubpage) {
+            RepoActiveSubpage.COMMITS -> isAtCommitsExit
+            RepoActiveSubpage.ISSUES -> isAtIssuesExit
+            RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
+            RepoActiveSubpage.CODE -> isAtCodeExit
+            RepoActiveSubpage.ACTIONS -> isAtActionsExit
+            RepoActiveSubpage.RELEASES -> isAtReleasesExit
+            RepoActiveSubpage.PEOPLE -> isDirectPeople
+            RepoActiveSubpage.FORKS -> isDirectForks
+            RepoActiveSubpage.SETTINGS -> isDirectSettings
+            RepoActiveSubpage.SECURITY -> isDirectSecurity
+            else -> false
+        }
+        val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -1212,7 +1251,13 @@ fun RepoOverviewScreen(
                                         onUserClick(login)
                                     },
                                     onSelectRelease = viewModel::openReleaseDetail,
-                                    onDismissReleaseDetail = viewModel::dismissReleaseDetail,
+                                    onDismissReleaseDetail = {
+                                        if (isAtReleasesExit) {
+                                            onBack()
+                                        } else {
+                                            viewModel.dismissReleaseDetail()
+                                        }
+                                    },
                                     onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
                                     onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
                                     onDismissReleaseComposer = viewModel::dismissReleaseComposer,
@@ -1292,10 +1337,14 @@ fun RepoOverviewScreen(
                             },
                             onRefresh = viewModel::refreshPeople,
                             onUserClick = { login ->
-                                viewModel.dismissPeopleSheet()
+                                if (!isDirectPeople) {
+                                    viewModel.dismissPeopleSheet()
+                                }
                                 onUserClick(login)
                             },
-                            onDismiss = viewModel::dismissPeopleSheet,
+                            onDismiss = {
+                                if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+                            },
                         )
                     }
                 }
@@ -1316,7 +1365,9 @@ fun RepoOverviewScreen(
                                     onLoadMore = viewModel::loadMoreForks,
                                     onRepoClick = onOpenRepo,
                                     onUserClick = onUserClick,
-                                    onDismiss = viewModel::dismissForksSheet,
+                                    onDismiss = {
+                                        if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+                                    },
                                 )
                             }
                         }
@@ -1331,7 +1382,9 @@ fun RepoOverviewScreen(
                         RepoSettingsScreen(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissSettingsPage,
+                            onDismiss = {
+                                if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+                            },
                             onOpenExternalUrl = openExternalUrl,
                             onShowMessage = { message ->
                                 coroutineScope.launch {
@@ -1370,7 +1423,9 @@ fun RepoOverviewScreen(
                         RepoSecuritySheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissSecurityPage,
+                            onDismiss = {
+                                if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
+                            },
                         )
                     }
                 }
@@ -1428,11 +1483,32 @@ fun RepoOverviewScreen(
                     }
                 },
                 onUnstar = {
+                    val offerUndo = !uiState.starSheet.requiresUnstarConfirmation
                     haptics.toggleOff()
                     viewModel.unstarRepo { result ->
                         coroutineScope.launch {
                             result.onSuccess {
-                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                if (offerUndo) {
+                                    val action = snackbarHostState.showSnackbar(
+                                        message = "Removed star from ${repo.fullName}",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                    if (action == SnackbarResult.ActionPerformed) {
+                                        haptics.toggleOn()
+                                        viewModel.undoUnstarRepo { undoResult ->
+                                            undoResult.onFailure { error ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        error.toLocalizedErrorMessage(context),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                }
                             }.onFailure { error ->
                                 snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }

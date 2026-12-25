@@ -59,7 +59,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,6 +120,8 @@ import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -168,11 +172,12 @@ fun PrDetailScreen(
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     targetCommentId: Long? = null,
+    initialSection: PrDetailInitialSection = PrDetailInitialSection.CONVERSATION,
     modifier: Modifier = Modifier,
     viewModel: PrDetailViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber) {
-        viewModel.bind(repoFullName, prNumber)
+    LaunchedEffect(repoFullName, prNumber, initialSection) {
+        viewModel.bind(repoFullName, prNumber, initialSection)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -233,15 +238,33 @@ fun PrDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = hasCommentDraft,
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = onBack,
+        interceptSystemBack = !explicitImmersiveActive,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
     )
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     val pr = uiState.pr
@@ -280,7 +303,7 @@ fun PrDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestExit,
                     onRepoClick = {
                         val parts = effectiveRepo.split("/")
                         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
@@ -367,7 +390,11 @@ fun PrDetailScreen(
                             enabled = !uiState.isUpdatingState,
                             onClick = {
                                 dismiss()
-                                viewModel.togglePullRequestState()
+                                if (closing) {
+                                    viewModel.openClosePrDialog()
+                                } else {
+                                    viewModel.togglePullRequestState()
+                                }
                             },
                         )
                     }
@@ -779,6 +806,35 @@ fun PrDetailScreen(
         )
     }
 
+    if (uiState.isClosePrDialogOpen) {
+        LitHubAlertDialog(
+            onDismissRequest = viewModel::dismissClosePrDialog,
+            title = { Text("Close pull request #$effectiveNumber?") },
+            text = {
+                Text(
+                    "Close PR #$effectiveNumber? Participants will be notified " +
+                        "and this pull request will no longer be open.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmClosePullRequest,
+                    enabled = !uiState.isUpdatingState,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.pr_close_pr))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissClosePrDialog) {
+                    Text(stringResource(R.string.pr_action_cancel))
+                }
+            },
+        )
+    }
+
     if (uiState.isDeleteBranchDialogOpen) {
         val branchToDelete = pr?.sourceBranch?.trim().orEmpty()
         if (branchToDelete.isNotEmpty()) {
@@ -800,6 +856,13 @@ fun PrDetailScreen(
             pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
             isDiscarding = uiState.isDiscardingReview,
+        )
+    }
+
+    if (uiState.showReviewDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = viewModel::keepEditingReview,
+            onDiscard = viewModel::confirmDiscardReviewSheet,
         )
     }
 
