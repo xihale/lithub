@@ -31,7 +31,7 @@ glance = "1.2.0"
 room = "2.8.5"
 
 # Networking & Serialization
-okhttp = "5.4.0"
+okhttp = "5.5.1"
 retrofit = "3.0.0"
 kotlinxSerialization = "1.11.0"
 snakeyamlEngine = "2.9"
