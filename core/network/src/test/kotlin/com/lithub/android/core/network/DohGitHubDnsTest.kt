@@ -1026,54 +1026,53 @@ class DohGitHubDnsTest {
     }
 
     @Test
-    fun `benchmark 10-host bulk resolution with 1 stalled endpoint improves completion and latency`() =
-        runBlocking {
-            val hosts = GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }
-            val endpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS
-            val stalledEndpoint = endpoints[0]
+    fun `benchmark 10-host bulk resolution with 1 stalled endpoint improves completion and latency`() = runBlocking {
+        val hosts = GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }
+        val endpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS
+        val stalledEndpoint = endpoints[0]
 
-            fun simulatedFetch(url: String): String? {
-                val host = url.substringAfter("name=").substringBefore("&")
-                return if (url.startsWith(stalledEndpoint)) {
-                    Thread.sleep(2_000L)
-                    null
-                } else {
-                    Thread.sleep(50L)
-                    val idx = hosts.indexOf(host).coerceAtLeast(0)
-                    dohAnswerJson("20.205.243.${100 + idx}")
-                }
+        fun simulatedFetch(url: String): String? {
+            val host = url.substringAfter("name=").substringBefore("&")
+            return if (url.startsWith(stalledEndpoint)) {
+                Thread.sleep(2_000L)
+                null
+            } else {
+                Thread.sleep(50L)
+                val idx = hosts.indexOf(host).coerceAtLeast(0)
+                dohAnswerJson("20.205.243.${100 + idx}")
             }
-
-            val (baselineElapsedMs, baselineCompletedCount) =
-                runUnboundedSixThreadBaseline(hosts, endpoints, ::simulatedFetch)
-
-            val config = testDohConfig(dnsOnlyMode = true)
-            val optimizedDns =
-                DohGitHubDns(
-                    configProvider = config,
-                    json = json,
-                    fallbackDns = Dns { error("Fallback should not be called") },
-                    dohEndpoints = endpoints,
-                    dohFetcher = ::simulatedFetch,
-                )
-            val optimizer = createTestOptimizer(dohGitHubDns = optimizedDns, configProvider = config)
-
-            val optimizedStartNanos = System.nanoTime()
-            val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = true)
-            val optimizedElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - optimizedStartNanos)
-            val optimizedCompletedCount = snapshot.hosts.count { it.ips.isNotEmpty() }
-
-            assertEquals(
-                "Expected 10/10 hosts to complete under optimized resolver (baseline=$baselineCompletedCount/10)",
-                hosts.size,
-                optimizedCompletedCount,
-            )
-            assertTrue(
-                "Expected optimized 10-host bulk refresh (${optimizedElapsedMs}ms) to be faster than " +
-                    "6-thread unbounded baseline (${baselineElapsedMs}ms)",
-                optimizedElapsedMs < baselineElapsedMs,
-            )
         }
+
+        val (baselineElapsedMs, baselineCompletedCount) =
+            runUnboundedSixThreadBaseline(hosts, endpoints, ::simulatedFetch)
+
+        val config = testDohConfig(dnsOnlyMode = true)
+        val optimizedDns =
+            DohGitHubDns(
+                configProvider = config,
+                json = json,
+                fallbackDns = Dns { error("Fallback should not be called") },
+                dohEndpoints = endpoints,
+                dohFetcher = ::simulatedFetch,
+            )
+        val optimizer = createTestOptimizer(dohGitHubDns = optimizedDns, configProvider = config)
+
+        val optimizedStartNanos = System.nanoTime()
+        val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = true)
+        val optimizedElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - optimizedStartNanos)
+        val optimizedCompletedCount = snapshot.hosts.count { it.ips.isNotEmpty() }
+
+        assertEquals(
+            "Expected 10/10 hosts to complete under optimized resolver (baseline=$baselineCompletedCount/10)",
+            hosts.size,
+            optimizedCompletedCount,
+        )
+        assertTrue(
+            "Expected optimized 10-host bulk refresh (${optimizedElapsedMs}ms) to be faster than " +
+                "6-thread unbounded baseline (${baselineElapsedMs}ms)",
+            optimizedElapsedMs < baselineElapsedMs,
+        )
+    }
 
     private fun runUnboundedSixThreadBaseline(
         hosts: List<String>,
@@ -1120,8 +1119,7 @@ class DohGitHubDnsTest {
         }
     }
 
-    private fun dohAnswerJson(ip: String): String =
-        """{"Status":0,"Answer":[{"type":1,"TTL":120,"data":"$ip"}]}"""
+    private fun dohAnswerJson(ip: String): String = """{"Status":0,"Answer":[{"type":1,"TTL":120,"data":"$ip"}]}"""
 
     private fun testDohConfig(dnsOnlyMode: Boolean = false): NetworkAccelerationConfigProvider =
         object : NetworkAccelerationConfigProvider {

@@ -88,13 +88,11 @@ class DohGitHubDns(
 ) : Dns {
     internal data class CacheEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
 
-    private data class EndpointHealthState(val consecutiveFailures: Int = 0, val cooldownUntilMs: Long = 0L)
-
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val preferredAddresses = ConcurrentHashMap<String, List<InetAddress>>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
     private val failedHostIpTimestamps = ConcurrentHashMap<String, Pair<Long, Long>>()
-    private val endpointHealth = ConcurrentHashMap<String, EndpointHealthState>()
+    private val endpointHealthTracker = DohEndpointHealthTracker()
     private val connectRttEmaMs = ConcurrentHashMap<String, Double>()
     private val rttLock = Any()
 
@@ -287,7 +285,7 @@ class DohGitHubDns(
         cache.clear()
         failedIpTimestamps.clear()
         failedHostIpTimestamps.clear()
-        endpointHealth.clear()
+        endpointHealthTracker.clear()
         synchronized(rttLock) { connectRttEmaMs.clear() }
         dohFailureCooldownUntilMs.set(0L)
         if (configProvider.isDnsOnlyMode) {
@@ -313,7 +311,7 @@ class DohGitHubDns(
         val normalized = GitHubAccelerationPolicy.normalizeHost(hostname)
         if (normalized.isEmpty() || dohEndpoints.isEmpty()) return emptyList()
         val now = clockMs()
-        val endpoints = selectActiveEndpoints(now)
+        val endpoints = endpointHealthTracker.selectActiveEndpoints(dohEndpoints, now)
         val futures =
             endpoints.map { endpoint ->
                 bulkQueryExecutor.submit(Callable { fetchDohEndpoint(endpoint, normalized, now) })
@@ -550,7 +548,7 @@ class DohGitHubDns(
         cache[GitHubAccelerationPolicy.normalizeHost(hostname)]?.expiresAtMs
 
     private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
-        val endpoints = selectActiveEndpoints(nowMs).take(DOH_RACED_ENDPOINT_COUNT)
+        val endpoints = endpointHealthTracker.selectActiveEndpoints(dohEndpoints, nowMs).take(DOH_RACED_ENDPOINT_COUNT)
         if (endpoints.isEmpty()) return null
 
         val completionService = ExecutorCompletionService<CacheEntry?>(foregroundQueryExecutor)
@@ -646,39 +644,6 @@ class DohGitHubDns(
         return out
     }
 
-    private fun selectActiveEndpoints(nowMs: Long): List<String> {
-        if (dohEndpoints.isEmpty()) return emptyList()
-        val active = dohEndpoints.filterNot { isEndpointInCooldown(it, nowMs) }
-        return active.ifEmpty { dohEndpoints }
-    }
-
-    private fun isEndpointInCooldown(endpoint: String, nowMs: Long): Boolean {
-        val state = endpointHealth[endpoint] ?: return false
-        return state.cooldownUntilMs > 0L && nowMs < state.cooldownUntilMs
-    }
-
-    private fun recordEndpointSuccess(endpoint: String) {
-        endpointHealth.remove(endpoint)
-    }
-
-    private fun recordEndpointFailure(endpoint: String) {
-        val now = clockMs()
-        endpointHealth.compute(endpoint) { _, existing ->
-            val newFailures = (existing?.consecutiveFailures ?: 0) + 1
-            if (newFailures >= ENDPOINT_FAILURE_THRESHOLD) {
-                EndpointHealthState(
-                    consecutiveFailures = newFailures,
-                    cooldownUntilMs = now + ENDPOINT_COOLDOWN_MS,
-                )
-            } else {
-                EndpointHealthState(
-                    consecutiveFailures = newFailures,
-                    cooldownUntilMs = existing?.cooldownUntilMs?.takeIf { it > now } ?: 0L,
-                )
-            }
-        }
-    }
-
     private fun fetchDohEndpoint(endpoint: String, hostname: String, nowMs: Long): CacheEntry? {
         val url = "$endpoint?name=$hostname&type=A"
         val bodyResult = runCatching { dohFetcher(url) }
@@ -692,10 +657,10 @@ class DohGitHubDns(
         } else {
             val parsed = bodyResult.getOrNull()?.let { parseDohJson(it, nowMs) }
             if (parsed != null && parsed.addresses.isNotEmpty()) {
-                recordEndpointSuccess(endpoint)
+                endpointHealthTracker.recordSuccess(endpoint)
                 parsed
             } else {
-                recordEndpointFailure(endpoint)
+                endpointHealthTracker.recordFailure(endpoint, clockMs())
                 null
             }
         }
@@ -1053,7 +1018,8 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         logTiming(timing)
     }
 
-    private fun span(start: Long, end: Long): Long = if (start != 0L && end != 0L &&
+    private fun span(start: Long, end: Long): Long = if (start != 0L &&
+        end != 0L &&
         end >= start
     ) {
         (end - start) / 1_000_000
