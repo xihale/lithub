@@ -59,7 +59,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,6 +120,8 @@ import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -164,14 +168,16 @@ fun PrDetailScreen(
     onBack: () -> Unit = {},
     onRepoClick: (owner: String, repo: String) -> Unit = { _, _ -> },
     onOpenDiff: (repoFullName: String, prNumber: Int) -> Unit = { _, _ -> },
+    onCommitClick: (owner: String, repo: String, sha: String) -> Unit = { _, _, _ -> },
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     targetCommentId: Long? = null,
+    initialSection: PrDetailInitialSection = PrDetailInitialSection.CONVERSATION,
     modifier: Modifier = Modifier,
     viewModel: PrDetailViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber) {
-        viewModel.bind(repoFullName, prNumber)
+    LaunchedEffect(repoFullName, prNumber, initialSection) {
+        viewModel.bind(repoFullName, prNumber, initialSection)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -232,15 +238,33 @@ fun PrDetailScreen(
         }
     }
 
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = hasCommentDraft,
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = onBack,
+        interceptSystemBack = !explicitImmersiveActive,
+    )
+
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
     )
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val error = uiState.snackbarError
+        val snackbar = uiState.snackbar
+        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val actionLabel = if (error == null) snackbar?.actionLabel else null
+        val undoAction = if (error == null) snackbar?.undoAction else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
+            viewModel.performSnackbarUndo(undoAction)
+        }
     }
 
     val pr = uiState.pr
@@ -279,7 +303,7 @@ fun PrDetailScreen(
                     isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = commentDraftGuard::requestExit,
                     onRepoClick = {
                         val parts = effectiveRepo.split("/")
                         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
@@ -366,7 +390,11 @@ fun PrDetailScreen(
                             enabled = !uiState.isUpdatingState,
                             onClick = {
                                 dismiss()
-                                viewModel.togglePullRequestState()
+                                if (closing) {
+                                    viewModel.openClosePrDialog()
+                                } else {
+                                    viewModel.togglePullRequestState()
+                                }
                             },
                         )
                     }
@@ -530,6 +558,7 @@ fun PrDetailScreen(
                             timelineHasMore = uiState.timelineHasMore,
                             isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
                             isLoadingTimeline = uiState.isLoadingTimeline,
+                            timelineLoadMoreError = uiState.timelineLoadMoreError,
                             onMarkScrolled = { hasScrolledToTargetComment = true },
                             onHighlightedCommentChange = { highlightedCommentId = it },
                             getHighlightedCommentId = { highlightedCommentId },
@@ -695,12 +724,15 @@ fun PrDetailScreen(
                                 timelineEventsExpanded = timelineEventsExpanded,
                                 timelineHasMore = uiState.timelineHasMore,
                                 isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
+                                timelineError = uiState.timelineError,
+                                timelineLoadMoreError = uiState.timelineLoadMoreError,
                                 keys = PrDetailTimelineKeys,
                                 isPullRequest = true,
                                 showPendingSyncBadge = true,
                                 codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
                                 onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
                                 onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                                onRetryTimeline = viewModel::retryTimeline,
                                 onToggleCommentReaction = viewModel::toggleCommentReaction,
                                 onReplyClick = { author -> viewModel.openCommentSheet(replyTo = author) },
                                 onQuoteReplyClick = viewModel::quoteReply,
@@ -778,6 +810,35 @@ fun PrDetailScreen(
         )
     }
 
+    if (uiState.isClosePrDialogOpen) {
+        LitHubAlertDialog(
+            onDismissRequest = viewModel::dismissClosePrDialog,
+            title = { Text("Close pull request #$effectiveNumber?") },
+            text = {
+                Text(
+                    "Close PR #$effectiveNumber? Participants will be notified " +
+                        "and this pull request will no longer be open.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmClosePullRequest,
+                    enabled = !uiState.isUpdatingState,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.pr_close_pr))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissClosePrDialog) {
+                    Text(stringResource(R.string.pr_action_cancel))
+                }
+            },
+        )
+    }
+
     if (uiState.isDeleteBranchDialogOpen) {
         val branchToDelete = pr?.sourceBranch?.trim().orEmpty()
         if (branchToDelete.isNotEmpty()) {
@@ -802,11 +863,25 @@ fun PrDetailScreen(
         )
     }
 
+    if (uiState.showReviewDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = viewModel::keepEditingReview,
+            onDiscard = viewModel::confirmDiscardReviewSheet,
+        )
+    }
+
     if (uiState.isCommitsSheetOpen) {
         PrCommitsBottomSheet(
             commits = uiState.commits,
             isLoading = uiState.isLoadingCommits,
             errorMessage = uiState.commitsError,
+            onCommitClick = { sha ->
+                val parts = effectiveRepo.split("/")
+                val trimmedSha = sha.trim()
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank() && trimmedSha.isNotEmpty()) {
+                    onCommitClick(parts[0], parts[1], trimmedSha)
+                }
+            },
             onUserClick = onUserClick,
             onRetry = viewModel::openCommitsSheet,
             onDismiss = viewModel::dismissCommitsSheet,
@@ -1892,10 +1967,11 @@ private fun DeleteHeadBranchConfirmDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrCommitsBottomSheet(
+internal fun PrCommitsBottomSheet(
     commits: List<CommitSummary>,
     isLoading: Boolean,
     errorMessage: GitHubError?,
+    onCommitClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -1976,6 +2052,9 @@ private fun PrCommitsBottomSheet(
                                 contentType = { _, _ -> "commit-row" },
                             ) { index, commit ->
                                 val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
+                                val clickableAuthorLogin = commit.authorLogin.trim()
+                                    .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+                                val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
                                 val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
                                 val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
 
@@ -1983,6 +2062,16 @@ private fun PrCommitsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(
+                                                if (commitSha != null) {
+                                                    Modifier.clickable {
+                                                        onDismiss()
+                                                        onCommitClick(commitSha)
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1991,13 +2080,11 @@ private fun PrCommitsBottomSheet(
                                             avatarUrl = avatarUrl,
                                             fallbackName = authorLogin,
                                             size = 28.dp,
-                                            onClick = if (commit.authorLogin.isNotBlank()) {
+                                            onClick = clickableAuthorLogin?.let { login ->
                                                 {
                                                     onDismiss()
-                                                    onUserClick(commit.authorLogin)
+                                                    onUserClick(login)
                                                 }
-                                            } else {
-                                                null
                                             },
                                         )
                                         Column(
