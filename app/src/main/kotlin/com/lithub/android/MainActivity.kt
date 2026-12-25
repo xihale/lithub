@@ -1489,6 +1489,9 @@ private fun LitHubAppShell(
                             onOpenActions = { owner, repo ->
                                 pushDetail(LitHubRoute.RepoActions(owner, repo))
                             },
+                            onOpenWorkflowRun = { owner, repo, runId ->
+                                pushDetail(LitHubRoute.WorkflowRunDetail(owner, repo, runId))
+                            },
                             onOpenDiscussion = { owner, repo, number ->
                                 pushDetail(
                                     LitHubRoute.RepoDiscussions(

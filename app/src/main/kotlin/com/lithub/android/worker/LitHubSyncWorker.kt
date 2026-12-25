@@ -25,6 +25,7 @@ import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.TokenRefreshResult
 import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.model.WorkingHoursConfig
+import com.lithub.android.core.model.resolveNotificationDestination
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -260,24 +261,8 @@ class LitHubSyncWorker @AssistedInject constructor(
         internal fun isHighPriorityReason(reason: NotificationReason): Boolean =
             reason in HIGH_PRIORITY_REASONS
 
-        internal fun deepLinkUriFor(item: NotificationItem): String {
-            val number = item.subjectNumber
-            return when (item.subjectType) {
-                "PullRequest" -> if (number != null && number > 0) {
-                    "https://github.com/${item.repoFullName}/pull/$number"
-                } else {
-                    INBOX_DEEP_LINK_URI
-                }
-                "Issue" -> if (number != null && number > 0) {
-                    "https://github.com/${item.repoFullName}/issues/$number"
-                } else {
-                    INBOX_DEEP_LINK_URI
-                }
-                "Release" -> "https://github.com/${item.repoFullName}/releases"
-                "CheckSuite", "WorkflowRun" -> "https://github.com/${item.repoFullName}/actions"
-                else -> INBOX_DEEP_LINK_URI
-            }
-        }
+        internal fun deepLinkUriFor(item: NotificationItem): String =
+            resolveNotificationDestination(item)?.toDeepLinkUri() ?: INBOX_DEEP_LINK_URI
 
         internal fun estimateNotificationTimestampMs(updatedAtRelative: String, nowMs: Long): Long {
             val normalized = updatedAtRelative.trim().lowercase()

@@ -380,9 +380,23 @@ object GitHubDeepLinkParser {
 
             "releases" -> {
                 when {
-                    segments.size == 3 -> LitHubRoute.RepoReleases(owner = owner, repo = repo)
+                    segments.size == 3 -> {
+                        val releaseId =
+                            extractQueryParam(uri.rawQuery, "release_id")
+                                ?.toLongOrNull()
+                                ?.takeIf { it > 0L }
+                        LitHubRoute.RepoReleases(owner = owner, repo = repo, releaseId = releaseId)
+                    }
                     segments.size == 4 && segments[3].equals("latest", ignoreCase = true) ->
                         LitHubRoute.RepoReleases(owner = owner, repo = repo, selectLatest = true)
+                    segments.size == 4 -> {
+                        val releaseId = segments[3].toLongOrNull()?.takeIf { it > 0L }
+                        if (releaseId != null) {
+                            LitHubRoute.RepoReleases(owner = owner, repo = repo, releaseId = releaseId)
+                        } else {
+                            null
+                        }
+                    }
                     segments.size >= 5 && segments[3].equals("tag", ignoreCase = true) -> {
                         val tag = segments.drop(4).joinToString("/").takeIf { it.isNotBlank() }
                         if (tag != null) {
