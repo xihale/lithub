@@ -2011,6 +2011,19 @@ private fun LitHubAppShell(
                                             onOpenUrl = onOpenUrl,
                                             onOpenSyncSettings = onOpenSyncSettings,
                                             onOpenSavedReplies = onOpenSavedReplies,
+                                            onRedirectToPullRequest = { repoFullName, number, commentId ->
+                                                val prRoute = LitHubRoute.PrDetail(
+                                                    repoFullName = repoFullName,
+                                                    number = number,
+                                                    targetCommentId = commentId,
+                                                )
+                                                val currentTop = detailBackStack.lastOrNull()
+                                                if (currentTop == route && detailBackStack.isNotEmpty()) {
+                                                    detailBackStack[detailBackStack.lastIndex] = prRoute
+                                                } else {
+                                                    pushDetail(prRoute)
+                                                }
+                                            },
                                         )
                                     }
                                 }

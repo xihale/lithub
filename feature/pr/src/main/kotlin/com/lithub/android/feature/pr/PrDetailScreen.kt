@@ -111,6 +111,7 @@ import com.lithub.android.core.designsystem.component.litHubOverlayContainerColo
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -576,6 +577,26 @@ fun PrDetailScreen(
                                 getHighlightedCommentId = { highlightedCommentId },
                                 onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                             )
+                            val onPrBodyAnchorClick = rememberMarkdownAnchorNavigator(
+                                listState = listState,
+                                blocks = prBodyBlocks,
+                                keyPrefix = "pr-body",
+                                headerItemCount = {
+                                    var count = 2 // pr-header + pr-description-top-spacer
+                                    if (uiState.errorMessage != null) count++
+                                    if (loadedPr.locked) count++
+                                    if (uiState.reviewerSummaries.isNotEmpty()) count++
+                                    if (
+                                        uiState.pendingReview != null &&
+                                        uiState.effectivePrState == PrState.OPEN
+                                    ) {
+                                        count++
+                                    }
+                                    if (loadedPr.checks.total > 0) count++
+                                    count
+                                },
+                                detailsState = prBodyDetailsState,
+                            )
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
@@ -705,6 +726,7 @@ fun PrDetailScreen(
                                             keyPrefix = "pr-body",
                                             onLinkClick = onOpenUrl,
                                             onUserClick = onUserClick,
+                                            onAnchorClick = onPrBodyAnchorClick,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
                                             contentPadding = PaddingValues(horizontal = 16.dp),

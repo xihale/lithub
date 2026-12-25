@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -3115,7 +3116,17 @@ internal fun ReleaseDetailSheet(
                 }
             },
         ) { innerPadding ->
+            val releaseListState = rememberLazyListState()
+            val releaseKeyPrefix = "release_md_${release.id}"
+            val onReleaseAnchorClick = rememberMarkdownAnchorNavigator(
+                listState = releaseListState,
+                blocks = releaseMarkdownBlocks,
+                keyPrefix = releaseKeyPrefix,
+                headerItemCount = { 1 },
+                detailsState = releaseDetailsState,
+            )
             LazyColumn(
+                state = releaseListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -3148,9 +3159,10 @@ internal fun ReleaseDetailSheet(
                 if (release.body.isNotBlank()) {
                     litHubMarkdownItems(
                         blocks = releaseMarkdownBlocks,
-                        keyPrefix = "release_md_${release.id}",
+                        keyPrefix = releaseKeyPrefix,
                         onLinkClick = onOpenUrl,
                         onUserClick = onUserClick,
+                        onAnchorClick = onReleaseAnchorClick,
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),

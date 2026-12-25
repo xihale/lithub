@@ -101,6 +101,7 @@ import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -1216,16 +1217,30 @@ private fun CodeFileViewer(
             repoRootRawImageUrl = repoRootRawImageUrl,
             repoRootWebUrl = repoRootWebUrl,
         )
+        val fileBlobUrl = remember(owner, repoName, branch, codeFile.path) {
+            "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path.trimStart('/')}"
+        }
         val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
+        val markdownListState = rememberLazyListState()
+        val onMarkdownAnchorClick = rememberMarkdownAnchorNavigator(
+            listState = markdownListState,
+            blocks = markdownBlocks,
+            keyPrefix = "code_md",
+            headerItemCount = { 0 },
+            detailsState = detailsState,
+        )
         LazyColumn(
+            state = markdownListState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp + navBarBottom),
         ) {
             litHubMarkdownItems(
                 blocks = markdownBlocks,
                 keyPrefix = "code_md",
+                onLinkClick = onOpenInBrowser,
+                onAnchorClick = onMarkdownAnchorClick,
                 baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
+                baseWebUrl = fileBlobUrl,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 detailsState = detailsState,
             )

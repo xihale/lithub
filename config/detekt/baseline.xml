@@ -30,10 +30,13 @@
     <ID>ComplexCondition:LitHubApplication.kt$LitHubApplication.AvatarSizeInterceptor$request.method == "GET" &amp;&amp; url.host == AVATAR_HOST &amp;&amp; url.encodedPath.startsWith("/u/") &amp;&amp; url.queryParameter("s") == null &amp;&amp; url.queryParameter("size") == null</ID>
     <ID>ComplexCondition:LitHubFreePanCodeSurface.kt$(primarilyVertical &amp;&amp; atVerticalEdge) || (!primarilyVertical &amp;&amp; atHorizontalEdge)</ID>
     <ID>ComplexCondition:LitHubMarkdown.kt$!isBadge &amp;&amp; !isSvg &amp;&amp; hint == null &amp;&amp; intrinsic.width in 1f..320f &amp;&amp; intrinsic.height in 1f..320f</ID>
+    <ID>ComplexCondition:LitHubMarkdown.kt$(c == 'h' || c == 'H') &amp;&amp; ( input.regionMatches(i, "https://", 0, 8, ignoreCase = true) || input.regionMatches(i, "http://", 0, 7, ignoreCase = true) )</ID>
+    <ID>ComplexCondition:LitHubMarkdown.kt$c == '[' || (c == '!' &amp;&amp; i + 1 &lt; len &amp;&amp; input[i + 1] == '[')</ID>
     <ID>ComplexCondition:LitHubMarkdown.kt$cellHasText || path.endsWith(".ico") || lower.contains("review-comment-icons") || lower.contains("pre-merge-checks") || lower.contains("coderabbit_public_assets") || lower.contains("favicon") || lower.contains("/icons/") || lower.contains("octicon") || lower.contains("emoji")</ID>
     <ID>ComplexCondition:LitHubMarkdown.kt$intrinsic != Size.Unspecified &amp;&amp; intrinsic.width.isFinite() &amp;&amp; intrinsic.height.isFinite() &amp;&amp; intrinsic.width &gt; 0f &amp;&amp; intrinsic.height &gt; 0f</ID>
+    <ID>ComplexCondition:LitHubMarkdown.kt$k &lt; len &amp;&amp; !input[k].isWhitespace() &amp;&amp; input[k] != ')' &amp;&amp; input[k] != '&gt;' &amp;&amp; input[k] != ']'</ID>
     <ID>ComplexCondition:LitHubMarkdown.kt$lower.contains("shields.io") || lower.contains("badgen.net") || lower.contains("forthebadge.com") || lower.contains("badge") || lower.contains("travis-ci") || lower.contains("codecov.io") || lower.contains("coveralls.io")</ID>
-    <ID>ComplexCondition:LitHubMarkdown.kt$shouldSplitHeading || shouldSplitBlankLine || shouldSplitTopBullet || shouldSplitFallback</ID>
+    <ID>ComplexCondition:LitHubMarkdown.kt$shouldSplitHeading || shouldSplitStandaloneAnchor || shouldSplitBlankLine || shouldSplitTopBullet || shouldSplitFallback</ID>
     <ID>ComplexCondition:LitHubMarkdown.kt$trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("mailto:", ignoreCase = true) || trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)</ID>
     <ID>ComplexCondition:LitHubPredictiveBack.kt$showScrim &amp;&amp; applyTransformToContent &amp;&amp; (enabled || heldForExit)</ID>
     <ID>ComplexCondition:LitHubSyntaxHighlighter.kt$LitHubSyntaxHighlighter$code[end] == '/' &amp;&amp; end + 1 &lt; n &amp;&amp; (code[end + 1] == '/' || code[end + 1] == '*')</ID>
@@ -144,7 +147,7 @@
     <ID>CyclomaticComplexMethod:InboxScreen.kt$@Composable private fun InboxSecondaryFilterRow( availableRepos: ImmutableList&lt;String&gt;, selectedRepo: String?, selectedReason: NotificationReason?, hasActiveFilters: Boolean, canSaveFilter: Boolean, hasSavedFilters: Boolean, onSelectRepo: (String?) -&gt; Unit, onSelectReason: (NotificationReason?) -&gt; Unit, onSaveFilter: () -&gt; Unit, onManageFilters: () -&gt; Unit, onClearAllFilters: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:InboxScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun SwipeableNotificationRow( item: NotificationItem, isMinimalistUi: Boolean = false, isSelectionMode: Boolean, isSelected: Boolean, onClick: () -&gt; Unit, onLongClick: () -&gt; Unit, onMarkRead: () -&gt; Unit, onMarkUnread: () -&gt; Unit, onSwipeDone: () -&gt; Unit, onMoveToInbox: () -&gt; Unit, onSwipeMute: () -&gt; Unit, onUnsubscribe: () -&gt; Unit, onToggleSaved: () -&gt; Unit, onEnterSelection: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:InboxViewModel.kt$InboxViewModel$fun suggestPresetName(): String</ID>
-    <ID>CyclomaticComplexMethod:IssueDetailScreen.kt$@Composable fun IssueDetailScreen( owner: String, repo: String, issueNumber: Int, onBack: () -&gt; Unit, onUserClick: (String) -&gt; Unit = {}, onRepoClick: (String, String) -&gt; Unit = { _, _ -&gt; }, onOpenUrl: (String) -&gt; Unit = {}, onOpenSyncSettings: () -&gt; Unit = {}, onOpenSavedReplies: (() -&gt; Unit)? = null, targetCommentId: Long? = null, modifier: Modifier = Modifier, viewModel: IssueDetailViewModel = hiltViewModel(), )</ID>
+    <ID>CyclomaticComplexMethod:IssueDetailScreen.kt$@Composable fun IssueDetailScreen( owner: String, repo: String, issueNumber: Int, onBack: () -&gt; Unit, onUserClick: (String) -&gt; Unit = {}, onRepoClick: (String, String) -&gt; Unit = { _, _ -&gt; }, onOpenUrl: (String) -&gt; Unit = {}, onOpenSyncSettings: () -&gt; Unit = {}, onOpenSavedReplies: (() -&gt; Unit)? = null, onRedirectToPullRequest: ((repoFullName: String, number: Int, targetCommentId: Long?) -&gt; Unit)? = null, targetCommentId: Long? = null, modifier: Modifier = Modifier, viewModel: IssueDetailViewModel = hiltViewModel(), )</ID>
     <ID>CyclomaticComplexMethod:IssueDetailScreen.kt$@Composable private fun IssueHeaderCard( issue: IssueDetail, isOpen: Boolean, onCopyTitle: () -&gt; Unit = {}, onUserClick: (String) -&gt; Unit, onEditTriage: (TriagePickerKind) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun addReaction(content: String)</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleIssueState(stateReason: String? = null)</ID>
@@ -166,13 +169,16 @@
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$@Composable private fun MarkdownBlockImageItem( spec: MarkdownBlockImageSpec, isBadge: Boolean, context: Context, density: Density, isDark: Boolean, svgAdaptationMode: SvgAdaptationMode, imagePreviewer: ((MediaPreviewRequest) -&gt; Unit)?, uriHandler: UriHandler, )</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$@Composable private fun MarkdownTableRowView( cells: List&lt;ParsedTableCell&gt;, segmentAnnotatedCells: List&lt;Map&lt;String, AnnotatedString&gt;&gt;, columnWidths: List&lt;Dp&gt;, alignments: List&lt;MarkdownTableAlignment&gt;, totalWidth: Dp, textStyle: TextStyle, backgroundColor: Color, dividerColor: Color, uriHandler: UriHandler, edgeHorizontalPadding: Dp = TABLE_CELL_H_PADDING, )</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$@Composable private fun TableCellImage( image: ParsedTableImage, kind: TableCellImageKind, fallbackStyle: TextStyle, uriHandler: UriHandler, )</ID>
-    <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$fun LazyListScope.litHubMarkdownItems( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
+    <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$fun LazyListScope.litHubMarkdownItems( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, onAnchorClick: ((String) -&gt; Boolean)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$internal fun classifyTableCellImage(image: ParsedTableImage, cellHasText: Boolean): TableCellImageKind</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$internal fun computeMarkdownImagePlaceholderSize( density: Density, containerSize: Size, intrinsicImageSize: Size, isLikelyBadge: Boolean = false, sizeHint: MarkdownImageSizeHint? = null, ): Size</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$internal fun resolveRelativeUrl(url: String, baseUrl: String?, rootBaseUrl: String? = null): String</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun appendSplitSections(text: String, out: MutableList&lt;MarkdownSection&gt;)</ID>
+    <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun assignSectionAnchors(sections: List&lt;MarkdownSection&gt;): List&lt;MarkdownSection&gt;</ID>
+    <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun extractHeadingSlugsFromMarkdown( markdown: String, slugCounts: MutableMap&lt;String, Int&gt;, usedSlugs: MutableSet&lt;String&gt;, ): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List&lt;MarkdownBlockImageSpec&gt;?</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun findFencedCodeRanges(input: String): List&lt;IntRange&gt;</ID>
+    <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun findProtectedAutolinkRanges(input: String): List&lt;IntRange&gt;</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun forEachPairedHtmlTag( input: String, tagNames: Set&lt;String&gt;, action: (tagName: String, attrs: String, inner: String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun isolateStandaloneBlockImageLines(text: String): String</ID>
     <ID>CyclomaticComplexMethod:LitHubMarkdown.kt$private fun preprocessProseChunk( chunk: String, baseRawImageUrl: String?, baseWebUrl: String?, repoRootRawImageUrl: String?, repoRootWebUrl: String?, isDark: Boolean, ): String</ID>
@@ -476,7 +482,7 @@
     <ID>LongMethod:InboxViewModelTest.kt$InboxViewModelTest$@Test fun multiSelectBatchActions_executeReadDoneSaveUnsubscribe_andClearSelection()</ID>
     <ID>LongMethod:InboxViewModelTest.kt$InboxViewModelTest$@Test fun pagination_loadsNextPages_handlesRetryOnFailure_stopsAtEnd_andResetsOnRefresh()</ID>
     <ID>LongMethod:InboxViewModelTest.kt$InboxViewModelTest$@Test fun partitionFocusNotifications_splitsHighSignalDirectFromOtherUpdates_andPreservesOrder()</ID>
-    <ID>LongMethod:IssueDetailScreen.kt$@Composable fun IssueDetailScreen( owner: String, repo: String, issueNumber: Int, onBack: () -&gt; Unit, onUserClick: (String) -&gt; Unit = {}, onRepoClick: (String, String) -&gt; Unit = { _, _ -&gt; }, onOpenUrl: (String) -&gt; Unit = {}, onOpenSyncSettings: () -&gt; Unit = {}, onOpenSavedReplies: (() -&gt; Unit)? = null, targetCommentId: Long? = null, modifier: Modifier = Modifier, viewModel: IssueDetailViewModel = hiltViewModel(), )</ID>
+    <ID>LongMethod:IssueDetailScreen.kt$@Composable fun IssueDetailScreen( owner: String, repo: String, issueNumber: Int, onBack: () -&gt; Unit, onUserClick: (String) -&gt; Unit = {}, onRepoClick: (String, String) -&gt; Unit = { _, _ -&gt; }, onOpenUrl: (String) -&gt; Unit = {}, onOpenSyncSettings: () -&gt; Unit = {}, onOpenSavedReplies: (() -&gt; Unit)? = null, onRedirectToPullRequest: ((repoFullName: String, number: Int, targetCommentId: Long?) -&gt; Unit)? = null, targetCommentId: Long? = null, modifier: Modifier = Modifier, viewModel: IssueDetailViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:IssueDetailScreen.kt$@Composable private fun IssueHeaderCard( issue: IssueDetail, isOpen: Boolean, onCopyTitle: () -&gt; Unit = {}, onUserClick: (String) -&gt; Unit, onEditTriage: (TriagePickerKind) -&gt; Unit, )</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun addReaction(content: String)</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun bind(owner: String, repo: String, issueNumber: Int)</ID>
@@ -512,18 +518,19 @@
     <ID>LongMethod:LitHubLoadStateComponents.kt$@Composable fun LitHubInlineStatusPill( message: String, onRetry: (() -&gt; Unit)? = null, retryLabel: String = "Retry", modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:LitHubLoadStateComponents.kt$@Composable fun LitHubSectionErrorRow( title: String, message: String, onRetry: (() -&gt; Unit)? = null, retryLabel: String = "Retry", modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun LitHubMarkdownCodeBlock( content: String, node: ASTNode, isFence: Boolean, bleedHorizontal: Dp, edgeHorizontalPadding: Dp, )</ID>
-    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun LitHubMarkdownCore( content: String, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, contentHorizontalPadding: Dp = 0.dp, checkboxStartIndex: Int = 0, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
+    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun LitHubMarkdownCore( content: String, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, onAnchorClick: ((String) -&gt; Boolean)? = null, baseWebUrl: String? = null, contentHorizontalPadding: Dp = 0.dp, checkboxStartIndex: Int = 0, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun LitHubMarkdownTable( content: String, node: ASTNode, style: TextStyle, bleedHorizontal: Dp = 0.dp, edgeHorizontalPadding: Dp = TABLE_CELL_H_PADDING, )</ID>
-    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownAlertCard( section: MarkdownSection.Alert, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
+    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownAlertCard( section: MarkdownSection.Alert, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, onAnchorClick: ((String) -&gt; Boolean)? = null, baseWebUrl: String? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownBlockImageItem( spec: MarkdownBlockImageSpec, isBadge: Boolean, context: Context, density: Density, isDark: Boolean, svgAdaptationMode: SvgAdaptationMode, imagePreviewer: ((MediaPreviewRequest) -&gt; Unit)?, uriHandler: UriHandler, )</ID>
-    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownDetailsHeader( section: MarkdownSection.Details, expanded: Boolean, onToggle: () -&gt; Unit, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, )</ID>
+    <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownDetailsHeader( section: MarkdownSection.Details, expanded: Boolean, onToggle: () -&gt; Unit, onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, onAnchorClick: ((String) -&gt; Boolean)? = null, baseWebUrl: String? = null, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun MarkdownTableRowView( cells: List&lt;ParsedTableCell&gt;, segmentAnnotatedCells: List&lt;Map&lt;String, AnnotatedString&gt;&gt;, columnWidths: List&lt;Dp&gt;, alignments: List&lt;MarkdownTableAlignment&gt;, totalWidth: Dp, textStyle: TextStyle, backgroundColor: Color, dividerColor: Color, uriHandler: UriHandler, edgeHorizontalPadding: Dp = TABLE_CELL_H_PADDING, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$@Composable private fun TableCellImage( image: ParsedTableImage, kind: TableCellImageKind, fallbackStyle: TextStyle, uriHandler: UriHandler, )</ID>
-    <ID>LongMethod:LitHubMarkdown.kt$fun LazyListScope.litHubMarkdownItems( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
+    <ID>LongMethod:LitHubMarkdown.kt$fun LazyListScope.litHubMarkdownItems( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, onAnchorClick: ((String) -&gt; Boolean)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$internal fun computeMarkdownImagePlaceholderSize( density: Density, containerSize: Size, intrinsicImageSize: Size, isLikelyBadge: Boolean = false, sizeHint: MarkdownImageSizeHint? = null, ): Size</ID>
     <ID>LongMethod:LitHubMarkdown.kt$internal fun parseDetailsSummary( rawSummary: String, baseRawImageUrl: String? = null, baseWebUrl: String? = null, repoRootRawImageUrl: String? = null, repoRootWebUrl: String? = null, isDark: Boolean = false, ): ParsedDetailsSummary</ID>
     <ID>LongMethod:LitHubMarkdown.kt$private fun AnnotatedString.Builder.appendSummaryInline( text: String, linkColor: Color, codeBackground: Color, depth: Int, )</ID>
     <ID>LongMethod:LitHubMarkdown.kt$private fun appendSplitSections(text: String, out: MutableList&lt;MarkdownSection&gt;)</ID>
+    <ID>LongMethod:LitHubMarkdown.kt$private fun findProtectedAutolinkRanges(input: String): List&lt;IntRange&gt;</ID>
     <ID>LongMethod:LitHubMarkdown.kt$private fun preprocessProseChunk( chunk: String, baseRawImageUrl: String?, baseWebUrl: String?, repoRootRawImageUrl: String?, repoRootWebUrl: String?, isDark: Boolean, ): String</ID>
     <ID>LongMethod:LitHubMarkdown.kt$private fun transformOutsideInlineCode(input: String, transform: (String) -&gt; String): String</ID>
     <ID>LongMethod:LitHubMarkdownComposer.kt$@Composable fun LitHubComposerSuggestionPopup( triggerKind: ComposerTriggerKind, suggestions: List&lt;ComposerSuggestion&gt;, isLoading: Boolean, onSelect: (ComposerSuggestion) -&gt; Unit, onDismiss: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
@@ -873,8 +880,9 @@
     <ID>LongParameterList:LitHubClipboard.kt$( clipboard: T?, label: String, text: String, maxChars: Int = MAX_CLIPBOARD_CHARS, sensitive: Boolean = false, writeClip: (clipboard: T, label: String, payload: String, sensitive: Boolean) -&gt; Unit, )</ID>
     <ID>LongParameterList:LitHubLiveUpdateManager.kt$LitHubLiveUpdateManager$( notificationId: Int, title: String, subtitle: String, shortChipText: String, progress: Int, maxProgress: Int, isCompleted: Boolean, deepLinkUri: String, )</ID>
     <ID>LongParameterList:LitHubLiveUpdateManager.kt$LitHubLiveUpdateManager$( runId: Long, repoFullName: String, workflowName: String, statusLabel: String, progress: Int, maxProgress: Int = 100, isCompleted: Boolean = false, isSuccess: Boolean = true, )</ID>
-    <ID>LongParameterList:LitHubMarkdown.kt$( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
+    <ID>LongParameterList:LitHubMarkdown.kt$( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String = "md", onLinkClick: ((String) -&gt; Unit)? = null, onUserClick: ((String) -&gt; Unit)? = null, onAnchorClick: ((String) -&gt; Boolean)? = null, baseRawImageUrl: String? = null, baseWebUrl: String? = null, contentPadding: PaddingValues = PaddingValues(0.dp), detailsState: MarkdownDetailsState? = null, onTaskCheckboxToggle: ((Int, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongParameterList:LitHubMarkdown.kt$( chunk: String, baseRawImageUrl: String?, baseWebUrl: String?, repoRootRawImageUrl: String?, repoRootWebUrl: String?, isDark: Boolean, )</ID>
+    <ID>LongParameterList:LitHubMarkdown.kt$( onLinkClick: ((String) -&gt; Unit)?, onUserClick: ((String) -&gt; Unit)?, fallbackUriHandler: UriHandler, onImagePreview: ((MediaPreviewRequest) -&gt; Unit)? = null, onAnchorClick: ((String) -&gt; Boolean)? = null, baseWebUrl: String? = null, )</ID>
     <ID>LongParameterList:LitHubMarkdown.kt$( preprocessed: String, baseRawImageUrl: String?, baseWebUrl: String?, repoRootRawImageUrl: String?, repoRootWebUrl: String?, isDark: Boolean, )</ID>
     <ID>LongParameterList:LitHubMarkdown.kt$( rawMarkdown: String, baseRawImageUrl: String? = null, baseWebUrl: String? = null, repoRootRawImageUrl: String? = null, repoRootWebUrl: String? = null, isDark: Boolean = false, )</ID>
     <ID>LongParameterList:LitHubMarkdown.kt$( rawSummary: String, baseRawImageUrl: String? = null, baseWebUrl: String? = null, repoRootRawImageUrl: String? = null, repoRootWebUrl: String? = null, isDark: Boolean = false, )</ID>
@@ -938,6 +946,7 @@
     <ID>LoopWithTooManyJumpStatements:GitHubIpOptimizer.kt$GitHubIpOptimizer$for</ID>
     <ID>LoopWithTooManyJumpStatements:GitHubMappers.kt$for</ID>
     <ID>LoopWithTooManyJumpStatements:LitHubFreePanCodeSurface.kt$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LitHubMarkdown.kt$for</ID>
     <ID>LoopWithTooManyJumpStatements:LitHubMarkdown.kt$while</ID>
     <ID>LoopWithTooManyJumpStatements:LitHubSyntaxHighlighter.kt$LitHubSyntaxHighlighter$for</ID>
     <ID>LoopWithTooManyJumpStatements:LitHubSyntaxHighlighter.kt$LitHubSyntaxHighlighter$while</ID>
@@ -1192,6 +1201,7 @@
     <ID>MagicNumber:LitHubMarkdown.kt$5</ID>
     <ID>MagicNumber:LitHubMarkdown.kt$6</ID>
     <ID>MagicNumber:LitHubMarkdown.kt$7</ID>
+    <ID>MagicNumber:LitHubMarkdown.kt$8</ID>
     <ID>MagicNumber:LitHubMarkdown.kt$96f</ID>
     <ID>MagicNumber:LitHubMarkdownComposerLogic.kt$3</ID>
     <ID>MagicNumber:LitHubMotion.kt$LitHubMotion$22</ID>
@@ -1513,8 +1523,10 @@
     <ID>MaxLineLength:LitHubDatabase.kt$LitHubDatabase.Companion.&lt;no name provided&gt;$"CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMs` ON `download_tasks` (`status`, `createdAtMs`)"</ID>
     <ID>MaxLineLength:LitHubDatabase.kt$LitHubDatabase.Companion.&lt;no name provided&gt;$"CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)"</ID>
     <ID>MaxLineLength:LitHubDatabase.kt$LitHubDatabase.Companion.&lt;no name provided&gt;$"CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)"</ID>
+    <ID>MaxLineLength:LitHubMarkdown.kt$"""(?&lt;![A-Za-z0-9_./:@-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})#([1-9]\d{0,8})(?![A-Za-z0-9_])|(?&lt;![A-Za-z0-9_/-])([Gg][Hh]-([1-9]\d{0,8}))(?![A-Za-z0-9_])|(?&lt;![A-Za-z0-9_/#&amp;])#([1-9]\d{0,8})(?![A-Za-z0-9_])"""</ID>
     <ID>MaxLineLength:LitHubMarkdown.kt$"""\[!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)]\(([^)\s]+)(?:\s+"[^"]*")?\)|!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)"""</ID>
     <ID>MaxLineLength:LitHubMarkdown.kt$"""^\s*(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\))(?:\s+(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\)))*\s*$"""</ID>
+    <ID>MaxLineLength:LitHubMarkdown.kt$"""^https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)"""</ID>
     <ID>MaxLineLength:MainActivity.kt$// Transparent root so the tab content behind NavDisplay stays mounted and interactive,</ID>
     <ID>MaxLineLength:PrDetailViewModelMergeAndBranchTest.kt$PrDetailViewModelMergeAndBranchTest$"openMergeSheet should reuse fresh repo settings loaded by bind instead of calling getRepoSettings again"</ID>
     <ID>MaxLineLength:SavedInboxFilterDaoTest.kt$SavedInboxFilterDaoTest$"CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)"</ID>
@@ -1563,6 +1575,7 @@
     <ID>NestedBlockDepth:LitHubMarkdown.kt$private fun appendSplitSections(text: String, out: MutableList&lt;MarkdownSection&gt;)</ID>
     <ID>NestedBlockDepth:LitHubMarkdown.kt$private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List&lt;MarkdownBlockImageSpec&gt;?</ID>
     <ID>NestedBlockDepth:LitHubMarkdown.kt$private fun findFencedCodeRanges(input: String): List&lt;IntRange&gt;</ID>
+    <ID>NestedBlockDepth:LitHubMarkdown.kt$private fun findProtectedAutolinkRanges(input: String): List&lt;IntRange&gt;</ID>
     <ID>NestedBlockDepth:LitHubMarkdown.kt$private fun isolateStandaloneBlockImageLines(text: String): String</ID>
     <ID>NestedBlockDepth:LitHubSummaryWidget.kt$LitHubSummaryWidget$private suspend fun loadSnapshot(context: Context): WidgetSummarySnapshot</ID>
     <ID>NestedBlockDepth:LitHubSyntaxHighlighter.kt$LitHubSyntaxHighlighter$private fun highlightTypst(code: String, theme: SyntaxTheme): List&lt;CodeHighlight&gt;</ID>
@@ -1701,12 +1714,17 @@
     <ID>ReturnCount:LitHubImageViewer.kt$fun resolveGitHubBlobToRawImageUrl(url: String): String?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$&lt;no name provided&gt;$override fun openUri(uri: String)</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$@Composable fun rememberParsedMarkdown( markdown: String, baseRawImageUrl: String? = null, baseWebUrl: String? = null, repoRootRawImageUrl: String? = null, repoRootWebUrl: String? = null, ): List&lt;MarkdownSection&gt;</ID>
+    <ID>ReturnCount:LitHubMarkdown.kt$fun searchLevel( sections: List&lt;MarkdownSection&gt;, prefix: String, enclosingDetails: List&lt;String&gt;, ): MarkdownAnchorTarget?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun appendImageSizeHintFragment(url: String, attrs: String): String</ID>
+    <ID>ReturnCount:LitHubMarkdown.kt$internal fun autolinkGitHubIssueReferences(input: String, repoContext: Pair&lt;String, String&gt;?): String</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun classifyTableCellImage(image: ParsedTableImage, cellHasText: Boolean): TableCellImageKind</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun computeMarkdownImagePlaceholderSize( density: Density, containerSize: Size, intrinsicImageSize: Size, isLikelyBadge: Boolean = false, sizeHint: MarkdownImageSizeHint? = null, ): Size</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun deriveBaseWebUrl(baseRawImageUrl: String?): String?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun extractImageSizeHint(rawUrl: String): Pair&lt;String, MarkdownImageSizeHint?&gt;</ID>
+    <ID>ReturnCount:LitHubMarkdown.kt$internal fun findFlattenedMarkdownItemIndex( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String, targetItemKey: String, detailsState: MarkdownDetailsState?, ): Int?</ID>
+    <ID>ReturnCount:LitHubMarkdown.kt$internal fun findMarkdownAnchorTarget( blocks: List&lt;MarkdownSection&gt;, keyPrefix: String, rawAnchor: String, ): MarkdownAnchorTarget?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun parseHtmlImageDimensionPx(raw: String?): Int?</ID>
+    <ID>ReturnCount:LitHubMarkdown.kt$internal fun resolveAnchorFallbackUrl(fragment: String, baseWebUrl: String?): String?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$internal fun resolveRelativeUrl(url: String, baseUrl: String?, rootBaseUrl: String? = null): String</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$private fun extractImageSpecFromNode(content: String, imageNode: ASTNode): MarkdownBlockImageSpec?</ID>
     <ID>ReturnCount:LitHubMarkdown.kt$private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List&lt;MarkdownBlockImageSpec&gt;?</ID>
@@ -1923,8 +1941,6 @@
     <ID>TooManyFunctions:UserPreferencesDataStore.kt$UserPreferencesDataStore : TokenProviderGitHubEndpointProviderNetworkAccelerationConfigProviderUserPreferencesStore</ID>
     <ID>TooManyFunctions:UserProfileSections.kt$com.lithub.android.feature.user.UserProfileSections.kt</ID>
     <ID>TooManyFunctions:UserProfileViewModel.kt$UserProfileViewModel : ViewModel</ID>
-    <ID>UnusedParameter:LitHubMarkdown.kt$baseRawImageUrl: String? = null</ID>
-    <ID>UnusedParameter:LitHubMarkdown.kt$baseWebUrl: String? = null</ID>
     <ID>UnusedParameter:LitHubMotion.kt$LitHubMotion$isLeftEdge: Boolean</ID>
     <ID>UnusedParameter:PrSyntaxAndMarkdown.kt$stateKey: String</ID>
     <ID>UnusedParameter:RepoActionsScreen.kt$status: String</ID>
