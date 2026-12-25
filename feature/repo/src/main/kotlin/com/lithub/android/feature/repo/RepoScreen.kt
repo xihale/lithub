@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdownSkeleton
@@ -633,6 +634,17 @@ fun RepoOverviewScreen(
                             bottom = navBarBottom + 24.dp,
                         ),
                     ) {
+                        val overviewError = uiState.errorMessage
+                        if (overviewError != null) {
+                            item(key = "repo_refresh_error", contentType = "status_pill") {
+                                LitHubInlineStatusPill(
+                                    message = overviewError.asString(),
+                                    onRetry = viewModel::refresh,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+                        }
+
                         item(key = "repo_hero", contentType = "repo_hero") {
                             RepoHeroCard(
                                 repo = repo,
