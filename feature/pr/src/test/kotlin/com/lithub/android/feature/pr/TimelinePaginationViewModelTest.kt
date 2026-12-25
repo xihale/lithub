@@ -168,7 +168,8 @@ class TimelinePaginationViewModelTest {
                 repo.page1Replacement = listOf(timelineEvent("fresh-p1-0", "commented", body = "Fresh"))
                 vm.refresh()
                 awaitCondition {
-                    !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
+                    !vm.uiState.value.isRefreshing &&
+                        !vm.uiState.value.isLoadingTimeline &&
                         vm.uiState.value.timelineEvents.firstOrNull()?.id == "fresh-p1-0"
                 }
 
@@ -193,7 +194,8 @@ class TimelinePaginationViewModelTest {
             // 1. Initial bind fetches only page 1 (not pages 2..5)
             vm.bind("octocat/hello", 99)
             awaitCondition {
-                vm.uiState.value.pr != null && !vm.uiState.value.isLoadingTimeline &&
+                vm.uiState.value.pr != null &&
+                    !vm.uiState.value.isLoadingTimeline &&
                     vm.uiState.value.timelineCurrentPage == 1
             }
 
@@ -237,7 +239,8 @@ class TimelinePaginationViewModelTest {
             repo.timelineRequests.clear()
             vm.togglePullRequestState()
             awaitCondition {
-                !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.CLOSED &&
+                !vm.uiState.value.isUpdatingState &&
+                    vm.uiState.value.effectivePrState == PrState.CLOSED &&
                     repo.timelineRequests.size == 1
             }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
@@ -245,7 +248,8 @@ class TimelinePaginationViewModelTest {
             repo.timelineRequests.clear()
             vm.togglePullRequestState()
             awaitCondition {
-                !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.OPEN &&
+                !vm.uiState.value.isUpdatingState &&
+                    vm.uiState.value.effectivePrState == PrState.OPEN &&
                     repo.timelineRequests.size == 1
             }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
@@ -270,7 +274,8 @@ class TimelinePaginationViewModelTest {
             repo.timelineRequests.clear()
             vm.confirmMerge()
             awaitCondition {
-                !vm.uiState.value.isMerging && vm.uiState.value.effectivePrState == PrState.MERGED &&
+                !vm.uiState.value.isMerging &&
+                    vm.uiState.value.effectivePrState == PrState.MERGED &&
                     repo.timelineRequests.size == 1
             }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
@@ -280,7 +285,8 @@ class TimelinePaginationViewModelTest {
             repo.page1Replacement = listOf(timelineEvent("pr-fresh-p1-0", "commented", body = "Fresh PR"))
             vm.refresh()
             awaitCondition {
-                !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
+                !vm.uiState.value.isRefreshing &&
+                    !vm.uiState.value.isLoadingTimeline &&
                     vm.uiState.value.timelineEvents.firstOrNull()?.id == "pr-fresh-p1-0"
             }
 
@@ -331,7 +337,8 @@ class TimelinePaginationViewModelTest {
             repo.failTimelinePage = null
             vm.refresh()
             awaitCondition {
-                !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
+                !vm.uiState.value.isRefreshing &&
+                    !vm.uiState.value.isLoadingTimeline &&
                     vm.uiState.value.timelineLoadMoreError == null
             }
             assertNull(vm.uiState.value.timelineLoadMoreError)
@@ -374,7 +381,8 @@ class TimelinePaginationViewModelTest {
             repo.failTimelinePage = null
             vm.refresh()
             awaitCondition {
-                !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
+                !vm.uiState.value.isRefreshing &&
+                    !vm.uiState.value.isLoadingTimeline &&
                     vm.uiState.value.timelineLoadMoreError == null
             }
             assertNull(vm.uiState.value.timelineLoadMoreError)
@@ -413,7 +421,8 @@ class TimelinePaginationViewModelTest {
             repo.prDetailFailure = null
             vm.refresh()
             awaitCondition {
-                !vm.uiState.value.isRefreshing && vm.uiState.value.errorMessage == null &&
+                !vm.uiState.value.isRefreshing &&
+                    vm.uiState.value.errorMessage == null &&
                     vm.uiState.value.effectivePrState == PrState.OPEN
             }
 
