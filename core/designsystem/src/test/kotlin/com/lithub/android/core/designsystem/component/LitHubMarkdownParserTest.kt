@@ -1576,4 +1576,227 @@ class LitHubMarkdownParserTest {
             ),
         )
     }
+
+    @Test
+    fun `generateGitHubHeadingSlug matches github slugger rules`() {
+        assertEquals("installation", generateGitHubHeadingSlug("Installation"))
+        assertEquals("quick-start-v20", generateGitHubHeadingSlug("Quick Start! (v2.0)"))
+        assertEquals("foo---bar", generateGitHubHeadingSlug("Foo - Bar"))
+        assertEquals("api--cli", generateGitHubHeadingSlug("API & CLI"))
+        assertEquals("my_function_name", generateGitHubHeadingSlug("`my_function_name`"))
+        assertEquals("see-docs-here", generateGitHubHeadingSlug("See [Docs](https://example.com) **here**"))
+        assertEquals("中文标题-1", generateGitHubHeadingSlug("中文标题 1"))
+    }
+
+    @Test
+    fun `preprocessGitHubMarkdownSections indexes duplicate headings, all heading levels, and explicit html anchors`() {
+        val md = """
+            Intro text.
+
+            ## Usage
+            First usage block.
+
+            ## Usage
+            Second usage block.
+
+            #### Usage
+            Third usage block at H4.
+
+            <a name="custom-anchor"></a>
+            ### Custom Target
+            Body under custom target.
+
+            <h2 id="user-content-legacy-id">Legacy Heading</h2>
+            Legacy body.
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        val contentSections = sections.filterIsInstance<MarkdownSection.Content>()
+        assertEquals(6, contentSections.size)
+
+        assertEquals(listOf("usage"), contentSections[1].anchorIds)
+        assertEquals(listOf("usage-1"), contentSections[2].anchorIds)
+        assertEquals(listOf("usage-2"), contentSections[3].anchorIds)
+        assertTrue(contentSections[4].anchorIds.contains("custom-anchor"))
+        assertTrue(contentSections[4].anchorIds.contains("custom-target"))
+        assertTrue(contentSections[5].anchorIds.contains("user-content-legacy-id"))
+        assertTrue(contentSections[5].anchorIds.contains("legacy-heading"))
+
+        // Sentinels must never leak into rendered Markdown text.
+        contentSections.forEach { section ->
+            assertFalse(section.markdown.contains("LITHUB_ANCHOR"))
+        }
+
+        // user-content- prefix matching works in both directions.
+        assertEquals(
+            "readme_1_Content",
+            findMarkdownAnchorTarget(sections, "readme", "#user-content-usage")?.itemKey,
+        )
+        assertEquals(
+            "readme_2_Content",
+            findMarkdownAnchorTarget(sections, "readme", "#usage-1")?.itemKey,
+        )
+        assertEquals(
+            "readme_3_Content",
+            findMarkdownAnchorTarget(sections, "readme", "#usage-2")?.itemKey,
+        )
+        assertEquals(
+            "readme_4_Content",
+            findMarkdownAnchorTarget(sections, "readme", "#custom-anchor")?.itemKey,
+        )
+        assertEquals(
+            "readme_5_Content",
+            findMarkdownAnchorTarget(sections, "readme", "#legacy-id")?.itemKey,
+        )
+    }
+
+    @Test
+    fun `findMarkdownAnchorTarget expands enclosing collapsed details and resolves flattened index`() {
+        val md = """
+            # Overview
+            Jump to [Deep Section](#deep-section).
+
+            <details>
+            <summary>Advanced</summary>
+
+            ## Nested Intro
+            Some intro.
+
+            ### Deep Section
+            Hidden content.
+            </details>
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        val target = findMarkdownAnchorTarget(sections, "readme", "#deep-section")
+        assertNotNull(target)
+        assertEquals(listOf("readme_1_Details"), target!!.enclosingDetailsKeys)
+
+        val detailsState = MarkdownDetailsState()
+        // Before expanding, the nested heading is not in the flattened list.
+        assertEquals(
+            null,
+            findFlattenedMarkdownItemIndex(sections, "readme", target.itemKey, detailsState),
+        )
+
+        // Expand enclosing details and verify the flattened index becomes reachable.
+        target.enclosingDetailsKeys.forEach(detailsState::expand)
+        val resolvedIndex = findFlattenedMarkdownItemIndex(sections, "readme", target.itemKey, detailsState)
+        assertNotNull(resolvedIndex)
+        assertTrue(resolvedIndex!! >= 2)
+    }
+
+    @Test
+    fun `isAllowedMarkdownUri and createMarkdownUriHandler dispatch anchors and fall back to baseWebUrl`() {
+        assertTrue(isAllowedMarkdownUri("#installation"))
+        assertFalse(isAllowedMarkdownUri("#"))
+        assertFalse(isAllowedMarkdownUri("javascript:alert(1)"))
+        assertFalse(isAllowedMarkdownUri("file:///etc/passwd"))
+        assertFalse(isAllowedMarkdownUri("content://media/1"))
+        assertFalse(isAllowedMarkdownUri("intent://scan/#Intent;end"))
+
+        val handledAnchors = mutableListOf<String>()
+        val openedLinks = mutableListOf<String>()
+        val fallbackOpened = mutableListOf<String>()
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
+            }
+        }
+
+        val handlerWithBase = createMarkdownUriHandler(
+            onLinkClick = { openedLinks += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { slug ->
+                handledAnchors += slug
+                slug == "installation"
+            },
+            baseWebUrl = "https://github.com/xihale/lithub/blob/main/README.md",
+        )
+
+        // Matched local anchor: handled locally, no external link opened.
+        handlerWithBase.openUri("#installation")
+        assertEquals(listOf("installation"), handledAnchors)
+        assertTrue(openedLinks.isEmpty())
+
+        // Unmatched anchor with baseWebUrl: resolves against baseWebUrl and invokes onLinkClick.
+        handlerWithBase.openUri("#custom-id")
+        assertEquals(listOf("installation", "custom-id"), handledAnchors)
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/blob/main/README.md#custom-id"),
+            openedLinks,
+        )
+
+        // Unmatched anchor without baseWebUrl: dropped safely without passing bare #anchor.
+        val openedWithoutBase = mutableListOf<String>()
+        val handlerWithoutBase = createMarkdownUriHandler(
+            onLinkClick = { openedWithoutBase += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            baseWebUrl = null,
+        )
+        handlerWithoutBase.openUri("#missing")
+        handlerWithoutBase.openUri("#")
+        assertTrue(openedWithoutBase.isEmpty())
+        assertTrue(fallbackOpened.isEmpty())
+    }
+
+    @Test
+    fun `preprocessProseChunk autolinks issue refs while preserving code, links, urls, and hex colors`() {
+        val baseWebUrl = "https://github.com/xihale/lithub/blob/main/"
+        val md = """
+            Fixes #42, closes GH-99, and relates to octocat/hello-world#123.
+            Also in parens (#7) and lowercase gh-12.
+            Already linked [#42](https://github.com/xihale/lithub/issues/42) and [See #55](https://example.com).
+            Bare URL https://example.com/docs#123 stays intact.
+            Hex colors #fff, #123abc, #000000, #123456, and #12345678 stay plain text.
+            HTML entity &#39; and invalid #0 or foo#42 stay plain text.
+            Inline code `#42`, `GH-99`, and `octocat/hello-world#123` stay plain text.
+
+            ```kotlin
+            // Fenced code #42, GH-99, octocat/hello-world#123
+            val color = "#123456"
+            ```
+        """.trimIndent()
+
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseWebUrl = baseWebUrl,
+            ).single() as MarkdownSection.Content
+            ).markdown
+
+        assertTrue(content.contains("Fixes [#42](https://github.com/xihale/lithub/issues/42)"))
+        assertTrue(content.contains("closes [GH-99](https://github.com/xihale/lithub/issues/99)"))
+        assertTrue(
+            content.contains("relates to [octocat/hello-world#123](https://github.com/octocat/hello-world/issues/123)"),
+        )
+        assertTrue(content.contains("([#7](https://github.com/xihale/lithub/issues/7))"))
+        assertTrue(content.contains("lowercase [gh-12](https://github.com/xihale/lithub/issues/12)"))
+
+        // Protected spans remain untouched.
+        assertTrue(
+            content.contains(
+                "Already linked [#42](https://github.com/xihale/lithub/issues/42) and [See #55](https://example.com).",
+            ),
+        )
+        assertTrue(content.contains("Bare URL https://example.com/docs#123 stays intact."))
+        assertTrue(content.contains("Hex colors #fff, #123abc, #000000, #123456, and #12345678 stay plain text."))
+        assertTrue(content.contains("HTML entity ' and invalid #0 or foo#42 stay plain text."))
+        assertTrue(content.contains("Inline code `#42`, `GH-99`, and `octocat/hello-world#123` stay plain text."))
+        assertTrue(content.contains("// Fenced code #42, GH-99, octocat/hello-world#123"))
+    }
+
+    @Test
+    fun `preprocessProseChunk leaves repo-local issue references plain when no repository context exists`() {
+        val md = "See #123 and GH-45 in bio, or cross-repo octocat/hello-world#99."
+        val content = (preprocessGitHubMarkdownSections(rawMarkdown = md).single() as MarkdownSection.Content).markdown
+
+        assertTrue(content.contains("See #123 and GH-45 in bio"))
+        assertFalse(content.contains("[#123]"))
+        assertFalse(content.contains("[GH-45]"))
+        assertTrue(content.contains("[octocat/hello-world#99](https://github.com/octocat/hello-world/issues/99)"))
+    }
 }

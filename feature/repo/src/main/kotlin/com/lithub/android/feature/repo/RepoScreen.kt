@@ -95,6 +95,7 @@ import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -653,6 +654,13 @@ fun RepoOverviewScreen(
                             repo.name,
                             uiState.activeBranch,
                         )
+                        val onReadmeAnchorClick = rememberMarkdownAnchorNavigator(
+                            listState = repoListState,
+                            blocks = readmeBlocks,
+                            keyPrefix = "readme",
+                            headerItemCount = { 3 + if (uiState.errorMessage != null) 1 else 0 },
+                            detailsState = readmeDetailsState,
+                        )
 
                         LazyColumn(
                             state = repoListState,
@@ -752,6 +760,7 @@ fun RepoOverviewScreen(
                                     keyPrefix = "readme",
                                     onLinkClick = openUrl,
                                     onUserClick = onUserClick,
+                                    onAnchorClick = onReadmeAnchorClick,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),

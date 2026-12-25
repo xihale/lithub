@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
@@ -1260,6 +1262,15 @@ private fun DiscussionDetailBody(
                 baseWebUrl = baseWebUrl,
             )
             val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, uiState.activeDiscussionNumber)
+            val detailListState = rememberLazyListState()
+            val discussionKeyPrefix = "discussion_body_${uiState.activeDiscussionNumber}"
+            val onDiscussionAnchorClick = rememberMarkdownAnchorNavigator(
+                listState = detailListState,
+                blocks = bodyBlocks,
+                keyPrefix = discussionKeyPrefix,
+                headerItemCount = { 1 },
+                detailsState = bodyDetailsState,
+            )
             Column(modifier = modifier) {
                 val detailError = uiState.detailError
                 if (detailError != null) {
@@ -1270,6 +1281,7 @@ private fun DiscussionDetailBody(
                     )
                 }
                 LazyColumn(
+                    state = detailListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -1285,9 +1297,11 @@ private fun DiscussionDetailBody(
                     if (bodyBlocks.isNotEmpty()) {
                         litHubMarkdownItems(
                             blocks = bodyBlocks,
-                            keyPrefix = "discussion_body_${uiState.activeDiscussionNumber}",
+                            keyPrefix = discussionKeyPrefix,
                             baseWebUrl = baseWebUrl,
                             onLinkClick = onLinkClick,
+                            onUserClick = onUserClick,
+                            onAnchorClick = onDiscussionAnchorClick,
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             detailsState = bodyDetailsState,
                         )

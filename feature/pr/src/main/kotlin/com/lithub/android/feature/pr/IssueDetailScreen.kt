@@ -83,6 +83,7 @@ import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -109,6 +110,7 @@ fun IssueDetailScreen(
     onOpenUrl: (String) -> Unit = {},
     onOpenSyncSettings: () -> Unit = {},
     onOpenSavedReplies: (() -> Unit)? = null,
+    onRedirectToPullRequest: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: IssueDetailViewModel = hiltViewModel(),
@@ -118,6 +120,12 @@ fun IssueDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val loadedIssue = uiState.issue
+    LaunchedEffect(owner, repo, issueNumber, loadedIssue?.number, loadedIssue?.isPullRequest) {
+        if (loadedIssue != null && loadedIssue.number == issueNumber && loadedIssue.isPullRequest) {
+            onRedirectToPullRequest?.invoke("$owner/$repo", issueNumber, targetCommentId)
+        }
+    }
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit = remember(viewModel) {
@@ -454,6 +462,13 @@ fun IssueDetailScreen(
                             getHighlightedCommentId = { highlightedCommentId },
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                         )
+                        val onIssueBodyAnchorClick = rememberMarkdownAnchorNavigator(
+                            listState = listState,
+                            blocks = issueBodyBlocks,
+                            keyPrefix = "issue-body",
+                            headerItemCount = { 2 + if (issue.locked) 1 else 0 },
+                            detailsState = issueBodyDetailsState,
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -501,6 +516,7 @@ fun IssueDetailScreen(
                                     keyPrefix = "issue-body",
                                     onLinkClick = onOpenUrl,
                                     onUserClick = onUserClick,
+                                    onAnchorClick = onIssueBodyAnchorClick,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),

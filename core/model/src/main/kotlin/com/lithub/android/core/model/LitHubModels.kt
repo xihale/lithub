@@ -717,6 +717,7 @@ data class IssueDetail(
     val milestoneNumber: Int? = null,
     val locked: Boolean = false,
     val activeLockReason: String? = null,
+    val isPullRequest: Boolean = false,
 )
 
 @Serializable
