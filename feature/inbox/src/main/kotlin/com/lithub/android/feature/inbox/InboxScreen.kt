@@ -13,8 +13,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -25,9 +26,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -134,6 +134,8 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.RelativeTimeStyle
@@ -177,6 +179,9 @@ fun InboxScreen(
         onOpenRepo(owner, repo)
     },
     onOpenActions: (owner: String, repo: String) -> Unit = { owner, repo ->
+        onOpenRepo(owner, repo)
+    },
+    onOpenDiscussion: (owner: String, repo: String, number: Int) -> Unit = { owner, repo, _ ->
         onOpenRepo(owner, repo)
     },
     onOpenUrl: (url: String) -> Unit = {},
@@ -356,6 +361,9 @@ fun InboxScreen(
                 is NotificationDestination.Actions -> {
                     onOpenActions(destination.owner, destination.repo)
                 }
+                is NotificationDestination.Discussion -> {
+                    onOpenDiscussion(destination.owner, destination.repo, destination.number)
+                }
                 is NotificationDestination.ExternalUrl -> {
                     onOpenUrl(destination.url)
                 }
@@ -373,7 +381,7 @@ fun InboxScreen(
             uiState.pendingBatch != null || uiState.snackbarMessage != null || uiState.snackbarError != null -> 84.dp
             else -> 24.dp
         },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = LitHubMotion.specOrSnap(spring(stiffness = Spring.StiffnessMediumLow)),
         label = "inboxListBottomPadding",
     )
 
@@ -520,7 +528,11 @@ fun InboxScreen(
                         }
                     }
 
-                    AnimatedVisibility(visible = showSearchBar) {
+                    AnimatedVisibility(
+                        visible = showSearchBar,
+                        enter = LitHubMotion.expandEnter(),
+                        exit = LitHubMotion.collapseExit(),
+                    ) {
                         InboxSearchBar(
                             query = uiState.searchQuery,
                             onQueryChange = viewModel::updateSearchQuery,
@@ -1121,11 +1133,15 @@ private fun InboxUndoBar(
                     )
                 }
 
-                AnimatedContent(
+                LitHubAnimatedContent(
                     targetState = message,
-                    transitionSpec = {
-                        fadeIn(LitHubMotion.FastFloatEffectsSpec) togetherWith
-                            fadeOut(LitHubMotion.ExitFloatEffectsSpec)
+                    transitionSpec = { reducedMotion ->
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(LitHubMotion.FastFloatEffectsSpec) togetherWith
+                                fadeOut(LitHubMotion.ExitFloatEffectsSpec)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     label = "undoBatchMessage",
@@ -1253,18 +1269,19 @@ private fun InboxFilterSegmentedBar(
             ) {
                 InboxFilter.entries.forEach { filter ->
                     val selected = filter == selectedFilter
+                    val filterColorSpec = LitHubMotion.colorSpec()
                     val textColor by animateColorAsState(
                         targetValue = if (selected) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        animationSpec = LitHubMotion.ColorSpec,
+                        animationSpec = filterColorSpec,
                         label = "filterTextColor",
                     )
                     val indicatorColor by animateColorAsState(
                         targetValue = if (selected) primaryColor else Color.Transparent,
-                        animationSpec = LitHubMotion.ColorSpec,
+                        animationSpec = filterColorSpec,
                         label = "filterIndicatorColor",
                     )
 
@@ -1674,21 +1691,25 @@ private fun LazyListScope.inboxPaginationFooter(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Surface(
+                        LitHubTouchTarget(
                             onClick = onRetry,
-                            shape = LitHubControlShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.height(30.dp),
+                            role = Role.Button,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
+                            Surface(
+                                shape = LitHubControlShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.height(30.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.inbox_action_retry),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.inbox_action_retry),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1867,12 +1888,12 @@ private fun SwipeableNotificationRow(
 
     val actionScale by animateFloatAsState(
         targetValue = if (isThresholdReached) 1.15f else 0.94f,
-        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+        animationSpec = LitHubMotion.spatialSpec(fast = true),
         label = "swipeActionScale",
     )
     val actionAlpha by animateFloatAsState(
         targetValue = if (isThresholdReached) 1f else 0.65f,
-        animationSpec = LitHubMotion.FastFloatEffectsSpec,
+        animationSpec = LitHubMotion.effectsSpec(fast = true),
         label = "swipeActionAlpha",
     )
     val neutralSwipeBg = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1896,14 +1917,15 @@ private fun SwipeableNotificationRow(
             }
         },
         backgroundContent = {
+            val swipeColorSpec = LitHubMotion.colorSpec()
             val muteBg by animateColorAsState(
                 targetValue = if (isThresholdReached) extended.amberContainer else neutralSwipeBg,
-                animationSpec = LitHubMotion.ColorSpec,
+                animationSpec = swipeColorSpec,
                 label = "swipeMuteBg",
             )
             val doneBg by animateColorAsState(
                 targetValue = if (isThresholdReached) extended.emeraldContainer else neutralSwipeBg,
-                animationSpec = LitHubMotion.ColorSpec,
+                animationSpec = swipeColorSpec,
                 label = "swipeDoneBg",
             )
             when (dismissState.dismissDirection) {
@@ -2157,14 +2179,8 @@ internal fun NotificationRowContent(
 
                 AnimatedVisibility(
                     visible = item.isUnread,
-                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
-                        animationSpec = LitHubMotion
-                            .FastFloatSpatialSpec,
-                    ),
-                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
-                        animationSpec = LitHubMotion
-                            .FastFloatSpatialSpec,
-                    ),
+                    enter = LitHubMotion.scaleFadeEnter(),
+                    exit = LitHubMotion.scaleFadeExit(),
                 ) {
                     Box(
                         modifier = Modifier

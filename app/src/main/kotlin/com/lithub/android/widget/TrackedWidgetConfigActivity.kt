@@ -6,19 +6,25 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.lifecycleScope
@@ -33,6 +40,8 @@ import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.RepoSummary
@@ -41,8 +50,19 @@ import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockState
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+internal sealed interface MaintainedReposLoadState {
+    data object Idle : MaintainedReposLoadState
+
+    data object Loading : MaintainedReposLoadState
+
+    data class Loaded(val repos: List<RepoSummary>) : MaintainedReposLoadState
+
+    data object Error : MaintainedReposLoadState
+}
 
 @AndroidEntryPoint
 class TrackedWidgetConfigActivity : AppCompatActivity() {
@@ -65,26 +85,68 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
             var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
             var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
             var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
-            var maintainedRepos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
-            var isLoadingMaintained by remember { mutableStateOf(false) }
-            var maintainedLoaded by remember { mutableStateOf(false) }
+            var prefilledFromHub by remember { mutableStateOf(false) }
+            var maintainedReposState by remember {
+                mutableStateOf<MaintainedReposLoadState>(MaintainedReposLoadState.Idle)
+            }
+            var maintainedLoadAttempt by remember { mutableIntStateOf(0) }
             var isSaving by remember { mutableStateOf(false) }
 
             LaunchedEffect(appWidgetId) {
-                selectedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
-                    ?: TrackedFilter.ASSIGNED
-                selectedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
-                    ?: TrackedItemKind.ALL
-                selectedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId).orEmpty()
+                val savedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
+                val savedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
+                val savedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId)
+                val hasSavedConfig = savedFilter != null || savedKind != null || !savedRepos.isNullOrEmpty()
+                if (!hasSavedConfig) {
+                    val preset = userPreferencesDataStore.consumePendingTrackedWidgetPreset()
+                    if (preset != null) {
+                        selectedFilter = preset.filter
+                        selectedKind =
+                            if (preset.filter == TrackedFilter.REVIEW_REQUESTED) {
+                                TrackedItemKind.PR
+                            } else {
+                                preset.kind
+                            }
+                        prefilledFromHub = true
+                    } else {
+                        selectedFilter = TrackedFilter.ASSIGNED
+                        selectedKind = TrackedItemKind.ALL
+                        prefilledFromHub = false
+                    }
+                    selectedRepos = emptyList()
+                } else {
+                    selectedFilter = savedFilter ?: TrackedFilter.ASSIGNED
+                    selectedKind =
+                        if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
+                            TrackedItemKind.PR
+                        } else {
+                            savedKind ?: TrackedItemKind.ALL
+                        }
+                    selectedRepos = savedRepos.orEmpty()
+                    prefilledFromHub = false
+                }
             }
 
-            LaunchedEffect(selectedFilter) {
-                if (selectedFilter == TrackedFilter.MAINTAINED && !maintainedLoaded) {
-                    isLoadingMaintained = true
-                    val loaded = repository.fetchMaintainedRepos().getOrNull().orEmpty()
-                    maintainedRepos = loaded
-                    isLoadingMaintained = false
-                    maintainedLoaded = true
+            LaunchedEffect(selectedFilter, maintainedLoadAttempt) {
+                if (selectedFilter == TrackedFilter.MAINTAINED &&
+                    maintainedReposState is MaintainedReposLoadState.Idle
+                ) {
+                    maintainedReposState = MaintainedReposLoadState.Loading
+                    val result =
+                        runCatching {
+                            repository.fetchMaintainedRepos()
+                        }.fold(
+                            onSuccess = { it },
+                            onFailure = { throwable ->
+                                if (throwable is CancellationException) throw throwable
+                                Result.failure(throwable)
+                            },
+                        )
+                    maintainedReposState =
+                        result.fold(
+                            onSuccess = { MaintainedReposLoadState.Loaded(it) },
+                            onFailure = { MaintainedReposLoadState.Error },
+                        )
                 }
             }
 
@@ -92,8 +154,8 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                 selectedFilter = selectedFilter,
                 selectedKind = selectedKind,
                 selectedRepos = selectedRepos,
-                maintainedRepos = maintainedRepos,
-                isLoadingMaintained = isLoadingMaintained,
+                maintainedReposState = maintainedReposState,
+                prefilledFromHub = prefilledFromHub,
                 isSaving = isSaving,
                 initialPreviewDark = darkTheme,
                 onFilterSelected = { filter ->
@@ -112,6 +174,12 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                         } else {
                             selectedRepos + repoFullName
                         }
+                },
+                onRetryMaintainedRepos = {
+                    if (maintainedReposState !is MaintainedReposLoadState.Loading) {
+                        maintainedReposState = MaintainedReposLoadState.Idle
+                        maintainedLoadAttempt += 1
+                    }
                 },
                 onClose = { finish() },
                 onSave = {
@@ -180,14 +248,15 @@ private fun TrackedWidgetConfigScreen(
     selectedFilter: TrackedFilter,
     selectedKind: TrackedItemKind,
     selectedRepos: List<String>,
-    maintainedRepos: List<RepoSummary>,
-    isLoadingMaintained: Boolean,
+    maintainedReposState: MaintainedReposLoadState,
+    prefilledFromHub: Boolean,
     isSaving: Boolean,
     initialPreviewDark: Boolean,
     onFilterSelected: (TrackedFilter) -> Unit,
     onKindSelected: (TrackedItemKind) -> Unit,
     onClearSelectedRepos: () -> Unit,
     onToggleRepo: (String) -> Unit,
+    onRetryMaintainedRepos: () -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -201,7 +270,12 @@ private fun TrackedWidgetConfigScreen(
         saveLabel = stringResource(R.string.widget_tracked_config_save),
         isSaving = isSaving,
         initialPreviewDark = initialPreviewDark,
-        previewHint = stringResource(R.string.widget_tracked_config_preview_hint),
+        previewHint =
+        if (prefilledFromHub) {
+            stringResource(R.string.widget_tracked_config_preview_hint_prefilled)
+        } else {
+            stringResource(R.string.widget_tracked_config_preview_hint)
+        },
         onClose = onClose,
         onSave = onSave,
         previewContent = { previewDark ->
@@ -308,8 +382,10 @@ private fun TrackedWidgetConfigScreen(
 
             WidgetConfigHairline()
 
-            when {
-                isLoadingMaintained -> {
+            when (maintainedReposState) {
+                MaintainedReposLoadState.Idle,
+                MaintainedReposLoadState.Loading,
+                -> {
                     Row(
                         modifier =
                         Modifier
@@ -330,40 +406,96 @@ private fun TrackedWidgetConfigScreen(
                     }
                 }
 
-                maintainedRepos.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.widget_tracked_config_repos_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
+                MaintainedReposLoadState.Error -> {
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ErrorOutline,
+                            contentDescription = null,
+                            tint = extended.coral,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.widget_tracked_config_repos_error_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.widget_tracked_config_repos_error_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptics.segmentTick()
+                                onRetryMaintainedRepos()
+                            },
+                            enabled = !isSaving,
+                            shape = LitHubControlShape,
+                            border = BorderStroke(0.5.dp, extended.hairline),
+                            colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.widget_tracked_config_repos_retry),
+                                style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            )
+                        }
+                    }
                 }
 
-                else -> {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        maintainedRepos.forEachIndexed { index, repo ->
-                            val checked = selectedRepos.any { it.equals(repo.fullName, ignoreCase = true) }
-                            WidgetConfigOptionRow(
-                                title = repo.fullName,
-                                subtitle = repo.description.takeIf { it.isNotBlank() },
-                                isSelected = checked,
-                                enabled = !isSaving,
-                                showTrailingCheck = false,
-                                titleFontFamily = FontFamily.Monospace,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    onToggleRepo(repo.fullName)
-                                },
-                                leading = {
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
-                            )
-                            if (index < maintainedRepos.lastIndex) {
-                                WidgetConfigHairline()
+                is MaintainedReposLoadState.Loaded -> {
+                    val maintainedRepos = maintainedReposState.repos
+                    if (maintainedRepos.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.widget_tracked_config_repos_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            maintainedRepos.forEachIndexed { index, repo ->
+                                val checked = selectedRepos.any { it.equals(repo.fullName, ignoreCase = true) }
+                                WidgetConfigOptionRow(
+                                    title = repo.fullName,
+                                    subtitle = repo.description.takeIf { it.isNotBlank() },
+                                    isSelected = checked,
+                                    enabled = !isSaving,
+                                    showTrailingCheck = false,
+                                    titleFontFamily = FontFamily.Monospace,
+                                    onClick = {
+                                        haptics.segmentTick()
+                                        onToggleRepo(repo.fullName)
+                                    },
+                                    leading = {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
+                                )
+                                if (index < maintainedRepos.lastIndex) {
+                                    WidgetConfigHairline()
+                                }
                             }
                         }
                     }

@@ -9,6 +9,7 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -28,6 +29,7 @@ import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
@@ -102,6 +104,7 @@ import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -463,6 +466,14 @@ internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = Timeli
     databaseId = id,
 )
 
+private val WORKFLOW_RUN_ID_REGEX = Regex("/actions/runs/(\\d+)")
+
+internal fun extractWorkflowRunId(detailsUrl: String?, htmlUrl: String?): Long? {
+    val match = detailsUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+        ?: htmlUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+    return match?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+}
+
 internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
     if (isEmpty()) {
         return PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
@@ -504,6 +515,7 @@ internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
                 appSlug = dto.app?.slug,
                 outputTitle = dto.output?.title,
                 outputSummary = dto.output?.summary,
+                workflowRunId = extractWorkflowRunId(dto.detailsUrl, dto.htmlUrl),
             ),
         )
     }
@@ -543,6 +555,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
     val action = payload?.action
     val prNumber = payload?.pullRequest?.number
     val issueNumber = payload?.issue?.number
+    val isPrIssueComment = payload?.issue?.pullRequest?.let { it !is JsonNull } == true
     val ref = payload?.ref?.removePrefix("refs/heads/")
 
     val (summary, targetRef) = when (type) {
@@ -559,6 +572,23 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         else -> type.removeSuffix("Event").lowercase() to repo.name
     }
 
+    val targetKind = when (type) {
+        "PullRequestEvent",
+        "PullRequestReviewEvent",
+        "PullRequestReviewCommentEvent",
+        -> ActivityTargetKind.PULL_REQUEST
+
+        "IssuesEvent" -> ActivityTargetKind.ISSUE
+
+        "IssueCommentEvent" -> if (isPrIssueComment) {
+            ActivityTargetKind.PULL_REQUEST
+        } else {
+            ActivityTargetKind.ISSUE
+        }
+
+        else -> ActivityTargetKind.REPOSITORY
+    }
+
     return ActivityEvent(
         id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
         actorLogin = actor.login,
@@ -566,6 +596,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         repoFullName = repo.name,
         targetRef = targetRef,
         timestampRelative = formatRelativeIsoTime(createdAt),
+        targetKind = targetKind,
     )
 }
 
@@ -787,6 +818,7 @@ internal fun ActivityEvent.toEntity(orderIndex: Int) = ActivityEventEntity(
     targetRef = targetRef,
     timestampRelative = timestampRelative,
     orderIndex = orderIndex,
+    targetKind = targetKind.name,
 )
 
 internal fun ActivityEventEntity.toModel() = ActivityEvent(
@@ -796,6 +828,7 @@ internal fun ActivityEventEntity.toModel() = ActivityEvent(
     repoFullName = repoFullName,
     targetRef = targetRef,
     timestampRelative = timestampRelative,
+    targetKind = runCatching { ActivityTargetKind.valueOf(targetKind) }.getOrDefault(ActivityTargetKind.REPOSITORY),
 )
 
 internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) = FollowingEventEntity(
@@ -1185,6 +1218,30 @@ internal fun JsonObject.extractGraphQlErrorMessage(): String? {
         ?.let { runCatching { it.jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
         ?.takeIf { it.isNotBlank() }
         ?: "GraphQL request failed"
+}
+
+internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
+    val errors = (this["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() } ?: return null
+    val firstObj = errors.firstOrNull()?.let { runCatching { it.jsonObject }.getOrNull() }
+    val rawMessage = firstObj?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: "GraphQL request failed"
+    val errorType = firstObj?.get("type")?.jsonPrimitive?.contentOrNull?.uppercase()
+    val classified = when {
+        GitHubErrorFormatter.isOAuthAppRestrictionError(IllegalStateException(rawMessage)) ->
+            GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+        errorType == "NOT_FOUND" -> GitHubError.NotFound
+        errorType == "FORBIDDEN" -> GitHubError.Forbidden
+        errorType == "RATE_LIMITED" -> GitHubError.RateLimited
+        else -> {
+            val formatted = GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
+            if (formatted is GitHubError.CustomMessage || formatted == GitHubError.Unknown) {
+                GitHubError.ServerUnavailable
+            } else {
+                formatted
+            }
+        }
+    }
+    return classified to rawMessage
 }
 
 internal fun JsonObject.parsePullRequestReviewThreads(): List<PullRequestReviewThread> {

@@ -42,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
@@ -56,6 +57,7 @@ class WidgetConfigSecurityTest {
     private val observePinnedCalls = AtomicInteger(0)
     private val observeAllCalls = AtomicInteger(0)
     private val fetchMaintainedCalls = AtomicInteger(0)
+    private var failNextMaintainedFetch = false
 
     private val fakePrivateRepo =
         RepoSummary(
@@ -99,6 +101,7 @@ class WidgetConfigSecurityTest {
         observePinnedCalls.set(0)
         observeAllCalls.set(0)
         fetchMaintainedCalls.set(0)
+        failNextMaintainedFetch = false
         appLockManager.onConfigChanged(enabled = false, timeoutSeconds = 60)
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         Shadows.shadowOf(keyguardManager).setIsDeviceSecure(true)
@@ -354,6 +357,138 @@ class WidgetConfigSecurityTest {
         assertEquals(TrackedItemKind.PR, savedKind)
     }
 
+    @Test
+    fun trackedWidgetConfig_consumesFreshPendingHubPreset_whenUnconfigured() {
+        val widgetId = registerWidget(TrackedItemsWidgetReceiver::class.java)
+        runBlocking {
+            userPreferencesDataStore.clearWidgetTrackedConfig(widgetId)
+            userPreferencesDataStore.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.PR,
+            )
+        }
+        appLockManager.unlock()
+
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+
+        val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
+        try {
+            waitForCondition(timeoutMs = 5_000L) { fetchMaintainedCalls.get() > 0 }
+
+            assertTrue(
+                "Expected MAINTAINED preset from Widgets Hub to trigger fetchMaintainedRepos",
+                fetchMaintainedCalls.get() > 0,
+            )
+            val remainingPreset = runBlocking { userPreferencesDataStore.consumePendingTrackedWidgetPreset() }
+            assertNull("Pending Hub preset must be cleared after consumption", remainingPreset)
+        } finally {
+            controller.get().finish()
+            controller.pause().stop().destroy()
+            drainMainLooper()
+        }
+    }
+
+    @Test
+    fun trackedWidgetConfig_ignoresExpiredPendingHubPreset_whenUnconfigured() {
+        val widgetId = registerWidget(TrackedItemsWidgetReceiver::class.java)
+        runBlocking {
+            userPreferencesDataStore.clearWidgetTrackedConfig(widgetId)
+            userPreferencesDataStore.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.PR,
+                createdAtEpochMs = System.currentTimeMillis() - 10L * 60_000L,
+            )
+        }
+        appLockManager.unlock()
+
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+
+        val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
+        try {
+            drainMainLooper()
+            Thread.sleep(150L)
+            drainMainLooper()
+
+            assertEquals(
+                "Expired MAINTAINED preset must not pre-select MAINTAINED",
+                0,
+                fetchMaintainedCalls.get(),
+            )
+            assertFalse(controller.get().isFinishing)
+        } finally {
+            controller.get().finish()
+            controller.pause().stop().destroy()
+            drainMainLooper()
+        }
+    }
+
+    @Test
+    fun trackedWidgetConfig_doesNotConsumePendingHubPreset_whenWidgetAlreadyConfigured() {
+        val widgetId = registerWidget(TrackedItemsWidgetReceiver::class.java)
+        runBlocking {
+            userPreferencesDataStore.setWidgetTrackedFilter(widgetId, TrackedFilter.ASSIGNED)
+            userPreferencesDataStore.setWidgetTrackedKind(widgetId, TrackedItemKind.ISSUE)
+            userPreferencesDataStore.savePendingTrackedWidgetPreset(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.PR,
+            )
+        }
+        appLockManager.unlock()
+
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+
+        val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
+        try {
+            drainMainLooper()
+            Thread.sleep(150L)
+            drainMainLooper()
+
+            assertEquals(
+                "Existing widget configuration must not be overridden by pending Hub preset",
+                0,
+                fetchMaintainedCalls.get(),
+            )
+            val remainingPreset = runBlocking { userPreferencesDataStore.consumePendingTrackedWidgetPreset() }
+            assertEquals(TrackedFilter.MAINTAINED, remainingPreset?.filter)
+            assertEquals(TrackedItemKind.PR, remainingPreset?.kind)
+        } finally {
+            controller.get().finish()
+            controller.pause().stop().destroy()
+            drainMainLooper()
+        }
+    }
+
+    @Test
+    fun trackedWidgetConfig_handlesMaintainedRepoFetchFailureGracefully() {
+        val widgetId = registerWidget(TrackedItemsWidgetReceiver::class.java)
+        runBlocking {
+            userPreferencesDataStore.setWidgetTrackedFilter(widgetId, TrackedFilter.MAINTAINED)
+        }
+        failNextMaintainedFetch = true
+        appLockManager.unlock()
+
+        val intent =
+            Intent(context, TrackedWidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+
+        val controller = Robolectric.buildActivity(TrackedWidgetConfigActivity::class.java, intent).setup()
+        try {
+            waitForCondition(timeoutMs = 5_000L) { fetchMaintainedCalls.get() > 0 }
+            assertEquals(1, fetchMaintainedCalls.get())
+            assertFalse(controller.get().isFinishing)
+        } finally {
+            controller.get().finish()
+            controller.pause().stop().destroy()
+            drainMainLooper()
+        }
+    }
+
     private fun registerWidget(providerClass: Class<out AppWidgetProvider>): Int {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val shadowManager = Shadows.shadowOf(appWidgetManager)
@@ -374,7 +509,7 @@ class WidgetConfigSecurityTest {
     }
 
     private fun drainMainLooper() {
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20L))
     }
 
     private fun waitForCondition(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
@@ -407,6 +542,10 @@ class WidgetConfigSecurityTest {
 
                 method.name.startsWith("fetchMaintainedRepos") -> {
                     fetchMaintainedCalls.incrementAndGet()
+                    if (failNextMaintainedFetch) {
+                        failNextMaintainedFetch = false
+                        error("network unavailable")
+                    }
                     listOf(fakePrivateRepo)
                 }
 

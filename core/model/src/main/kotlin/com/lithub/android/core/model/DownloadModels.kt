@@ -9,6 +9,24 @@ enum class DownloadStatus {
     CANCELLED,
 }
 
+enum class DownloadErrorReason {
+    NETWORK_UNAVAILABLE,
+    TIMEOUT,
+    SERVER_ERROR,
+    CHECKSUM_MISMATCH,
+    INSECURE_URL,
+    STORAGE_ERROR,
+    UNKNOWN,
+    ;
+
+    companion object {
+        fun fromStorageValue(raw: String?): DownloadErrorReason? {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.name == normalized }
+        }
+    }
+}
+
 enum class DownloadConflictStrategy {
     ASK,
     OVERWRITE,
@@ -37,6 +55,7 @@ data class DownloadTask(
     val supportsRange: Boolean = false,
     val expectedSha256: String? = null,
     val status: DownloadStatus = DownloadStatus.QUEUED,
+    val errorReason: DownloadErrorReason? = null,
     val errorMessage: String? = null,
     val savedUri: String? = null,
     val notificationId: Int = 0,
@@ -70,7 +89,10 @@ sealed interface DownloadEnqueueResult {
 
     data class Conflict(val conflict: ExistingDownloadConflict) : DownloadEnqueueResult
 
-    data class Failed(val message: String) : DownloadEnqueueResult
+    data class Failed(
+        val message: String,
+        val reason: DownloadErrorReason = DownloadErrorReason.UNKNOWN,
+    ) : DownloadEnqueueResult
 }
 
 object DownloadDigestParser {

@@ -18,7 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
@@ -38,12 +41,13 @@ internal fun DetailTimelineEffects(
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
     isLoadingTimeline: Boolean,
+    timelineLoadMoreError: GitHubError? = null,
     onMarkScrolled: () -> Unit,
     onHighlightedCommentChange: (Long?) -> Unit,
     getHighlightedCommentId: () -> Long?,
     onLoadNextTimelinePage: () -> Unit,
 ) {
-    val loadingMoreTrailingCount = if (isLoadingMoreTimeline) 1 else 0
+    val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelineLoadMoreError != null) 1 else 0
     val useTimelineBranch = timelinePartition.displayEvents.isNotEmpty()
     val targetOffsetFromEnd = remember(
         targetCommentId,
@@ -76,8 +80,9 @@ internal fun DetailTimelineEffects(
         timelineHasMore,
         isLoadingMoreTimeline,
         isLoadingTimeline,
+        timelineLoadMoreError,
     ) {
-        if (!timelineHasMore || isLoadingMoreTimeline || isLoadingTimeline) {
+        if (!timelineHasMore || isLoadingMoreTimeline || isLoadingTimeline || timelineLoadMoreError != null) {
             return@LaunchedEffect
         }
         snapshotFlow {
@@ -101,10 +106,13 @@ internal data class DetailTimelineKeys(
     val lowSignalEventPrefix: String,
     val extraCommentPrefix: String,
     val loadingMoreKey: String,
+    val timelineErrorKey: String,
+    val loadMoreErrorKey: String,
     val emptyCommentsKey: String,
     val commentContentType: String,
     val eventContentType: String,
     val loadingContentType: String,
+    val errorContentType: String,
     val emptyCommentsContentType: Any? = null,
     val commentStateKeyPrefix: String,
     val commentHighlightLabel: String,
@@ -116,10 +124,13 @@ internal val IssueDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "issue-timeline-low",
     extraCommentPrefix = "issue-extra-comment",
     loadingMoreKey = "issue-timeline-loading-more",
+    timelineErrorKey = "issue-timeline-error",
+    loadMoreErrorKey = "issue-timeline-load-more-error",
     emptyCommentsKey = "issue-no-comments",
     commentContentType = "issue_comment",
     eventContentType = "issue_timeline_event",
     loadingContentType = "issue_timeline_loading",
+    errorContentType = "issue_timeline_error",
     emptyCommentsContentType = null,
     commentStateKeyPrefix = "issue-comment",
     commentHighlightLabel = "issueCommentHighlight",
@@ -131,10 +142,13 @@ internal val PrDetailTimelineKeys = DetailTimelineKeys(
     lowSignalEventPrefix = "timeline-low",
     extraCommentPrefix = "extra-comment",
     loadingMoreKey = "pr-timeline-loading-more",
+    timelineErrorKey = "pr-timeline-error",
+    loadMoreErrorKey = "pr-timeline-load-more-error",
     emptyCommentsKey = "pr-no-comments",
     commentContentType = "timeline-comment",
     eventContentType = "timeline-event",
     loadingContentType = "timeline-loading",
+    errorContentType = "timeline-error",
     emptyCommentsContentType = "comments-empty",
     commentStateKeyPrefix = "pr-comment",
     commentHighlightLabel = "prCommentHighlight",
@@ -152,6 +166,8 @@ internal fun LazyListScope.detailTimelineItems(
     timelineEventsExpanded: Boolean,
     timelineHasMore: Boolean,
     isLoadingMoreTimeline: Boolean,
+    timelineError: GitHubError? = null,
+    timelineLoadMoreError: GitHubError? = null,
     keys: DetailTimelineKeys,
     isPullRequest: Boolean,
     fallbackCloseReason: String? = null,
@@ -159,6 +175,7 @@ internal fun LazyListScope.detailTimelineItems(
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
     onTimelineEventsExpandedChange: (Boolean) -> Unit,
     onLoadNextTimelinePage: () -> Unit,
+    onRetryTimeline: () -> Unit = {},
     onToggleCommentReaction: (TimelineComment, String) -> Unit,
     onReplyClick: (String) -> Unit,
     onQuoteReplyClick: (String) -> Unit,
@@ -169,6 +186,7 @@ internal fun LazyListScope.detailTimelineItems(
     onOpenUrl: (String) -> Unit,
 ) {
     val displayEvents = partition.displayEvents
+
     @Composable
     fun CommentRow(comment: TimelineComment, index: Int) {
         val canEditOrDelete = comment.databaseId > 0L &&
@@ -188,8 +206,10 @@ internal fun LazyListScope.detailTimelineItems(
             highlightLabel = keys.commentHighlightLabel,
             surfaceColor = slabColor,
             isHighlighted = highlightedCommentId != null &&
-                (comment.databaseId == highlightedCommentId ||
-                    comment.id == highlightedCommentId.toString()),
+                (
+                    comment.databaseId == highlightedCommentId ||
+                        comment.id == highlightedCommentId.toString()
+                    ),
             showPendingSyncBadge = showPendingSyncBadge,
             onUserClick = onUserClick,
             onOpenUrl = onOpenUrl,
@@ -257,7 +277,11 @@ internal fun LazyListScope.detailTimelineItems(
                     onToggle = {
                         val nextExpanded = !timelineEventsExpanded
                         onTimelineEventsExpandedChange(nextExpanded)
-                        if (nextExpanded && timelineHasMore && !isLoadingMoreTimeline) {
+                        if (nextExpanded &&
+                            timelineHasMore &&
+                            !isLoadingMoreTimeline &&
+                            timelineLoadMoreError == null
+                        ) {
                             onLoadNextTimelinePage()
                         }
                     },
@@ -307,22 +331,42 @@ internal fun LazyListScope.detailTimelineItems(
                     )
                 }
             }
-        }
-    } else if (comments.isEmpty()) {
-        item(key = keys.emptyCommentsKey, contentType = keys.emptyCommentsContentType) {
-            LitHubCommentEmptyCard(
-                title = stringResource(R.string.pr_no_comments),
-                subtitle = null,
-                onClick = onEmptyCommentsClick,
-            )
+        } else if (timelineLoadMoreError != null) {
+            item(key = keys.loadMoreErrorKey, contentType = keys.errorContentType) {
+                LitHubInlineStatusPill(
+                    message = timelineLoadMoreError.asString(),
+                    onRetry = onLoadNextTimelinePage,
+                    retryLabel = stringResource(R.string.pr_action_retry),
+                )
+            }
         }
     } else {
-        itemsIndexed(
-            items = comments,
-            key = { _, item -> item.id },
-            contentType = { _, _ -> keys.commentContentType },
-        ) { index, comment ->
-            CommentRow(comment = comment, index = index)
+        if (timelineError != null) {
+            item(key = keys.timelineErrorKey, contentType = keys.errorContentType) {
+                LitHubSectionErrorRow(
+                    title = stringResource(R.string.pr_unable_load_timeline),
+                    message = timelineError.asString(),
+                    onRetry = onRetryTimeline,
+                    retryLabel = stringResource(R.string.pr_action_retry),
+                )
+            }
+        }
+        if (comments.isNotEmpty()) {
+            itemsIndexed(
+                items = comments,
+                key = { _, item -> item.id },
+                contentType = { _, _ -> keys.commentContentType },
+            ) { index, comment ->
+                CommentRow(comment = comment, index = index)
+            }
+        } else if (timelineError == null) {
+            item(key = keys.emptyCommentsKey, contentType = keys.emptyCommentsContentType) {
+                LitHubCommentEmptyCard(
+                    title = stringResource(R.string.pr_no_comments),
+                    subtitle = null,
+                    onClick = onEmptyCommentsClick,
+                )
+            }
         }
     }
 }

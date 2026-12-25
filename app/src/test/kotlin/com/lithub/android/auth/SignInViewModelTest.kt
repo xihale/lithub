@@ -3,7 +3,10 @@ package com.lithub.android.auth
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubUser
+import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +28,9 @@ class SignInViewModelTest {
         initialState: AuthState = AuthState.SignedOut,
         private val pkceUriResult: String? = null,
         private val onBuildPkceAuthUri: (() -> Unit)? = null,
+        private val deviceFlowResult: Result<Unit> = Result.success(Unit),
+        private val patSignInResult: Result<AuthSession> = Result.failure(UnsupportedOperationException()),
+        private val enterprisePatSignInResult: Result<AuthSession> = Result.failure(UnsupportedOperationException()),
     ) : AuthRepository {
         val stateFlow = MutableStateFlow(initialState)
         val clientIdFlow = MutableStateFlow("Ov23liTest")
@@ -34,7 +40,7 @@ class SignInViewModelTest {
         override val configuredClientId: Flow<String> = clientIdFlow
         override val secondaryAuthErrors: Flow<String> = secondaryErrorsFlow
 
-        override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+        override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = deviceFlowResult
 
         override fun cancelDeviceFlow() = Unit
 
@@ -46,8 +52,10 @@ class SignInViewModelTest {
         override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
 
-        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException())
+        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> = patSignInResult
+
+        override suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> =
+            enterprisePatSignInResult
 
         override suspend fun saveCustomClientId(clientId: String) = Unit
 
@@ -121,6 +129,37 @@ class SignInViewModelTest {
 
             assertEquals(AuthState.SignedIn(signedInUser), vm.uiState.value.authState)
             assertEquals("GitHub sign-in was canceled. Please try again.", vm.uiState.value.errorMessage)
+            collector.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sign-in failures store typed GitHubError in SignInUiState`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo =
+            FakeAuthRepository(
+                deviceFlowResult = Result.failure(GitHubErrorException(GitHubError.MissingOAuthClientId)),
+                patSignInResult = Result.failure(UnknownHostException("api.github.com")),
+                enterprisePatSignInResult = Result.failure(RuntimeException("HTTP 401 Unauthorized")),
+            )
+        try {
+            val vm = SignInViewModel(authRepository = repo, customScope = scope)
+            val collector = scope.launch { vm.uiState.collect {} }
+
+            vm.startDeviceFlow()
+            assertEquals(GitHubError.MissingOAuthClientId, vm.uiState.value.error)
+            assertNull(vm.uiState.value.errorMessage)
+
+            vm.signInWithPersonalAccessToken("ghp_test")
+            assertEquals(GitHubError.NoInternet, vm.uiState.value.error)
+            assertNull(vm.uiState.value.errorMessage)
+
+            vm.signInWithEnterprisePat("ghe.example.com", "ghp_test")
+            assertEquals(GitHubError.SessionExpired, vm.uiState.value.error)
+            assertNull(vm.uiState.value.errorMessage)
+
             collector.cancel()
         } finally {
             scope.cancel()

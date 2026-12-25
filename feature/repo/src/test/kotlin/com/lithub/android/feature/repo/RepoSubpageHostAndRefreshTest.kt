@@ -241,4 +241,13 @@ class RepoSubpageHostAndRefreshTest {
             ),
         )
     }
+
+    @Test
+    fun discussionsInitialDestination_supportsListAndDetailEntry() {
+        val listDestination = RepoInitialDestination.Discussions()
+        assertEquals(null, listDestination.discussionNumber)
+
+        val detailDestination = RepoInitialDestination.Discussions(discussionNumber = 42)
+        assertEquals(42, detailDestination.discussionNumber)
+    }
 }
