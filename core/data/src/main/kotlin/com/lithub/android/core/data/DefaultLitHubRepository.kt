@@ -72,6 +72,7 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -4826,6 +4827,40 @@ class DefaultLitHubRepository private constructor(
                 .sorted()
                 .toList()
         }.onFailureLogged("Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
+    }
+
+    override suspend fun getRawRepoFileContent(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String?,
+    ): Result<RawRepoFile> = runCatchingLogged("Failed to load raw file content for %s in %s/%s", path, owner, repo) {
+        val cleanPath = path.trim().trim('/')
+        require(cleanPath.isNotBlank()) { "File path cannot be empty" }
+        val dto = apiService.getRepoFileContent(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            path = cleanPath,
+            ref = ref?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        withContext(Dispatchers.Default) {
+            val sha = dto.sha.trim()
+            check(sha.isNotEmpty()) { "Missing blob SHA for $cleanPath" }
+            val rawContent = dto.content
+            check(rawContent != null || dto.size == 0L) {
+                "File is too large to apply suggestions via the Contents API"
+            }
+            val decoded = when {
+                rawContent.isNullOrEmpty() -> ""
+                dto.encoding != null && !dto.encoding.equals("base64", ignoreCase = true) -> rawContent
+                else -> String(Base64.getMimeDecoder().decode(rawContent), StandardCharsets.UTF_8)
+            }
+            RawRepoFile(
+                path = dto.path.ifBlank { cleanPath },
+                sha = sha,
+                contentUtf8 = decoded,
+            )
+        }
     }
 
     override suspend fun upsertRepoFile(

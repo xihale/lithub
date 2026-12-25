@@ -1,11 +1,13 @@
 package com.lithub.android.feature.pr
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -334,6 +338,17 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
     }
 }
 
+@Immutable
+internal sealed interface SuggestionCardActionState {
+    data object ReadOnly : SuggestionCardActionState
+
+    data class Available(val onCommitClick: () -> Unit) : SuggestionCardActionState
+
+    data class Disabled(val reason: String) : SuggestionCardActionState
+
+    data object Committed : SuggestionCardActionState
+}
+
 @Composable
 internal fun PrMarkdownWithSuggestions(
     markdown: String,
@@ -342,6 +357,7 @@ internal fun PrMarkdownWithSuggestions(
     baseWebUrl: String? = null,
     onLinkClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
+    suggestionActionProvider: ((suggestionIndex: Int, lines: List<String>) -> SuggestionCardActionState)? = null,
 ) {
     val segments = remember(markdown) { parsePrMarkdownSegments(markdown) }
     if (segments.size == 1 && segments[0] is PrMarkdownSegment.Markdown) {
@@ -360,6 +376,7 @@ internal fun PrMarkdownWithSuggestions(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        var suggestionIndex = 0
         segments.forEach { segment ->
             when (segment) {
                 is PrMarkdownSegment.Markdown -> {
@@ -373,7 +390,13 @@ internal fun PrMarkdownWithSuggestions(
                 }
 
                 is PrMarkdownSegment.Suggestion -> {
-                    SuggestedChangeCard(lines = segment.lines)
+                    val currentSuggestionIndex = suggestionIndex++
+                    val actionState = suggestionActionProvider?.invoke(currentSuggestionIndex, segment.lines)
+                        ?: SuggestionCardActionState.ReadOnly
+                    SuggestedChangeCard(
+                        lines = segment.lines,
+                        actionState = actionState,
+                    )
                 }
             }
         }
@@ -381,7 +404,11 @@ internal fun PrMarkdownWithSuggestions(
 }
 
 @Composable
-internal fun SuggestedChangeCard(lines: List<String>, modifier: Modifier = Modifier) {
+internal fun SuggestedChangeCard(
+    lines: List<String>,
+    modifier: Modifier = Modifier,
+    actionState: SuggestionCardActionState = SuggestionCardActionState.ReadOnly,
+) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -396,19 +423,53 @@ internal fun SuggestedChangeCard(lines: List<String>, modifier: Modifier = Modif
                     .background(extended.emeraldContainer.copy(alpha = 0.45f))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = LitHubIcons.Code,
-                    contentDescription = null,
-                    tint = extended.emerald,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.pr_suggested_change),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = extended.emerald,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Code,
+                        contentDescription = null,
+                        tint = extended.emerald,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pr_suggested_change),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = extended.emerald,
+                    )
+                }
+
+                when (actionState) {
+                    SuggestionCardActionState.ReadOnly,
+                    is SuggestionCardActionState.Available,
+                    -> Unit
+
+                    SuggestionCardActionState.Committed -> {
+                        FlatStatusTag(
+                            label = stringResource(R.string.pr_suggestion_committed),
+                            tone = LitHubStatusTone.OPEN,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LitHubIcons.CheckCircle,
+                                    contentDescription = null,
+                                    tint = extended.emerald,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            },
+                        )
+                    }
+
+                    is SuggestionCardActionState.Disabled -> {
+                        FlatInlineTag(
+                            text = actionState.reason,
+                            containerColor = extended.surfaceInset.copy(alpha = 0.85f),
+                            contentColor = extended.textTertiary,
+                        )
+                    }
+                }
             }
             if (lines.isEmpty()) {
                 Text(
@@ -452,6 +513,35 @@ internal fun SuggestedChangeCard(lines: List<String>, modifier: Modifier = Modif
                             }
                         }
                     }
+                }
+            }
+
+            if (actionState is SuggestionCardActionState.Available) {
+                LitHubHairlineDivider()
+                Row(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = actionState.onCommitClick,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Commit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pr_commit_suggestion),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
