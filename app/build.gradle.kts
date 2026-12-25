@@ -3,6 +3,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import java.io.StringReader
 import java.util.Properties
@@ -60,6 +61,70 @@ abstract class VerifyReleaseSigningTask : DefaultTask() {
     }
 }
 
+abstract class VerifyReleaseVersionTask : DefaultTask() {
+    @get:Input
+    abstract val resolvedVersionName: Property<String>
+
+    @get:Input
+    abstract val resolvedVersionCode: Property<Int>
+
+    @get:Input
+    @get:Optional
+    abstract val expectedVersionName: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val expectedVersionCode: Property<String>
+
+    @TaskAction
+    fun verify() {
+        val actualName = resolvedVersionName.get().trim()
+        if (actualName.isBlank()) {
+            throw GradleException("Resolved release versionName must not be blank.")
+        }
+
+        val expectedName = expectedVersionName.orNull?.trim().orEmpty()
+        if (expectedName.isBlank()) {
+            throw GradleException(
+                "Release versionName input is missing or blank. " +
+                    "Configure LITHUB_VERSION_NAME (or -Plithub.versionName=<version>).",
+            )
+        }
+        if (actualName != expectedName) {
+            throw GradleException(
+                "Resolved release versionName '$actualName' does not match expected '$expectedName'.",
+            )
+        }
+
+        val actualCode = resolvedVersionCode.get()
+        val expectedCodeRaw = expectedVersionCode.orNull?.trim().orEmpty()
+        if (expectedCodeRaw.isBlank()) {
+            throw GradleException(
+                "Release versionCode input is missing or blank. " +
+                    "Configure LITHUB_VERSION_CODE (or -Plithub.versionCode=<positive int>).",
+            )
+        }
+        val expectedCode = expectedCodeRaw.toIntOrNull()
+        if (expectedCode == null || expectedCode <= 0) {
+            throw GradleException(
+                "Expected release versionCode '$expectedCodeRaw' is invalid. " +
+                    "Expected a positive 32-bit integer (1..${Int.MAX_VALUE}).",
+            )
+        }
+        if (actualCode <= 0 || actualCode != expectedCode) {
+            throw GradleException(
+                "Resolved release versionCode '$actualCode' does not match expected '$expectedCode'.",
+            )
+        }
+
+        logger.lifecycle(
+            "Verified release version metadata: versionName='{}', versionCode={}",
+            actualName,
+            actualCode,
+        )
+    }
+}
+
 val localPropertiesText =
     providers
         .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
@@ -90,7 +155,7 @@ fun resolveVersionCode(defaultValue: Int): Int {
     if (parsed == null || parsed <= 0) {
         throw GradleException(
             "Invalid versionCode '$trimmed' from lithub.versionCode / LITHUB_VERSION_CODE. " +
-                "Expected a positive 32-bit integer (1..${Int.MAX_VALUE})."
+                "Expected a positive 32-bit integer (1..${Int.MAX_VALUE}).",
         )
     }
     return parsed
@@ -102,7 +167,7 @@ fun resolveVersionName(defaultValue: String): String {
     if (rawValue.any { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
         throw GradleException(
             "Invalid versionName from lithub.versionName / LITHUB_VERSION_NAME: " +
-                "must not contain control characters or newlines."
+                "must not contain control characters or newlines.",
         )
     }
     return rawValue.trim()
@@ -242,6 +307,24 @@ val verifyReleaseSigning =
         missingCredentials.set(missingReleaseSigningCredentials)
         unreadableStoreFile.set(isReleaseStoreFileUnreadable)
     }
+
+val configuredVersionNameInput = resolveVersionInput("lithub.versionName", "LITHUB_VERSION_NAME")
+val configuredVersionCodeInput = resolveVersionInput("lithub.versionCode", "LITHUB_VERSION_CODE")
+val expectedReleaseVersionName =
+    providers.gradleProperty("lithub.expectedVersionName").orNull
+        ?: providers.environmentVariable("LITHUB_EXPECTED_VERSION_NAME").orNull
+        ?: configuredVersionNameInput
+val expectedReleaseVersionCode =
+    providers.gradleProperty("lithub.expectedVersionCode").orNull
+        ?: providers.environmentVariable("LITHUB_EXPECTED_VERSION_CODE").orNull
+        ?: configuredVersionCodeInput
+
+tasks.register<VerifyReleaseVersionTask>("verifyReleaseVersion") {
+    resolvedVersionName.set(appVersionName)
+    resolvedVersionCode.set(appVersionCode)
+    expectedVersionName.set(expectedReleaseVersionName)
+    expectedVersionCode.set(expectedReleaseVersionCode)
+}
 
 val releasePackagingTasks =
     setOf(

@@ -173,9 +173,14 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
   ```
 
-### Local Release Signing & Release Builds
-Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `packageReleaseBundle`) depend on `:app:verifyReleaseSigning` and fail closed unless valid release signing credentials are configured or debug release signing is explicitly opted into.
+### Local Release Versioning, Signing & Release Builds
+`app/build.gradle.kts` resolves `versionName` and `versionCode` from Gradle properties (`-Plithub.versionName`, `-Plithub.versionCode`) or environment variables (`LITHUB_VERSION_NAME`, `LITHUB_VERSION_CODE`), falling back to local defaults (`"0.0.1-beta.1"` and `1`) when omitted. Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `packageReleaseBundle`) depend on `:app:verifyReleaseSigning` and fail closed unless valid release signing credentials are configured or debug release signing is explicitly opted into.
 
+- Verify resolved release version metadata (fails closed if version inputs are missing, blank, invalid, or mismatched):
+  ```bash
+  LITHUB_VERSION_NAME=0.0.1-beta.1 LITHUB_VERSION_CODE=1 ./gradlew :app:verifyReleaseVersion --configuration-cache
+  ./gradlew :app:verifyReleaseVersion -Plithub.versionName=1.0.0 -Plithub.versionCode=42 --configuration-cache
+  ```
 - Verify release signing configuration:
   ```bash
   ./gradlew :app:verifyReleaseSigning
@@ -189,6 +194,11 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
   ```bash
   ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
   ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true
+  ```
+- Local parameterized debug-signed release build (matching release workflow version injection):
+  ```bash
+  LITHUB_VERSION_NAME=0.0.1-beta.1 LITHUB_VERSION_CODE=1 ./gradlew :app:verifyReleaseVersion :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
+  ./gradlew :app:bundleRelease -Plithub.allowDebugReleaseSigning=true -Plithub.versionName=0.0.1-beta.1 -Plithub.versionCode=1
   ```
 
 ## 7. CI Workflow
@@ -209,7 +219,7 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 `.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
 
 - **`verify`**: runs first with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 36 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
-- **`build`**: depends on `verify`, runs in the `release` environment with `contents: read`, validates the SemVer tag against `versionName`, and builds/signs the release APK and AAB.
+- **`build`**: depends on `verify`, runs in the `release` environment with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, verifies both via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
 - **`publish`**: depends on `build`, verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
 
 Local parity commands matching the pre-release `verify` gate:
