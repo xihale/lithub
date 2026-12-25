@@ -55,6 +55,7 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
@@ -77,6 +78,7 @@ import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
+import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -1052,7 +1054,6 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? {
         val (owner, repo) = splitRepoFullName(repoFullName) ?: return null
-        val repoKey = "${owner.lowercase()}/${repo.lowercase()}"
         val cacheKey = prCacheKey("$owner/$repo", number)
         val forceRefresh = httpCacheController.isForceRefreshActive
         if (!forceRefresh) {
@@ -1063,13 +1064,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         return coroutineScope {
-            val cachedOverview = if (!forceRefresh) memoryCache.repoOverviews.getFresh(repoKey) else null
-            val cachedPermissions = if (!forceRefresh && cachedOverview != null) {
-                repoPermissionsCache[repoKey] ?: cachedOverview.toCachedPermissions()
-            } else {
-                null
-            }
-
             val prDeferred = async {
                 runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
                     .getOrNull()
@@ -1080,16 +1074,8 @@ class DefaultLitHubRepository private constructor(
                         .map { it.toTimelineComment() }
                 }.getOrDefault(emptyList())
             }
-            val repoDeferred = if (cachedPermissions != null) {
-                null
-            } else {
-                async {
-                    getRepoMetadata(owner, repo, forceRefresh = forceRefresh)
-                        .onFailureCancellable { error ->
-                            Timber.w(error, "Failed to fetch repo permissions")
-                        }
-                        .getOrNull()
-                }
+            val permissionsDeferred = async {
+                resolveRepoPermissions(owner, repo, forceRefresh = forceRefresh)
             }
             val inMemoryViewerLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
                 ?: preferences.getCachedFastSessionSnapshot()?.cachedUser?.login?.takeIf { it.isNotBlank() }
@@ -1105,17 +1091,13 @@ class DefaultLitHubRepository private constructor(
             val prDto = prDeferred.await()
             if (prDto == null) {
                 commentsDeferred.cancel()
-                repoDeferred?.cancel()
+                permissionsDeferred.cancel()
                 viewerLoginDeferred?.cancel()
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
             val comments = commentsDeferred.await()
-            val fetchedRepo = repoDeferred?.await()
-            val repoPermissions = cachedPermissions ?: fetchedRepo?.permissions
-            if (repoDeferred != null && repoPermissions != null) {
-                repoPermissionsCache[repoKey] = repoPermissions
-            }
+            val repoPermissions = permissionsDeferred.await()
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
             val key = prCacheKey("$owner/$repo", number)
@@ -1217,6 +1199,34 @@ class DefaultLitHubRepository private constructor(
         checkRunsJobs.clear()
         prDetailLatestGeneration.clear()
         jobs.forEach { it.cancel() }
+    }
+
+    private suspend fun resolveRepoPermissions(
+        owner: String,
+        repo: String,
+        forceRefresh: Boolean = httpCacheController.isForceRefreshActive,
+    ): RepoPermissionsDto? {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val repoKey = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}"
+        val freshMetadata = if (!forceRefresh) memoryCache.repoMetadata.getFresh(repoKey) else null
+        return if (freshMetadata != null) {
+            freshMetadata.permissions ?: repoPermissionsCache[repoKey]
+        } else {
+            val cachedOverviewPermissions = if (!forceRefresh) {
+                memoryCache.repoOverviews.getFresh(repoKey)?.let { overview ->
+                    repoPermissionsCache[repoKey] ?: overview.toCachedPermissions()
+                }
+            } else {
+                null
+            }
+            cachedOverviewPermissions ?: getRepoMetadata(cleanOwner, cleanRepo, forceRefresh = forceRefresh)
+                .onFailureCancellable { error ->
+                    Timber.w(error, "Failed to fetch repo permissions")
+                }
+                .getOrNull()
+                ?.permissions
+        }
     }
 
     private suspend fun getRepoMetadata(
@@ -2863,12 +2873,13 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<IssueDetail> =
-        memoryCache.getOrFetchResult(
+    ): Result<IssueDetail> {
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        return memoryCache.getOrFetchResult(
             namespace = "issue_detail",
             cache = memoryCache.issueDetails,
             key = "${owner.lowercase()}/${repo.lowercase()}#$number",
-            forceRefresh = httpCacheController.isForceRefreshActive,
+            forceRefresh = forceRefresh,
         ) {
             coroutineScope {
                 val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
@@ -2878,9 +2889,8 @@ class DefaultLitHubRepository private constructor(
                             .map { it.toTimelineComment() }
                     }.getOrDefault(emptyList())
                 }
-                val repoDeferred = async {
-                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner = owner, repo = repo) }
-                        .getOrNull()
+                val permissionsDeferred = async {
+                    resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = forceRefresh)
                 }
                 val viewerLoginDeferred = async {
                     runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
@@ -2888,7 +2898,7 @@ class DefaultLitHubRepository private constructor(
                 }
                 val issueDto = issueDeferred.await()
                 val comments = commentsDeferred.await()
-                val repoPermissions = repoDeferred.await()?.permissions
+                val repoPermissions = permissionsDeferred.await()
                 val viewerLogin = viewerLoginDeferred.await()
                 issueDto.toIssueDetail(
                     owner = owner,
@@ -2899,6 +2909,7 @@ class DefaultLitHubRepository private constructor(
                 )
             }
         }.onFailureLogged("Failed to fetch issue detail #%d", number)
+    }
 
     override suspend fun updateIssue(
         owner: String,
@@ -3065,8 +3076,7 @@ class DefaultLitHubRepository private constructor(
         val cached = prDetailsCache.value[key]
         val (repoPermissions, viewerLogin) = coroutineScope {
             val permissionsDeferred = async {
-                runCatchingCancellable { apiService.getRepo(owner, repo).permissions }
-                    .getOrNull()
+                resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = false)
             }
             val viewerDeferred = async {
                 runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
@@ -4860,8 +4870,10 @@ class DefaultLitHubRepository private constructor(
                     put("repo", cleanRepo)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
             val nodes = (repoObj["discussionCategories"] as? JsonObject)?.get("nodes") as? JsonArray
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionCategoryNode()
@@ -4896,8 +4908,10 @@ class DefaultLitHubRepository private constructor(
                     }
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
             val nodes = (repoObj["discussions"] as? JsonObject)?.get("nodes") as? JsonArray
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionSummaryNode()
@@ -4926,10 +4940,14 @@ class DefaultLitHubRepository private constructor(
                     put("number", number)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
-            val discussionObj = repoObj["discussion"] as? JsonObject ?: error("Discussion #$number not found")
-            discussionObj.parseDiscussionDetailNode() ?: error("Unable to parse discussion #$number")
+            val data = response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
+            val discussionObj = repoObj["discussion"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Discussion #$number not found")
+            discussionObj.parseDiscussionDetailNode()
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse discussion #$number")
         }.onFailureLogged("Failed to fetch discussion %s/%s#%d", owner, repo, number)
     }
 
@@ -4953,10 +4971,14 @@ class DefaultLitHubRepository private constructor(
                 put("body", body.trim())
             },
         )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val payload = data["createDiscussion"] as? JsonObject ?: error("Missing createDiscussion payload")
-        val discussionObj = payload["discussion"] as? JsonObject ?: error("Missing created discussion")
-        val created = discussionObj.parseDiscussionSummaryNode() ?: error("Unable to parse created discussion")
+        val data = response["data"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+        val payload = data["createDiscussion"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing createDiscussion payload")
+        val discussionObj = payload["discussion"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing created discussion")
+        val created = discussionObj.parseDiscussionSummaryNode()
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse created discussion")
         val repoPrefix = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
         memoryCache.repoDiscussions.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
         created
@@ -4981,10 +5003,14 @@ class DefaultLitHubRepository private constructor(
                 }
             },
         )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val payload = data["addDiscussionComment"] as? JsonObject ?: error("Missing addDiscussionComment payload")
-        val commentObj = payload["comment"] as? JsonObject ?: error("Missing created discussion comment")
-        commentObj.parseDiscussionCommentNode() ?: error("Unable to parse discussion comment")
+        val data = response["data"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+        val payload = data["addDiscussionComment"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing addDiscussionComment payload")
+        val commentObj = payload["comment"] as? JsonObject
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing created discussion comment")
+        commentObj.parseDiscussionCommentNode()
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Unable to parse discussion comment")
     }
 
     override suspend fun markDiscussionCommentAsAnswer(
@@ -5030,6 +5056,40 @@ class DefaultLitHubRepository private constructor(
                 .sorted()
                 .toList()
         }.onFailureLogged("Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
+    }
+
+    override suspend fun getRawRepoFileContent(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String?,
+    ): Result<RawRepoFile> = runCatchingLogged("Failed to load raw file content for %s in %s/%s", path, owner, repo) {
+        val cleanPath = path.trim().trim('/')
+        require(cleanPath.isNotBlank()) { "File path cannot be empty" }
+        val dto = apiService.getRepoFileContent(
+            owner = owner.trim(),
+            repo = repo.trim(),
+            path = cleanPath,
+            ref = ref?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        withContext(Dispatchers.Default) {
+            val sha = dto.sha.trim()
+            check(sha.isNotEmpty()) { "Missing blob SHA for $cleanPath" }
+            val rawContent = dto.content
+            check(rawContent != null || dto.size == 0L) {
+                "File is too large to apply suggestions via the Contents API"
+            }
+            val decoded = when {
+                rawContent.isNullOrEmpty() -> ""
+                dto.encoding != null && !dto.encoding.equals("base64", ignoreCase = true) -> rawContent
+                else -> String(Base64.getMimeDecoder().decode(rawContent), StandardCharsets.UTF_8)
+            }
+            RawRepoFile(
+                path = dto.path.ifBlank { cleanPath },
+                sha = sha,
+                contentUtf8 = decoded,
+            )
+        }
     }
 
     override suspend fun upsertRepoFile(
@@ -5904,10 +5964,15 @@ class DefaultLitHubRepository private constructor(
                     put("repo", repo)
                 },
             )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val repoObj = data["repository"] as? JsonObject ?: error("Repository $owner/$repo not found")
+            val data = response["data"] as? JsonObject
+                ?: failGraphQl(GitHubError.ServerUnavailable, "Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject
+                ?: failGraphQl(GitHubError.NotFound, "Repository $owner/$repo not found")
             val id = repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                ?: error("Repository $owner/$repo is missing GraphQL node ID")
+                ?: failGraphQl(
+                    GitHubError.ServerUnavailable,
+                    "Repository $owner/$repo is missing GraphQL node ID",
+                )
             persistRepoNodeId(cacheKey, id)
             id
         }.getOrThrow()
@@ -5919,7 +5984,10 @@ class DefaultLitHubRepository private constructor(
         if (cachedNodeId != null) return cachedNodeId
         val prDto = apiService.getPullRequest(owner, repo, number)
         return prDto.nodeId.takeIf { it.isNotBlank() }
-            ?: error("Pull request #$number is missing node_id")
+            ?: throw GitHubErrorException(
+                GitHubError.ServerUnavailable,
+                "Pull request #$number is missing node_id",
+            )
     }
 
     private fun invalidateIssueAndPrCache(owner: String, repo: String, number: Int) {
@@ -6028,9 +6096,10 @@ class DefaultLitHubRepository private constructor(
         val response = apiService.executeGraphQl(
             GraphQlRequestDto(query = query, variables = variables),
         )
-        val errorMessage = response.extractGraphQlErrorMessage()
-        if (errorMessage != null) {
-            error(errorMessage)
+        val graphQlError = response.extractGraphQlError()
+        if (graphQlError != null) {
+            val (typedError, diagnosticMessage) = graphQlError
+            throw GitHubErrorException(typedError, diagnosticMessage)
         }
         return response
     }
@@ -6753,8 +6822,10 @@ private data class RepoStarListsSnapshot(
 )
 
 private fun JsonObject.parseRepoStarListsSnapshot(): RepoStarListsSnapshot {
-    val data = this["data"] as? JsonObject ?: error("Missing GraphQL data")
-    val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+    val data = this["data"] as? JsonObject
+        ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+    val repoObj = data["repository"] as? JsonObject
+        ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
     val repoNodeId = repoObj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val viewerHasStarred = repoObj["viewerHasStarred"]?.jsonPrimitive?.booleanOrNull ?: false
     val viewerObj = data["viewer"] as? JsonObject
@@ -6797,12 +6868,20 @@ private fun JsonObject.parseUpdatedUserStarListIds(): List<String> {
     }
 }
 
+private fun failGraphQl(error: GitHubError, message: String): Nothing =
+    throw GitHubErrorException(error, message)
+
 private fun JsonObject.parseCreatedUserStarList(): UserStarList {
-    val data = this["data"] as? JsonObject ?: error("Missing GraphQL data")
-    val payload = data["createUserList"] as? JsonObject ?: error("Missing createUserList payload")
-    val obj = payload["list"] as? JsonObject ?: error("Missing created list")
-    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: error("Missing list ID")
-    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: error("Missing list name")
+    val data = this["data"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing GraphQL data")
+    val payload = data["createUserList"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing createUserList payload")
+    val obj = payload["list"] as? JsonObject
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing created list")
+    val id = obj["id"]?.jsonPrimitive?.contentOrNull
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing list ID")
+    val name = obj["name"]?.jsonPrimitive?.contentOrNull
+        ?: failGraphQl(GitHubError.ServerUnavailable, "Missing list name")
     return UserStarList(
         id = id,
         name = name,

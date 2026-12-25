@@ -6,15 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
+import com.lithub.android.ExternalBrowserLauncher
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
@@ -118,7 +122,12 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
-private data class SignInStageState(val authState: AuthState, val isSubmitting: Boolean, val errorMessage: String?)
+private data class SignInStageState(
+    val authState: AuthState,
+    val isSubmitting: Boolean,
+    val error: GitHubError?,
+    val errorMessage: String?,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -174,9 +183,14 @@ fun SignInScreen(
     }
 
     val noBrowserMessage = stringResource(R.string.signin_no_browser)
+    val authStateError = (uiState.authState as? AuthState.Error)?.error
     val authStateErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
         state.error?.asString() ?: state.message
     }
+    val activeTypedError = authStateError ?: uiState.error
+    val activeErrorMessage = activeTypedError?.asString()
+        ?: authStateErrorMessage?.takeIf { it.isNotBlank() }
+        ?: uiState.errorMessage
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -280,15 +294,15 @@ fun SignInScreen(
 
                             Spacer(modifier = Modifier.height(36.dp))
 
-                            AnimatedContent(
+                            LitHubAnimatedContent(
                                 targetState = SignInStageState(
                                     authState = uiState.authState,
                                     isSubmitting = uiState.isSubmitting,
-                                    errorMessage =
-                                    authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
+                                    error = activeTypedError,
+                                    errorMessage = activeErrorMessage,
                                 ),
-                                transitionSpec = {
-                                    LitHubMotion.skeletonToContentTransform()
+                                transitionSpec = { reducedMotion ->
+                                    LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
                                 },
                                 contentKey = { stage ->
                                     when {
@@ -355,16 +369,15 @@ fun SignInScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            val errorBannerMessage = stage.errorMessage
-                                            if (!errorBannerMessage.isNullOrBlank()) {
+                                            val typedError = (authState as? AuthState.Error)?.error ?: stage.error
+                                            val resolvedErrorMessage = typedError?.asString() ?: stage.errorMessage
+                                            if (!resolvedErrorMessage.isNullOrBlank()) {
                                                 val extended = LitHubTheme.extendedColors
-                                                val typedError = (authState as? AuthState.Error)?.error
                                                 val isSessionExpired = typedError == GitHubError.SessionExpired ||
-                                                    errorBannerMessage.contains("expired", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("session", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("sign in again", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("401", ignoreCase = true)
-                                                val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
+                                                    resolvedErrorMessage.contains("expired", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("session", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("sign in again", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("401", ignoreCase = true)
                                                 val bannerAccent = if (isSessionExpired) {
                                                     extended.amber
                                                 } else {
@@ -648,7 +661,7 @@ fun SignInScreen(
                 if (effectiveClientId.isNotBlank()) {
                     viewModel.launchPkceAuth { uri ->
                         if (!launchUrlInCustomTabs(context, uri)) {
-                            viewModel.showMessage("No browser found")
+                            viewModel.showMessage(noBrowserMessage)
                         }
                     }
                 } else {
@@ -682,7 +695,7 @@ fun SignInScreen(
                         ClientIdSheetIntent.DEVICE_FLOW -> viewModel.startDeviceFlow(enteredId)
                         ClientIdSheetIntent.PKCE -> viewModel.launchPkceAuth(enteredId) { uri ->
                             if (!launchUrlInCustomTabs(context, uri)) {
-                                viewModel.showMessage("No browser found")
+                                viewModel.showMessage(noBrowserMessage)
                             }
                         }
                     }
@@ -776,10 +789,7 @@ private fun DeviceApprovalCard(
     }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val motionScheme = MaterialTheme.motionScheme
-    val fastEffectsColorSpec = motionScheme.fastEffectsSpec<Color>()
-    val fastEffectsFloatSpec = motionScheme.fastEffectsSpec<Float>()
-    val fastSpatialFloatSpec = motionScheme.fastSpatialSpec<Float>()
+    val fastEffectsColorSpec = LitHubMotion.colorSpec()
     var copied by remember(state.userCode) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -840,8 +850,8 @@ private fun DeviceApprovalCard(
             )
             androidx.compose.animation.AnimatedVisibility(
                 visible = copied,
-                enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
-                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                enter = LitHubMotion.fadeEnter(),
+                exit = LitHubMotion.fadeExit(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -873,23 +883,27 @@ private fun DeviceApprovalCard(
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
-                AnimatedContent(
+                LitHubAnimatedContent(
                     targetState = copied,
-                    transitionSpec = {
-                        (
-                            fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
-                                initialScale =
-                                0.85f,
-                                animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                            )
-                            ) togetherWith
+                    transitionSpec = { reducedMotion ->
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
                             (
-                                fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
-                                    targetScale =
+                                fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(
+                                    initialScale =
                                     0.85f,
                                     animationSpec = LitHubMotion.FastFloatSpatialSpec,
                                 )
-                                )
+                                ) togetherWith
+                                (
+                                    fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(
+                                        targetScale =
+                                        0.85f,
+                                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                                    )
+                                    )
+                        }
                     },
                     label = "copy-button-content",
                 ) { isCopied ->
@@ -1170,20 +1184,11 @@ private fun copyToClipboard(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", text))
 }
 
-private fun launchUrlInCustomTabs(context: Context, url: String): Boolean {
-    val uri = runCatching { url.toUri() }.getOrNull() ?: return false
-    val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtLeast(640)
-    return runCatching {
-        val customTabsIntent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setUrlBarHidingEnabled(true)
-            .setToolbarCornerRadiusDp(16)
-            .setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
-            .build()
-        customTabsIntent.launchUrl(context, uri)
-        true
-    }.recoverCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    }.getOrDefault(false)
-}
+private fun launchUrlInCustomTabs(context: Context, url: String): Boolean =
+    ExternalBrowserLauncher.openUrl(
+        context = context,
+        rawUrl = url,
+        useCustomTabs = true,
+        requireExplicitHttpScheme = true,
+        sheetConfig = ExternalBrowserLauncher.SIGN_IN_SHEET_CONFIG,
+    )

@@ -373,6 +373,154 @@ class UnsavedChangesGuardViewModelTest {
         }
     }
 
+    @Test
+    fun diffReview_reviewSummaryDraft_updatesHasUnsavedDraftAndGuardsDismissReviewSheet() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val submitReviewGate = CompletableDeferred<Result<Unit>>()
+        val repo = FakePrRepository(
+            diffFiles = sampleDiffFiles(),
+            submitReviewDeferred = submitReviewGate,
+        )
+        val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
+        try {
+            vm.bind("octocat/hello", 42)
+
+            // Clean review sheet closes immediately
+            vm.openReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.hasUnsavedDraft.value)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showDiscardDialog)
+
+            // Dirty review summary flips hasUnsavedDraft and guards dismissReviewSheet
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Looks solid overall")
+            assertTrue(vm.hasUnsavedDraft.value)
+
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertTrue(vm.uiState.value.showDiscardDialog)
+
+            // Keep editing preserves summary and keeps sheet open
+            vm.cancelDiscardDialog()
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("Looks solid overall", vm.reviewSummaryDraft.value)
+
+            // Confirm discard clears summary and closes sheet
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertEquals("", vm.reviewSummaryDraft.value)
+            assertFalse(vm.hasUnsavedDraft.value)
+
+            // Submitting review locks dismissal and clears draft on success
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Ship it")
+            vm.submitReview()
+            assertTrue(vm.uiState.value.isSubmittingReview)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.showDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+
+            submitReviewGate.complete(Result.success(Unit))
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.hasUnsavedDraft.value)
+        } finally {
+            dirtyCollector.cancel()
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetail_reviewSummaryDraft_guardsDismissReviewSheetAndSubmitLock() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val submitReviewGate = CompletableDeferred<Result<Unit>>()
+        val pr = PullRequestDetail(
+            id = "pr-42",
+            repoFullName = "octocat/hello",
+            number = 42,
+            title = "Guard drafts",
+            body = "PR body",
+            authorLogin = "alice",
+            state = PrState.OPEN,
+            sourceBranch = "feat",
+            targetBranch = "main",
+            createdAtRelative = "5m ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 1,
+            viewerCanReview = true,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+        )
+        val repo = FakePrRepository(
+            prDetail = pr,
+            submitReviewDeferred = submitReviewGate,
+        )
+        val vm = PrDetailViewModel(
+            repository = repo,
+            authRepository = FakeAuthRepository("alice"),
+            externalScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello", 42)
+
+            // Clean review sheet dismisses immediately
+            vm.openReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+
+            // Dirty review summary prompts before closing
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Please add a unit test")
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertTrue(vm.uiState.value.showReviewDiscardDialog)
+
+            // Keep editing preserves draft
+            vm.keepEditingReview()
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("Please add a unit test", vm.reviewSummaryDraft.value)
+
+            // Confirm discard clears draft and closes sheet
+            vm.dismissReviewSheet()
+            assertTrue(vm.uiState.value.showReviewDiscardDialog)
+            vm.confirmDiscardReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertEquals("", vm.reviewSummaryDraft.value)
+
+            // Submitting review locks dismissal
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Approved")
+            vm.submitReview()
+            assertTrue(vm.uiState.value.isSubmittingReview)
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+
+            submitReviewGate.complete(Result.success(Unit))
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.showReviewDiscardDialog)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
     private fun sampleDiffFiles(): List<DiffFile> = listOf(
         DiffFile(
             path = "src/A.kt",
@@ -404,6 +552,7 @@ class UnsavedChangesGuardViewModelTest {
         private val replyThreadDeferred: CompletableDeferred<Result<PrReviewThreadComment>>? = null,
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
+        private val submitReviewDeferred: CompletableDeferred<Result<Unit>>? = null,
     ) : LitHubRepository by unimplementedRepo {
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(diffFiles)
 
@@ -492,6 +641,13 @@ class UnsavedChangesGuardViewModelTest {
             repo: String,
             number: Int,
         ): Result<List<PrReviewSummary>> = Result.success(emptyList())
+
+        override suspend fun submitPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            event: String,
+            body: String,
+        ): Result<Unit> = submitReviewDeferred?.await() ?: Result.success(Unit)
     }
 
     companion object {

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.repo
 
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.UserSummary
@@ -181,5 +182,72 @@ class RepoSubpageHostAndRefreshTest {
         assertFalse(settingsState.isLoading)
         assertNotNull(settingsState.settings)
         assertEquals("GitHub client", settingsState.settings?.description)
+    }
+
+    @Test
+    fun shouldDismissRepoSubpageOnBack_releasesReturnsFalseWhenComposerOrDetailOpen() {
+        val sampleRelease = ReleaseItem(
+            id = "42",
+            tagName = "v1.0.0",
+            name = "Release 1.0.0",
+        )
+        val rootState = RepoUiState()
+        assertTrue(
+            shouldDismissRepoSubpageOnBack(
+                activeSubpage = RepoActiveSubpage.RELEASES,
+                uiState = rootState,
+                hasNestedDiscussionsLayer = false,
+            ),
+        )
+
+        val composerState = rootState.copy(
+            releasesSheet = RepoReleasesSheetState(isComposerOpen = true),
+        )
+        assertFalse(
+            shouldDismissRepoSubpageOnBack(
+                activeSubpage = RepoActiveSubpage.RELEASES,
+                uiState = composerState,
+                hasNestedDiscussionsLayer = false,
+            ),
+        )
+
+        val detailState = rootState.copy(
+            releasesSheet = RepoReleasesSheetState(selectedRelease = sampleRelease),
+        )
+        assertFalse(
+            shouldDismissRepoSubpageOnBack(
+                activeSubpage = RepoActiveSubpage.RELEASES,
+                uiState = detailState,
+                hasNestedDiscussionsLayer = false,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldDismissRepoSubpageOnBack_discussionsReturnsFalseWhenNestedLayerOpen() {
+        val state = RepoUiState()
+        assertFalse(
+            shouldDismissRepoSubpageOnBack(
+                activeSubpage = RepoActiveSubpage.DISCUSSIONS,
+                uiState = state,
+                hasNestedDiscussionsLayer = true,
+            ),
+        )
+        assertTrue(
+            shouldDismissRepoSubpageOnBack(
+                activeSubpage = RepoActiveSubpage.DISCUSSIONS,
+                uiState = state,
+                hasNestedDiscussionsLayer = false,
+            ),
+        )
+    }
+
+    @Test
+    fun discussionsInitialDestination_supportsListAndDetailEntry() {
+        val listDestination = RepoInitialDestination.Discussions()
+        assertEquals(null, listDestination.discussionNumber)
+
+        val detailDestination = RepoInitialDestination.Discussions(discussionNumber = 42)
+        assertEquals(42, detailDestination.discussionNumber)
     }
 }

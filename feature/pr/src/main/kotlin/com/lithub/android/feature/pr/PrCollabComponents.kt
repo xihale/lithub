@@ -4,10 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -108,13 +111,13 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
@@ -122,6 +125,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CheckRunAnnotation
@@ -401,7 +405,7 @@ internal fun HighlightedCodeSnippetBlock(code: String) {
             SelectionContainer {
                 Text(
                     text = highlighted,
-                    style = LitHubCodeTextStyle,
+                    style = LitHubTheme.codeTextStyle,
                     color = defaultColor,
                     softWrap = false,
                 )
@@ -574,7 +578,7 @@ internal fun CommentReactionBar(
                                 val isSelected = option.apiContent in viewerReactions || option.emoji in viewerReactions
                                 Box(
                                     modifier = Modifier
-                                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(LitHubControlShape)
                                         .background(
                                             if (isSelected) {
@@ -1532,9 +1536,12 @@ internal fun LockConversationDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(LitHubControlShape)
-                            .clickable(enabled = !isSubmitting, role = Role.RadioButton) {
-                                selectedReason = option.apiValue
-                            }
+                            .selectable(
+                                selected = isSelected,
+                                enabled = !isSubmitting,
+                                role = Role.RadioButton,
+                                onClick = { selectedReason = option.apiValue },
+                            )
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2062,11 +2069,17 @@ internal fun CheckRunDetailSheet(
     onOpenUrl: (String) -> Unit,
     onLogsCopied: () -> Unit,
     onDismiss: () -> Unit,
+    rerunningWorkflowRunId: Long? = null,
+    snackbarHostState: SnackbarHostState? = null,
+    onRerunFailedJobs: (Long) -> Unit = {},
+    onRerunAllJobs: (Long) -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val isGitHubActions = check.appSlug.equals("github-actions", ignoreCase = true) && check.checkRunId > 0L
+    val workflowRunId = check.workflowRunId.takeIf { check.canRerunWorkflow() }
+    var rerunMenuExpanded by remember(check.id, workflowRunId) { mutableStateOf(false) }
 
     val (statusIcon, statusTint, statusLabel) = when (check.status) {
         CheckStatus.PASSING -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Passed")
@@ -2089,6 +2102,14 @@ internal fun CheckRunDetailSheet(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                if (snackbarHostState != null) {
+                    LitHubSnackbarHost(
+                        hostState = snackbarHostState,
+                        windowInsets = WindowInsets.navigationBars,
+                    )
+                }
+            },
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LitHubTopAppBar(
@@ -2133,6 +2154,56 @@ internal fun CheckRunDetailSheet(
                             }
                         },
                         actions = {
+                            if (workflowRunId != null) {
+                                Box {
+                                    if (rerunningWorkflowRunId == workflowRunId) {
+                                        Box(
+                                            modifier = Modifier.size(48.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = { rerunMenuExpanded = true },
+                                            enabled = rerunningWorkflowRunId == null,
+                                        ) {
+                                            Icon(
+                                                imageVector = LitHubIcons.Sync,
+                                                contentDescription = stringResource(R.string.pr_rerun_workflow_cd),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    LitHubDropdownMenu(
+                                        expanded = rerunMenuExpanded,
+                                        onDismissRequest = { rerunMenuExpanded = false },
+                                    ) {
+                                        if (check.status == CheckStatus.FAILING) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.pr_rerun_failed_jobs),
+                                                leadingIcon = LitHubIcons.PlayCircle,
+                                                onClick = {
+                                                    rerunMenuExpanded = false
+                                                    onRerunFailedJobs(workflowRunId)
+                                                },
+                                            )
+                                        }
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.pr_rerun_all_jobs),
+                                            leadingIcon = LitHubIcons.Sync,
+                                            onClick = {
+                                                rerunMenuExpanded = false
+                                                onRerunAllJobs(workflowRunId)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             if (isGitHubActions && !jobLogs.isNullOrBlank()) {
                                 IconButton(
                                     onClick = {
@@ -2597,6 +2668,7 @@ internal fun DetailCommentCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onToggleReaction: (String) -> Unit,
+    onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
 ) {
@@ -2629,7 +2701,7 @@ internal fun DetailCommentCard(
         } else {
             resolvedSurface
         },
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360)),
         label = highlightLabel,
     )
 
@@ -2718,6 +2790,7 @@ internal fun DetailCommentCard(
                 contentHorizontalPadding = 16.dp,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
+                onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
 
             if (codeSnippetContent != null && !comment.codeSnippet.isNullOrBlank()) {
@@ -2748,10 +2821,11 @@ internal fun ZenImmersiveRevealPill(
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = LitHubMotion.fadeEnter(),
+        exit = LitHubMotion.fadeExit(),
         modifier = modifier
             .navigationBarsPadding()
             .padding(end = 12.dp, bottom = 12.dp),
@@ -2928,7 +3002,7 @@ internal fun CommentFullscreenComposer(
                             fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
+                        modifier = Modifier.selectable(selected = !isPreview, role = Role.Tab) { isPreview = false },
                     )
                     Text(
                         text = stringResource(R.string.pr_tab_preview),
@@ -2936,7 +3010,7 @@ internal fun CommentFullscreenComposer(
                             fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                        modifier = Modifier.selectable(selected = isPreview, role = Role.Tab) { isPreview = true },
                     )
                 }
                 LitHubHairlineDivider()

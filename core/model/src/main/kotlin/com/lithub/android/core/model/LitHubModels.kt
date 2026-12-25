@@ -128,6 +128,7 @@ data class PrCheckRun(
     val appSlug: String? = null,
     val outputTitle: String? = null,
     val outputSummary: String? = null,
+    val workflowRunId: Long? = null,
 )
 
 @Serializable
@@ -378,6 +379,13 @@ data class CodeSearchMatch(
 )
 
 @Serializable
+enum class ActivityTargetKind {
+    PULL_REQUEST,
+    ISSUE,
+    REPOSITORY,
+}
+
+@Serializable
 data class ActivityEvent(
     val id: String,
     val actorLogin: String,
@@ -385,6 +393,7 @@ data class ActivityEvent(
     val repoFullName: String,
     val targetRef: String,
     val timestampRelative: String,
+    val targetKind: ActivityTargetKind = ActivityTargetKind.REPOSITORY,
 )
 
 @Serializable
@@ -851,3 +860,11 @@ data class UpdateRepoSettingsRequest(
     val allowRebaseMerge: Boolean? = null,
     val deleteBranchOnMerge: Boolean? = null,
 )
+
+@Serializable
+data class RawRepoFile(
+    val path: String,
+    val sha: String,
+    val contentUtf8: String,
+)
+

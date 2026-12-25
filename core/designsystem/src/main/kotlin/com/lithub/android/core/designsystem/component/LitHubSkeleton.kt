@@ -679,52 +679,6 @@ fun LitHubErrorState(
 }
 
 /**
- * Compact inline sync-failure banner shown above cached content when a refresh or
- * pagination request fails while stale data remains visible.
- */
-@Composable
-fun LitHubSyncErrorBanner(
-    message: String,
-    title: String = "Sync failed",
-    retryLabel: String = "Retry",
-    onRetry: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = extended.coral,
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (onRetry != null) {
-                TextButton(onClick = onRetry) {
-                    Text(retryLabel)
-                }
-            }
-        }
-    }
-}
-
-/**
  * Mutually exclusive visual states for a loadable section so loading, empty-with-error,
  * cached-with-error, genuine empty, and normal content never contradict each other.
  */
