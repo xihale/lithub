@@ -3,8 +3,6 @@ package com.lithub.android.feature.user
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -269,8 +267,8 @@ fun UserProfileScreen(
                     } else {
                         AnimatedVisibility(
                             visible = showTopBarTitle && profile != null,
-                            enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
-                            exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                            enter = LitHubMotion.fadeEnter(),
+                            exit = LitHubMotion.fadeExit(),
                         ) {
                             Text(
                                 text = displayTitle,

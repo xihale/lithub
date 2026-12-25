@@ -55,6 +55,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.RepoSummary
@@ -412,7 +413,7 @@ private fun RepoOptionRow(repo: RepoSummary, isSelected: Boolean, enabled: Boole
         } else {
             Color.Transparent
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = LitHubMotion.colorSpec(),
         label = "widgetRepoRowBg",
     )
 

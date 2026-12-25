@@ -1,6 +1,8 @@
 package com.lithub.android.core.designsystem.theme
 
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -48,6 +50,16 @@ val LocalZenStatusBarHidden = staticCompositionLocalOf { false }
 
 private object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private object ReducedMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -106,7 +118,7 @@ fun LitHubTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
+            motionScheme = if (reducedMotion) ReducedMotionScheme else MotionScheme.expressive(),
             shapes = LitHubShapes,
             typography = LitHubTypography,
             content = content,

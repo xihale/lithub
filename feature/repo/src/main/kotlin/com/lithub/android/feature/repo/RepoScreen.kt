@@ -22,13 +22,9 @@ import androidx.core.net.toUri
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.ExistingDownloadConflict
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -804,15 +800,15 @@ fun RepoOverviewScreen(
             dismissHandlesExit = true,
             onBack = navigateBackFromSubpage,
         ) {
-            AnimatedContent(
+            LitHubAnimatedContent(
                 targetState = activeSubpage,
-                transitionSpec = {
+                transitionSpec = { reducedMotion ->
                     when {
                         initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
-                            LitHubMotion.screenPushTransform(fromTabsHost = true)
+                            LitHubMotion.screenPushTransform(fromTabsHost = true, reducedMotion = reducedMotion)
                         initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
-                            LitHubMotion.screenPopTransform(toTabsHost = true)
-                        else -> LitHubMotion.tabSwitchTransform(0)
+                            LitHubMotion.screenPopTransform(toTabsHost = true, reducedMotion = reducedMotion)
+                        else -> LitHubMotion.tabSwitchTransform(0, reducedMotion = reducedMotion)
                     }
                 },
                 label = "repo_subpage_transition",
@@ -1750,7 +1746,7 @@ internal fun RepoHeroCard(
     var starPulsing by remember { mutableStateOf(false) }
     val starScale by animateFloatAsState(
         targetValue = if (starPulsing) 1.14f else 1f,
-        animationSpec = LitHubMotion.PressScaleSpec,
+        animationSpec = LitHubMotion.pressScaleSpec(),
         label = "starPulseScale",
     )
     LaunchedEffect(starPulsing) {
@@ -1986,9 +1982,10 @@ internal fun RepoHeroCard(
 
         // Full-width flat 48.dp action strip: Star | Watch | Fork
         val heroHaptics = rememberLitHubHaptics()
+        val actionColorSpec = LitHubMotion.colorSpec()
         val starContent by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
-            animationSpec = LitHubMotion.ColorSpec,
+            animationSpec = actionColorSpec,
             label = "starFg",
         )
         val watchContent by animateColorAsState(
@@ -1997,12 +1994,12 @@ internal fun RepoHeroCard(
                 RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant
                 RepoWatchState.NOT_WATCHING -> MaterialTheme.colorScheme.onSurface
             },
-            animationSpec = LitHubMotion.ColorSpec,
+            animationSpec = actionColorSpec,
             label = "watchFg",
         )
         val forkContent by animateColorAsState(
             targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
-            animationSpec = LitHubMotion.ColorSpec,
+            animationSpec = actionColorSpec,
             label = "forkFg",
         )
 

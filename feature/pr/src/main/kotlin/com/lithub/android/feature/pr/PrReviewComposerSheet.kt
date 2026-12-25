@@ -57,6 +57,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -194,8 +195,7 @@ internal fun UnifiedReviewComposerBottomSheet(
     onDiscardPendingReview: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val reducedMotion = LocalReducedMotion.current
-    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val colorSpec = LitHubMotion.colorSpec()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDiscardConfirm by remember { mutableStateOf(false) }
 

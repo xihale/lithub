@@ -3,6 +3,7 @@ package com.lithub.android.feature.user
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -673,13 +674,14 @@ internal fun FollowActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val followColorSpec = LitHubMotion.colorSpec()
     val containerColor by animateColorAsState(
         targetValue = if (isFollowing) {
             extended.surfaceInset
         } else {
             MaterialTheme.colorScheme.primary
         },
-        animationSpec = colorSpec,
+        animationSpec = followColorSpec,
         label = "followContainer",
     )
     val contentColor by animateColorAsState(
@@ -688,17 +690,17 @@ internal fun FollowActionButton(
         } else {
             MaterialTheme.colorScheme.onPrimary
         },
-        animationSpec = colorSpec,
+        animationSpec = followColorSpec,
         label = "followContent",
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFollowing) extended.hairline else Color.Transparent,
-        animationSpec = colorSpec,
+        animationSpec = followColorSpec,
         label = "followBorder",
     )
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = scaleSpec,
+        animationSpec = LitHubMotion.spatialSpec(fast = true),
         label = "followScale",
     )
 
@@ -848,12 +850,12 @@ internal fun UserProfileTabStrip(
                 val isSelected = tab == selectedTab
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) onSurface else onSurfaceVariant,
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    animationSpec = LitHubMotion.colorSpec(),
                     label = "tabText_${tab.name}",
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    animationSpec = LitHubMotion.effectsSpec(fast = true),
                     label = "tabIndicator_${tab.name}",
                 )
 
@@ -1436,12 +1438,12 @@ internal fun SocialTabContent(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = LitHubMotion.colorSpec(),
                         label = "socialFg_${option.name}",
                     )
                     val indicatorAlpha by animateFloatAsState(
                         targetValue = if (isSelected) 1f else 0f,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = LitHubMotion.effectsSpec(fast = true),
                         label = "socialIndicator_${option.name}",
                     )
                     Box(

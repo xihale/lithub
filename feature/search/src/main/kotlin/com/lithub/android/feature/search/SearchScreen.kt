@@ -1,15 +1,10 @@
 package com.lithub.android.feature.search
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -844,8 +839,8 @@ private fun SearchInputBar(
             }
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
+                enter = LitHubMotion.scaleFadeEnter(),
+                exit = LitHubMotion.scaleFadeExit(),
             ) {
                 LitHubIconButton(
                     onClick = onClear,
@@ -2507,14 +2502,14 @@ internal fun ActiveSearchResultsPane(
                         onRetry = onRetry,
                     )
                 }
-                AnimatedContent(
+                LitHubAnimatedContent(
                     targetState = uiState.activeScope,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    transitionSpec = {
+                    transitionSpec = { reducedMotion ->
                         val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                        LitHubMotion.tabSwitchTransform(direction = dir)
+                        LitHubMotion.tabSwitchTransform(direction = dir, reducedMotion = reducedMotion)
                     },
                     label = "searchScopeResults",
                 ) { scope ->

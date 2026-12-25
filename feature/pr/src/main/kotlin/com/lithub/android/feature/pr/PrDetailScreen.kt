@@ -1,16 +1,13 @@
 package com.lithub.android.feature.pr
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -473,13 +470,13 @@ fun PrDetailScreen(
             else -> "pending"
         }
 
-        AnimatedContent(
+        LitHubAnimatedContent(
             targetState = contentState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
-            transitionSpec = {
-                LitHubMotion.skeletonToContentTransform()
+            transitionSpec = { reducedMotion ->
+                LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
             },
             label = "prDetailContent",
         ) { target ->
@@ -516,7 +513,7 @@ fun PrDetailScreen(
                 }
 
                 else -> {
-                    val loadedPr = pr ?: return@AnimatedContent
+                    val loadedPr = pr ?: return@LitHubAnimatedContent
                     val baseRawImageUrl = remember(loadedPr.repoFullName) {
                         loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
                             "https://raw.githubusercontent.com/$it/HEAD/"
@@ -1438,7 +1435,7 @@ private fun PrChecksCard(
     if (summary.total == 0) return
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = LitHubMotion.spatialSpec(fast = true),
         label = "checks_chevron",
     )
     val rerunFailedWorkflowRunId = remember(checkRuns) {
@@ -1661,7 +1658,7 @@ internal fun PrActionFloatingDock(
 ) {
     val extended = LitHubTheme.extendedColors
     var actionMenuExpanded by remember { mutableStateOf(false) }
-    val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val fastEffectsColorSpec = LitHubMotion.colorSpec()
     val showActionMenu = viewerCanMerge || viewerCanReview
 
     LitHubCommentComposerBar(

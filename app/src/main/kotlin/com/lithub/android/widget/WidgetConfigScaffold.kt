@@ -71,11 +71,14 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import androidx.compose.ui.semantics.Role
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.SettingsSegmentedRow
+import com.lithub.android.rememberSystemAnimatorScaleZero
+import com.lithub.android.resolveEffectiveReducedMotion
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
 import com.lithub.android.security.AppLockState
@@ -128,6 +131,12 @@ internal fun AppCompatActivity.setWidgetConfigContent(
             .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
         val reducedMotionEnabled by userPreferencesDataStore.reducedMotionEnabled
             .collectAsStateWithLifecycle(initialValue = false)
+        val systemAnimatorScaleZero = rememberSystemAnimatorScaleZero()
+        val effectiveReducedMotion =
+            resolveEffectiveReducedMotion(
+                inAppReducedMotion = reducedMotionEnabled,
+                systemAnimatorScaleZero = systemAnimatorScaleZero,
+            )
         val hapticFeedbackEnabled by userPreferencesDataStore.hapticFeedbackEnabled
             .collectAsStateWithLifecycle(initialValue = true)
         val lockState by appLockManager.lockState.collectAsStateWithLifecycle()
@@ -144,7 +153,7 @@ internal fun AppCompatActivity.setWidgetConfigContent(
             dynamicColor = dynamicColor,
             pureBlackDarkMode = pureBlackDarkMode,
             themeContrast = ThemeContrast.fromStorageValue(themeContrast),
-            reducedMotion = reducedMotionEnabled,
+            reducedMotion = effectiveReducedMotion,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
         ) {
             when (lockState) {
@@ -220,9 +229,10 @@ internal fun WidgetConfigScaffold(
     val extended = LitHubTheme.extendedColors
     var previewDark by remember(initialPreviewDark) { mutableStateOf(initialPreviewDark) }
     val scrollState = rememberScrollState()
+    val colorSpec = LitHubMotion.colorSpec()
     val previewBackdropColor by animateColorAsState(
         targetValue = if (previewDark) Color(0xFF0E1117) else Color(0xFFEDF2F7),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "widgetConfigPreviewBackdrop",
     )
     val glowColor by animateColorAsState(
@@ -232,7 +242,7 @@ internal fun WidgetConfigScaffold(
         } else {
             Color(0xFF2574E8).copy(alpha = 0.09f)
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "widgetConfigPreviewGlow",
     )
     val dotColor by animateColorAsState(
@@ -242,7 +252,7 @@ internal fun WidgetConfigScaffold(
         } else {
             Color(0xFF0F172A).copy(alpha = 0.08f)
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = colorSpec,
         label = "widgetConfigPreviewDots",
     )
 
@@ -508,7 +518,7 @@ internal fun WidgetConfigOptionRow(
         } else {
             Color.Transparent
         },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = LitHubMotion.colorSpec(),
         label = "widgetConfigRowBg",
     )
 
@@ -591,9 +601,10 @@ internal fun <T> WidgetConfigSegmentedControl(
         options.forEach { (value, label) ->
             val isSelected = selected == value
             val isOptionEnabled = enabled && value !in disabledValues
+            val segmentColorSpec = LitHubMotion.colorSpec()
             val bgColor by animateColorAsState(
                 targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = segmentColorSpec,
                 label = "widgetSegmentBg_$label",
             )
             val textColor by animateColorAsState(
@@ -603,7 +614,7 @@ internal fun <T> WidgetConfigSegmentedControl(
                     !isOptionEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = segmentColorSpec,
                 label = "widgetSegmentText_$label",
             )
             LitHubTouchTarget(

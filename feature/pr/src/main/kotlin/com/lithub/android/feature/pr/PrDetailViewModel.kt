@@ -2114,7 +2114,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-<<<<<<< HEAD
     fun openEditPrSheet() {
         val state = uiState.value
         val pr = state.pr ?: return

@@ -7,12 +7,7 @@ import androidx.compose.ui.res.stringResource
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -759,8 +754,8 @@ internal fun CodeBrowserScreen(
     val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = explicitImmersiveActive,
-        enter = if (reducedMotion) EnterTransition.None else fadeIn(),
-        exit = if (reducedMotion) ExitTransition.None else fadeOut(),
+        enter = LitHubMotion.fadeEnter(),
+        exit = LitHubMotion.fadeExit(),
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()
@@ -1307,8 +1302,8 @@ private fun CodeFileViewer(
         val lineRangeReducedMotion = LocalReducedMotion.current
         AnimatedVisibility(
             visible = selectedLineRange != null,
-            enter = if (lineRangeReducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
-            exit = if (lineRangeReducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
+            enter = LitHubMotion.expandEnter(),
+            exit = LitHubMotion.collapseExit(),
         ) {
             val activeRange = selectedLineRange ?: return@AnimatedVisibility
             val rangeLabel = remember(activeRange) { formatLineRangeLabel(activeRange) }
