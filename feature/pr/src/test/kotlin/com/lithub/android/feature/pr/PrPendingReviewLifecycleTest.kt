@@ -59,8 +59,10 @@ class PrPendingReviewLifecycleTest {
         val deletedPendingReviews = mutableListOf<String>()
 
         var submitPendingGate: CompletableDeferred<Result<Unit>>? = null
+        var deletePendingGate: CompletableDeferred<Result<Unit>>? = null
         var submitPendingError: Throwable? = null
         var deletePendingError: Throwable? = null
+        var pendingByPr: MutableMap<Int, PendingPullRequestReview?>? = null
 
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> =
             MutableStateFlow(files)
@@ -93,8 +95,9 @@ class PrPendingReviewLifecycleTest {
             repo: String,
             number: Int,
         ): Result<PendingPullRequestReview?> {
-            pendingFlow.value = serverPending
-            return Result.success(serverPending)
+            val resolved = pendingByPr?.let { it[number] } ?: serverPending
+            pendingFlow.value = resolved
+            return Result.success(resolved)
         }
 
         override suspend fun startPendingPullRequestReview(
@@ -198,6 +201,7 @@ class PrPendingReviewLifecycleTest {
             pullRequestReviewId: String,
         ): Result<Unit> {
             deletedPendingReviews += pullRequestReviewId
+            deletePendingGate?.let { return it.await() }
             deletePendingError?.let { return Result.failure(it) }
             serverPending = null
             pendingFlow.value = null
@@ -206,9 +210,10 @@ class PrPendingReviewLifecycleTest {
         }
 
         override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            MutableStateFlow(prDetail)
+            MutableStateFlow(prDetail.copy(repoFullName = repoFullName, number = number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail = prDetail
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
+            prDetail.copy(repoFullName = repoFullName, number = number)
 
         override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
             Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
@@ -538,6 +543,166 @@ class PrPendingReviewLifecycleTest {
             assertEquals(listOf("APPROVE" to ""), repo.submittedStandaloneReviews)
         } finally {
             collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diffReview_discardPendingReview_ignoresLateSuccessAndFailureAfterPullRequestSwitch() {
+        val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
+        val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
+        val repo = FakePrRepository(initialPending = pendingPr42).apply {
+            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+        }
+        val firstGate = CompletableDeferred<Result<Unit>>()
+        repo.deletePendingGate = firstGate
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+            vm.openReviewSheet()
+            vm.discardPendingReview()
+            assertTrue(vm.uiState.value.isDiscardingReview)
+
+            // Switch to PR 43 before PR 42 discard finishes
+            vm.bind("octocat/hello-world", 43)
+            vm.openReviewSheet()
+            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+
+            // Late success for PR 42 must not close PR 43 sheet, clear its pending review, or emit snackbar
+            firstGate.complete(Result.success(Unit))
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertNull(vm.uiState.value.snackbarError)
+
+            // Now test late failure after switching from PR 43 to PR 44
+            val pendingPr44 = PendingPullRequestReview(reviewId = "PRR_44", commentCount = 1)
+            repo.pendingByPr?.set(44, pendingPr44)
+            val secondGate = CompletableDeferred<Result<Unit>>()
+            repo.deletePendingGate = secondGate
+
+            vm.discardPendingReview()
+            assertTrue(vm.uiState.value.isDiscardingReview)
+            vm.bind("octocat/hello-world", 44)
+            vm.openReviewSheet()
+
+            secondGate.complete(Result.failure(java.io.IOException("Late failure")))
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("PRR_44", vm.uiState.value.pendingReview?.reviewId)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertNull(vm.uiState.value.snackbarError)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetail_discardPendingReview_ignoresLateSuccessAndFailureAfterPullRequestSwitch() {
+        val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
+        val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
+        val repo = FakePrRepository(initialPending = pendingPr42).apply {
+            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+        }
+        val firstGate = CompletableDeferred<Result<Unit>>()
+        repo.deletePendingGate = firstGate
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PrDetailViewModel(repo, FakeAuthRepository(), scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
+            vm.discardPendingReview()
+            assertTrue(vm.uiState.value.isDiscardingReview)
+
+            // Switch to PR 43 before PR 42 discard finishes
+            vm.bind("octocat/hello-world", 43)
+            vm.openReviewSheet(DiffReviewSubmitOption.COMMENT)
+            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+
+            firstGate.complete(Result.success(Unit))
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertNull(vm.uiState.value.snackbar)
+            assertNull(vm.uiState.value.snackbarError)
+
+            // Test late failure after switching from PR 43 to PR 44
+            val pendingPr44 = PendingPullRequestReview(reviewId = "PRR_44", commentCount = 1)
+            repo.pendingByPr?.set(44, pendingPr44)
+            val secondGate = CompletableDeferred<Result<Unit>>()
+            repo.deletePendingGate = secondGate
+
+            vm.discardPendingReview()
+            assertTrue(vm.uiState.value.isDiscardingReview)
+            vm.bind("octocat/hello-world", 44)
+            vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
+
+            secondGate.complete(Result.failure(java.io.IOException("Late failure")))
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals("PRR_44", vm.uiState.value.pendingReview?.reviewId)
+            assertNull(vm.uiState.value.snackbar)
+            assertNull(vm.uiState.value.snackbarError)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun bothViewModels_submitReview_ignoresLateResponseAfterPullRequestSwitch_andBlocksOverlappingDiscard() {
+        val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
+        val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
+        val diffRepo = FakePrRepository(initialPending = pendingPr42).apply {
+            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+        }
+        val detailRepo = FakePrRepository(initialPending = pendingPr42).apply {
+            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+        }
+        val diffGate = CompletableDeferred<Result<Unit>>()
+        val detailGate = CompletableDeferred<Result<Unit>>()
+        diffRepo.submitPendingGate = diffGate
+        detailRepo.submitPendingGate = detailGate
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val diffVm = DiffReviewViewModel(diffRepo, scope, Dispatchers.Unconfined)
+        val detailVm = PrDetailViewModel(detailRepo, FakeAuthRepository(), scope, Dispatchers.Unconfined)
+        val c1 = scope.launch { diffVm.uiState.collect {} }
+        val c2 = scope.launch { detailVm.uiState.collect {} }
+        try {
+            diffVm.bind("octocat/hello-world", 42)
+            diffVm.openReviewSheet()
+            diffVm.submitReview()
+            // Overlapping discard while submitting must be ignored
+            diffVm.discardPendingReview()
+            assertTrue(diffRepo.deletedPendingReviews.isEmpty())
+
+            diffVm.bind("octocat/hello-world", 43)
+            diffVm.openReviewSheet()
+            diffVm.updateReviewSummaryDraft("Draft for PR 43")
+            diffGate.complete(Result.success(Unit))
+            assertTrue(diffVm.uiState.value.isReviewSheetOpen)
+            assertEquals("Draft for PR 43", diffVm.reviewSummaryDraft.value)
+            assertEquals("PRR_43", diffVm.uiState.value.pendingReview?.reviewId)
+
+            detailVm.bind("octocat/hello-world", 42)
+            detailVm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
+            detailVm.submitReview()
+            // Overlapping discard while submitting must be ignored
+            detailVm.discardPendingReview()
+            assertTrue(detailRepo.deletedPendingReviews.isEmpty())
+
+            detailVm.bind("octocat/hello-world", 43)
+            detailVm.openReviewSheet(DiffReviewSubmitOption.COMMENT)
+            detailVm.updateReviewSummaryDraft("Detail draft for PR 43")
+            detailGate.complete(Result.success(Unit))
+            assertTrue(detailVm.uiState.value.isReviewSheetOpen)
+            assertEquals("Detail draft for PR 43", detailVm.reviewSummaryDraft.value)
+            assertEquals("PRR_43", detailVm.uiState.value.pendingReview?.reviewId)
+        } finally {
+            c1.cancel()
+            c2.cancel()
             scope.cancel()
         }
     }
