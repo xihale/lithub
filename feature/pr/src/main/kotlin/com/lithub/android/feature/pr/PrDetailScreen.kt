@@ -351,11 +351,22 @@ fun PrDetailScreen(
                             },
                         )
                     }
-                    if (canMerge || canClose || uiState.canToggleDraft || uiState.canTriage) {
+                    val hasLifecycleActions = canMerge || canClose || uiState.canToggleDraft
+                    if (uiState.canEditPr || hasLifecycleActions || uiState.canTriage) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
                             color = extendedTopBar.hairline,
                             modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    if (uiState.canEditPr) {
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_edit_pr),
+                            leadingIcon = LitHubIcons.Edit,
+                            onClick = {
+                                dismiss()
+                                viewModel.openEditPrSheet()
+                            },
                         )
                     }
                     if (uiState.canToggleDraft) {
@@ -799,6 +810,14 @@ fun PrDetailScreen(
         }
     }
 
+    if (uiState.isEditPrSheetOpen) {
+        EditPullRequestBottomSheet(
+            viewModel = viewModel,
+            isSaving = uiState.isSavingPrEdit,
+            showDiscardDialog = uiState.showEditPrDiscardDialog,
+        )
+    }
+
     if (uiState.isMergeSheetOpen) {
         PrDetailMergeSheet(
             viewModel = viewModel,
@@ -987,6 +1006,45 @@ private fun PrDetailCommentFullscreenComposer(
         onCollapse = onCollapse,
         onSend = onSend,
     )
+}
+
+@Composable
+private fun EditPullRequestBottomSheet(
+    viewModel: PrDetailViewModel,
+    isSaving: Boolean,
+    showDiscardDialog: Boolean,
+) {
+    val titleDraft by viewModel.editPrTitleDraft.collectAsStateWithLifecycle()
+    val bodyDraft by viewModel.editPrBodyDraft.collectAsStateWithLifecycle()
+    val hasUnsavedChanges by viewModel.hasUnsavedPrEdit.collectAsStateWithLifecycle()
+    DetailEditSheetScaffold(
+        title = stringResource(R.string.pr_edit_pr),
+        isSaving = isSaving,
+        canSave = titleDraft.isNotBlank(),
+        contentHorizontalPadding = 20.dp,
+        hasUnsavedChanges = hasUnsavedChanges,
+        showDiscardDialog = showDiscardDialog,
+        onDismiss = viewModel::requestDismissEditPrSheet,
+        onKeepEditing = viewModel::keepEditingPr,
+        onConfirmDiscard = viewModel::dismissEditPrSheet,
+        onSave = viewModel::savePullRequestEdit,
+    ) {
+        LitHubOutlinedTextField(
+            value = titleDraft,
+            onValueChange = viewModel::updateEditPrTitle,
+            label = { Text(stringResource(R.string.pr_field_title)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        LitHubOutlinedTextField(
+            value = bodyDraft,
+            onValueChange = viewModel::updateEditPrBody,
+            label = { Text(stringResource(R.string.pr_field_description_md)) },
+            minLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

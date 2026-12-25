@@ -160,6 +160,10 @@ data class PrDetailUiState(
     val triageSelectedLabels: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedUsers: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedMilestoneNumber: Int? = null,
+    // PR title & body edit state
+    val isEditPrSheetOpen: Boolean = false,
+    val showEditPrDiscardDialog: Boolean = false,
+    val isSavingPrEdit: Boolean = false,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
     val showEditCommentDiscardDialog: Boolean = false,
@@ -172,6 +176,9 @@ data class PrDetailUiState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
 ) {
+    val canEditPr: Boolean
+        get() = pr?.let { it.isViewerAuthor || it.viewerCanWrite || it.viewerCanClose } == true
+
     val snackbarMessage: String?
         get() = snackbar?.message
 
@@ -248,6 +255,8 @@ private data class CommentReactionOverride(
 
 private data class PrLocalOverrides(
     val loadedPr: PullRequestDetail? = null,
+    val titleOverride: String? = null,
+    val bodyOverride: String? = null,
     val stateOverride: PrState? = null,
     val isDraftOverride: Boolean? = null,
     val lockedOverride: Pair<Boolean, String?>? = null,
@@ -319,6 +328,9 @@ private data class PrLocalOverrides(
     val triageSelectedLabels: Set<String> = emptySet(),
     val triageSelectedUsers: Set<String> = emptySet(),
     val triageSelectedMilestoneNumber: Int? = null,
+    val isEditPrSheetOpen: Boolean = false,
+    val showEditPrDiscardDialog: Boolean = false,
+    val isSavingPrEdit: Boolean = false,
     val editingCommentId: Long? = null,
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
@@ -361,6 +373,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     val commentDraft: StateFlow<String> = _commentDraft.asStateFlow()
     private val _reviewSummaryDraft = MutableStateFlow("")
     val reviewSummaryDraft: StateFlow<String> = _reviewSummaryDraft.asStateFlow()
+    private val _editPrTitleDraft = MutableStateFlow("")
+    val editPrTitleDraft: StateFlow<String> = _editPrTitleDraft.asStateFlow()
+    private val _editPrBodyDraft = MutableStateFlow("")
+    val editPrBodyDraft: StateFlow<String> = _editPrBodyDraft.asStateFlow()
+    private val _editPrInitialTitle = MutableStateFlow("")
+    private val _editPrInitialBody = MutableStateFlow("")
     private val _editCommentDraft = MutableStateFlow("")
     val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
     private val _editCommentInitialDraft = MutableStateFlow("")
@@ -371,6 +389,22 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     val hasCommentDraft: StateFlow<Boolean> = _commentDraft
         .map { it.isNotBlank() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = if (externalScope != null) SharingStarted.Eagerly else SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val hasUnsavedPrEdit: StateFlow<Boolean> = combine(
+        localState.map { it.isEditPrSheetOpen }.distinctUntilChanged(),
+        _editPrTitleDraft,
+        _editPrInitialTitle,
+        _editPrBodyDraft,
+        _editPrInitialBody,
+    ) { isOpen, titleDraft, initialTitle, bodyDraft, initialBody ->
+        isOpen && (titleDraft != initialTitle || bodyDraft != initialBody)
+    }
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
@@ -455,6 +489,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     }
                 }
             loaded.copy(
+                title = local.titleOverride ?: loaded.title,
+                body = local.bodyOverride ?: loaded.body,
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
@@ -538,6 +574,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             triageSelectedLabels = local.triageSelectedLabels.toImmutableSet(),
             triageSelectedUsers = local.triageSelectedUsers.toImmutableSet(),
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
+            isEditPrSheetOpen = local.isEditPrSheetOpen,
+            showEditPrDiscardDialog = local.showEditPrDiscardDialog,
+            isSavingPrEdit = local.isSavingPrEdit,
             editingCommentId = local.editingCommentId,
             showEditCommentDiscardDialog = local.showEditCommentDiscardDialog,
             isSavingCommentEdit = local.isSavingCommentEdit,
@@ -582,6 +621,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             prKey.value = next
             _commentDraft.value = ""
             _reviewSummaryDraft.value = ""
+            _editPrTitleDraft.value = ""
+            _editPrBodyDraft.value = ""
+            _editPrInitialTitle.value = ""
+            _editPrInitialBody.value = ""
             _editCommentDraft.value = ""
             _editCommentInitialDraft.value = ""
             _mergeCommitTitle.value = ""
@@ -666,6 +709,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     loadedPr = loaded ?: it.loadedPr,
                     isRefreshing = false,
                     isLoading = false,
+                    titleOverride = null,
+                    bodyOverride = null,
                     stateOverride = null,
                     isDraftOverride = null,
                     lockedOverride = null,
@@ -2006,6 +2051,116 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             snackbar = null,
                         )
                     }
+                }
+            }
+        }
+    }
+
+<<<<<<< HEAD
+    fun openEditPrSheet() {
+        val state = uiState.value
+        val pr = state.pr ?: return
+        if (!state.canEditPr || localState.value.isSavingPrEdit) return
+        _editPrInitialTitle.value = pr.title
+        _editPrInitialBody.value = pr.body
+        _editPrTitleDraft.value = pr.title
+        _editPrBodyDraft.value = pr.body
+        localState.update {
+            it.copy(
+                isEditPrSheetOpen = true,
+                showEditPrDiscardDialog = false,
+                isSavingPrEdit = false,
+            )
+        }
+    }
+
+    fun updateEditPrTitle(title: String) {
+        _editPrTitleDraft.value = title
+    }
+
+    fun updateEditPrBody(body: String) {
+        _editPrBodyDraft.value = body
+    }
+
+    fun requestDismissEditPrSheet() {
+        val state = localState.value
+        if (!state.isEditPrSheetOpen || state.isSavingPrEdit) return
+        if (_editPrTitleDraft.value != _editPrInitialTitle.value ||
+            _editPrBodyDraft.value != _editPrInitialBody.value
+        ) {
+            localState.update { it.copy(showEditPrDiscardDialog = true) }
+        } else {
+            dismissEditPrSheet()
+        }
+    }
+
+    fun keepEditingPr() {
+        localState.update { it.copy(showEditPrDiscardDialog = false) }
+    }
+
+    fun dismissEditPrSheet() {
+        if (localState.value.isSavingPrEdit) return
+        _editPrTitleDraft.value = ""
+        _editPrBodyDraft.value = ""
+        _editPrInitialTitle.value = ""
+        _editPrInitialBody.value = ""
+        localState.update {
+            it.copy(
+                isEditPrSheetOpen = false,
+                showEditPrDiscardDialog = false,
+                isSavingPrEdit = false,
+            )
+        }
+    }
+
+    fun savePullRequestEdit() {
+        val key = prKey.value
+        val state = uiState.value
+        val pr = state.pr
+        val trimmedTitle = _editPrTitleDraft.value.trim()
+        val canSave = key != null &&
+            pr != null &&
+            state.canEditPr &&
+            trimmedTitle.isNotEmpty() &&
+            !localState.value.isSavingPrEdit
+        if (!canSave) return
+
+        val body = _editPrBodyDraft.value
+        val repoName = pr.repoFullName.ifBlank { key.repoFullName }
+        val number = pr.number.takeIf { it > 0 } ?: key.prNumber
+
+        localState.update { it.copy(isSavingPrEdit = true, showEditPrDiscardDialog = false) }
+        scope.launch {
+            repository.updatePullRequest(
+                repoFullName = repoName,
+                prNumber = number,
+                title = trimmedTitle,
+                body = body,
+            ).onSuccess { updated ->
+                if (prKey.value != key) return@onSuccess
+                _editPrTitleDraft.value = ""
+                _editPrBodyDraft.value = ""
+                _editPrInitialTitle.value = ""
+                _editPrInitialBody.value = ""
+                localState.update { current ->
+                    current.copy(
+                        titleOverride = updated.title,
+                        bodyOverride = updated.body,
+                        isEditPrSheetOpen = false,
+                        showEditPrDiscardDialog = false,
+                        isSavingPrEdit = false,
+                        snackbar = DetailSnackbarState(message = "Updated PR #$number"),
+                    )
+                }
+                refreshTimelineTail(repoName, number)
+            }.onFailure { error ->
+                if (prKey.value != key) return@onFailure
+                localState.update {
+                    it.copy(
+                        isSavingPrEdit = false,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
+                    )
                 }
             }
         }

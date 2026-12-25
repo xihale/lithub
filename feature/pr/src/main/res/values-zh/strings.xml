@@ -101,6 +101,7 @@
     <string name="pr_open_diff_review">打开差异审阅</string>
     <string name="pr_view_commits">查看提交记录</string>
     <string name="pr_toggle_ci_checks">切换 CI 检查</string>
+    <string name="pr_edit_pr">编辑 Pull Request</string>
     <string name="pr_mark_ready_review">标记为可审阅</string>
     <string name="pr_convert_to_draft">转为草稿</string>
     <string name="pr_merge_pr_ellipsis">合并 Pull Request…</string>
