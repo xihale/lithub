@@ -134,6 +134,8 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.RelativeTimeStyle
@@ -177,6 +179,9 @@ fun InboxScreen(
         onOpenRepo(owner, repo)
     },
     onOpenActions: (owner: String, repo: String) -> Unit = { owner, repo ->
+        onOpenRepo(owner, repo)
+    },
+    onOpenDiscussion: (owner: String, repo: String, number: Int) -> Unit = { owner, repo, _ ->
         onOpenRepo(owner, repo)
     },
     onOpenUrl: (url: String) -> Unit = {},
@@ -355,6 +360,9 @@ fun InboxScreen(
                 }
                 is NotificationDestination.Actions -> {
                     onOpenActions(destination.owner, destination.repo)
+                }
+                is NotificationDestination.Discussion -> {
+                    onOpenDiscussion(destination.owner, destination.repo, destination.number)
                 }
                 is NotificationDestination.ExternalUrl -> {
                     onOpenUrl(destination.url)
@@ -1683,21 +1691,25 @@ private fun LazyListScope.inboxPaginationFooter(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Surface(
+                        LitHubTouchTarget(
                             onClick = onRetry,
-                            shape = LitHubControlShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.height(30.dp),
+                            role = Role.Button,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
+                            Surface(
+                                shape = LitHubControlShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.height(30.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.inbox_action_retry),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.inbox_action_retry),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }

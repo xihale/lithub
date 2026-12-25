@@ -1,13 +1,13 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
 import io.gitlab.arturbosch.detekt.Detekt
 import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
-import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -48,6 +48,10 @@ subprojects {
     }
 }
 
+dependencies {
+    detektPlugins(project(":detekt-rules"))
+}
+
 detekt {
     buildUponDefaultConfig = true
     allRules = false
@@ -68,6 +72,25 @@ tasks.withType<Detekt>().configureEach {
         txt.required.set(false)
         sarif.required.set(true)
     }
+}
+
+val composeUiSourceDirs =
+    subprojects
+        .filter { it.path == ":app" || it.path == ":core:designsystem" || it.path.startsWith(":feature:") }
+        .map { it.file("src/main/kotlin") }
+
+tasks.register<Detekt>("detektTouchTargets") {
+    group = "verification"
+    description = "Runs the DESIGN.md §4.2 Sub48dpClickableControl Detekt guardrail on Compose UI sources."
+    buildUponDefaultConfig = false
+    allRules = false
+    config.setFrom(files("$rootDir/config/detekt/touch-targets.yml"))
+    setSource(files(composeUiSourceDirs))
+    include("**/*.kt")
+    exclude("**/build/**")
+    parallel = true
+    ignoreFailures = false
+    autoCorrect = false
 }
 
 tasks.withType<DetektCreateBaselineTask>().configureEach {

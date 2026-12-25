@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedContent
 import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -98,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
+import com.lithub.android.ExternalBrowserLauncher
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
@@ -120,7 +122,12 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
-private data class SignInStageState(val authState: AuthState, val isSubmitting: Boolean, val errorMessage: String?)
+private data class SignInStageState(
+    val authState: AuthState,
+    val isSubmitting: Boolean,
+    val error: GitHubError?,
+    val errorMessage: String?,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -176,9 +183,14 @@ fun SignInScreen(
     }
 
     val noBrowserMessage = stringResource(R.string.signin_no_browser)
+    val authStateError = (uiState.authState as? AuthState.Error)?.error
     val authStateErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
         state.error?.asString() ?: state.message
     }
+    val activeTypedError = authStateError ?: uiState.error
+    val activeErrorMessage = activeTypedError?.asString()
+        ?: authStateErrorMessage?.takeIf { it.isNotBlank() }
+        ?: uiState.errorMessage
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -286,8 +298,8 @@ fun SignInScreen(
                                 targetState = SignInStageState(
                                     authState = uiState.authState,
                                     isSubmitting = uiState.isSubmitting,
-                                    errorMessage =
-                                    authStateErrorMessage?.takeIf { it.isNotBlank() } ?: uiState.errorMessage,
+                                    error = activeTypedError,
+                                    errorMessage = activeErrorMessage,
                                 ),
                                 transitionSpec = { reducedMotion ->
                                     LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
@@ -357,16 +369,15 @@ fun SignInScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            val errorBannerMessage = stage.errorMessage
-                                            if (!errorBannerMessage.isNullOrBlank()) {
+                                            val typedError = (authState as? AuthState.Error)?.error ?: stage.error
+                                            val resolvedErrorMessage = typedError?.asString() ?: stage.errorMessage
+                                            if (!resolvedErrorMessage.isNullOrBlank()) {
                                                 val extended = LitHubTheme.extendedColors
-                                                val typedError = (authState as? AuthState.Error)?.error
                                                 val isSessionExpired = typedError == GitHubError.SessionExpired ||
-                                                    errorBannerMessage.contains("expired", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("session", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("sign in again", ignoreCase = true) ||
-                                                    errorBannerMessage.contains("401", ignoreCase = true)
-                                                val resolvedErrorMessage = typedError?.asString() ?: errorBannerMessage
+                                                    resolvedErrorMessage.contains("expired", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("session", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("sign in again", ignoreCase = true) ||
+                                                    resolvedErrorMessage.contains("401", ignoreCase = true)
                                                 val bannerAccent = if (isSessionExpired) {
                                                     extended.amber
                                                 } else {
@@ -650,7 +661,7 @@ fun SignInScreen(
                 if (effectiveClientId.isNotBlank()) {
                     viewModel.launchPkceAuth { uri ->
                         if (!launchUrlInCustomTabs(context, uri)) {
-                            viewModel.showMessage("No browser found")
+                            viewModel.showMessage(noBrowserMessage)
                         }
                     }
                 } else {
@@ -684,7 +695,7 @@ fun SignInScreen(
                         ClientIdSheetIntent.DEVICE_FLOW -> viewModel.startDeviceFlow(enteredId)
                         ClientIdSheetIntent.PKCE -> viewModel.launchPkceAuth(enteredId) { uri ->
                             if (!launchUrlInCustomTabs(context, uri)) {
-                                viewModel.showMessage("No browser found")
+                                viewModel.showMessage(noBrowserMessage)
                             }
                         }
                     }
@@ -1173,20 +1184,11 @@ private fun copyToClipboard(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", text))
 }
 
-private fun launchUrlInCustomTabs(context: Context, url: String): Boolean {
-    val uri = runCatching { url.toUri() }.getOrNull() ?: return false
-    val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtLeast(640)
-    return runCatching {
-        val customTabsIntent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setUrlBarHidingEnabled(true)
-            .setToolbarCornerRadiusDp(16)
-            .setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
-            .build()
-        customTabsIntent.launchUrl(context, uri)
-        true
-    }.recoverCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    }.getOrDefault(false)
-}
+private fun launchUrlInCustomTabs(context: Context, url: String): Boolean =
+    ExternalBrowserLauncher.openUrl(
+        context = context,
+        rawUrl = url,
+        useCustomTabs = true,
+        requireExplicitHttpScheme = true,
+        sheetConfig = ExternalBrowserLauncher.SIGN_IN_SHEET_CONFIG,
+    )

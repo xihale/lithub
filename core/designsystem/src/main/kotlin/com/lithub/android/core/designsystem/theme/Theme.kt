@@ -17,6 +17,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ZenModeConfig
 
@@ -32,7 +33,13 @@ enum class ThemeContrast(val storageValue: String) {
     }
 }
 
+const val MIN_CODE_FONT_SIZE_SP = 11
+const val MAX_CODE_FONT_SIZE_SP = 18
+const val DEFAULT_CODE_FONT_SIZE_SP = 13
+
 val LocalCodeTheme = staticCompositionLocalOf { CodeTheme.VITESSE }
+val LocalCodeFontSizeSp = staticCompositionLocalOf { DEFAULT_CODE_FONT_SIZE_SP }
+val LocalCodeWordWrapDefault = staticCompositionLocalOf { false }
 val LocalExternalUrlOpener = staticCompositionLocalOf<((String) -> Unit)?> { null }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
@@ -65,6 +72,8 @@ fun LitHubTheme(
     reducedMotion: Boolean = false,
     hapticFeedbackEnabled: Boolean = true,
     codeTheme: CodeTheme = CodeTheme.VITESSE,
+    codeFontSizeSp: Int = DEFAULT_CODE_FONT_SIZE_SP,
+    codeWordWrapDefault: Boolean = false,
     zenMode: ZenModeConfig = ZenModeConfig.Default,
     content: @Composable () -> Unit,
 ) {
@@ -93,10 +102,13 @@ fun LitHubTheme(
 
     val currentHaptics = LocalHapticFeedback.current
     val effectiveHaptics = if (hapticFeedbackEnabled) currentHaptics else NoOpHapticFeedback
+    val clampedCodeFontSizeSp = codeFontSizeSp.coerceIn(MIN_CODE_FONT_SIZE_SP, MAX_CODE_FONT_SIZE_SP)
 
     CompositionLocalProvider(
         LocalLitHubExtendedColors provides extendedColors,
         LocalCodeTheme provides codeTheme,
+        LocalCodeFontSizeSp provides clampedCodeFontSizeSp,
+        LocalCodeWordWrapDefault provides codeWordWrapDefault,
         LocalReducedMotion provides reducedMotion,
         LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
         LocalThemeContrast provides themeContrast,
@@ -124,6 +136,21 @@ object LitHubTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalCodeTheme.current
+
+    val codeFontSizeSp: Int
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCodeFontSizeSp.current
+
+    val codeWordWrapDefault: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCodeWordWrapDefault.current
+
+    val codeTextStyle: TextStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = codeTextStyleForFontSizeSp(LocalCodeFontSizeSp.current)
 
     val reducedMotion: Boolean
         @Composable

@@ -1,0 +1,11 @@
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+# Fast standalone config for `./gradlew detektTouchTargets` in CI.
+# Enforces DESIGN.md §4.2 on Compose UI files; suppress intentional exceptions with
+# `@Suppress("Sub48dpClickableControl")`.
+lithub-touch-target:
+  active: true
+  Sub48dpClickableControl:
+    active: true

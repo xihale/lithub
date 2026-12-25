@@ -31,6 +31,8 @@ fun GitHubError.asString(): String = when (this) {
             stringResource(R.string.designsystem_error_oauth_org_restricted_generic)
         }
     }
+    GitHubError.MissingOAuthClientId -> stringResource(R.string.designsystem_error_missing_oauth_client_id)
+    GitHubError.OAuthStateMismatch -> stringResource(R.string.designsystem_error_oauth_state_mismatch)
     is GitHubError.CustomMessage -> message
     GitHubError.Unknown -> stringResource(R.string.designsystem_error_unknown)
 }
@@ -58,6 +60,8 @@ fun GitHubError.resolve(context: Context): String = when (this) {
             context.getString(R.string.designsystem_error_oauth_org_restricted_generic)
         }
     }
+    GitHubError.MissingOAuthClientId -> context.getString(R.string.designsystem_error_missing_oauth_client_id)
+    GitHubError.OAuthStateMismatch -> context.getString(R.string.designsystem_error_oauth_state_mismatch)
     is GitHubError.CustomMessage -> message
     GitHubError.Unknown -> context.getString(R.string.designsystem_error_unknown)
 }

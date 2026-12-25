@@ -3,7 +3,9 @@ package com.lithub.android.feature.repo
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.designsystem.component.toLocalizedErrorMessage
 
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
 
 import androidx.compose.ui.res.stringResource
 
@@ -94,6 +96,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdownSkeleton
@@ -150,11 +153,19 @@ sealed interface RepoInitialDestination {
     ) : RepoInitialDestination
     data class CommitDetail(val sha: String) : RepoInitialDestination
     data class Actions(val runId: Long? = null) : RepoInitialDestination
-    data class Releases(val tag: String? = null, val releaseId: Long? = null) : RepoInitialDestination
+    data class Releases(
+        val tag: String? = null,
+        val releaseId: Long? = null,
+        val selectLatest: Boolean = false,
+    ) : RepoInitialDestination
     data object Issues : RepoInitialDestination
     data object PullRequests : RepoInitialDestination
-    data object Commits : RepoInitialDestination
-    data object Discussions : RepoInitialDestination
+    data class Commits(val branch: String? = null) : RepoInitialDestination
+    data class Discussions(val discussionNumber: Int? = null) : RepoInitialDestination
+    data object Security : RepoInitialDestination
+    data object Settings : RepoInitialDestination
+    data object Forks : RepoInitialDestination
+    data class People(val initialTab: Int = 0) : RepoInitialDestination
 }
 
 @Composable
@@ -164,6 +175,8 @@ fun RepoScreen(
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
+    onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -178,6 +191,8 @@ fun RepoScreen(
         onBack = onBack,
         onOpenPr = onOpenPr,
         onOpenCode = onOpenCode,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+        onOpenTopic = onOpenTopic,
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenRepo = onOpenRepo,
@@ -196,6 +211,8 @@ fun RepoOverviewScreen(
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
+    onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -266,7 +283,7 @@ fun RepoOverviewScreen(
                                 is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
                                 is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
                                 is DownloadEnqueueResult.AlreadyRunning -> "Already downloading ${outcome.task.fileName}"
-                                is DownloadEnqueueResult.Failed -> outcome.message
+                                is DownloadEnqueueResult.Failed -> outcome.reason.resolve(context)
                                 is DownloadEnqueueResult.Conflict -> return@launch
                             }
                             snackbarHostState.showSnackbar(message)
@@ -317,6 +334,7 @@ fun RepoOverviewScreen(
     }
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
+    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
 
@@ -359,10 +377,19 @@ fun RepoOverviewScreen(
     }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
     val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
+    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
+    val isDirectLatestSelected = isDirectLatestRelease &&
+        uiState.releasesSheet.autoSelectedLatestReleaseId != null &&
+        uiState.releasesSheet.selectedRelease?.id == uiState.releasesSheet.autoSelectedLatestReleaseId
     val isAtReleasesExit = isDirectReleases &&
         !uiState.releasesSheet.isComposerOpen &&
         (uiState.releasesSheet.selectedRelease == null ||
-            (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()))
+            (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()) ||
+            isDirectLatestSelected)
+    val isDirectPeople = initialDestination is RepoInitialDestination.People
+    val isDirectForks = initialDestination is RepoInitialDestination.Forks
+    val isDirectSettings = initialDestination is RepoInitialDestination.Settings
+    val isDirectSecurity = initialDestination is RepoInitialDestination.Security
     val activeSubpage = when {
         uiState.activeSubpage == RepoActiveSubpage.COMMITS &&
             uiState.commitsSheet.selectedCommitSha != null -> RepoActiveSubpage.COMMITS
@@ -372,6 +399,11 @@ fun RepoOverviewScreen(
         isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
         isDirectActions -> RepoActiveSubpage.ACTIONS
         isDirectReleases -> RepoActiveSubpage.RELEASES
+        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
+        isDirectPeople -> RepoActiveSubpage.PEOPLE
+        isDirectForks -> RepoActiveSubpage.FORKS
+        isDirectSettings -> RepoActiveSubpage.SETTINGS
+        isDirectSecurity -> RepoActiveSubpage.SECURITY
         uiState.activeSubpage == RepoActiveSubpage.CODE ||
             uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
             uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
@@ -433,11 +465,11 @@ fun RepoOverviewScreen(
                     viewModel.dismissReleasesSheet()
                 }
             }
-            RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
-            RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
-            RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
-            RepoActiveSubpage.DISCUSSIONS -> viewModel.dismissDiscussionsPage()
-            RepoActiveSubpage.SECURITY -> viewModel.dismissSecurityPage()
+            RepoActiveSubpage.PEOPLE -> if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+            RepoActiveSubpage.FORKS -> if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+            RepoActiveSubpage.SETTINGS -> if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+            RepoActiveSubpage.DISCUSSIONS -> if (isDirectDiscussions) onBack() else viewModel.dismissDiscussionsPage()
+            RepoActiveSubpage.SECURITY -> if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
         }
     }
 
@@ -608,6 +640,17 @@ fun RepoOverviewScreen(
                             bottom = navBarBottom + 24.dp,
                         ),
                     ) {
+                        val overviewError = uiState.errorMessage
+                        if (overviewError != null) {
+                            item(key = "repo_refresh_error", contentType = "status_pill") {
+                                LitHubInlineStatusPill(
+                                    message = overviewError.asString(),
+                                    onRetry = viewModel::refresh,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+                        }
+
                         item(key = "repo_hero", contentType = "repo_hero") {
                             RepoHeroCard(
                                 repo = repo,
@@ -622,6 +665,7 @@ fun RepoOverviewScreen(
                                 effectiveForksCount = uiState.effectiveForksCount,
                                 onUserClick = { onUserClick(repo.owner) },
                                 onOpenHomepage = { url -> openUrl(url) },
+                                onTopicClick = onOpenTopic,
                                 onOpenBranchSwitcher = viewModel::openBranchSheet,
                                 onToggleStar = {
                                     viewModel.onStarActionClick { result ->
@@ -668,7 +712,20 @@ fun RepoOverviewScreen(
                             )
                         }
 
-                        if (readmeBlocks.isNotEmpty()) {
+                        if (uiState.isLoadingReadme) {
+                            item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
+                                LitHubMarkdownSkeleton()
+                            }
+                        } else if (repo.readmeError != null) {
+                            item(key = "repo_readme_error", contentType = "readme_error") {
+                                LitHubSectionErrorRow(
+                                    title = stringResource(R.string.repo_readme_load_failed),
+                                    message = repo.readmeError?.asString().orEmpty(),
+                                    onRetry = viewModel::retryBranchReadme,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+                        } else if (readmeBlocks.isNotEmpty()) {
                             litHubMarkdownItems(
                                 blocks = readmeBlocks,
                                 keyPrefix = "readme",
@@ -679,35 +736,7 @@ fun RepoOverviewScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = readmeDetailsState,
                             )
-                        } else if (uiState.isLoadingReadme) {
-                            item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
-                                LitHubMarkdownSkeleton()
-                            }
-                        } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
-                            item(key = "repo_readme_error", contentType = "readme_error") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = "Couldn't load README",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = repo.readmeError?.asString().orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TextButton(onClick = viewModel::refresh) {
-                                        Text(stringResource(R.string.repo_action_retry))
-                                    }
-                                }
-                            }
-                        } else if (!uiState.isLoadingReadme && uiState.effectiveReadme.isBlank()) {
+                        } else if (uiState.effectiveReadme.isBlank()) {
                             item(key = "repo_readme_empty", contentType = "readme_empty") {
                                 Column(
                                     modifier = Modifier
@@ -736,14 +765,21 @@ fun RepoOverviewScreen(
     }
 
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
-        val handleSubpageBackInternally =
-            activeSubpage != RepoActiveSubpage.NONE &&
-                !(isAtCommitsExit && activeSubpage == RepoActiveSubpage.COMMITS) &&
-                !(isAtIssuesExit && activeSubpage == RepoActiveSubpage.ISSUES) &&
-                !(isAtPullRequestsExit && activeSubpage == RepoActiveSubpage.PULL_REQUESTS) &&
-                !(isAtCodeExit && activeSubpage == RepoActiveSubpage.CODE) &&
-                !(isAtActionsExit && activeSubpage == RepoActiveSubpage.ACTIONS) &&
-                !(isAtReleasesExit && activeSubpage == RepoActiveSubpage.RELEASES)
+        val isAtDirectSubpageExit = when (activeSubpage) {
+            RepoActiveSubpage.COMMITS -> isAtCommitsExit
+            RepoActiveSubpage.ISSUES -> isAtIssuesExit
+            RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
+            RepoActiveSubpage.CODE -> isAtCodeExit
+            RepoActiveSubpage.ACTIONS -> isAtActionsExit
+            RepoActiveSubpage.RELEASES -> isAtReleasesExit
+            RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
+            RepoActiveSubpage.PEOPLE -> isDirectPeople
+            RepoActiveSubpage.FORKS -> isDirectForks
+            RepoActiveSubpage.SETTINGS -> isDirectSettings
+            RepoActiveSubpage.SECURITY -> isDirectSecurity
+            else -> false
+        }
+        val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -1188,6 +1224,12 @@ fun RepoOverviewScreen(
                                     onRetryDownload = viewModel::retryDownload,
                                     onCancelDownload = viewModel::cancelDownload,
                                     onOpenUrl = openUrl,
+                                    onTagClick = { tag ->
+                                        val trimmedTag = tag.trim()
+                                        if (trimmedTag.isNotEmpty()) {
+                                            onOpenCodeBrowser(resolvedOwner, resolvedName, trimmedTag)
+                                        }
+                                    },
                                     onUserClick = { login ->
                                         if (!isDirectReleases) {
                                             viewModel.dismissReleasesSheet()
@@ -1195,7 +1237,13 @@ fun RepoOverviewScreen(
                                         onUserClick(login)
                                     },
                                     onSelectRelease = viewModel::openReleaseDetail,
-                                    onDismissReleaseDetail = viewModel::dismissReleaseDetail,
+                                    onDismissReleaseDetail = {
+                                        if (isAtReleasesExit) {
+                                            onBack()
+                                        } else {
+                                            viewModel.dismissReleaseDetail()
+                                        }
+                                    },
                                     onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
                                     onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
                                     onDismissReleaseComposer = viewModel::dismissReleaseComposer,
@@ -1275,10 +1323,14 @@ fun RepoOverviewScreen(
                             },
                             onRefresh = viewModel::refreshPeople,
                             onUserClick = { login ->
-                                viewModel.dismissPeopleSheet()
+                                if (!isDirectPeople) {
+                                    viewModel.dismissPeopleSheet()
+                                }
                                 onUserClick(login)
                             },
-                            onDismiss = viewModel::dismissPeopleSheet,
+                            onDismiss = {
+                                if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+                            },
                         )
                     }
                 }
@@ -1299,7 +1351,9 @@ fun RepoOverviewScreen(
                                     onLoadMore = viewModel::loadMoreForks,
                                     onRepoClick = onOpenRepo,
                                     onUserClick = onUserClick,
-                                    onDismiss = viewModel::dismissForksSheet,
+                                    onDismiss = {
+                                        if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+                                    },
                                 )
                             }
                         }
@@ -1314,7 +1368,9 @@ fun RepoOverviewScreen(
                         RepoSettingsScreen(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissSettingsPage,
+                            onDismiss = {
+                                if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+                            },
                             onOpenExternalUrl = openExternalUrl,
                             onShowMessage = { message ->
                                 coroutineScope.launch {
@@ -1339,7 +1395,10 @@ fun RepoOverviewScreen(
                         RepoDiscussionsSheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissDiscussionsPage,
+                            onUserClick = onUserClick,
+                            onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            initialDiscussionNumber = directDiscussionNumber,
+                            exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
                     }
                 }
@@ -1352,7 +1411,9 @@ fun RepoOverviewScreen(
                         RepoSecuritySheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
-                            onDismiss = viewModel::dismissSecurityPage,
+                            onDismiss = {
+                                if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
+                            },
                         )
                     }
                 }
@@ -1410,11 +1471,32 @@ fun RepoOverviewScreen(
                     }
                 },
                 onUnstar = {
+                    val offerUndo = !uiState.starSheet.requiresUnstarConfirmation
                     haptics.toggleOff()
                     viewModel.unstarRepo { result ->
                         coroutineScope.launch {
                             result.onSuccess {
-                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                if (offerUndo) {
+                                    val action = snackbarHostState.showSnackbar(
+                                        message = "Removed star from ${repo.fullName}",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                    if (action == SnackbarResult.ActionPerformed) {
+                                        haptics.toggleOn()
+                                        viewModel.undoUnstarRepo { undoResult ->
+                                            undoResult.onFailure { error ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        error.toLocalizedErrorMessage(context),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                }
                             }.onFailure { error ->
                                 snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
@@ -1633,7 +1715,7 @@ fun RepoOverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RepoHeroCard(
+internal fun RepoHeroCard(
     repo: RepoSummary,
     activeBranch: String,
     licenseName: String?,
@@ -1646,6 +1728,7 @@ private fun RepoHeroCard(
     effectiveForksCount: Int,
     onUserClick: () -> Unit,
     onOpenHomepage: (String) -> Unit,
+    onTopicClick: (String) -> Unit = {},
     onOpenBranchSwitcher: () -> Unit,
     onToggleStar: () -> Unit,
     onWatchClick: () -> Unit,
@@ -1785,10 +1868,18 @@ private fun RepoHeroCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     topics.forEach { topic ->
+                        val trimmedTopic = topic.trim()
                         Box(
                             modifier = Modifier
                                 .clip(LitHubControlShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                .then(
+                                    if (trimmedTopic.isNotEmpty()) {
+                                        Modifier.clickable { onTopicClick(trimmedTopic) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(

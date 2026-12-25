@@ -19,14 +19,17 @@ import com.lithub.android.MainActivity
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.TokenRefreshResult
 import com.lithub.android.core.model.TokenRefresher
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -38,68 +41,14 @@ class LitHubSyncWorker @AssistedInject constructor(
     private val tokenRefresher: TokenRefresher,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
-        if (preferences.getAccessToken().isNullOrBlank()) {
-            return Result.success()
-        }
-
-        if (tokenRefresher.refreshIfExpiringSoon() == TokenRefreshResult.PermanentFailure) {
-            Timber.w("LitHubSyncWorker stopping: session permanently expired")
-            return Result.success()
-        }
-
-        // Best-effort replay of queued offline actions whenever background sync runs
-        runCatching {
-            repository.replayPendingActions()
-                .onSuccess { replayedCount ->
-                    if (replayedCount > 0) {
-                        Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
-                    }
-                }
-                .onFailure { error ->
-                    Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
-                }
-        }.onFailure { error ->
-            Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
-        }
-
-        if (!preferences.getBackgroundSyncEnabled()) {
-            return Result.success()
-        }
-
-        val syncResult = repository.syncNotificationsForBackground()
-        if (syncResult.isFailure) {
-            Timber.w(syncResult.exceptionOrNull(), "LitHubSyncWorker failed (attempt=%d)", runAttemptCount)
-            return if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
-        }
-
-        val nowMs = System.currentTimeMillis()
-        val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
-        val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
-        val cutoffMs = if (lastNotifiedMs > 0L) {
-            lastNotifiedMs
-        } else {
-            nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())
-        }
-
-        val unreadItems = syncResult.getOrDefault(emptyList())
-        val newHighPriorityItems = unreadItems.filter { item ->
-            val itemTimestampMs = item.updatedAtEpochMs
-                ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
-            item.isUnread &&
-                !item.isDone &&
-                isHighPriorityReason(item.reason) &&
-                itemTimestampMs > cutoffMs
-        }
-
-        if (newHighPriorityItems.isNotEmpty()) {
-            postGroupedInboxNotifications(newHighPriorityItems)
-        }
-
-        preferences.setLastNotifiedTimestampMs(nowMs)
-        LitHubWidgetUpdater.updateAll(applicationContext)
-        return Result.success()
-    }
+    override suspend fun doWork(): Result = executeSync(
+        repository = repository,
+        preferences = preferences,
+        tokenRefresher = tokenRefresher,
+        runAttemptCount = runAttemptCount,
+        onPostNotifications = ::postGroupedInboxNotifications,
+        onUpdateWidgets = { LitHubWidgetUpdater.updateAll(applicationContext) },
+    )
 
     private fun postGroupedInboxNotifications(items: List<NotificationItem>) {
         val notificationManager =
@@ -212,14 +161,101 @@ class LitHubSyncWorker @AssistedInject constructor(
         private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
         private const val MAX_RETRY_ATTEMPTS = 3
 
-        private val HIGH_PRIORITY_REASONS = setOf(
-            NotificationReason.MENTION,
-            NotificationReason.TEAM_MENTION,
-            NotificationReason.REVIEW_REQUESTED,
-            NotificationReason.ASSIGN,
-            NotificationReason.SECURITY_ALERT,
-            NotificationReason.APPROVAL_REQUESTED,
-        )
+        private val HIGH_PRIORITY_REASONS = WorkingHoursConfig.DEFAULT_ALERT_REASONS
+
+        internal suspend fun executeSync(
+            repository: LitHubRepository,
+            preferences: UserPreferencesStore,
+            tokenRefresher: TokenRefresher,
+            runAttemptCount: Int = 0,
+            nowMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            onPostNotifications: (List<NotificationItem>) -> Unit,
+            onUpdateWidgets: suspend () -> Unit,
+        ): Result {
+            if (preferences.getAccessToken().isNullOrBlank()) {
+                return Result.success()
+            }
+
+            if (tokenRefresher.refreshIfExpiringSoon() == TokenRefreshResult.PermanentFailure) {
+                Timber.w("LitHubSyncWorker stopping: session permanently expired")
+                return Result.success()
+            }
+
+            // Best-effort replay of queued offline actions whenever background sync runs
+            runCatching {
+                repository.replayPendingActions()
+                    .onSuccess { replayedCount ->
+                        if (replayedCount > 0) {
+                            Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
+                        }
+                    }
+                    .onFailure { error ->
+                        Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
+                    }
+            }.onFailure { error ->
+                Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
+            }
+
+            if (!preferences.getBackgroundSyncEnabled()) {
+                return Result.success()
+            }
+
+            val syncResult = repository.syncNotificationsForBackground()
+            if (syncResult.isFailure) {
+                Timber.w(syncResult.exceptionOrNull(), "LitHubSyncWorker failed (attempt=%d)", runAttemptCount)
+                return if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
+            }
+
+            val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
+            val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
+            val cutoffMs = if (lastNotifiedMs > 0L) {
+                lastNotifiedMs
+            } else {
+                (nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())).coerceAtLeast(0L)
+            }
+
+            val workingHours = preferences.getWorkingHoursConfig()
+            val enabledReasons = preferences.getAlertReasons()
+            val isWithinWorkingHours = workingHours.isWithinWorkingHours(nowMs, zoneId)
+
+            val unreadItems = syncResult.getOrDefault(emptyList())
+            val matchingItems = unreadItems.filter { item ->
+                val itemTimestampMs = item.updatedAtEpochMs
+                    ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
+                item.isUnread &&
+                    !item.isDone &&
+                    item.reason in enabledReasons &&
+                    itemTimestampMs > cutoffMs
+            }
+
+            if (isWithinWorkingHours) {
+                if (matchingItems.isNotEmpty()) {
+                    onPostNotifications(matchingItems)
+                }
+                preferences.setLastNotifiedTimestampMs(nowMs)
+            } else {
+                if (workingHours.securityAlertsBypassWorkingHours) {
+                    val securityItems = matchingItems.filter { it.reason == NotificationReason.SECURITY_ALERT }
+                    if (securityItems.isNotEmpty()) {
+                        onPostNotifications(securityItems)
+                    }
+                }
+                if (workingHours.deferredDigestEnabled) {
+                    // Hold lastNotifiedTimestampMs unchanged during off-hours so the next active
+                    // window posts one grouped catch-up digest. Anchor to cutoffMs only on a fresh
+                    // store (lastNotifiedMs == 0L) so off-hours items are not lost when hours resume.
+                    if (lastNotifiedMs == 0L && cutoffMs > 0L) {
+                        preferences.setLastNotifiedTimestampMs(cutoffMs)
+                    }
+                } else {
+                    preferences.setLastNotifiedTimestampMs(nowMs)
+                }
+            }
+
+            onUpdateWidgets()
+            return Result.success()
+        }
 
         internal fun isHighPriorityReason(reason: NotificationReason): Boolean =
             reason in HIGH_PRIORITY_REASONS

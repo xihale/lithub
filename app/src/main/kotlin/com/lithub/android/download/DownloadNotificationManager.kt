@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.lithub.android.MainActivity
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.model.DownloadErrorReason
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -243,9 +245,9 @@ class DownloadNotificationManager @Inject constructor(
             }
 
             DownloadStatus.FAILED -> {
-                val reason = task.errorMessage?.takeIf { it.isNotBlank() }
-                if (reason != null) {
-                    context.getString(R.string.download_status_failed_reason, reason)
+                val reason = task.errorReason
+                if (reason != null && reason != DownloadErrorReason.UNKNOWN) {
+                    context.getString(R.string.download_status_failed_reason, reason.resolve(context))
                 } else {
                     context.getString(R.string.download_status_failed)
                 }

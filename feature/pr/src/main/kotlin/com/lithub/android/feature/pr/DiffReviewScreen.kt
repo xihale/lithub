@@ -1,5 +1,7 @@
 package com.lithub.android.feature.pr
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
@@ -34,7 +36,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -96,6 +97,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
@@ -109,6 +111,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -121,6 +124,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -232,7 +236,7 @@ fun DiffReviewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
                 .imePadding()
                 .nestedScroll(scrollChromeState.nestedScrollConnection),
         ) {
@@ -668,7 +672,7 @@ fun DiffReviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DiffStickyHeader(
+internal fun DiffStickyHeader(
     file: DiffFile?,
     fileIndex: Int,
     totalFiles: Int,
@@ -812,43 +816,43 @@ private fun DiffStickyHeader(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(modifier = Modifier.width(LitHubTouchTargetClusterSpacing))
                 }
 
                 // Quiet borderless Viewed toggle matching Issue top bar chrome
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
-                        .clip(LitHubControlShape)
-                        .clickable(
-                            role = Role.Checkbox,
-                            onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
-                            onClick = onToggleViewed,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                LitHubTouchTarget(
+                    onClick = onToggleViewed,
+                    role = Role.Checkbox,
+                    onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
                 ) {
-                    Icon(
-                        imageVector = if (isViewed) {
-                            LitHubIcons.CheckCircle
-                        } else {
-                            LitHubIcons.RadioButtonUnchecked
-                        },
-                        contentDescription = null,
-                        tint = viewedIconTint,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.pr_viewed),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = viewedTextColor,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isViewed) {
+                                LitHubIcons.CheckCircle
+                            } else {
+                                LitHubIcons.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = viewedIconTint,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.pr_viewed),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = viewedTextColor,
+                        )
+                    }
                 }
             }
 
             // Quiet hairline-separated tab strip matching Write / Preview editor chrome
+            val reducedMotion = LocalReducedMotion.current
             AnimatedVisibility(
                 visible = !compactMode,
                 enter = LitHubMotion.expandEnter(),
@@ -858,12 +862,12 @@ private fun DiffStickyHeader(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             DiffViewMode.entries.forEach { mode ->
@@ -877,22 +881,24 @@ private fun DiffStickyHeader(
                                     animationSpec = colorSpec,
                                     label = "diffModeText_${mode.name}",
                                 )
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = segmentTextColor,
-                                    modifier = Modifier
-                                        .clip(LitHubControlShape)
-                                        .clickable(role = Role.Tab) { onSelectDiffMode(mode) }
-                                        .padding(vertical = 4.dp),
-                                )
+                                LitHubTouchTarget(
+                                    onClick = { onSelectDiffMode(mode) },
+                                    role = Role.Tab,
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
+                                        color = segmentTextColor,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val rangeContentColor by animateColorAsState(
@@ -904,50 +910,54 @@ private fun DiffStickyHeader(
                                 animationSpec = colorSpec,
                                 label = "rangePillContent",
                             )
-                            Row(
-                                modifier = Modifier
-                                    .clip(LitHubControlShape)
-                                    .clickable(onClick = onToggleRangeSelect)
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            LitHubTouchTarget(
+                                onClick = onToggleRangeSelect,
+                                role = Role.Button,
                             ) {
-                                Icon(
-                                    imageVector = LitHubIcons.AddComment,
-                                    contentDescription = stringResource(R.string.pr_select_line_range_cd),
-                                    tint = rangeContentColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.pr_range_label),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = rangeContentColor,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.AddComment,
+                                        contentDescription = stringResource(R.string.pr_select_line_range_cd),
+                                        tint = rangeContentColor,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.pr_range_label),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
+                                        color = rangeContentColor,
+                                    )
+                                }
                             }
 
-                            Row(
-                                modifier = Modifier
-                                    .clip(LitHubControlShape)
-                                    .clickable(onClick = onToggleWrap)
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            LitHubTouchTarget(
+                                onClick = onToggleWrap,
+                                role = Role.Button,
                             ) {
-                                Icon(
-                                    imageVector = LitHubIcons.WrapText,
-                                    contentDescription = stringResource(R.string.pr_toggle_line_wrap_cd),
-                                    tint = wrapContentColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.pr_wrap_label),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = wrapContentColor,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.WrapText,
+                                        contentDescription = stringResource(R.string.pr_toggle_line_wrap_cd),
+                                        tint = wrapContentColor,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.pr_wrap_label),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
+                                        color = wrapContentColor,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1825,7 +1835,7 @@ private fun ReviewThreadCard(
         ) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clickable(
                         enabled = !isReplyOpen,
                         role = Role.Button,
@@ -1846,7 +1856,7 @@ private fun ReviewThreadCard(
             if (!thread.isPending) {
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable(
                             enabled = !isResolving,
                             role = Role.Button,
@@ -2179,7 +2189,7 @@ private fun InlineCommentComposerCard(
 }
 
 @Composable
-private fun DiffReviewFloatingDock(
+internal fun DiffReviewFloatingDock(
     canGoPrev: Boolean,
     canGoNext: Boolean,
     hasPendingReview: Boolean,
@@ -2227,27 +2237,30 @@ private fun DiffReviewFloatingDock(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .clip(LitHubControlShape)
-                            .clickable(role = Role.Button, onClick = onFilesClick)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    LitHubTouchTarget(
+                        onClick = onFilesClick,
+                        role = Role.Button,
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.pr_files_label),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.pr_files_label),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     LitHubIconButton(
                         onClick = onNextClick,
@@ -2266,30 +2279,34 @@ private fun DiffReviewFloatingDock(
                     }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(LitHubControlShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button, onClick = onReviewClick)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                LitHubTouchTarget(
+                    onClick = onReviewClick,
+                    role = Role.Button,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.pr_review_label),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
-                    if (hasPendingReview) {
-                        PendingReviewCountBadge(count = pendingCommentCount)
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(LitHubControlShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.pr_review_label),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                        if (hasPendingReview) {
+                            PendingReviewCountBadge(count = pendingCommentCount)
+                        }
                     }
                 }
             }

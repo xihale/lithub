@@ -107,6 +107,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -122,8 +123,8 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -154,6 +155,7 @@ fun SearchScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -167,6 +169,7 @@ fun SearchScreen(
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenCommit = onOpenCommit,
+        onOpenCodeFile = onOpenCodeFile,
         initialQuery = initialQuery,
         autoFocusSearch = autoFocusSearch,
         isStandaloneSearch = isStandaloneSearch,
@@ -184,6 +187,7 @@ fun SearchCodeScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     autoFocusSearch: Boolean = false,
     isStandaloneSearch: Boolean = false,
@@ -368,17 +372,7 @@ fun SearchCodeScreen(
                             enter = fadeIn(motionScheme.fastEffectsSpec()),
                             exit = fadeOut(motionScheme.fastEffectsSpec()),
                         ) {
-                            Text(
-                                text = stringResource(R.string.search_action_cancel),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(0.dp))
-                                    .clickable(onClick = exitSearchMode)
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                            )
+                            SearchCancelAction(onClick = exitSearchMode)
                         }
                     }
 
@@ -519,7 +513,7 @@ fun SearchCodeScreen(
             val isPullRefreshing = if (uiState.query.isBlank()) {
                 uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
             } else {
-                uiState.isLoading && uiState.hasSearched
+                uiState.isLoading && !uiState.activeScopeIsEmpty()
             }
 
             if ((isSearchFocused || isStandaloneSearch) && uiState.query.isBlank()) {
@@ -632,6 +626,15 @@ fun SearchCodeScreen(
                                 dismissKeyboard()
                                 viewModel.recordCurrentSearchHistory()
                                 onOpenPr(repoFullName, number)
+                            },
+                            onOpenCodeFile = { owner, repo, path, lineNumber ->
+                                dismissKeyboard()
+                                viewModel.recordCurrentSearchHistory()
+                                if (onOpenCodeFile != null) {
+                                    onOpenCodeFile(owner, repo, path, lineNumber)
+                                } else {
+                                    onOpenRepo(owner, repo)
+                                }
                             },
                             onOpenCommit = { commit ->
                                 dismissKeyboard()
@@ -868,38 +871,42 @@ private fun SearchSuggestionsStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(suggestions, key = { it.id }, contentType = { "search_suggestion" }) { suggestion ->
-            Surface(
+            LitHubTouchTarget(
                 onClick = { onSelectSuggestion(suggestion) },
-                shape = RoundedCornerShape(0.dp),
-                color = if (suggestion.isQualifierKey) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                } else {
-                    extended.cardSurface
-                },
-                border = null,
-                modifier = Modifier.height(34.dp),
+                role = Role.Button,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    shape = RoundedCornerShape(0.dp),
+                    color = if (suggestion.isQualifierKey) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        extended.cardSurface
+                    },
+                    border = null,
+                    modifier = Modifier.height(34.dp),
                 ) {
-                    if (suggestion.language != null) {
-                        LitHubLanguageDot(language = suggestion.language, size = 8.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (suggestion.language != null) {
+                            LitHubLanguageDot(language = suggestion.language, size = 8.dp)
+                        }
+                        Text(
+                            text = suggestion.label,
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (suggestion.isQualifierKey) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            ),
+                            maxLines = 1,
+                        )
                     }
-                    Text(
-                        text = suggestion.label,
-                        style = LitHubMonoMetaTextStyle.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (suggestion.isQualifierKey) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        ),
-                        maxLines = 1,
-                    )
                 }
             }
         }
@@ -1323,7 +1330,28 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
-private fun SearchFocusPane(
+internal fun SearchCancelAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.search_action_cancel),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+internal fun SearchFocusPane(
     searchHistory: ImmutableList<SearchHistoryEntry>,
     activeScope: SearchScope,
     onSelectHistory: (SearchHistoryEntry) -> Unit,
@@ -1357,15 +1385,17 @@ private fun SearchFocusPane(
                 LitHubSectionHeader(
                     title = stringResource(R.string.search_recent_searches),
                     trailing = {
-                        Text(
-                            text = stringResource(R.string.search_clear_all),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(0.dp))
-                                .clickable(onClick = onClearHistory)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+                        LitHubTouchTarget(
+                            onClick = onClearHistory,
+                            role = Role.Button,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_clear_all),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     },
                 )
             }
@@ -1446,25 +1476,29 @@ private fun SearchFocusPane(
                     key = { it.first },
                     contentType = { "short_operator" },
                 ) { (label, insert) ->
-                    Surface(
+                    LitHubTouchTarget(
                         onClick = { onSelectQualifier(insert) },
-                        shape = RoundedCornerShape(0.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.height(34.dp),
+                        role = Role.Button,
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(0.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.height(34.dp),
                         ) {
-                            Text(
-                                text = label,
-                                style = LitHubMonoMetaTextStyle.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                ),
-                                maxLines = 1,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = LitHubMonoMetaTextStyle.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -2102,13 +2136,10 @@ internal fun ExploreTopicPickerSheet(
                             }
                         } else if (error != null && topics.isNotEmpty()) {
                             item(key = "sheet-topics-error", contentType = "error") {
-                                LitHubSyncErrorBanner(
-                                    title = "Couldn't load more topics",
+                                LitHubInlineStatusPill(
                                     message = error.asString(),
                                     retryLabel = stringResource(R.string.search_action_retry),
                                     onRetry = onRetry,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
                             }
                         }
@@ -2318,14 +2349,11 @@ private fun ExploreDiscoveryFeed(
 
         if (trendingSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
             item(key = "trending-error-banner", contentType = "banner") {
-                LitHubSyncErrorBanner(
-                    title = "Couldn't refresh trending",
+                LitHubInlineStatusPill(
                     message = trendingErrorText.orEmpty(),
                     retryLabel = stringResource(R.string.search_action_retry),
                     onRetry = onRetryTrending,
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .animateItem(),
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -2412,8 +2440,17 @@ private fun ExploreDiscoveryFeed(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun SearchUiState.activeScopeIsEmpty(): Boolean = when (activeScope) {
+    SearchScope.REPOSITORIES -> repos.isEmpty()
+    SearchScope.USERS -> users.isEmpty()
+    SearchScope.ISSUES -> issues.isEmpty()
+    SearchScope.PULL_REQUESTS -> pullRequests.isEmpty()
+    SearchScope.CODE -> codeMatches.isEmpty()
+    SearchScope.COMMITS -> commits.isEmpty()
+}
+
 @Composable
-private fun ActiveSearchResultsPane(
+internal fun ActiveSearchResultsPane(
     uiState: SearchUiState,
     parsedQuery: ParsedSearchQuery,
     onRetry: () -> Unit,
@@ -2424,36 +2461,58 @@ private fun ActiveSearchResultsPane(
     onUserClick: (String) -> Unit,
     onIssueClick: (IssueSearchItem) -> Unit,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenCodeFile: (owner: String, repo: String, path: String, lineNumber: Int?) -> Unit = { owner, repo, _, _ ->
+        onOpenRepo(owner, repo)
+    },
     onOpenCommit: (CommitSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    val searchErrorText = uiState.error?.asString()
+    val sectionState = resolveLoadableSectionState(
+        isLoading = uiState.isLoading,
+        isEmpty = uiState.activeScopeIsEmpty(),
+        errorMessage = searchErrorText,
+    )
 
-    when {
-        uiState.isLoading -> {
+    when (sectionState) {
+        LitHubLoadableSectionState.LOADING -> {
             Box(modifier = modifier) {
                 LitHubListSkeleton(itemCount = 6)
             }
         }
-        uiState.error != null -> {
+        LitHubLoadableSectionState.ERROR_EMPTY -> {
             Box(modifier = modifier.padding(horizontal = 16.dp)) {
                 LitHubErrorState(
-                    error = uiState.error,
+                    error = uiState.error ?: GitHubError.Unknown,
                     title = stringResource(R.string.search_failed_title),
                     onRetry = onRetry,
                 )
             }
         }
-        else -> {
-            LitHubAnimatedContent(
-                targetState = uiState.activeScope,
-                modifier = modifier,
-                transitionSpec = { reducedMotion ->
-                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    LitHubMotion.tabSwitchTransform(direction = dir, reducedMotion = reducedMotion)
-                },
-                label = "searchScopeResults",
-            ) { scope ->
+        LitHubLoadableSectionState.EMPTY,
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        -> {
+            Column(modifier = modifier) {
+                if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                    LitHubInlineStatusPill(
+                        message = searchErrorText.orEmpty(),
+                        retryLabel = stringResource(R.string.search_action_retry),
+                        onRetry = onRetry,
+                    )
+                }
+                LitHubAnimatedContent(
+                    targetState = uiState.activeScope,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    transitionSpec = { reducedMotion ->
+                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        LitHubMotion.tabSwitchTransform(direction = dir, reducedMotion = reducedMotion)
+                    },
+                    label = "searchScopeResults",
+                ) { scope ->
                 val pagination = uiState.paginationByScope[scope] ?: ScopePaginationState()
                 when (scope) {
                     SearchScope.REPOSITORIES -> {
@@ -2690,7 +2749,17 @@ private fun ActiveSearchResultsPane(
                                             onClick = {
                                                 val parts = match.repoFullName.split("/")
                                                 if (parts.size == 2) {
-                                                    onOpenRepo(parts[0], parts[1])
+                                                    val cleanPath = match.filePath.trim().trim('/')
+                                                    if (cleanPath.isNotEmpty()) {
+                                                        onOpenCodeFile(
+                                                            parts[0],
+                                                            parts[1],
+                                                            cleanPath,
+                                                            match.lineNumber.takeIf { it > 0 },
+                                                        )
+                                                    } else {
+                                                        onOpenRepo(parts[0], parts[1])
+                                                    }
                                                 }
                                             },
                                         )
@@ -2755,6 +2824,7 @@ private fun ActiveSearchResultsPane(
                 }
             }
         }
+    }
     }
 }
 
@@ -3241,7 +3311,7 @@ private fun AutoPaginateEffect(
     }
 }
 
-private fun LazyListScope.paginationFooterItem(
+internal fun LazyListScope.paginationFooterItem(
     pagination: ScopePaginationState,
     onLoadMore: () -> Unit,
 ) {
@@ -3277,21 +3347,25 @@ private fun LazyListScope.paginationFooterItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Surface(
+                        LitHubTouchTarget(
                             onClick = onLoadMore,
-                            shape = RoundedCornerShape(0.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.height(28.dp),
+                            role = Role.Button,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center,
+                            Surface(
+                                shape = RoundedCornerShape(0.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.height(28.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.search_action_retry),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.search_action_retry),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }

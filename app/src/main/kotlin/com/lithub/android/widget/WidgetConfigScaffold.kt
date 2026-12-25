@@ -68,6 +68,8 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -615,29 +617,34 @@ internal fun <T> WidgetConfigSegmentedControl(
                 animationSpec = segmentColorSpec,
                 label = "widgetSegmentText_$label",
             )
-            Surface(
+            LitHubTouchTarget(
                 onClick = { onSelect(value) },
                 enabled = isOptionEnabled,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .height(36.dp),
-                shape = LitHubControlShape,
-                color = bgColor,
-                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                shadowElevation = 0.dp,
+                role = Role.Tab,
+                modifier = Modifier.weight(1f),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Surface(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(36.dp),
+                    shape = LitHubControlShape,
+                    color = bgColor,
+                    border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
+                    shadowElevation = 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

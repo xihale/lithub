@@ -1,6 +1,7 @@
 package com.lithub.android.profile.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
@@ -39,6 +40,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -71,6 +74,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +86,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -221,7 +226,7 @@ fun SettingsSubScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     if (registerBackHandler) {
-        BackHandler(onBack = onBack)
+        LitHubBackHandler(onBack = onBack)
     }
 
     Scaffold(
@@ -279,7 +284,12 @@ fun SettingsToggleRow(
         modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -312,7 +322,7 @@ fun SettingsToggleRow(
         Switch(
             checked = checked,
             enabled = enabled,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
     }
 }
@@ -372,6 +382,28 @@ fun SettingsActionRow(
             Spacer(modifier = Modifier.width(8.dp))
             trailing()
         }
+    }
+}
+
+@Composable
+internal fun SystemPermissionStatusTrailing(statusText: String, isEnabled: Boolean) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = statusText,
+            style = LitHubMetaTextStyle,
+            color = if (isEnabled) MaterialTheme.colorScheme.primary else extended.textTertiary,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = LitHubIcons.OpenInNew,
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -446,7 +478,7 @@ fun SettingsChoiceRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 60.dp)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -526,28 +558,33 @@ fun <T> SettingsSegmentedRow(
                 animationSpec = segmentColorSpec,
                 label = "settingsSegmentText_$label",
             )
-            Surface(
+            LitHubTouchTarget(
                 onClick = { onSelect(value) },
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .height(34.dp),
-                shape = RoundedCornerShape(0.dp),
-                color = bgColor,
-                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                shadowElevation = 0.dp,
+                role = Role.Tab,
+                modifier = Modifier.weight(1f),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Surface(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(34.dp),
+                    shape = RoundedCornerShape(0.dp),
+                    color = bgColor,
+                    border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
+                    shadowElevation = 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
