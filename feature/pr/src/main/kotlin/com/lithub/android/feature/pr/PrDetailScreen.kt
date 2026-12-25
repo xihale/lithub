@@ -168,6 +168,7 @@ fun PrDetailScreen(
     onBack: () -> Unit = {},
     onRepoClick: (owner: String, repo: String) -> Unit = { _, _ -> },
     onOpenDiff: (repoFullName: String, prNumber: Int) -> Unit = { _, _ -> },
+    onCommitClick: (owner: String, repo: String, sha: String) -> Unit = { _, _, _ -> },
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     targetCommentId: Long? = null,
@@ -870,6 +871,13 @@ fun PrDetailScreen(
             commits = uiState.commits,
             isLoading = uiState.isLoadingCommits,
             errorMessage = uiState.commitsError,
+            onCommitClick = { sha ->
+                val parts = effectiveRepo.split("/")
+                val trimmedSha = sha.trim()
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank() && trimmedSha.isNotEmpty()) {
+                    onCommitClick(parts[0], parts[1], trimmedSha)
+                }
+            },
             onUserClick = onUserClick,
             onRetry = viewModel::openCommitsSheet,
             onDismiss = viewModel::dismissCommitsSheet,
@@ -1955,10 +1963,11 @@ private fun DeleteHeadBranchConfirmDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrCommitsBottomSheet(
+internal fun PrCommitsBottomSheet(
     commits: List<CommitSummary>,
     isLoading: Boolean,
     errorMessage: GitHubError?,
+    onCommitClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -2039,6 +2048,9 @@ private fun PrCommitsBottomSheet(
                                 contentType = { _, _ -> "commit-row" },
                             ) { index, commit ->
                                 val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
+                                val clickableAuthorLogin = commit.authorLogin.trim()
+                                    .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+                                val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
                                 val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
                                 val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
 
@@ -2046,6 +2058,16 @@ private fun PrCommitsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(
+                                                if (commitSha != null) {
+                                                    Modifier.clickable {
+                                                        onDismiss()
+                                                        onCommitClick(commitSha)
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2054,13 +2076,11 @@ private fun PrCommitsBottomSheet(
                                             avatarUrl = avatarUrl,
                                             fallbackName = authorLogin,
                                             size = 28.dp,
-                                            onClick = if (commit.authorLogin.isNotBlank()) {
+                                            onClick = clickableAuthorLogin?.let { login ->
                                                 {
                                                     onDismiss()
-                                                    onUserClick(commit.authorLogin)
+                                                    onUserClick(login)
                                                 }
-                                            } else {
-                                                null
                                             },
                                         )
                                         Column(
