@@ -203,18 +203,33 @@ Run these exact commands before opening or updating a pull request. They match t
 
 ## 7. CI Workflow
 
-`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
+`.github/workflows/ci.yml` runs four parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
 
 - **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
+- **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
 - **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
 - **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
 
 Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
 
+- **R8 release diagnostics**: `app/build/outputs/mapping/release/missing_rules.txt`, `app/build/outputs/mapping/release/configuration.txt`, `app/build/outputs/mapping/release/usage.txt`, and `app/build/outputs/mapping/release/seeds.txt` (`r8-release-diagnostics`).
 - **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 
-`.github/workflows/release.yml` is tag-triggered, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, verifies both via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB with SLSA provenance.
+`.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
+
+- **`verify`**: runs first with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 36 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
+- **`build`**: depends on `verify`, runs in the `release` environment with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, verifies both via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
+- **`publish`**: depends on `build`, verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
+
+Local parity commands matching the pre-release `verify` gate:
+
+```bash
+git merge-base --is-ancestor HEAD origin/main
+./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew spotlessCheck detekt
+```
 
 ## 8. Mandatory Rules for Contributors & Coding Agents
 

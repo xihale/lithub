@@ -961,6 +961,7 @@ internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
 
 internal fun GitHubGistDto.toGistSummary(): GistSummary = GistSummary(
     id = id,
+    ownerLogin = owner?.login.orEmpty(),
     description = description.orEmpty(),
     isPublic = public,
     updatedAt = updatedAt.trim(),

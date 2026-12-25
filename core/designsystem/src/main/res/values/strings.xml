@@ -75,7 +75,6 @@
     <string name="designsystem_markdown_show_less">Show less</string>
     <string name="designsystem_markdown_show_all_lines">Show all %1$d lines</string>
     <string name="designsystem_markdown_show_all_rows">Show all %1$d rows</string>
-    <string name="designsystem_markdown_details">Details</string>
 
     <!-- LitHubMarkdownComposer -->
     <string name="designsystem_composer_nothing_to_preview">Nothing to preview yet.</string>

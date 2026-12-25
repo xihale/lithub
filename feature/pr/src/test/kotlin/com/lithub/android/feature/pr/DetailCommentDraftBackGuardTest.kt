@@ -251,6 +251,9 @@ class DetailCommentDraftBackGuardTest {
             number: Int,
         ): Result<List<CommentReaction>> = Result.success(emptyList())
 
+        override fun observeSavedReplies(): Flow<List<com.lithub.android.core.model.SavedReply>> =
+            kotlinx.coroutines.flow.flowOf(emptyList())
+
         override fun observePendingPullRequestReview(
             repoFullName: String,
             prNumber: Int,

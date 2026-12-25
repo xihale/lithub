@@ -561,6 +561,7 @@ data class GistFileItem(
 @Serializable
 data class GistSummary(
     val id: String,
+    val ownerLogin: String = "",
     val description: String = "",
     val isPublic: Boolean = true,
     val updatedAt: String = "",

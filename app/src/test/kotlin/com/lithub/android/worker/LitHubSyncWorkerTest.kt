@@ -316,14 +316,20 @@ class LitHubSyncWorkerTest {
                 notification(subjectType = "RepositoryVulnerabilityAlert"),
             )
         assertEquals("https://github.com/xihale/lithub/security/dependabot", securityUri)
-        assertNull(GitHubDeepLinkParser.parse(securityUri))
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub"),
+            GitHubDeepLinkParser.parse(securityUri),
+        )
 
         val dependabotUri =
             LitHubSyncWorker.deepLinkUriFor(
                 notification(subjectType = "RepositoryDependabotAlertsThread"),
             )
         assertEquals("https://github.com/xihale/lithub/security/dependabot", dependabotUri)
-        assertNull(GitHubDeepLinkParser.parse(dependabotUri))
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub"),
+            GitHubDeepLinkParser.parse(dependabotUri),
+        )
 
         val invitationUri =
             LitHubSyncWorker.deepLinkUriFor(

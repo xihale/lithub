@@ -70,7 +70,7 @@ private enum class ComparePickerTarget {
     HEAD,
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RepoCompareScreen(
     owner: String,

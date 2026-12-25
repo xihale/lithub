@@ -5,7 +5,6 @@
     <string name="user_share_profile_cd">分享主页</string>
     <string name="user_open_in_browser">在浏览器中打开</string>
     <string name="user_load_profile_error">无法加载主页</string>
-    <string name="user_joined_year">加入于 %1$s 年</string>
     <string name="user_badge_org">组织</string>
     <string name="user_followers_label">关注者</string>
     <string name="user_following_label">正在关注</string>
@@ -20,7 +19,6 @@
     <string name="user_empty_repos_subtitle">该账号尚未发布任何公开仓库。</string>
     <string name="user_empty_starred_title">暂无星标仓库</string>
     <string name="user_empty_starred_subtitle">该用户星标的仓库会显示在这里。</string>
-    <string name="user_loading_more">正在加载更多…</string>
     <string name="user_action_retry">重试</string>
     <string name="user_gist_count_one">%1$d 个 Gist</string>
     <string name="user_gist_count_many">%1$d 个 Gist</string>
@@ -54,8 +52,6 @@
     <string name="user_delete_gist_title">删除 Gist？</string>
     <string name="user_delete_gist_message">确定要永久删除「%1$s」吗？此操作无法撤销。</string>
     <string name="user_action_delete">删除</string>
-    <string name="user_no_comments_yet">暂无评论</string>
-    <string name="user_quote_line_hint">点击代码中的任意行号即可引用片段。</string>
     <string name="user_empty_members_title">暂无公开成员</string>
     <string name="user_empty_members_subtitle">组织的公开成员会显示在这里。</string>
     <string name="user_teams_restricted_title">团队访问受限</string>

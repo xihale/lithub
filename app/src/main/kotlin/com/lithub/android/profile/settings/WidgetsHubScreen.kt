@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -242,7 +241,6 @@ internal fun resolveWidgetRefreshFeedback(
 /**
  * In-app gallery for previewing, refreshing, and pinning all 5 LitHub home screen widgets.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetsHubScreen(
     onBack: () -> Unit,

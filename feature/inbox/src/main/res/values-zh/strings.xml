@@ -23,7 +23,6 @@
     <string name="inbox_subtitle_focus_suffix">%1$s · 专注模式</string>
     <string name="inbox_action_select">多选</string>
     <string name="inbox_action_mark_all_read">全部标为已读</string>
-    <string name="inbox_sync_error_title">无法同步收件箱</string>
     <string name="inbox_action_retry">重试</string>
     <string name="inbox_section_direct">直接相关</string>
     <string name="inbox_direct_all_clear">暂无直接相关的通知</string>

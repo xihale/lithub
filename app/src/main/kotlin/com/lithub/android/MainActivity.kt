@@ -71,7 +71,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -196,9 +195,11 @@ import com.lithub.android.feature.repo.RepoInitialDestination
 import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
+import com.lithub.android.feature.user.GistDetailScreen
 import com.lithub.android.feature.user.UserProfileScreen
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
+import com.lithub.android.navigation.GistDetailRoute
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
@@ -727,7 +728,6 @@ private fun Scene<NavKey>.isTabsHost(): Boolean {
     return sceneKey == TabsHostKey || sceneKey == TabsHostKey.toString()
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubApp(
     authRepository: Lazy<AuthRepository>,
@@ -942,6 +942,15 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
         "https://github.com/${key.repoFullName}/pull/${key.number}/files"
     }
     is IssueDetailRoute -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues/${key.number}"
+    is GistDetailRoute -> {
+        val encodedId = GitHubUrlBuilder.encodeSegment(key.gistId)
+        val owner = key.owner?.trim()?.takeIf { it.isNotEmpty() }
+        if (owner != null) {
+            "https://gist.github.com/${GitHubUrlBuilder.encodeSegment(owner)}/$encodedId"
+        } else {
+            "https://gist.github.com/$encodedId"
+        }
+    }
     is UserProfileRoute -> "https://github.com/${GitHubUrlBuilder.encodeSegment(key.username)}"
     is LitHubRoute.CommitDetail ->
         "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commit/${GitHubUrlBuilder.encodeSegment(key.sha)}"
@@ -1002,7 +1011,6 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     else -> null
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubAppShell(
     repository: Lazy<LitHubRepository>,
@@ -2009,6 +2017,16 @@ private fun LitHubAppShell(
                                         pushDetail(UserProfileRoute(username))
                                     }
                                 },
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<GistDetailRoute> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            GistDetailScreen(
+                                gistId = route.gistId,
+                                owner = route.owner,
+                                onBack = popBack,
                                 onOpenUrl = onOpenUrl,
                             )
                         }

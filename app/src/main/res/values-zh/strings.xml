@@ -46,7 +46,6 @@
     <!-- Shared Widget Config Strings -->
     <string name="widget_config_close">关闭</string>
     <string name="widget_config_selected">已选中</string>
-    <string name="widget_config_apply">应用</string>
     <string name="widget_config_preview">实时预览</string>
     <string name="widget_config_preview_light">浅色</string>
     <string name="widget_config_preview_dark">深色</string>
@@ -107,31 +106,6 @@
     <string name="download_status_failed_reason">下载失败 · %s</string>
     <string name="download_threads_badge">%d线程</string>
 
-    <!-- First-Launch Permission & Background Setup -->
-    <string name="onboarding_title">初始设置</string>
-    <string name="onboarding_subtitle">按需开启，随时可改</string>
-    <string name="onboarding_section_notifications">通知</string>
-    <string name="onboarding_notifications_title">通知</string>
-    <string name="onboarding_notifications_subtitle">提及、PR 提醒与下载进度</string>
-    <string name="onboarding_notifications_denied_hint">未授权通知</string>
-    <string name="onboarding_notifications_manage_in_settings">请在系统设置中调整</string>
-    <string name="onboarding_live_updates_title">实况通知</string>
-    <string name="onboarding_live_updates_subtitle">状态栏实时进度</string>
-    <string name="onboarding_live_updates_unavailable">当前系统不支持实况通知授权</string>
-    <string name="onboarding_section_background">后台</string>
-    <string name="onboarding_bg_sync_title">自动刷新</string>
-    <string name="onboarding_bg_sync_subtitle">定时同步通知与微件</string>
-    <string name="onboarding_bg_sync_interval_label">间隔</string>
-    <string name="onboarding_battery_title">忽略电池优化</string>
-    <string name="onboarding_battery_subtitle">避免被省电策略中断</string>
-    <string name="onboarding_battery_manage_in_settings">请在系统设置中调整</string>
-    <string name="onboarding_section_privacy">安全</string>
-    <string name="onboarding_biometric_title">应用锁</string>
-    <string name="onboarding_biometric_subtitle">指纹或锁屏验证</string>
-    <string name="onboarding_action_finish">完成</string>
-    <string name="onboarding_action_get_started">进入</string>
-    <string name="onboarding_action_skip">跳过</string>
-
     <!-- Settings: Home Screen Widgets Hub -->
     <string name="settings_widgets_title">桌面微件</string>
     <string name="settings_widgets_hub_summary_none">共 5 款微件 · 实时预览与添加</string>
@@ -171,39 +145,16 @@
     <string name="settings_account_github_fallback">GitHub 账号</string>
     <string name="settings_switch_account_cd">切换账号</string>
 
-    <string name="settings_group_core">核心与个性化</string>
-    <string name="settings_group_connectivity">连接与安全</string>
-    <string name="settings_group_maintenance">维护与信息</string>
-
     <string name="settings_cat_zen_title">专注模式</string>
-    <string name="settings_cat_zen_desc">降噪免打扰、极简界面、沉浸阅读与专注筛选</string>
-    <string name="settings_cat_appearance_title">外观与显示</string>
-    <string name="settings_cat_appearance_desc">主题、纯黑 OLED、动态取色、语言、动效与触感反馈</string>
     <string name="settings_cat_widgets_desc">实时预览、刷新并将 LitHub 小组件添加到主屏幕</string>
-    <string name="settings_cat_reading_title">阅读与 Markdown</string>
-    <string name="settings_cat_reading_desc">SVG 深色适配、代码主题、字号、自动换行与外链打开方式</string>
-    <string name="settings_cat_accounts_title">账号与快捷回复</string>
-    <string name="settings_cat_accounts_desc">已登录的 GitHub 账号、本地快捷回复与退出登录</string>
-    <string name="settings_cat_network_title">网络与端点</string>
-    <string name="settings_cat_network_desc">GitHub 主机、DNS over HTTPS (DoH) 与 SNI 优化</string>
-    <string name="settings_cat_sync_title">同步与离线</string>
-    <string name="settings_cat_sync_desc">后台刷新计划、手动同步与待处理离线队列</string>
     <string name="settings_cat_privacy_title">隐私与安全</string>
     <string name="settings_cat_privacy_desc">生物识别应用锁、锁定超时与防截屏保护</string>
-    <string name="settings_cat_storage_title">存储与缓存</string>
-    <string name="settings_cat_storage_desc">磁盘与内存缓存明细及本地数据清理</string>
-    <string name="settings_cat_about_title">关于与诊断</string>
-    <string name="settings_cat_about_desc">应用版本、运行环境与 GitHub 仓库</string>
 
     <!-- Settings Summaries & Options -->
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
     <string name="settings_language_system">跟随系统</string>
-    <string name="settings_contrast_standard">标准</string>
-    <string name="settings_contrast_medium">中等</string>
-    <string name="settings_contrast_high">高对比度</string>
-    <string name="settings_svg_auto">自动</string>
     <string name="settings_svg_auto_recommended">自动（推荐）</string>
     <string name="settings_svg_smart_invert">智能反色</string>
 
@@ -211,9 +162,6 @@
     <string name="settings_zen_summary_none">已开启 · 未启用任何专注特性</string>
     <string name="settings_zen_summary_count">已开启 · %1$d / 4 项专注特性</string>
     <string name="settings_summary_pure_black">纯黑模式</string>
-    <string name="settings_summary_dynamic_color">动态取色</string>
-    <string name="settings_summary_status_bar_hidden">隐藏状态栏</string>
-    <string name="settings_summary_wrap_on">自动换行</string>
     <string name="settings_summary_sync_every">每 %1$s</string>
     <string name="settings_summary_background_off">后台同步已关闭</string>
     <string name="settings_summary_pending_count">%1$d 项待处理</string>
@@ -265,10 +213,8 @@
     <string name="settings_svg_auto_desc">为深色模式智能改写亮色 README 图表与深色描边，同时保留彩色徽章</string>
     <string name="settings_svg_smart_invert_desc">对复杂的纯亮色 SVG 应用保留色相的亮度反转</string>
     <string name="settings_svg_off_desc">按原始样式直接渲染所有 README 和 Markdown 中的 SVG</string>
-    <string name="settings_section_code_syntax">代码与语法高亮</string>
     <string name="settings_code_word_wrap_title">代码默认自动换行</string>
     <string name="settings_code_word_wrap_desc">在代码查看器与 Diff 中默认折行显示超长代码</string>
-    <string name="settings_section_external_links">外部链接</string>
     <string name="settings_custom_tabs_title">在 Custom Tabs 中打开链接</string>
     <string name="settings_custom_tabs_desc">在应用内浏览器标签页中打开网页链接，无需离开 LitHub</string>
 
@@ -323,13 +269,10 @@
     <string name="settings_privacy_screen_title">隐私屏幕</string>
     <string name="settings_privacy_screen_desc">在最近任务中隐藏应用内容并阻止截屏 (FLAG_SECURE)</string>
 
-    <string name="settings_section_cache_breakdown">缓存明细</string>
     <string name="settings_total_disk_cache">总磁盘缓存</string>
     <string name="settings_image_cache">图片缓存</string>
     <string name="settings_http_cache">HTTP 缓存</string>
-    <string name="settings_in_memory_entries">内存缓存条目</string>
     <string name="settings_in_memory_subtitle">%1$d 个缓存仓库 · %2$d 个缓存 PR</string>
-    <string name="settings_section_maintenance">维护</string>
     <string name="settings_clear_cache_dialog_title">清除本地缓存？</string>
     <string name="settings_clear_cache_title">清除本地缓存</string>
     <string name="settings_clear_cache_desc">释放磁盘空间，不会退出登录</string>

@@ -76,15 +76,6 @@
         <ignore regexp=".*feature/user/src/main/res/values/strings\.xml$" />
     </issue>
     <issue id="UnusedResources">
-        <ignore regexp=".*app/src/main/res/drawable/widget_dot_muted\.xml$" />
         <ignore regexp=".*app/src/main/res/values/colors\.xml$" />
-        <ignore regexp=".*app/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*core/designsystem/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/inbox/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/pr/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/repo/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/search/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/today/src/main/res/values/strings\.xml$" />
-        <ignore regexp=".*feature/user/src/main/res/values/strings\.xml$" />
     </issue>
 </lint>

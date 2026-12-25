@@ -174,6 +174,7 @@ class GitHubMappersTest {
 
         val gist = GitHubGistDto(
             id = "g1",
+            owner = GitHubOwnerDto(login = "octocat"),
             description = "Snippet",
             public = false,
             comments = 2,
@@ -182,9 +183,13 @@ class GitHubMappersTest {
                     GitHubGistFileDto(filename = "Main.kt", language = "Kotlin", size = 42, content = "fun main() {}"),
             ),
         ).toGistSummary()
+        assertEquals("octocat", gist.ownerLogin)
         assertFalse(gist.isPublic)
         assertEquals(1, gist.files.size)
         assertEquals("fun main() {}", gist.files.single().content)
+
+        val ownerlessGist = GitHubGistDto(id = "g2").toGistSummary()
+        assertEquals("", ownerlessGist.ownerLogin)
 
         val release = GitHubReleaseDto(
             id = 9,

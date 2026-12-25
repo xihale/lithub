@@ -171,7 +171,7 @@ class MainActivitySecurityTest {
             val activity = controller.get()
             drainMainLooper()
 
-            val externalIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/external"))
+            val externalIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/octocat/hello-world/invitations"))
             controller.newIntent(externalIntent)
             drainMainLooper()
 
@@ -185,7 +185,7 @@ class MainActivitySecurityTest {
             val started = Shadows.shadowOf(activity).nextStartedActivity
             assertNotNull(started)
             assertEquals(Intent.ACTION_VIEW, started.action)
-            assertEquals(Uri.parse("https://example.com/external"), started.data)
+            assertEquals(Uri.parse("https://github.com/octocat/hello-world/invitations"), started.data)
             assertEquals("com.example.browser", started.`package`)
         } finally {
             controller.pause().stop().destroy()

@@ -49,7 +49,12 @@ class LitHubDatabaseIndexPlanTest {
 
             // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback so schema mismatches fail fast.
             val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(LitHubDatabase.MIGRATION_8_9, LitHubDatabase.MIGRATION_9_10)
+                .addMigrations(
+                    LitHubDatabase.MIGRATION_8_9,
+                    LitHubDatabase.MIGRATION_9_10,
+                    LitHubDatabase.MIGRATION_10_11,
+                    LitHubDatabase.MIGRATION_11_12,
+                )
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -139,7 +144,12 @@ class LitHubDatabaseIndexPlanTest {
 
             // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback.
             val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(LitHubDatabase.MIGRATION_8_9, LitHubDatabase.MIGRATION_9_10)
+                .addMigrations(
+                    LitHubDatabase.MIGRATION_8_9,
+                    LitHubDatabase.MIGRATION_9_10,
+                    LitHubDatabase.MIGRATION_10_11,
+                    LitHubDatabase.MIGRATION_11_12,
+                )
                 .allowMainThreadQueries()
                 .build()
             try {

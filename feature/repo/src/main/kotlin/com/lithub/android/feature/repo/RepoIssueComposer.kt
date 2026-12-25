@@ -120,7 +120,7 @@ private sealed interface PendingTemplateSelection {
     data class RawMalformed(val template: IssueTemplate.Malformed) : PendingTemplateSelection
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NewIssueComposerFlow(
     repoFullName: String,
@@ -674,7 +674,6 @@ internal fun ComposerMarkdownToolbar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IssueTemplateChooserContent(
     repoFullName: String,

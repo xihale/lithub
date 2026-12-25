@@ -1614,7 +1614,6 @@ internal fun RepoPullRequestsScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreatePullRequestSheetContent(
     repoFullName: String,
@@ -2344,7 +2343,6 @@ private fun RepoPullRequestRow(
 
 // --- 7. Releases Screen ---
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoReleasesScreen(
     owner: String,
@@ -2978,7 +2976,6 @@ private fun ReleaseAssetRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReleaseDetailSheet(
     release: ReleaseItem,
@@ -3244,7 +3241,6 @@ internal fun ReleaseDetailSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReleaseComposerSheet(
     editingRelease: ReleaseItem?,
@@ -3450,7 +3446,6 @@ private fun ReleaseComposerSheet(
 
 // --- 8. Contributors & Stargazers People Sheet ---
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoPeopleScreen(
     repoFullName: String,

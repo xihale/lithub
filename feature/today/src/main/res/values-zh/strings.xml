@@ -3,7 +3,6 @@
     <string name="today_title">今日</string>
     <string name="today_quick_search_cd">快速搜索</string>
     <string name="today_quick_actions_cd">快捷操作</string>
-    <string name="today_sync_failed">同步失败</string>
     <string name="today_retry">重试</string>
     <string name="today_empty_title">今日已清空</string>
     <string name="today_empty_subtitle">暂无进行中的 Pull Request、仓库或近期动态。</string>
@@ -45,7 +44,6 @@
     <string name="today_no_following_title">暂无关注动态</string>
     <string name="today_no_following_subtitle">你关注的开发者和仓库的最新动态将显示在这里。</string>
     <string name="today_action_refresh">刷新</string>
-    <string name="today_loading_more">正在加载更多…</string>
     <string name="today_all_caught_up">已全部看完</string>
     <string name="today_untrack_cd">取消跟踪</string>
     <string name="today_track_cd">跟踪</string>

@@ -36,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,7 +135,6 @@ private val WORKFLOW_EVENT_FILTER_OPTIONS = listOf(
     "repository_dispatch" to "Repository dispatch",
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoActionsScreen(
     repoFullName: String,
@@ -2510,7 +2508,6 @@ private fun WorkflowRunActionMenuButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DispatchWorkflowSheetContent(
     repoFullName: String,

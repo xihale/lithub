@@ -37,19 +37,31 @@ base64 -i /path/to/release.keystore | tr -d '\n'
 
 Release versions are driven directly by the pushed Git tag and GitHub Actions run number—you do **not** need to edit `versionName` or `versionCode` literals in `app/build.gradle.kts`.
 
-1. Ensure the target commit on `main` has passed CI and is ready to release.
-2. Create and push an annotated `v`-prefixed SemVer 2.0.0 tag:
+1. Ensure the target commit is merged to `main` and has passed CI. The release workflow rejects any tag whose commit is not an ancestor of `origin/main`.
+2. (Recommended) Run the local pre-release parity checks on `main` before tagging:
+
+   ```bash
+   git fetch origin main
+   git merge-base --is-ancestor HEAD origin/main
+   ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
+   ./gradlew :app:lintDebug
+   ./gradlew spotlessCheck detekt
+   ```
+
+3. Create and push an annotated `v`-prefixed SemVer 2.0.0 tag:
 
    ```bash
    git tag -a v0.0.1-beta.1 -m "Release v0.0.1-beta.1"
    git push origin v0.0.1-beta.1
    ```
 
-3. If required reviewers are configured on the `release` environment, approve the workflow deployment in GitHub Actions.
-4. Wait for the `build` and `publish` jobs to complete.
+4. Wait for the `verify` job to pass (it runs automatically without requiring `release` environment approval). If `verify` fails, inspect the uploaded `unit-test-reports` or `lint-reports` workflow artifacts (retained for 14 days).
+5. If required reviewers are configured on the `release` environment, approve the workflow deployment in GitHub Actions once `verify` succeeds.
+6. Wait for the `build` and `publish` jobs to complete.
 
 ### Tag and Prerelease Rules
 
+- Tags must point to a commit that is an ancestor of `origin/main`; tags on unmerged feature branches fail the `verify` job before `build` or `publish` can run.
 - Tags must follow strict `v`-prefixed SemVer 2.0.0 syntax (e.g., `v1.0.0`, `v0.0.1-beta.1`, `v1.0.0+20261225`).
 - The release workflow strips the leading `v` and passes it to Gradle via `LITHUB_VERSION_NAME`, and validates `github.run_number` as a positive 32-bit integer (`1..2147483647`) for `LITHUB_VERSION_CODE`. Local builds that omit `LITHUB_VERSION_NAME`/`-Plithub.versionName` and `LITHUB_VERSION_CODE`/`-Plithub.versionCode` fall back to the defaults in `app/build.gradle.kts`.
 - Tags containing a prerelease hyphen before any `+` build metadata (such as `v0.0.1-beta.1` or `v1.0.0-rc.1`) are automatically marked as **Pre-release** on GitHub Releases.
@@ -57,9 +69,12 @@ Release versions are driven directly by the pushed Git tag and GitHub Actions ru
 ## 3. Pipeline Architecture & Security Guarantees
 
 - **Least-privilege permissions**: The workflow declares `permissions: {}` at the top level.
-  - The `build` job runs with `contents: read` only, decodes `LITHUB_RELEASE_KEYSTORE_BASE64` into `$RUNNER_TEMP/release.keystore` with `0600` permissions, and removes it in an `if: always()` cleanup step.
+  - The `verify` job runs first with `contents: read` only and does **not** attach to the `release` environment or access any signing secrets.
+  - The `build` job runs only after `verify` succeeds (`needs: verify`), executes in the `release` environment with `contents: read` only, decodes `LITHUB_RELEASE_KEYSTORE_BASE64` into `$RUNNER_TEMP/release.keystore` with `0600` permissions, and removes it in an `if: always()` cleanup step.
   - The `publish` job runs only after `build` succeeds and receives only `contents: write`, `id-token: write`, and `attestations: write`.
 - **Fail-closed checks**:
+  - The `verify` job fetches `origin/main` with full Git history (`fetch-depth: 0`) and fails immediately if the tagged commit is not an ancestor of `origin/main`.
+  - Before signing secrets load, `verify` runs all unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode, uploading `unit-test-reports` and `lint-reports` (14-day retention) on failure.
   - Invalid SemVer tags, invalid `github.run_number` values (outside `1..2147483647`), or missing/mismatched Gradle version inputs detected by `./gradlew :app:verifyReleaseVersion` fail the `build` job before compilation.
   - `./gradlew :app:assembleRelease :app:bundleRelease` runs `verifyReleaseSigning` without `-Plithub.allowDebugReleaseSigning=true`, failing closed if any `LITHUB_RELEASE_*` credential is missing or unreadable.
 - **Artifact separation**:

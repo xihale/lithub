@@ -49,6 +49,7 @@ class SearchResultsStateAndRoutingTest {
                     onIssueClick = {},
                     onOpenPr = { _, _ -> },
                     onOpenCommit = {},
+                    onOpenCodeMatch = {},
                 )
             }
         }
@@ -84,6 +85,7 @@ class SearchResultsStateAndRoutingTest {
                     onIssueClick = {},
                     onOpenPr = { _, _ -> },
                     onOpenCommit = {},
+                    onOpenCodeMatch = {},
                 )
             }
         }
@@ -142,6 +144,15 @@ class SearchResultsStateAndRoutingTest {
                         openedCodeFiles += OpenedCodeFile(owner, repo, path, lineNumber)
                     },
                     onOpenCommit = {},
+                    onOpenCodeMatch = { match ->
+                        val parts = match.repoFullName.split("/")
+                        openedCodeFiles += OpenedCodeFile(
+                            parts[0],
+                            parts[1],
+                            match.filePath,
+                            match.lineNumber.takeIf { it > 0 },
+                        )
+                    },
                 )
             }
         }
