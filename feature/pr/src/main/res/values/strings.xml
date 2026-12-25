@@ -6,9 +6,7 @@
     <string name="pr_immersive_reading_cd">Immersive reading</string>
     <string name="pr_viewed">Viewed</string>
     <string name="pr_not_viewed">Not viewed</string>
-    <string name="pr_select_line_range_cd">Select line range</string>
     <string name="pr_range_label">Range</string>
-    <string name="pr_toggle_line_wrap_cd">Toggle line wrap</string>
     <string name="pr_wrap_label">Wrap</string>
     <string name="pr_action_cancel">Cancel</string>
     <string name="pr_show_all_lines">Show all %1$d lines</string>
@@ -18,7 +16,6 @@
     <string name="pr_action_reply">Reply</string>
     <string name="pr_select_range">Select range</string>
     <string name="pr_inline_comment_placeholder">Write an inline review comment…</string>
-    <string name="pr_add_comment">Add comment</string>
     <string name="pr_previous_file_cd">Previous file</string>
     <string name="pr_files_label">Files</string>
     <string name="pr_files_count">Files (%1$d)</string>
@@ -26,9 +23,7 @@
     <string name="pr_review_label">Review</string>
     <string name="pr_changed_files_title">Changed files</string>
     <string name="pr_loading_more_files">Loading more files…</string>
-    <string name="pr_submit_review_title">Submit review</string>
     <string name="pr_viewed_summary">%1$d/%2$d viewed</string>
-    <string name="pr_review_summary_placeholder">Write a summary comment for the author…</string>
     <string name="pr_unable_load_issue">Unable to load issue #%1$d</string>
     <string name="pr_no_description">No description provided.</string>
     <string name="pr_section_activity">Activity</string>
@@ -38,7 +33,6 @@
     <string name="pr_no_comments">No comments</string>
     <string name="pr_untrack_issue_cd">Untrack issue</string>
     <string name="pr_track_issue_cd">Track issue</string>
-    <string name="pr_issue_actions_cd">Issue actions</string>
     <string name="pr_open_in_browser">Open in browser</string>
     <string name="pr_edit_issue">Edit Issue</string>
     <string name="pr_close_completed">Close as completed</string>
@@ -51,9 +45,6 @@
     <string name="pr_collapse_editor_cd">Collapse editor</string>
     <string name="pr_comment_label">Comment</string>
     <string name="pr_action_send">Send</string>
-    <string name="pr_tab_write">Write</string>
-    <string name="pr_tab_preview">Preview</string>
-    <string name="pr_nothing_to_preview">Nothing to preview.</string>
     <string name="pr_markdown_comment_placeholder">Write a comment in Markdown…</string>
     <string name="pr_action_save">Save</string>
     <string name="pr_field_title">Title</string>
@@ -122,9 +113,6 @@
     <string name="pr_action_approve">Approve</string>
     <string name="pr_action_request_changes">Request Changes</string>
     <string name="pr_merge_methods_ellipsis">Merge / Squash / Rebase…</string>
-    <string name="pr_reply_to_author">Reply to @%1$s</string>
-    <string name="pr_review_comment_placeholder">Leave a calm, constructive review comment…</string>
-    <string name="pr_action_post">Post</string>
     <string name="pr_merge_dialog_title">Merge Pull Request #%1$d</string>
     <string name="pr_commits_title">Commits</string>
     <string name="pr_commits_count">Commits (%1$d)</string>
@@ -143,7 +131,6 @@
     <string name="pr_merged_by">Merged by %1$s</string>
     <string name="pr_merged_at">Merged %1$s</string>
     <string name="pr_merged">Merged</string>
-    <string name="pr_edit_pull_request">Edit pull request</string>
     <string name="pr_diff_empty_renamed_title">File renamed without changes</string>
     <string name="pr_diff_empty_renamed_body">This file was renamed without textual diff lines to display.</string>
     <string name="pr_diff_empty_copied_title">File copied without changes</string>
@@ -158,22 +145,4 @@
     <string name="pr_diff_empty_unavailable_body">GitHub omitted the patch for this file because it is binary, too large, or truncated.</string>
     <string name="pr_commit_suggestion">Commit suggestion</string>
     <string name="pr_suggestion_committed">Committed</string>
-    <string name="pr_suggestion_reason_outdated">Outdated</string>
-    <string name="pr_suggestion_reason_pending">Pending</string>
-    <string name="pr_suggestion_reason_left_side">Left side</string>
-    <string name="pr_suggestion_reason_historical">Historical diff</string>
-    <string name="pr_suggestion_reason_closed">Closed</string>
-    <string name="pr_suggestion_reason_merged">Merged</string>
-    <string name="pr_suggestion_reason_locked">Locked</string>
-    <string name="pr_suggestion_reason_read_only">Read-only</string>
-    <string name="pr_commit_suggestion_sheet_title">Commit suggestion</string>
-    <string name="pr_commit_suggestion_branch_target">Commit to %1$s</string>
-    <string name="pr_commit_suggestion_title_label">Commit title</string>
-    <string name="pr_commit_suggestion_title_placeholder">Update file</string>
-    <string name="pr_commit_suggestion_description_label">Extended description (optional)</string>
-    <string name="pr_commit_suggestion_description_placeholder">Add an optional commit description…</string>
-    <string name="pr_commit_suggestion_co_author_hint">Includes %1$s</string>
-    <string name="pr_commit_suggestion_submit">Commit changes</string>
-    <string name="pr_commit_suggestion_submitting">Committing…</string>
-    <string name="pr_commit_suggestion_refresh_diff">Refresh diff</string>
 </resources>
