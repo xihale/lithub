@@ -305,7 +305,6 @@ private data class PrLocalOverrides(
     val descriptionReactions: Map<String, Int> = emptyMap(),
     val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
-    val bodyOverride: String? = null,
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
     val isPostingComment: Boolean = false,
@@ -743,7 +742,6 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     milestoneOverride = null,
                     requestedReviewersOverride = null,
                     commentReactionOverrides = emptyMap(),
-                    bodyOverride = null,
                     editedCommentBodies = emptyMap(),
                     deletedCommentIds = emptySet(),
                     errorMessage = if (loaded == null) GitHubError.Unknown else null,
@@ -1476,7 +1474,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 state.copy(
                                     editedCommentBodies = restoredBodies,
                                     snackbarError = GitHubErrorFormatter.classify(error),
-                                    snackbarMessage = null,
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -2219,13 +2217,15 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             it.copy(
                                 bodyOverride = previousBodyOverride,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                     }
                 }
             } finally {
                 isTogglingPrTaskCheckbox = false
+            }
+        }
     }
 
     fun openEditPrSheet() {
@@ -2320,7 +2320,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         isEditPrSheetOpen = false,
                         showEditPrDiscardDialog = false,
                         isSavingPrEdit = false,
-                        snackbar = DetailSnackbarState(message = "Updated PR #$number"),
+                        snackbar = plainSnackbar("Updated PR #$number"),
                     )
                 }
                 refreshTimelineTail(repoName, number)

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lithub.android.BuildConfig
 import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -1136,7 +1138,7 @@ private fun WorkingHoursDayChip(
     Surface(
         modifier = modifier
             .heightIn(min = 38.dp)
-            .clickable(role = Role.Checkbox, onClick = onClick),
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),

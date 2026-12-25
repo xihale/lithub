@@ -278,6 +278,8 @@ data class RepoReleasesSheetState(
     val errorMessage: GitHubError? = null,
     val highlightedTag: String? = null,
     val pendingReleaseId: Long? = null,
+    val selectLatestPending: Boolean = false,
+    val autoSelectedLatestReleaseId: String? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -332,6 +334,7 @@ data class RepoStarListsSheetState(
     val errorFromSave: Boolean = false,
 ) {
     val hasListChanges: Boolean get() = selectedListIds != initialListIds
+    val requiresUnstarConfirmation: Boolean get() = isLoading || initialListIds.isNotEmpty()
 }
 
 @Immutable
@@ -659,7 +662,14 @@ class RepoViewModel internal constructor(
             initialValue = RepoUiState(),
         )
 
+    private data class PendingUnstarUndo(
+        val key: RepoKey,
+        val mutationVersion: Long,
+    )
+
     private var appliedInitialDestination: Pair<RepoKey, RepoInitialDestination>? = null
+    private var starMutationVersion: Long = 0L
+    private var pendingUnstarUndo: PendingUnstarUndo? = null
 
     fun loadRepo(
         owner: String,
@@ -678,6 +688,8 @@ class RepoViewModel internal constructor(
             forksCache.clear()
             isFetching.value = true
             appliedInitialDestination = null
+            starMutationVersion++
+            pendingUnstarUndo = null
             localOverrides.value = LocalOverrides()
             sheetStates.value = SheetStates()
             repoKey.value = next
@@ -792,12 +804,23 @@ class RepoViewModel internal constructor(
                 openReleasesSheet(
                     highlightTag = destination.tag?.trim()?.ifBlank { null },
                     releaseId = destination.releaseId,
+                    selectLatest = destination.selectLatest,
                 )
             }
             RepoInitialDestination.Issues -> openIssuesSheet()
             RepoInitialDestination.PullRequests -> openPullRequestsSheet()
-            RepoInitialDestination.Commits -> openCommitsSheet()
+            is RepoInitialDestination.Commits -> {
+                val branch = destination.branch?.trim()?.ifBlank { null }
+                if (branch != null) {
+                    localOverrides.update { it.copy(activeBranch = branch) }
+                }
+                openCommitsSheet(branchOverride = branch)
+            }
             is RepoInitialDestination.Discussions -> openDiscussionsPage()
+            RepoInitialDestination.Security -> openSecurityPage()
+            RepoInitialDestination.Settings -> openSettingsPage()
+            RepoInitialDestination.Forks -> openForksSheet()
+            is RepoInitialDestination.People -> openPeopleSheet(initialTab = destination.initialTab)
         }
     }
 
@@ -924,6 +947,8 @@ class RepoViewModel internal constructor(
         val key = repoKey.value ?: return
         val repo = uiState.value.repo ?: return
         if (localOverrides.value.isTogglingStar) return
+        starMutationVersion++
+        pendingUnstarUndo = null
         localOverrides.update { it.copy(isTogglingStar = true) }
         viewModelScope.launch {
             try {
@@ -1079,6 +1104,8 @@ class RepoViewModel internal constructor(
             dismissStarSheet()
             return
         }
+        starMutationVersion++
+        pendingUnstarUndo = null
         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isSaving = true, errorMessage = null)) }
         viewModelScope.launch {
             val selectedIds = currentSheet.selectedListIds.toList()
@@ -1276,6 +1303,8 @@ class RepoViewModel internal constructor(
         } else {
             currentRepo?.starsCount ?: 0
         }
+        val mutationVersion = ++starMutationVersion
+        pendingUnstarUndo = null
         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false)) }
         localOverrides.update {
             it.copy(
@@ -1287,6 +1316,54 @@ class RepoViewModel internal constructor(
         viewModelScope.launch {
             val result = try {
                 repository.setRepoStarred(key.owner, key.name, starred = false)
+            } finally {
+                if (repoKey.value == key) {
+                    localOverrides.update { it.copy(isTogglingStar = false) }
+                }
+            }
+            if (repoKey.value != key) return@launch
+            if (result.isFailure) {
+                localOverrides.update {
+                    it.copy(
+                        isStarredOverride = previousIsStarredOverride,
+                        starsCountOverride = previousStarsCountOverride,
+                    )
+                }
+            } else if (starMutationVersion == mutationVersion) {
+                pendingUnstarUndo = PendingUnstarUndo(key = key, mutationVersion = mutationVersion)
+            }
+            onResult(result)
+        }
+    }
+
+    fun undoUnstarRepo(onResult: (Result<Boolean>) -> Unit = {}) {
+        val pending = pendingUnstarUndo ?: return
+        val key = repoKey.value
+        if (key == null || key != pending.key || starMutationVersion != pending.mutationVersion) {
+            pendingUnstarUndo = null
+            return
+        }
+        if (localOverrides.value.isTogglingStar) return
+        val currentRepo = uiState.value.repo
+        if (currentRepo?.isStarred == true) {
+            pendingUnstarUndo = null
+            return
+        }
+        pendingUnstarUndo = null
+        starMutationVersion++
+        val previousIsStarredOverride = localOverrides.value.isStarredOverride
+        val previousStarsCountOverride = localOverrides.value.starsCountOverride
+        val optimisticStarsCount = (currentRepo?.starsCount ?: 0) + 1
+        localOverrides.update {
+            it.copy(
+                isTogglingStar = true,
+                isStarredOverride = true,
+                starsCountOverride = optimisticStarsCount,
+            )
+        }
+        viewModelScope.launch {
+            val result = try {
+                repository.setRepoStarred(key.owner, key.name, starred = true)
             } finally {
                 if (repoKey.value == key) {
                     localOverrides.update { it.copy(isTogglingStar = false) }
@@ -3368,8 +3445,8 @@ class RepoViewModel internal constructor(
 
     // --- Commits Sheet & Detail ---
 
-    fun openCommitsSheet() {
-        val branch = uiState.value.activeBranch
+    fun openCommitsSheet(branchOverride: String? = null) {
+        val branch = branchOverride?.trim()?.ifBlank { null } ?: uiState.value.activeBranch
         val current = sheetStates.value.commitsSheet
         sheetStates.update {
             it.copy(
@@ -4446,19 +4523,32 @@ class RepoViewModel internal constructor(
 
     // --- Releases Sheet ---
 
-    fun openReleasesSheet(highlightTag: String? = null, releaseId: Long? = null) {
+    fun openReleasesSheet(
+        highlightTag: String? = null,
+        releaseId: Long? = null,
+        selectLatest: Boolean = false,
+    ) {
         val current = sheetStates.value.releasesSheet
         val effectiveTag = highlightTag ?: current.highlightedTag
         val matchedExisting = releaseId?.let { targetId ->
             current.releases.firstOrNull { it.id == targetId.toString() }
         }
+        val latestExisting = if (selectLatest && releaseId == null) {
+            current.releases.firstOrNull { !it.isDraft && !it.isPrerelease }
+                ?: current.releases.firstOrNull { !it.isDraft }
+        } else {
+            null
+        }
+        val shouldDeferSelectLatest = selectLatest && releaseId == null && latestExisting == null
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.RELEASES,
                 releasesSheet = current.copy(
-                    highlightedTag = effectiveTag,
+                    highlightedTag = latestExisting?.tagName ?: effectiveTag,
                     pendingReleaseId = if (matchedExisting != null) null else releaseId,
-                    selectedRelease = matchedExisting ?: current.selectedRelease,
+                    selectLatestPending = shouldDeferSelectLatest,
+                    autoSelectedLatestReleaseId = latestExisting?.id ?: current.autoSelectedLatestReleaseId,
+                    selectedRelease = matchedExisting ?: latestExisting ?: current.selectedRelease,
                     releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
                     isLoading = if (releaseId != null && matchedExisting == null) true else current.isLoading,
                     errorMessage = null,
@@ -4527,6 +4617,8 @@ class RepoViewModel internal constructor(
                 releasesSheet = it.releasesSheet.copy(
                     highlightedTag = null,
                     pendingReleaseId = null,
+                    selectLatestPending = false,
+                    autoSelectedLatestReleaseId = null,
                     selectedRelease = null,
                     isComposerOpen = false,
                     editingRelease = null,
@@ -4761,9 +4853,19 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key) return@onSuccess
                     sheetStates.update { sheet ->
                         val ordered = prioritizeReleaseByTag(paged.items, sheet.releasesSheet.highlightedTag)
+                        val autoLatest = if (sheet.releasesSheet.selectLatestPending && sheet.releasesSheet.selectedRelease == null) {
+                            ordered.firstOrNull { !it.isDraft && !it.isPrerelease }
+                                ?: ordered.firstOrNull { !it.isDraft }
+                        } else {
+                            null
+                        }
                         sheet.copy(
                             releasesSheet = sheet.releasesSheet.copy(
                                 releases = ordered.toImmutableList(),
+                                selectedRelease = autoLatest ?: sheet.releasesSheet.selectedRelease,
+                                highlightedTag = autoLatest?.tagName ?: sheet.releasesSheet.highlightedTag,
+                                selectLatestPending = false,
+                                autoSelectedLatestReleaseId = autoLatest?.id ?: sheet.releasesSheet.autoSelectedLatestReleaseId,
                                 isLoading = false,
                                 isRefreshing = false,
                                 page = paged.page,

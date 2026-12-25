@@ -149,12 +149,14 @@ internal fun RepoMicroTag(
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .clip(LitHubControlShape)
             .background(containerColor)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1134,8 +1136,8 @@ internal fun RepoIssuesScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingIssue,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1146,7 +1148,6 @@ internal fun RepoIssuesScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_issue" },
@@ -1470,8 +1471,8 @@ internal fun RepoPullRequestsScreen(
         errorMessage = state.errorMessage,
         hasMore = state.hasMore,
         isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
         isComposerOpen = state.isComposerOpen,
-        isComposerSubmitting = state.isCreatingPr,
         onSelectFilter = onSelectFilter,
         onSearchQueryChange = onSearchQueryChange,
         onSearchSubmit = onSearchSubmit,
@@ -1482,7 +1483,6 @@ internal fun RepoPullRequestsScreen(
         onRetry = onRetry,
         onRefresh = onRefresh,
         onLoadMore = onLoadMore,
-        onDismissComposer = onDismissComposer,
         onDismiss = onDismiss,
         itemKey = { it.number },
         itemContentType = { "repo_pr" },
@@ -2284,6 +2284,7 @@ internal fun RepoReleasesScreen(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onSelectRelease: (ReleaseItem) -> Unit = {},
     onDismissReleaseDetail: () -> Unit = {},
@@ -2422,6 +2423,7 @@ internal fun RepoReleasesScreen(
                                 onRetryDownload = onRetryDownload,
                                 onCancelDownload = onCancelDownload,
                                 onOpenUrl = onOpenUrl,
+                                onTagClick = onTagClick,
                                 onUserClick = onUserClick,
                                 onClick = { onSelectRelease(release) },
                             )
@@ -2494,6 +2496,7 @@ internal fun RepoReleasesScreen(
             onRetryDownload = onRetryDownload,
             onCancelDownload = onCancelDownload,
             onOpenUrl = onOpenUrl,
+            onTagClick = onTagClick,
             onUserClick = onUserClick,
             onEdit = { onOpenEditRelease(selectedRelease) },
             onDelete = { onDeleteRelease(selectedRelease) },
@@ -2516,7 +2519,7 @@ internal fun RepoReleasesScreen(
 }
 
 @Composable
-private fun ReleaseCard(
+internal fun ReleaseCard(
     release: ReleaseItem,
     isLatest: Boolean,
     baseRawImageUrl: String?,
@@ -2528,6 +2531,7 @@ private fun ReleaseCard(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onClick: () -> Unit = {},
 ) {
@@ -2551,6 +2555,7 @@ private fun ReleaseCard(
                     release = release,
                     isLatest = isLatest,
                     horizontalSpacing = 8.dp,
+                    onTagClick = onTagClick,
                     modifier = Modifier.weight(1f),
                 )
                 if (release.htmlUrl.isNotBlank()) {
@@ -2576,16 +2581,11 @@ private fun ReleaseCard(
                 )
             }
 
-            val metaLine = listOf(release.authorLogin, publishedRelative)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReleaseAuthorMetaRow(
+                authorLogin = release.authorLogin,
+                publishedRelative = publishedRelative,
+                onUserClick = onUserClick,
+            )
 
             if (release.body.isNotBlank()) {
                 val (previewMarkdown, isTruncated) = remember(release.body) {
@@ -2902,7 +2902,7 @@ private fun ReleaseAssetRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReleaseDetailSheet(
+internal fun ReleaseDetailSheet(
     release: ReleaseItem,
     isLatest: Boolean,
     canManageReleases: Boolean,
@@ -2916,6 +2916,7 @@ private fun ReleaseDetailSheet(
     onRetryDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
+    onTagClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -3047,19 +3048,15 @@ private fun ReleaseDetailSheet(
                             release = release,
                             isLatest = isLatest,
                             horizontalSpacing = 6.dp,
+                            onTagClick = onTagClick,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        val metaLine = listOf(release.authorLogin, publishedRelative)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                        if (metaLine.isNotBlank()) {
-                            Text(
-                                text = metaLine,
-                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        ReleaseAuthorMetaRow(
+                            authorLogin = release.authorLogin,
+                            publishedRelative = publishedRelative,
+                            onUserClick = onUserClick,
+                        )
                     }
                 }
 
@@ -3703,13 +3700,61 @@ internal fun RepoForksScreen(
 }
 
 @Composable
-private fun ReleaseTagBadgesRow(
+private fun ReleaseAuthorMetaRow(
+    authorLogin: String,
+    publishedRelative: String,
+    onUserClick: (String) -> Unit,
+) {
+    val rawAuthor = authorLogin.trim()
+    val clickableAuthor = rawAuthor.takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+    val hasPublished = publishedRelative.isNotBlank()
+    if (rawAuthor.isEmpty() && !hasPublished) return
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (rawAuthor.isNotEmpty()) {
+            Text(
+                text = rawAuthor,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (clickableAuthor != null) {
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(clickableAuthor) }
+                } else {
+                    Modifier
+                },
+            )
+        }
+        if (rawAuthor.isNotEmpty() && hasPublished) {
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (hasPublished) {
+            Text(
+                text = publishedRelative,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReleaseTagBadgesRow(
     release: ReleaseItem,
     isLatest: Boolean,
     horizontalSpacing: Dp,
+    onTagClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val clickableTag = release.tagName.trim().takeIf { it.isNotEmpty() && !release.isDraft }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -3720,6 +3765,7 @@ private fun ReleaseTagBadgesRow(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f, fill = false),
+            onClick = clickableTag?.let { tag -> { onTagClick(tag) } },
             leadingIcon = {
                 Icon(
                     imageVector = LitHubIcons.LocalOffer,

@@ -196,7 +196,6 @@ internal fun UnifiedReviewComposerBottomSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val colorSpec = LitHubMotion.colorSpec()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val hasPendingReview = pendingReview != null

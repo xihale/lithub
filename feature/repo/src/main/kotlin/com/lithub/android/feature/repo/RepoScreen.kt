@@ -807,7 +807,6 @@ fun RepoOverviewScreen(
                 hasNestedDiscussionsLayer = false
             }
         }
-        }
         LitHubBackHandler(
             enabled = handleSubpageBackInternally && !willDismissSubpage,
             onBack = navigateBackFromSubpage,

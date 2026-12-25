@@ -520,7 +520,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             activity.isNotEmpty() ||
             following.rawCount > 0 ||
             tracked.items.isNotEmpty()
-        val feedError = feedStatus.error
+        val feedError = feedStatus.error ?: if (!hasAnyContent) feedStatus.followingEventsError else null
         val isLoading = !hasAnyContent &&
             (feedStatus.isRefreshing || !feedStatus.hasResolvedInitialFollowing) &&
             feedError == null
@@ -570,7 +570,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             quickFeedbackError = feedStatus.quickFeedbackError,
             isLoading = isLoading,
             isRefreshing = feedStatus.isRefreshing,
-            error = feedStatus.error,
+            error = feedError,
             feedLoadState = feedLoadState,
         )
     }

@@ -109,7 +109,6 @@ class TodayViewModelLoadStateTest {
             trackedFetchResult = trackedFetchResult,
             receivedEventsResult = receivedEventsResult,
             refreshAllResult = refreshAllResult,
-            receivedEventsResult = receivedEventsResult,
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = TodayViewModel(
@@ -487,7 +486,6 @@ class TodayViewModelLoadStateTest {
         var trackedFetchResult: Result<List<TrackedItemSummary>>,
         var receivedEventsResult: Result<List<GitHubEventItem>>,
         var refreshAllResult: Result<Unit>,
-        var receivedEventsResult: Result<List<GitHubEventItem>>,
     ) : LitHubRepository by unimplementedRepo {
         var createIssueResult: Result<CreatedIssue> = Result.success(CreatedIssue(number = 1, title = "Issue"))
         var createRepositoryResult: Result<CreatedRepo> = Result.success(
@@ -547,6 +545,9 @@ class TodayViewModelLoadStateTest {
             repo: String,
             title: String,
             body: String,
+            labels: List<String>,
+            assignees: List<String>,
+            milestone: Int?,
         ): Result<CreatedIssue> = createIssueResult
 
         override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> =

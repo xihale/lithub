@@ -80,6 +80,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -822,6 +825,9 @@ internal fun DiffStickyHeader(
                 // Quiet borderless Viewed toggle matching Issue top bar chrome
                 LitHubTouchTarget(
                     onClick = onToggleViewed,
+                    modifier = Modifier.semantics {
+                        toggleableState = androidx.compose.ui.state.ToggleableState(isViewed)
+                    },
                     role = Role.Checkbox,
                     onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
                 ) {
@@ -883,6 +889,7 @@ internal fun DiffStickyHeader(
                                 )
                                 LitHubTouchTarget(
                                     onClick = { onSelectDiffMode(mode) },
+                                    modifier = Modifier.semantics { this.selected = selected },
                                     role = Role.Tab,
                                 ) {
                                     Text(
@@ -912,6 +919,9 @@ internal fun DiffStickyHeader(
                             )
                             LitHubTouchTarget(
                                 onClick = onToggleRangeSelect,
+                                modifier = Modifier.semantics {
+                                    toggleableState = androidx.compose.ui.state.ToggleableState(isSelectingRange)
+                                },
                                 role = Role.Button,
                             ) {
                                 Row(
@@ -921,7 +931,7 @@ internal fun DiffStickyHeader(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.AddComment,
-                                        contentDescription = stringResource(R.string.pr_select_line_range_cd),
+                                        contentDescription = null,
                                         tint = rangeContentColor,
                                         modifier = Modifier.size(14.dp),
                                     )
@@ -937,6 +947,9 @@ internal fun DiffStickyHeader(
 
                             LitHubTouchTarget(
                                 onClick = onToggleWrap,
+                                modifier = Modifier.semantics {
+                                    toggleableState = androidx.compose.ui.state.ToggleableState(wrapLines)
+                                },
                                 role = Role.Button,
                             ) {
                                 Row(
@@ -946,7 +959,7 @@ internal fun DiffStickyHeader(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.WrapText,
-                                        contentDescription = stringResource(R.string.pr_toggle_line_wrap_cd),
+                                        contentDescription = null,
                                         tint = wrapContentColor,
                                         modifier = Modifier.size(14.dp),
                                     )

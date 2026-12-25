@@ -572,6 +572,7 @@ class MainActivity : AppCompatActivity() {
                                             openLinksInCustomTabs = themeState.openLinksInCustomTabs,
                                             defaultStartTab = themeState.defaultStartTab,
                                             hasLoadedPrefs = themeState.isLoaded,
+                                            isAppLocked = appLockState != AppLockState.Unlocked,
                                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                                         )
                                         LitHubSnackbarHost(
@@ -737,6 +738,7 @@ private fun LitHubApp(
     openLinksInCustomTabs: Boolean,
     defaultStartTab: String,
     hasLoadedPrefs: Boolean,
+    isAppLocked: Boolean,
     onConsumeDeepLink: () -> Unit,
 ) {
     val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
@@ -804,7 +806,7 @@ private fun LitHubApp(
     }
 
     val screenKey = when {
-        !hasLoadedPrefs || !hasLoadedLockConfig -> "restoring"
+        !hasLoadedPrefs -> "restoring"
         isAddingAccount -> "signed-in"
         authState is AuthState.Restoring -> "restoring"
         authState !is AuthState.SignedIn -> "signed-out"
@@ -880,6 +882,7 @@ private fun LitHubApp(
                         openLinksInCustomTabs = openLinksInCustomTabs,
                         defaultStartTab = defaultStartTab,
                         hasLoadedPrefs = hasLoadedPrefs,
+                        isAppLocked = isAppLocked,
                         onConsumeDeepLink = onConsumeDeepLink,
                         onAddAccount = {
                             startingAccountKey = activeAccountKey

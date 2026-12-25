@@ -559,8 +559,6 @@ class RepoViewModelBranchAndCommitRoutingTest {
 
     @Test
     fun `single-segment deep link succeeds without calling getRepoBranches or getRepoTags`() = runBlocking {
-
-    fun `initialDestination Commits with branch loads commits for that multi-segment branch`() = runBlocking {
         val harness = TestHarness()
         try {
             harness.viewModel.loadRepo(
@@ -576,6 +574,18 @@ class RepoViewModelBranchAndCommitRoutingTest {
 
             assertEquals(0, harness.branchesCallCount)
             assertEquals(0, harness.tagsCallCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `initialDestination Commits with branch loads commits for that multi-segment branch`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
                 initialDestination = RepoInitialDestination.Commits(branch = "feature/auth-v2"),
             )
             harness.awaitState {
@@ -599,9 +609,6 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
                 tagsHandler = { Result.success(emptyList()) },
             )
-
-    fun `initialDestination Releases with selectLatest selects latest published release`() = runBlocking {
-        val harness = TestHarness()
         try {
             harness.viewModel.loadRepo(
                 owner = "xihale",
@@ -623,6 +630,18 @@ class RepoViewModelBranchAndCommitRoutingTest {
             harness.viewModel.consumeCodeBrowserFallbackUrl()
             harness.awaitState { it.codeBrowser.fallbackExternalUrl == null }
             assertNull(harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `initialDestination Releases with selectLatest selects latest published release`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
                 initialDestination = RepoInitialDestination.Releases(selectLatest = true),
             )
             harness.awaitState {

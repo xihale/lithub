@@ -718,7 +718,7 @@ class IssueDetailViewModel internal constructor(
                         )
                     },
                     snackbarError = snackbarError ?: current.snackbarError,
-                    snackbarMessage = if (snackbarError != null) null else current.snackbarMessage,
+                    snackbar = if (snackbarError != null) null else current.snackbar,
                 )
             }
         }
@@ -1332,7 +1332,7 @@ class IssueDetailViewModel internal constructor(
                             current.copy(
                                 issue = current.issue?.copy(body = previousBody),
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         } else {
                             current
