@@ -61,5 +61,6 @@
     <string name="repo_branches_empty">未找到分支</string>
     <string name="repo_forks_empty">暂无 Fork</string>
     <string name="repo_tap_to_retry">点击重试</string>
+    <string name="repo_download_failed_reason">下载失败 · %1$s</string>
     <string name="repo_settings_topics_updated">主题已更新</string>
 </resources>
