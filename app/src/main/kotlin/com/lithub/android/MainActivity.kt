@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
@@ -111,6 +113,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
@@ -707,7 +710,7 @@ class MainActivity : AppCompatActivity() {
 
 private const val NO_EXTERNAL_BROWSER_MESSAGE = "No external browser available to open this link"
 
-private enum class TopLevelTab(
+internal enum class TopLevelTab(
     @param:androidx.annotation.StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
@@ -996,6 +999,7 @@ private fun LitHubAppShell(
     openLinksInCustomTabs: Boolean,
     defaultStartTab: String,
     hasLoadedPrefs: Boolean,
+    isAppLocked: Boolean,
     onConsumeDeepLink: () -> Unit,
     onAddAccount: () -> Unit,
 ) {
@@ -1316,6 +1320,17 @@ private fun LitHubAppShell(
         LocalWindowInfo.current.containerSize.width.toDp()
     } >= 840.dp
     val showBottomBar = !isExpandedWidth && !isShowingDetail
+    val onBackPressedDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val keyShortcutCallbacks = remember(pushDetail, clearDetailStack, selectTab, popBack) {
+        ShellKeyShortcutCallbacks(
+            onOpenSearch = { pushDetail(LitHubRoute.Search()) },
+            onSelectTab = { tab ->
+                clearDetailStack()
+                selectTab(tab)
+            },
+            onPopBack = popBack,
+        )
+    }
 
     CompositionLocalProvider(
         LocalUriHandler provides appUriHandler,
@@ -1334,39 +1349,13 @@ private fun LitHubAppShell(
             .fillMaxSize()
             .trackLitHubTransitionOrigin(transitionOriginTracker)
             .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val hasMod = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
-                when {
-                    hasMod && keyEvent.key == Key.K -> {
-                        pushDetail(LitHubRoute.Search())
-                        true
-                    }
-                    hasMod && keyEvent.key == Key.One -> {
-                        clearDetailStack()
-                        selectTab(TopLevelTab.TODAY)
-                        true
-                    }
-                    hasMod && keyEvent.key == Key.Two -> {
-                        clearDetailStack()
-                        selectTab(TopLevelTab.INBOX)
-                        true
-                    }
-                    hasMod && keyEvent.key == Key.Three -> {
-                        clearDetailStack()
-                        selectTab(TopLevelTab.EXPLORE)
-                        true
-                    }
-                    hasMod && keyEvent.key == Key.Four -> {
-                        clearDetailStack()
-                        selectTab(TopLevelTab.PROFILE)
-                        true
-                    }
-                    keyEvent.key == Key.Escape && isShowingDetail -> {
-                        popBack()
-                        true
-                    }
-                    else -> false
-                }
+                handleShellPreviewKeyEvent(
+                    keyEvent = keyEvent,
+                    isAppLocked = isAppLocked,
+                    isShowingDetail = isShowingDetail,
+                    backDispatcher = onBackPressedDispatcher,
+                    callbacks = keyShortcutCallbacks,
+                )
             },
     ) {
         val reducedMotion = LitHubTheme.reducedMotion
@@ -1473,6 +1462,7 @@ private fun LitHubAppShell(
             KeepAliveTopLevelTabs(
                 selectedTab = selectedTab,
                 saveableStateHolder = saveableStateHolder,
+                isObscured = !isExpandedWidth && isShowingDetail,
                 modifier = paneModifier,
             ) { tab ->
                     when (tab) {
@@ -2048,11 +2038,123 @@ private fun LitHubAppShell(
     }
 }
 
+internal data class ShellKeyShortcutCallbacks(
+    val onOpenSearch: () -> Unit,
+    val onSelectTab: (TopLevelTab) -> Unit,
+    val onPopBack: () -> Unit,
+)
+
+internal fun handleShellPreviewKeyEvent(
+    keyEvent: KeyEvent,
+    isAppLocked: Boolean,
+    isShowingDetail: Boolean,
+    backDispatcher: OnBackPressedDispatcher?,
+    callbacks: ShellKeyShortcutCallbacks,
+): Boolean {
+    if (keyEvent.type != KeyEventType.KeyDown || isAppLocked) return false
+    val hasMod = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+    return when {
+        hasMod && keyEvent.key == Key.K -> {
+            callbacks.onOpenSearch()
+            true
+        }
+        hasMod && keyEvent.key == Key.One -> {
+            callbacks.onSelectTab(TopLevelTab.TODAY)
+            true
+        }
+        hasMod && keyEvent.key == Key.Two -> {
+            callbacks.onSelectTab(TopLevelTab.INBOX)
+            true
+        }
+        hasMod && keyEvent.key == Key.Three -> {
+            callbacks.onSelectTab(TopLevelTab.EXPLORE)
+            true
+        }
+        hasMod && keyEvent.key == Key.Four -> {
+            callbacks.onSelectTab(TopLevelTab.PROFILE)
+            true
+        }
+        keyEvent.key == Key.Escape -> {
+            when {
+                backDispatcher?.hasEnabledCallbacks() == true -> {
+                    backDispatcher.onBackPressed()
+                    true
+                }
+                isShowingDetail -> {
+                    callbacks.onPopBack()
+                    true
+                }
+                else -> false
+            }
+        }
+        else -> false
+    }
+}
+
 @Composable
-private fun KeepAliveTopLevelTabs(
+internal fun ObscuredContentGate(
+    isObscured: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val parentLifecycleOwner = LocalLifecycleOwner.current
+    val contentLifecycleOwner = remember { TabLifecycleOwner() }
+    val isInteractive = !isObscured
+
+    DisposableEffect(parentLifecycleOwner, isInteractive) {
+        val parentLifecycle = parentLifecycleOwner.lifecycle
+        contentLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
+        val observer = LifecycleEventObserver { _, _ ->
+            contentLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
+        }
+        parentLifecycle.addObserver(observer)
+        onDispose {
+            parentLifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(contentLifecycleOwner) {
+        onDispose {
+            contentLifecycleOwner.syncState(Lifecycle.State.DESTROYED, isActive = false)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .focusProperties { canFocus = isInteractive }
+            .then(
+                if (!isInteractive) {
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                    it.consume()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .semantics {
+                if (!isInteractive) {
+                    hideFromAccessibility()
+                }
+            },
+    ) {
+        CompositionLocalProvider(LocalLifecycleOwner provides contentLifecycleOwner) {
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun KeepAliveTopLevelTabs(
     selectedTab: TopLevelTab,
     saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
     modifier: Modifier = Modifier,
+    isObscured: Boolean = false,
     content: @Composable (TopLevelTab) -> Unit,
 ) {
     val mountedTabs = remember { mutableStateListOf<TopLevelTab>().apply { add(selectedTab) } }
@@ -2122,14 +2224,15 @@ private fun KeepAliveTopLevelTabs(
         mountedTabs.forEach { tab ->
             key(tab) {
                 val isSelected = tab == selectedTab
+                val isInteractive = isSelected && !isObscured
                 val isOutgoing = !isSelected && tab == effectiveOutgoingTab
                 val tabLifecycleOwner = remember { TabLifecycleOwner() }
 
-                DisposableEffect(parentLifecycleOwner, isSelected) {
+                DisposableEffect(parentLifecycleOwner, isInteractive) {
                     val parentLifecycle = parentLifecycleOwner.lifecycle
-                    tabLifecycleOwner.syncState(parentLifecycle.currentState, isSelected)
+                    tabLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
                     val observer = LifecycleEventObserver { _, _ ->
-                        tabLifecycleOwner.syncState(parentLifecycle.currentState, isSelected)
+                        tabLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
                     }
                     parentLifecycle.addObserver(observer)
                     onDispose {
@@ -2189,9 +2292,9 @@ private fun KeepAliveTopLevelTabs(
                             }
                         }
                         .background(backgroundColor)
-                        .focusProperties { canFocus = isSelected }
+                        .focusProperties { canFocus = isInteractive }
                         .then(
-                            if (!isSelected) {
+                            if (!isInteractive) {
                                 Modifier.pointerInput(Unit) {
                                     awaitPointerEventScope {
                                         while (true) {
@@ -2206,7 +2309,7 @@ private fun KeepAliveTopLevelTabs(
                             },
                         )
                         .semantics {
-                            if (!isSelected) {
+                            if (!isInteractive) {
                                 hideFromAccessibility()
                             }
                         },

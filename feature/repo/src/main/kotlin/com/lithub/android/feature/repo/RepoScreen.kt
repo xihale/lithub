@@ -347,6 +347,7 @@ fun RepoOverviewScreen(
     }
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
+    var hasNestedDiscussionsLayer by remember { mutableStateOf(false) }
     val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
@@ -796,16 +797,16 @@ fun RepoOverviewScreen(
             else -> false
         }
         val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
-        val willDismissSubpage = when (activeSubpage) {
-            RepoActiveSubpage.NONE -> false
-            RepoActiveSubpage.CODE ->
-                uiState.codeBrowser.selectedFile == null && uiState.codeBrowser.currentPath.isEmpty()
-            RepoActiveSubpage.ISSUES -> !uiState.issuesSheet.isComposerOpen
-            RepoActiveSubpage.PULL_REQUESTS -> !uiState.pullRequestsSheet.isComposerOpen
-            RepoActiveSubpage.COMMITS -> uiState.commitsSheet.selectedCommitSha == null
-            RepoActiveSubpage.ACTIONS ->
-                uiState.actionsSheet.selectedJob == null && uiState.actionsSheet.selectedRun == null
-            else -> true
+        val willDismissSubpage = shouldDismissRepoSubpageOnBack(
+            activeSubpage = activeSubpage,
+            uiState = uiState,
+            hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+        )
+        LaunchedEffect(activeSubpage) {
+            if (activeSubpage != RepoActiveSubpage.DISCUSSIONS) {
+                hasNestedDiscussionsLayer = false
+            }
+        }
         }
         LitHubBackHandler(
             enabled = handleSubpageBackInternally && !willDismissSubpage,
@@ -1421,6 +1422,7 @@ fun RepoOverviewScreen(
                             repo = resolvedName,
                             onUserClick = onUserClick,
                             onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
                             initialDiscussionNumber = directDiscussionNumber,
                             exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
@@ -2383,3 +2385,23 @@ private fun RepoReadmeHeader(
         }
     }
 }
+
+internal fun shouldDismissRepoSubpageOnBack(
+    activeSubpage: RepoActiveSubpage,
+    uiState: RepoUiState,
+    hasNestedDiscussionsLayer: Boolean,
+): Boolean = when (activeSubpage) {
+    RepoActiveSubpage.NONE -> false
+    RepoActiveSubpage.CODE ->
+        uiState.codeBrowser.selectedFile == null && uiState.codeBrowser.currentPath.isEmpty()
+    RepoActiveSubpage.ISSUES -> !uiState.issuesSheet.isComposerOpen
+    RepoActiveSubpage.PULL_REQUESTS -> !uiState.pullRequestsSheet.isComposerOpen
+    RepoActiveSubpage.COMMITS -> uiState.commitsSheet.selectedCommitSha == null
+    RepoActiveSubpage.ACTIONS ->
+        uiState.actionsSheet.selectedJob == null && uiState.actionsSheet.selectedRun == null
+    RepoActiveSubpage.RELEASES ->
+        !uiState.releasesSheet.isComposerOpen && uiState.releasesSheet.selectedRelease == null
+    RepoActiveSubpage.DISCUSSIONS -> !hasNestedDiscussionsLayer
+    else -> true
+}
+
