@@ -75,10 +75,12 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -361,26 +363,15 @@ fun ProfileScreen(
                                         LitHubSectionHeader(
                                             title = "Repositories",
                                             trailing = {
-                                                Text(
-                                                    text = if (publicRepos > 0) {
-                                                        "All ${formatCompactCount(publicRepos)}"
-                                                    } else {
-                                                        "See all"
+                                                ProfileRepositoriesSeeAllAction(
+                                                    publicRepos = publicRepos,
+                                                    onClick = {
+                                                        onOpenUserProfile(
+                                                            profileLogin,
+                                                            UserProfileTab.REPOSITORIES,
+                                                            UserSocialSegment.FOLLOWERS,
+                                                        )
                                                     },
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(0.dp))
-                                                        .clickable(role = Role.Button) {
-                                                            onOpenUserProfile(
-                                                                profileLogin,
-                                                                UserProfileTab.REPOSITORIES,
-                                                                UserSocialSegment.FOLLOWERS,
-                                                            )
-                                                        }
-                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
                                                 )
                                             },
                                         )
@@ -508,14 +499,40 @@ private fun CleanSurfaceBand(
 }
 
 @Composable
-private fun StarredReposRow(
+internal fun ProfileRepositoriesSeeAllAction(
+    publicRepos: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
+        modifier = modifier,
+    ) {
+        Text(
+            text = if (publicRepos > 0) {
+                "All ${formatCompactCount(publicRepos)}"
+            } else {
+                "See all"
+            },
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+internal fun StarredReposRow(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .litHubMinTouchTarget()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

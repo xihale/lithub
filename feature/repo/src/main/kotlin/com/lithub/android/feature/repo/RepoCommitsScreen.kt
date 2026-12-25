@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -72,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeVie
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -83,7 +85,6 @@ import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -92,6 +93,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommitCommentItem
@@ -431,8 +433,14 @@ internal fun RepoCommitsScreen(
                             state.hasMore,
                             state.isLoading,
                             state.isLoadingMore,
+                            state.loadMoreError,
                         ) {
-                            if (!state.hasMore || state.isLoading || state.isLoadingMore || state.commits.isEmpty()) {
+                            if (!state.hasMore ||
+                                state.isLoading ||
+                                state.isLoadingMore ||
+                                state.loadMoreError != null ||
+                                state.commits.isEmpty()
+                            ) {
                                 return@LaunchedEffect
                             }
                             snapshotFlow {
@@ -473,6 +481,14 @@ internal fun RepoCommitsScreen(
                             if (state.isLoadingMore) {
                                 item(key = "commits_loading_more") {
                                     LitHubPaginationLoadingFooter()
+                                }
+                            } else if (state.loadMoreError != null) {
+                                item(key = "commits_load_more_error") {
+                                    LitHubInlineStatusPill(
+                                        message = state.loadMoreError.asString(),
+                                        onRetry = onLoadMore,
+                                        retryLabel = stringResource(R.string.repo_action_retry),
+                                    )
                                 }
                             }
                         }
@@ -900,9 +916,26 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
         val minContentWidth = maxWidth
         val textMeasurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        val codeTextStyle = remember { LitHubCodeTextStyle.copy(fontSize = 12.sp) }
-        val lineNumTextStyle = remember { LitHubCodeTextStyle.copy(fontSize = 11.sp) }
-        val measuredContentWidth = remember(visibleLines, textMeasurer, density, minContentWidth) {
+        val wrapLines = LocalCodeWordWrapDefault.current
+        val codeTextStyle = LitHubTheme.codeTextStyle
+        val prefixTextStyle = remember(codeTextStyle) {
+            codeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+        }
+        val lineNumTextStyle = remember(codeTextStyle) {
+            codeTextStyle.copy(
+                fontSize = (codeTextStyle.fontSize.value - 1f).coerceAtLeast(10f).sp,
+                lineHeight = codeTextStyle.lineHeight,
+            )
+        }
+        val measuredContentWidth = remember(
+            visibleLines,
+            textMeasurer,
+            density,
+            minContentWidth,
+            codeTextStyle,
+            prefixTextStyle,
+            lineNumTextStyle,
+        ) {
             val widestText = visibleLines.maxByOrNull { line ->
                 var weight = 0
                 val s = line.content
@@ -912,7 +945,7 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
                 weight
             }?.content.orEmpty()
             val gutterPx = textMeasurer.measure(AnnotatedString("00000000"), style = lineNumTextStyle).size.width +
-                textMeasurer.measure(AnnotatedString("+"), style = codeTextStyle).size.width
+                textMeasurer.measure(AnnotatedString("+"), style = prefixTextStyle).size.width
             val textPx = if (widestText.isEmpty()) {
                 0
             } else {
@@ -921,12 +954,10 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
             val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
             maxOf(minContentWidth, totalDp)
         }
-        LitHubFreePanInlineCodeViewport(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.width(measuredContentWidth),
-            ) {
+
+        @Composable
+        fun CommitDiffLinesColumn(modifier: Modifier) {
+            Column(modifier = modifier) {
                 visibleLines.forEachIndexed { index, line ->
                     val rowBg = when (line.type) {
                         DiffLineType.ADD -> extended.diffAddBackground
@@ -949,34 +980,48 @@ private fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark
                             .fillMaxWidth()
                             .background(rowBg)
                             .padding(horizontal = 8.dp, vertical = 1.5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                     ) {
                         Text(
                             text = line.oldLineNumber?.toString()?.padStart(4) ?: "    ",
-                            style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
+                            style = lineNumTextStyle,
                             color = extended.textTertiary,
+                            maxLines = 1,
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = line.newLineNumber?.toString()?.padStart(4) ?: "    ",
-                            style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
+                            style = lineNumTextStyle,
                             color = extended.textTertiary,
+                            maxLines = 1,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = prefix,
-                            style = LitHubCodeTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                            style = prefixTextStyle,
                             color = prefixColor,
+                            maxLines = 1,
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = highlightedLine,
-                            style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
+                            style = codeTextStyle,
                             color = MaterialTheme.colorScheme.onSurface,
-                            softWrap = false,
+                            softWrap = wrapLines,
+                            modifier = if (wrapLines) Modifier.weight(1f) else Modifier,
                         )
                     }
                 }
+            }
+        }
+
+        if (wrapLines) {
+            CommitDiffLinesColumn(modifier = Modifier.fillMaxWidth())
+        } else {
+            LitHubFreePanInlineCodeViewport(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CommitDiffLinesColumn(modifier = Modifier.width(measuredContentWidth))
             }
         }
     }

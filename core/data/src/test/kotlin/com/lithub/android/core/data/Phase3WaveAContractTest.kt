@@ -372,6 +372,14 @@ class Phase3WaveAContractTest {
                         GitHubGitTreeEntryDto(path = "README.md", type = "blob"),
                     ),
                 )
+                "getRepoFileContent" -> GitHubContentItemDto(
+                    name = "notes.md",
+                    path = "docs/notes.md",
+                    sha = "raw_blob_sha_1",
+                    size = 16L,
+                    encoding = "base64",
+                    content = Base64.getEncoder().encodeToString("line1\r\nline2\r\n".toByteArray(StandardCharsets.UTF_8)),
+                )
                 "upsertRepoFile" -> {
                     capturedUpsert = args!![3] as GitHubUpsertFileRequestDto
                     GitHubFileCommitResultDto(
@@ -402,6 +410,11 @@ class Phase3WaveAContractTest {
         val repo = newRepo(api)
         val tree = repo.getRepoFileTree("octo", "repo", "main").getOrThrow()
         assertEquals(listOf("README.md", "src/Z.kt"), tree)
+
+        val rawFile = repo.getRawRepoFileContent("octo", "repo", "/docs/notes.md", "main").getOrThrow()
+        assertEquals("docs/notes.md", rawFile.path)
+        assertEquals("raw_blob_sha_1", rawFile.sha)
+        assertEquals("line1\r\nline2\r\n", rawFile.contentUtf8)
 
         val commitSha = repo.upsertRepoFile(
             owner = "octo",

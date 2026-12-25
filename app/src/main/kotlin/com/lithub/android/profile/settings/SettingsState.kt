@@ -3,8 +3,11 @@ package com.lithub.android.profile.settings
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsOptimizationSnapshot
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
+import java.time.DayOfWeek
 
 /**
  * Snapshot of all settings values displayed across the Settings Hub and sub-screens.
@@ -27,6 +30,8 @@ data class SettingsDisplayState(
     val openLinksInCustomTabs: Boolean,
     val backgroundSyncEnabled: Boolean,
     val backgroundSyncIntervalMinutes: Int,
+    val workingHours: WorkingHoursConfig = WorkingHoursConfig.Default,
+    val alertReasons: Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
     val isSyncing: Boolean,
     val isReplayingPending: Boolean,
     val pendingActionsCount: Int,
@@ -73,6 +78,13 @@ data class SettingsCallbacks(
     val onToggleOpenLinksInCustomTabs: (Boolean) -> Unit,
     val onToggleBackgroundSync: (Boolean) -> Unit,
     val onSelectBackgroundSyncInterval: (Int) -> Unit,
+    val onToggleWorkingHoursEnabled: (Boolean) -> Unit = {},
+    val onToggleWorkingHoursDay: (DayOfWeek) -> Unit = {},
+    val onSelectWorkingHoursStartMinute: (Int) -> Unit = {},
+    val onSelectWorkingHoursEndMinute: (Int) -> Unit = {},
+    val onToggleDeferredDigest: (Boolean) -> Unit = {},
+    val onToggleSecurityAlertsBypassWorkingHours: (Boolean) -> Unit = {},
+    val onToggleAlertReason: (NotificationReason, Boolean) -> Unit = { _, _ -> },
     val onReplayPendingActions: () -> Unit,
     val onSyncNow: () -> Unit,
     val onToggleDoh: (Boolean) -> Unit,

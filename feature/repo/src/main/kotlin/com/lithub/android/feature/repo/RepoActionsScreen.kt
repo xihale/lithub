@@ -80,13 +80,16 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -171,6 +174,7 @@ internal fun RepoActionsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var wrapLogs by rememberSaveable { mutableStateOf(false) }
     var selectedActionsTab by rememberSaveable { mutableStateOf(0) } // 0 = Runs, 1 = Workflows
+    var runPendingCancel by remember { mutableStateOf<WorkflowRunItem?>(null) }
 
     val selectedRun = state.selectedRun
     val selectedJob = state.selectedJob
@@ -328,7 +332,7 @@ internal fun RepoActionsScreen(
                                         isActionInProgress = state.isPerformingRunAction &&
                                             state.activeRunActionId == selectedRun.id,
                                         enabled = !state.isPerformingRunAction,
-                                        onCancelRun = { onCancelRun(selectedRun) },
+                                        onCancelRun = { runPendingCancel = selectedRun },
                                         onRerunAll = { onRerunAll(selectedRun) },
                                         onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
                                     )
@@ -489,7 +493,7 @@ internal fun RepoActionsScreen(
                             onRetry = onRetryJobs,
                             onOpenJobLogs = onOpenJobLogs,
                             onOpenUrl = onOpenUrl,
-                            onCancelRun = { onCancelRun(selectedRun) },
+                            onCancelRun = { runPendingCancel = selectedRun },
                             onRerunAll = { onRerunAll(selectedRun) },
                             onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
                             onViewWorkflowYaml = onViewWorkflowYaml,
@@ -587,19 +591,34 @@ internal fun RepoActionsScreen(
                             )
                             LitHubHairlineDivider()
 
-                            when {
-                                state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                                state.errorMessage != null && state.runs.isEmpty() -> Box(
+                            val runsErrorText = state.errorMessage?.asString()
+                            val runsSectionState = resolveLoadableSectionState(
+                                isLoading = state.isLoading,
+                                isEmpty = state.runs.isEmpty(),
+                                errorMessage = runsErrorText,
+                            )
+
+                            if (runsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                                LitHubInlineStatusPill(
+                                    message = runsErrorText.orEmpty(),
+                                    onRetry = onRetry,
+                                    retryLabel = stringResource(R.string.repo_action_retry),
+                                )
+                            }
+
+                            when (runsSectionState) {
+                                LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+                                LitHubLoadableSectionState.ERROR_EMPTY -> Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
                                 ) {
                                     LitHubErrorState(
-                                        error = state.errorMessage,
+                                        error = state.errorMessage ?: GitHubError.Unknown,
                                         onRetry = onRetry,
                                     )
                                 }
-                                state.runs.isEmpty() -> Box(
+                                LitHubLoadableSectionState.EMPTY -> Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
@@ -635,7 +654,9 @@ internal fun RepoActionsScreen(
                                         }
                                     }
                                 }
-                                else -> {
+                                LitHubLoadableSectionState.CONTENT,
+                                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                                -> {
                                     val runsListState = rememberLazyListState()
                                     LaunchedEffect(
                                         runsListState,
@@ -681,7 +702,7 @@ internal fun RepoActionsScreen(
                                                 isActionInProgress = state.isPerformingRunAction &&
                                                     state.activeRunActionId == run.id,
                                                 actionsEnabled = !state.isPerformingRunAction,
-                                                onCancelRun = { onCancelRun(run) },
+                                                onCancelRun = { runPendingCancel = run },
                                                 onRerunAll = { onRerunAll(run) },
                                                 onRerunFailedJobs = { onRerunFailedJobs(run) },
                                                 onClick = { onOpenRun(run) },
@@ -721,7 +742,45 @@ internal fun RepoActionsScreen(
                 onSubmit = onDispatchWorkflow,
             )
         }
+
+        val pendingCancel = runPendingCancel
+        if (pendingCancel != null) {
+            val runLabel = formatWorkflowRunCancelLabel(pendingCancel)
+            LitHubAlertDialog(
+                onDismissRequest = { runPendingCancel = null },
+                title = { Text("Cancel workflow run?") },
+                text = {
+                    Text(
+                        "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            runPendingCancel = null
+                            onCancelRun(pendingCancel)
+                        },
+                        enabled = !state.isPerformingRunAction,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text("Cancel run")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { runPendingCancel = null }) {
+                        Text("Keep running")
+                    }
+                },
+            )
+        }
     }
+}
+
+internal fun formatWorkflowRunCancelLabel(run: WorkflowRunItem): String {
+    val base = run.displayTitle.ifBlank { run.name }.ifBlank { "Workflow run" }
+    return if (run.runNumber > 0) "$base (#${run.runNumber})" else base
 }
 
 @Composable
@@ -888,9 +947,24 @@ private fun WorkflowRunDetailContent(
             }
         }
 
-        when {
-            isLoading && jobs.isEmpty() -> LitHubListSkeleton(itemCount = 6)
-            errorMessage != null && jobs.isEmpty() -> Column(
+        val jobsErrorText = errorMessage?.asString()
+        val jobsSectionState = resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = jobs.isEmpty(),
+            errorMessage = jobsErrorText,
+        )
+
+        if (jobsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+            LitHubInlineStatusPill(
+                message = jobsErrorText.orEmpty(),
+                onRetry = onRetry,
+                retryLabel = stringResource(R.string.repo_action_retry),
+            )
+        }
+
+        when (jobsSectionState) {
+            LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 6)
+            LitHubLoadableSectionState.ERROR_EMPTY -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
@@ -898,7 +972,7 @@ private fun WorkflowRunDetailContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LitHubErrorState(
-                    error = errorMessage,
+                    error = errorMessage ?: GitHubError.Unknown,
                     onRetry = onRetry,
                 )
                 if (run.htmlUrl.isNotBlank()) {
@@ -916,7 +990,7 @@ private fun WorkflowRunDetailContent(
                     }
                 }
             }
-            jobs.isEmpty() -> Box(
+            LitHubLoadableSectionState.EMPTY -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
@@ -927,7 +1001,9 @@ private fun WorkflowRunDetailContent(
                     icon = LitHubIcons.PlayCircle,
                 )
             }
-            else -> {
+            LitHubLoadableSectionState.CONTENT,
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            -> {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1188,7 +1264,7 @@ private fun WorkflowJobSection(
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(LitHubControlShape)
                     .clickable(onClick = onOpenLogs)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
