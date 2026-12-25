@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -1088,9 +1089,12 @@ private fun RepoSettingsToggleRow(
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Switch) {
-                handleCheckedChange(!checked)
-            }
+            .toggleable(
+                value = checked,
+                enabled = enabled && !isSaving,
+                role = Role.Switch,
+                onValueChange = handleCheckedChange,
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1122,7 +1126,7 @@ private fun RepoSettingsToggleRow(
         } else {
             Switch(
                 checked = checked,
-                onCheckedChange = handleCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
             )
         }
