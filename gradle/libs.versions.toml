@@ -19,7 +19,7 @@ androidxWork = "2.12.0"
 
 # Jetpack Compose & Material 3 Expressive
 composeBom = "2026.05.01"
-material3 = "1.5.0-alpha17"
+material3 = "1.6.0-alpha03"
 
 # Navigation 3
 navigation3 = "1.2.2"
