@@ -38,6 +38,9 @@
     <string name="widget_tracked_config_repos_selected">%d selected</string>
     <string name="widget_tracked_config_repos_loading">Loading maintained repositories…</string>
     <string name="widget_tracked_config_repos_empty">No maintained repositories found</string>
+    <string name="widget_tracked_config_repos_error_title">Couldn’t load maintained repositories</string>
+    <string name="widget_tracked_config_repos_error_subtitle">Check your connection and try again</string>
+    <string name="widget_tracked_config_repos_retry">Retry</string>
     <string name="widget_tracked_config_save">Save Widget</string>
 
     <!-- Shared Widget Config Strings -->
@@ -48,6 +51,7 @@
     <string name="widget_config_preview_light">Light</string>
     <string name="widget_config_preview_dark">Dark</string>
     <string name="widget_tracked_config_preview_hint">4×2 · Tap the widget on home screen to refresh</string>
+    <string name="widget_tracked_config_preview_hint_prefilled">4×2 · Pre-filled from Widgets Hub</string>
     <string name="widget_spotlight_config_preview_hint">2×2 · Tap the widget on home screen to cycle repos</string>
     <string name="widget_spotlight_config_title">Configure Spotlight Widget</string>
     <string name="widget_spotlight_config_auto">Auto / Default</string>
@@ -134,6 +138,8 @@
     <string name="settings_widgets_hub_summary_active">5 widgets · %d active</string>
     <string name="settings_widgets_refresh_all">Refresh all</string>
     <string name="settings_widgets_refreshed">All widgets refreshed</string>
+    <string name="settings_widgets_refresh_partial">Refreshed %1$d widgets; %2$d failed</string>
+    <string name="settings_widgets_refresh_failed">Couldn’t refresh widgets. Try again.</string>
     <string name="settings_widgets_preview_theme">Preview theme</string>
     <string name="settings_widgets_overview_none">Live-preview LitHub widgets and pin them directly to your home screen.</string>
     <string name="settings_widgets_overview_active">%d active on your home screen</string>

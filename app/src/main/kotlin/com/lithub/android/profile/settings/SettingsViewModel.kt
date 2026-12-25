@@ -19,6 +19,8 @@ import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.core.network.DohGitHubDns
@@ -195,6 +197,14 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     private suspend fun updateWidgets() {
         val ctx = appContext ?: return
         LitHubWidgetUpdater.updateAll(ctx)
+    }
+
+    suspend fun savePendingTrackedWidgetPreset(filter: TrackedFilter, kind: TrackedItemKind) {
+        userPreferences?.savePendingTrackedWidgetPreset(filter = filter, kind = kind)
+    }
+
+    suspend fun clearPendingTrackedWidgetPreset() {
+        userPreferences?.clearPendingTrackedWidgetPreset()
     }
 
     private val countsBundleFlow = combine(

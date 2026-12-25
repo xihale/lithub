@@ -101,6 +101,8 @@ fun SettingsRouteScreen(
                 onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
                 onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
                 onApplyZenPreset = viewModel::applyZenPreset,
+                onSavePendingTrackedPreset = viewModel::savePendingTrackedWidgetPreset,
+                onClearPendingTrackedPreset = viewModel::clearPendingTrackedWidgetPreset,
             ),
         )
 

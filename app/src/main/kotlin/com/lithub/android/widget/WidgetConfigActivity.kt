@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +51,6 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.RepoSummary
@@ -94,21 +89,15 @@ class WidgetConfigActivity : AppCompatActivity() {
                     LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
                 }
 
-            var selectedRepoFullName by rememberSaveable(appWidgetId) { mutableStateOf<String?>(null) }
-            var manualInput by rememberSaveable(appWidgetId) { mutableStateOf("") }
-            var hasInitialized by rememberSaveable(appWidgetId) { mutableStateOf(false) }
+            var manualInput by remember { mutableStateOf("") }
             var isSaving by remember { mutableStateOf(false) }
 
             LaunchedEffect(appWidgetId) {
-                if (!hasInitialized) {
-                    val savedRepo =
-                        runCatching {
-                            userPreferencesDataStore.getWidgetRepo(appWidgetId)
-                        }.getOrNull()
-                    selectedRepoFullName = savedRepo
-                    manualInput = savedRepo.orEmpty()
-                    hasInitialized = true
-                }
+                val savedRepo =
+                    runCatching {
+                        userPreferencesDataStore.getWidgetRepo(appWidgetId)
+                    }.getOrNull()
+                manualInput = savedRepo.orEmpty()
             }
 
             val displayRepos =
@@ -121,18 +110,14 @@ class WidgetConfigActivity : AppCompatActivity() {
                 }
 
             WidgetConfigScreen(
-                selectedRepoFullName = selectedRepoFullName,
                 manualInput = manualInput,
                 pinnedRepos = pinnedRepos,
                 allRepos = allRepos,
                 displayRepos = displayRepos,
                 isSaving = isSaving,
                 initialPreviewDark = darkTheme,
-                onSelectRepo = { repo ->
-                    selectedRepoFullName = repo
-                    manualInput = repo.orEmpty()
-                },
                 onManualInputChange = { manualInput = it },
+                onSelectRepo = { manualInput = it.orEmpty() },
                 onClose = { finish() },
                 onSave = { repoToSave ->
                     if (!isSaving) {
@@ -180,45 +165,46 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 }
 
-internal sealed interface WidgetConfigSaveResolution {
-    data class Valid(val repoFullName: String?) : WidgetConfigSaveResolution
-    data object InvalidManualInput : WidgetConfigSaveResolution
-}
+internal data class SpotlightRepoInputState(
+    val normalizedRepo: String?,
+    val isBlank: Boolean,
+    val isInvalid: Boolean,
+    val canSave: Boolean,
+)
 
-internal fun resolveWidgetConfigSaveSelection(
-    selectedRepoFullName: String?,
-    manualInput: String,
-): WidgetConfigSaveResolution = if (manualInput.isBlank()) {
-    WidgetConfigSaveResolution.Valid(selectedRepoFullName)
-} else {
-    LitHubWidgetLogic.normalizeOwnerRepo(manualInput)
-        ?.let(WidgetConfigSaveResolution::Valid)
-        ?: WidgetConfigSaveResolution.InvalidManualInput
+internal fun resolveSpotlightRepoInputState(manualInput: String): SpotlightRepoInputState {
+    val isBlank = manualInput.isBlank()
+    val normalized = if (isBlank) null else LitHubWidgetLogic.normalizeOwnerRepo(manualInput)
+    val isInvalid = !isBlank && normalized == null
+    return SpotlightRepoInputState(
+        normalizedRepo = normalized,
+        isBlank = isBlank,
+        isInvalid = isInvalid,
+        canSave = !isInvalid,
+    )
 }
 
 @Composable
 private fun WidgetConfigScreen(
-    selectedRepoFullName: String?,
     manualInput: String,
     pinnedRepos: List<RepoSummary>,
     allRepos: List<RepoSummary>,
     displayRepos: List<RepoSummary>,
     isSaving: Boolean,
     initialPreviewDark: Boolean,
-    onSelectRepo: (String?) -> Unit,
     onManualInputChange: (String) -> Unit,
+    onSelectRepo: (String?) -> Unit,
     onClose: () -> Unit,
     onSave: (String?) -> Unit,
 ) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
-    val normalizedInput =
+    val inputState =
         remember(manualInput) {
-            LitHubWidgetLogic.normalizeOwnerRepo(manualInput)
+            resolveSpotlightRepoInputState(manualInput)
         }
-    val isManualValid = normalizedInput != null
-    val isManualError = manualInput.isNotBlank() && !isManualValid
-    val activeRepoName = normalizedInput ?: selectedRepoFullName ?: displayRepos.firstOrNull()?.fullName
+    val effectiveSelectedRepo = inputState.normalizedRepo
+    val activeRepoName = effectiveSelectedRepo ?: displayRepos.firstOrNull()?.fullName
     val previewRepo =
         remember(activeRepoName, pinnedRepos, allRepos) {
             if (!activeRepoName.isNullOrBlank()) {
@@ -236,20 +222,13 @@ private fun WidgetConfigScreen(
         title = stringResource(R.string.widget_spotlight_config_title),
         saveLabel = stringResource(R.string.widget_tracked_config_save),
         isSaving = isSaving,
-        saveEnabled = !isManualError,
+        saveEnabled = inputState.canSave,
         initialPreviewDark = initialPreviewDark,
         previewHint = stringResource(R.string.widget_spotlight_config_preview_hint),
         onClose = onClose,
         onSave = {
-            when (val resolution = resolveWidgetConfigSaveSelection(selectedRepoFullName, manualInput)) {
-                is WidgetConfigSaveResolution.Valid -> {
-                    if (resolution.repoFullName != selectedRepoFullName) {
-                        onSelectRepo(resolution.repoFullName)
-                    }
-                    onSave(resolution.repoFullName)
-                }
-
-                WidgetConfigSaveResolution.InvalidManualInput -> Unit
+            if (inputState.canSave) {
+                onSave(effectiveSelectedRepo)
             }
         },
         previewContent = { previewDark ->
@@ -286,10 +265,10 @@ private fun WidgetConfigScreen(
         WidgetConfigOptionRow(
             title = stringResource(R.string.widget_spotlight_config_auto),
             subtitle = stringResource(R.string.widget_spotlight_config_auto_desc),
-            isSelected = selectedRepoFullName.isNullOrBlank(),
+            isSelected = inputState.isBlank,
             enabled = !isSaving,
             onClick = {
-                if (!selectedRepoFullName.isNullOrBlank()) {
+                if (!inputState.isBlank) {
                     haptics.segmentTick()
                     onSelectRepo(null)
                 }
@@ -308,61 +287,28 @@ private fun WidgetConfigScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
-            Row(
+            LitHubOutlinedTextField(
+                value = manualInput,
+                onValueChange = onManualInputChange,
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LitHubOutlinedTextField(
-                    value = manualInput,
-                    onValueChange = onManualInputChange,
-                    modifier = Modifier.weight(1f),
-                    enabled = !isSaving,
-                    singleLine = true,
-                    placeholder = {
-                        Text(text = stringResource(R.string.widget_spotlight_config_custom_placeholder))
-                    },
-                    isError = isManualError,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions =
-                    KeyboardActions(
-                        onDone = {
-                            val normalized = normalizedInput
-                            if (normalized != null && !isSaving) {
-                                haptics.confirm()
-                                onSelectRepo(normalized)
-                            }
-                        },
-                    ),
-                )
-                Button(
-                    onClick = {
-                        val normalized = normalizedInput
-                        if (normalized != null) {
+                enabled = !isSaving,
+                singleLine = true,
+                placeholder = {
+                    Text(text = stringResource(R.string.widget_spotlight_config_custom_placeholder))
+                },
+                isError = inputState.isInvalid,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions =
+                KeyboardActions(
+                    onDone = {
+                        if (inputState.canSave && !isSaving) {
                             haptics.confirm()
-                            onSelectRepo(normalized)
+                            onSave(effectiveSelectedRepo)
                         }
                     },
-                    enabled = isManualValid && !isSaving,
-                    shape = LitHubControlShape,
-                    elevation =
-                    ButtonDefaults.buttonElevation(
-                        defaultElevation = 0.dp,
-                        pressedElevation = 0.dp,
-                        disabledElevation = 0.dp,
-                    ),
-                    modifier = Modifier.height(52.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.widget_config_apply),
-                        style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    )
-                }
-            }
-            if (isManualError) {
+                ),
+            )
+            if (inputState.isInvalid) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.widget_spotlight_config_custom_error),
@@ -380,8 +326,8 @@ private fun WidgetConfigScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 displayRepos.forEachIndexed { index, repo ->
                     val isSelected =
-                        selectedRepoFullName != null &&
-                            selectedRepoFullName.equals(repo.fullName, ignoreCase = true)
+                        effectiveSelectedRepo != null &&
+                            effectiveSelectedRepo.equals(repo.fullName, ignoreCase = true)
                     RepoOptionRow(
                         repo = repo,
                         isSelected = isSelected,
@@ -413,7 +359,7 @@ private fun RepoOptionRow(repo: RepoSummary, isSelected: Boolean, enabled: Boole
         } else {
             Color.Transparent
         },
-        animationSpec = LitHubMotion.colorSpec(),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "widgetRepoRowBg",
     )
 
