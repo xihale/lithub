@@ -126,7 +126,7 @@ fun SettingsRouteScreen(
                     viewModel.removeAccount(login = login, host = host)
                 },
                 onAddAccount = {
-                    onBack()
+                    showAccountSwitcher = false
                     onAddAccount()
                 },
                 onDismiss = { showAccountSwitcher = false },

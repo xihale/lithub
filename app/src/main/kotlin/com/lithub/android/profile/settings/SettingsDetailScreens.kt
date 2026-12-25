@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lithub.android.BuildConfig
 import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -573,36 +572,21 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
 fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
-    var showClearDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var cacheDetailsExpanded by rememberSaveable { mutableStateOf(false) }
 
     if (showClearDialog) {
-        LitHubAlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text(stringResource(R.string.settings_clear_cache_dialog_title)) },
-            text = {
-                Text(
-                    "This removes saved web responses, images, and offline repository snapshots " +
-                        "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
-                        "Your signed-in accounts and preferences will be kept.",
-                )
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.settings_clear_cache_dialog_title),
+            message = "This removes saved web responses, images, and offline repository snapshots " +
+                "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
+                "Your signed-in accounts and preferences will be kept.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearDialog = false
+                callbacks.onClearCache()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        haptics.segmentTick()
-                        callbacks.onClearCache()
-                    },
-                ) {
-                    Text("Clear", color = extended.coral)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showClearDialog = false },
         )
     }
     val context = LocalContext.current
@@ -640,9 +624,9 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
         }
     }
 
-    val handleNotificationToggle: (Boolean) -> Unit = { checked ->
-        if (checked) {
-            haptics.toggleOn()
+    val handleNotificationClick: () -> Unit = {
+        haptics.segmentTick()
+        if (!permissionStatus.notificationsGranted) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val hasRuntime = OnboardingPermissionHelper.hasRuntimeNotificationPermission(context)
                 if (!hasRuntime) {
@@ -658,17 +642,14 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                         hasRequestedNotificationOnce = true
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                } else if (!permissionStatus.notificationsGranted) {
+                } else {
                     OnboardingPermissionHelper.openNotificationSettings(context)
                 }
-            } else if (!permissionStatus.notificationsGranted) {
+            } else {
                 OnboardingPermissionHelper.openNotificationSettings(context)
             }
         } else {
-            haptics.toggleOff()
-            if (permissionStatus.notificationsGranted) {
-                OnboardingPermissionHelper.openNotificationSettings(context)
-            }
+            OnboardingPermissionHelper.openNotificationSettings(context)
         }
     }
 
@@ -679,16 +660,22 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
         item(key = "sync-notifications") {
             SettingsGroupLabel(title = "Notifications")
             SettingsGroupCard {
-                SettingsToggleRow(
+                SettingsActionRow(
                     icon = if (permissionStatus.notificationsGranted) {
                         LitHubIcons.NotificationsNone
                     } else {
                         LitHubIcons.NotificationsOff
                     },
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     title = "Notifications",
                     subtitle = "Alerts for mentions, PR reviews, and downloads",
-                    checked = permissionStatus.notificationsGranted,
-                    onCheckedChange = handleNotificationToggle,
+                    onClick = handleNotificationClick,
+                    trailing = {
+                        SystemPermissionStatusTrailing(
+                            statusText = if (permissionStatus.notificationsGranted) "Allowed" else "Off",
+                            isEnabled = permissionStatus.notificationsGranted,
+                        )
+                    },
                 )
                 AnimatedVisibility(
                     visible = permissionStatus.supportsPromotedNotifications &&
@@ -696,14 +683,20 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
-                    SettingsToggleRow(
+                    SettingsActionRow(
                         icon = LitHubIcons.Sync,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "Live Updates",
                         subtitle = "Ongoing status bar progress for syncs and downloads",
-                        checked = permissionStatus.promotedNotificationsGranted,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        onClick = {
+                            haptics.segmentTick()
                             OnboardingPermissionHelper.openPromotedNotificationSettings(context)
+                        },
+                        trailing = {
+                            SystemPermissionStatusTrailing(
+                                statusText = if (permissionStatus.promotedNotificationsGranted) "Allowed" else "Off",
+                                isEnabled = permissionStatus.promotedNotificationsGranted,
+                            )
                         },
                     )
                 }
@@ -754,21 +747,28 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                             },
                             accessibilityLabel = "Background sync interval",
                         )
-                        SettingsToggleRow(
+                        SettingsActionRow(
                             icon = LitHubIcons.Settings,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                             title = "Unrestricted battery",
                             subtitle = "Exempt LitHub from battery optimizations to keep scheduled sync reliable",
-                            checked = permissionStatus.ignoringBatteryOptimizations,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    haptics.toggleOn()
-                                    OnboardingPermissionHelper.requestIgnoreBatteryOptimizations(context)
+                            onClick = {
+                                haptics.segmentTick()
+                                if (permissionStatus.ignoringBatteryOptimizations) {
+                                    OnboardingPermissionHelper.openBatteryOptimizationSettings(context)
                                 } else {
-                                    haptics.toggleOff()
-                                    if (permissionStatus.ignoringBatteryOptimizations) {
-                                        OnboardingPermissionHelper.openBatteryOptimizationSettings(context)
-                                    }
+                                    OnboardingPermissionHelper.requestIgnoreBatteryOptimizations(context)
                                 }
+                            },
+                            trailing = {
+                                SystemPermissionStatusTrailing(
+                                    statusText = if (permissionStatus.ignoringBatteryOptimizations) {
+                                        "Unrestricted"
+                                    } else {
+                                        "Optimized"
+                                    },
+                                    isEnabled = permissionStatus.ignoringBatteryOptimizations,
+                                )
                             },
                         )
                     }
@@ -1382,7 +1382,7 @@ fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
 @Composable
 fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
     val extended = LitHubTheme.extendedColors
-    var showSignOutDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showSignOutDialog) {
         val copy = signOutConfirmationContent(

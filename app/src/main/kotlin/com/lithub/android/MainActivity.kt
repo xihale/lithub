@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.BackEventCompat
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -122,6 +123,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
@@ -752,59 +754,113 @@ private fun LitHubApp(
 
     val screenKey = when {
         !hasLoadedPrefs || !hasLoadedLockConfig -> "restoring"
-        isAddingAccount -> "add-account"
+        isAddingAccount -> "signed-in"
         authState is AuthState.Restoring -> "restoring"
         authState !is AuthState.SignedIn -> "signed-out"
         else -> "signed-in"
     }
 
-    val reducedMotion = LitHubTheme.reducedMotion
-    AnimatedContent(
-        targetState = screenKey,
-        modifier = Modifier.fillMaxSize(),
-        contentKey = { it },
-        transitionSpec = {
-            if (!reducedMotion &&
-                initialState == "signed-out" &&
-                targetState == "signed-in"
-            ) {
-                ContentTransform(
-                    targetContentEnter = fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
-                    initialContentExit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
-                    sizeTransform = null,
-                )
-            } else {
-                LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
-            }
-        },
-        label = "root-screen-transition",
-    ) { currentScreenKey ->
-        when (currentScreenKey) {
-            "restoring" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                )
-            }
+    val showAddAccountOverlay = isAddingAccount && screenKey == "signed-in"
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(showAddAccountOverlay) {
+        if (showAddAccountOverlay) {
+            focusManager.clearFocus(force = true)
+        }
+    }
 
-            "signed-in" -> {
-                LitHubAppShell(
-                    repository = repository,
-                    pendingDeepLinkRoute = pendingDeepLinkRoute,
-                    screenshotEvents = screenshotEvents,
-                    openLinksInCustomTabs = openLinksInCustomTabs,
-                    defaultStartTab = defaultStartTab,
-                    hasLoadedPrefs = hasLoadedPrefs,
-                    onConsumeDeepLink = onConsumeDeepLink,
-                    onAddAccount = {
-                        startingAccountKey = activeAccountKey
-                        isAddingAccount = true
+    val reducedMotion = LitHubTheme.reducedMotion
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = screenKey,
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = !showAddAccountOverlay }
+                .then(
+                    if (showAddAccountOverlay) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                        it.consume()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
                     },
                 )
-            }
+                .semantics {
+                    if (showAddAccountOverlay) {
+                        hideFromAccessibility()
+                    }
+                },
+            contentKey = { it },
+            transitionSpec = {
+                if (!reducedMotion &&
+                    initialState == "signed-out" &&
+                    targetState == "signed-in"
+                ) {
+                    ContentTransform(
+                        targetContentEnter = fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
+                        initialContentExit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                        sizeTransform = null,
+                    )
+                } else {
+                    LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
+                }
+            },
+            label = "root-screen-transition",
+        ) { currentScreenKey ->
+            when (currentScreenKey) {
+                "restoring" -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    )
+                }
 
-            "add-account" -> {
+                "signed-in" -> {
+                    LitHubAppShell(
+                        repository = repository,
+                        pendingDeepLinkRoute = pendingDeepLinkRoute,
+                        screenshotEvents = screenshotEvents,
+                        openLinksInCustomTabs = openLinksInCustomTabs,
+                        defaultStartTab = defaultStartTab,
+                        hasLoadedPrefs = hasLoadedPrefs,
+                        onConsumeDeepLink = onConsumeDeepLink,
+                        onAddAccount = {
+                            startingAccountKey = activeAccountKey
+                            isAddingAccount = true
+                        },
+                    )
+                }
+
+                else -> {
+                    SignInScreen()
+                }
+            }
+        }
+
+        if (showAddAccountOverlay) {
+            BackHandler(enabled = true) {
+                isAddingAccount = false
+                startingAccountKey = null
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
+                            }
+                        }
+                    },
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 SignInScreen(
                     isAddingAccount = true,
                     onCancelAddAccount = {
@@ -812,10 +868,6 @@ private fun LitHubApp(
                         startingAccountKey = null
                     },
                 )
-            }
-
-            else -> {
-                SignInScreen()
             }
         }
     }

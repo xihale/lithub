@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,7 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -865,51 +864,31 @@ fun RepoSettingsScreen(
 
     if (showVisibilityConfirmDialog && settings != null) {
         val nextPrivate = !settings.isPrivate
-        LitHubAlertDialog(
-            onDismissRequest = { showVisibilityConfirmDialog = false },
-            title = {
-                Text(if (nextPrivate) "Make repository private?" else "Make repository public?")
+        LitHubDestructiveConfirmDialog(
+            title = if (nextPrivate) "Make repository private?" else "Make repository public?",
+            message = if (nextPrivate) {
+                "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
+                    "and watchers may be affected."
+            } else {
+                "$owner/$repo will become visible to anyone on the internet."
             },
-            text = {
-                Text(
-                    if (nextPrivate) {
-                        "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
-                            "and watchers may be affected."
-                    } else {
-                        "$owner/$repo will become visible to anyone on the internet."
-                    },
+            confirmLabel = if (nextPrivate) "Make private" else "Make public",
+            onConfirm = {
+                showVisibilityConfirmDialog = false
+                applySetting(
+                    fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
+                    request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
+                    successMessage =
+                    if (nextPrivate) "Repository is now private" else "Repository is now public",
                 )
             },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    onClick = {
-                        showVisibilityConfirmDialog = false
-                        applySetting(
-                            fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
-                            request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
-                            successMessage =
-                            if (nextPrivate) "Repository is now private" else "Repository is now public",
-                        )
-                    },
-                ) {
-                    Text(if (nextPrivate) "Make private" else "Make public")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showVisibilityConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showVisibilityConfirmDialog = false },
         )
     }
 
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
-        LitHubConfirmationDialog(
+        LitHubDestructiveConfirmDialog(
             title = if (nextArchived) "Archive repository?" else "Unarchive repository?",
             message = if (nextArchived) {
                 "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
@@ -917,7 +896,6 @@ fun RepoSettingsScreen(
                 "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
             },
             confirmLabel = if (nextArchived) "Archive" else "Unarchive",
-            isDestructive = nextArchived,
             onConfirm = {
                 showArchiveConfirmDialog = false
                 applySetting(
