@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
@@ -53,6 +54,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -234,7 +236,7 @@ fun UserProfileScreen(
         topBar = {
             ZenAutoHideHeader(state = chromeState) {
             LitHubTopAppBar(
-                modifier = Modifier.statusBarsPadding(),
+                modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets()),
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
                     IconButton(
@@ -401,6 +403,16 @@ fun UserProfileScreen(
                             bottom = navBarBottom + 24.dp,
                         ),
                     ) {
+                        val profileRefreshError = uiState.profileError
+                        if (profileRefreshError != null) {
+                            item(key = "profile_refresh_error", contentType = "status_pill") {
+                                LitHubInlineStatusPill(
+                                    message = profileRefreshError.asString(),
+                                    onRetry = viewModel::retryProfile,
+                                )
+                            }
+                        }
+
                         item(key = "hero", contentType = "hero") {
                             UserProfileHeroCard(
                                 profile = profile,
@@ -484,6 +496,7 @@ fun UserProfileScreen(
                             )
 
                             UserProfileTab.TEAMS -> orgTeamsTabItems(
+                                orgLogin = activeLogin,
                                 teams = uiState.orgTeams,
                                 isLoading = uiState.isLoadingOrgTeams,
                                 errorMessage = uiState.orgTeamsError,
@@ -510,6 +523,8 @@ fun UserProfileScreen(
                     isLoading = uiState.isLoadingGistDetail,
                     errorMessage = uiState.gistDetailError,
                     onRetry = viewModel::retryGistDetail,
+                    isRefreshing = uiState.isRefreshingGistDetail,
+                    onRefresh = viewModel::refreshGistDetail,
                     onOpenUrl = onOpenUrl,
                     onBack = viewModel::dismissGist,
                     isOwnProfile = isOwnProfile,

@@ -40,6 +40,7 @@ import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.RawRepoFile
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -766,6 +767,14 @@ interface LitHubRepository {
         ref: String,
     ): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Repo file tree not supported"))
+
+    suspend fun getRawRepoFileContent(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String? = null,
+    ): Result<RawRepoFile> =
+        Result.failure(UnsupportedOperationException("Raw repo file content not supported"))
 
     suspend fun upsertRepoFile(
         owner: String,
