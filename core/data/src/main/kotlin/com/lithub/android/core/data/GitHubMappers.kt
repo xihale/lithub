@@ -264,6 +264,7 @@ internal fun GitHubRepoDto.toSummary(
         readmeError = readmeError,
         viewerCanPush = permissions?.let { it.admin || it.maintain || it.push },
         viewerIsAdmin = permissions?.admin,
+        viewerCanTriage = permissions?.let { it.admin || it.maintain || it.push || it.triage },
         isArchived = archived,
     )
 }

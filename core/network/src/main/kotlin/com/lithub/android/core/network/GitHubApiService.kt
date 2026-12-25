@@ -365,7 +365,13 @@ data class GitHubMergePullRequestResponseDto(
 )
 
 @Serializable
-data class GitHubCreateIssueRequestDto(val title: String, val body: String = "")
+data class GitHubCreateIssueRequestDto(
+    val title: String,
+    val body: String = "",
+    val labels: List<String>? = null,
+    val assignees: List<String>? = null,
+    val milestone: Int? = null,
+)
 
 @Serializable
 data class GitHubCreatedIssueDto(

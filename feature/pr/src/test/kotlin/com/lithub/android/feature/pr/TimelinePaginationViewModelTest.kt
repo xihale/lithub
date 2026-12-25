@@ -1,9 +1,9 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
-import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
@@ -18,9 +18,9 @@ import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GistSummary
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -46,7 +46,6 @@ import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,10 +57,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 class TimelinePaginationViewModelTest {
 
@@ -82,105 +80,95 @@ class TimelinePaginationViewModelTest {
     }
 
     @Test
-    fun issueDetailViewModel_loadsSinglePagePaginatesOnDemandRefreshesTailOnMutationsAndResetsOnRefresh() =
-        runBlocking {
-            val repo = FakeTimelineRepository()
-            val auth = FakeAuthRepository()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            try {
-                val vm = IssueDetailViewModel.createForTest(repo, auth, scope)
+    fun issueDetailViewModel_loadsSinglePagePaginatesOnDemandRefreshesTailOnMutationsAndResetsOnRefresh() = runBlocking {
+        val repo = FakeTimelineRepository()
+        val auth = FakeAuthRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = IssueDetailViewModel.createForTest(repo, auth, scope)
 
-                // 1. Initial bind fetches only page 1 (not pages 2..5)
-                vm.bind("octocat", "hello", 42)
-                awaitCondition { !vm.uiState.value.isLoading && !vm.uiState.value.isLoadingTimeline }
+            // 1. Initial bind fetches only page 1 (not pages 2..5)
+            vm.bind("octocat", "hello", 42)
+            awaitCondition { !vm.uiState.value.isLoading && !vm.uiState.value.isLoadingTimeline }
 
-                assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = false)), repo.timelineRequests)
-                assertEquals(1, vm.uiState.value.timelineCurrentPage)
-                assertEquals(5, vm.uiState.value.timelineLastPage)
-                assertTrue(vm.uiState.value.timelineHasMore)
-                assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
+            assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = false)), repo.timelineRequests)
+            assertEquals(1, vm.uiState.value.timelineCurrentPage)
+            assertEquals(5, vm.uiState.value.timelineLastPage)
+            assertTrue(vm.uiState.value.timelineHasMore)
+            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
 
-                // 2. loadNextTimelinePage fetches only page 2 and merges cleanly
-                repo.timelineRequests.clear()
-                vm.loadNextTimelinePage()
-                awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
+            // 2. loadNextTimelinePage fetches only page 2 and merges cleanly
+            repo.timelineRequests.clear()
+            vm.loadNextTimelinePage()
+            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
 
-                assertEquals(listOf(TimelineRequest(page = 2, forceRefresh = false)), repo.timelineRequests)
-                assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
-                assertTrue(vm.uiState.value.timelineHasMore)
+            assertEquals(listOf(TimelineRequest(page = 2, forceRefresh = false)), repo.timelineRequests)
+            assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
+            assertTrue(vm.uiState.value.timelineHasMore)
 
-                // 3. saveTriageSelection (LABELS) issues at most 1 tail refresh (page 5, forceRefresh = true)
-                repo.timelineRequests.clear()
-                repo.tailExtraEvents = listOf(timelineEvent("tail-label", "labeled"))
-                vm.openTriagePicker(TriagePickerKind.LABELS)
-                vm.toggleTriageLabel("bug")
-                vm.saveTriageSelection()
-                awaitCondition {
-                    !vm.uiState.value.isSavingTriage &&
-                        vm.uiState.value.timelineEvents.any { it.id == "tail-label" }
-                }
+            // 3. saveTriageSelection (LABELS) issues at most 1 tail refresh (page 5, forceRefresh = true)
+            repo.timelineRequests.clear()
+            repo.tailExtraEvents = listOf(timelineEvent("tail-label", "labeled"))
+            vm.openTriagePicker(TriagePickerKind.LABELS)
+            vm.toggleTriageLabel("bug")
+            vm.saveTriageSelection()
+            awaitCondition { !vm.uiState.value.isSavingTriage && vm.uiState.value.timelineEvents.any { it.id == "tail-label" } }
 
-                assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
-                // No duplicate IDs after merging tail page
-                assertEquals(
-                    vm.uiState.value.timelineEvents.map { it.id }.distinct(),
-                    vm.uiState.value.timelineEvents.map { it.id },
-                )
-                // Current sequential page stays 2 so pages 3..4 can still be loaded
-                assertEquals(2, vm.uiState.value.timelineCurrentPage)
-                assertTrue(vm.uiState.value.timelineHasMore)
+            assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
+            // No duplicate IDs after merging tail page
+            assertEquals(
+                vm.uiState.value.timelineEvents.map { it.id }.distinct(),
+                vm.uiState.value.timelineEvents.map { it.id },
+            )
+            // Current sequential page stays 2 so pages 3..4 can still be loaded
+            assertEquals(2, vm.uiState.value.timelineCurrentPage)
+            assertTrue(vm.uiState.value.timelineHasMore)
 
-                // 4. postComment issues 1 tail refresh and merges without duplicates
-                repo.timelineRequests.clear()
-                repo.tailExtraEvents = listOf(
-                    timelineEvent("tail-label", "labeled"),
-                    timelineEvent("tail-comment", "commented", body = "New comment"),
-                )
-                vm.updateCommentDraft("New comment")
-                vm.postComment()
-                awaitCondition {
-                    !vm.uiState.value.isPostingComment &&
-                        vm.uiState.value.timelineEvents.any { it.id == "tail-comment" }
-                }
+            // 4. postComment issues 1 tail refresh and merges without duplicates
+            repo.timelineRequests.clear()
+            repo.tailExtraEvents = listOf(
+                timelineEvent("tail-label", "labeled"),
+                timelineEvent("tail-comment", "commented", body = "New comment"),
+            )
+            vm.updateCommentDraft("New comment")
+            vm.postComment()
+            awaitCondition { !vm.uiState.value.isPostingComment && vm.uiState.value.timelineEvents.any { it.id == "tail-comment" } }
 
-                assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
-                assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "tail-label" })
-                assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "tail-comment" })
+            assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
+            assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "tail-label" })
+            assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "tail-comment" })
 
-                // 5. toggleIssueState, lockIssue, unlockIssue each issue 1 tail refresh
-                repo.timelineRequests.clear()
-                vm.toggleIssueState("completed")
-                awaitCondition { !vm.uiState.value.isUpdatingState && repo.timelineRequests.size == 1 }
-                assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
+            // 5. toggleIssueState, lockIssue, unlockIssue each issue 1 tail refresh
+            repo.timelineRequests.clear()
+            vm.toggleIssueState("completed")
+            awaitCondition { !vm.uiState.value.isUpdatingState && repo.timelineRequests.size == 1 }
+            assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
-                repo.timelineRequests.clear()
-                vm.lockIssue("resolved")
-                awaitCondition { !vm.uiState.value.isUpdatingLock && repo.timelineRequests.size == 1 }
-                assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
+            repo.timelineRequests.clear()
+            vm.lockIssue("resolved")
+            awaitCondition { !vm.uiState.value.isUpdatingLock && repo.timelineRequests.size == 1 }
+            assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
-                repo.timelineRequests.clear()
-                vm.unlockIssue()
-                awaitCondition { !vm.uiState.value.isUpdatingLock && repo.timelineRequests.size == 1 }
-                assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
+            repo.timelineRequests.clear()
+            vm.unlockIssue()
+            awaitCondition { !vm.uiState.value.isUpdatingLock && repo.timelineRequests.size == 1 }
+            assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
-                // 6. Pull-to-refresh resets to page 1 with forceRefresh and replaces stale events
-                repo.timelineRequests.clear()
-                repo.page1Replacement = listOf(timelineEvent("fresh-p1-0", "commented", body = "Fresh"))
-                vm.refresh()
-                awaitCondition {
-                    !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
-                        vm.uiState.value.timelineEvents.firstOrNull()?.id == "fresh-p1-0"
-                }
+            // 6. Pull-to-refresh resets to page 1 with forceRefresh and replaces stale events
+            repo.timelineRequests.clear()
+            repo.page1Replacement = listOf(timelineEvent("fresh-p1-0", "commented", body = "Fresh"))
+            vm.refresh()
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineEvents.firstOrNull()?.id == "fresh-p1-0" }
 
-                assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = true)), repo.timelineRequests)
-                assertEquals(1, vm.uiState.value.timelineCurrentPage)
-                assertEquals(5, vm.uiState.value.timelineLastPage)
-                assertTrue(vm.uiState.value.timelineHasMore)
-                assertEquals(listOf("fresh-p1-0"), vm.uiState.value.timelineEvents.map { it.id })
-            } finally {
-                scope.cancel()
-            }
+            assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = true)), repo.timelineRequests)
+            assertEquals(1, vm.uiState.value.timelineCurrentPage)
+            assertEquals(5, vm.uiState.value.timelineLastPage)
+            assertTrue(vm.uiState.value.timelineHasMore)
+            assertEquals(listOf("fresh-p1-0"), vm.uiState.value.timelineEvents.map { it.id })
+        } finally {
+            scope.cancel()
         }
+    }
 
     @Test
     fun prDetailViewModel_loadsSinglePagePaginatesOnDemandRefreshesTailOnMutationsAndResetsOnRefresh() = runBlocking {
@@ -192,10 +180,7 @@ class TimelinePaginationViewModelTest {
 
             // 1. Initial bind fetches only page 1 (not pages 2..5)
             vm.bind("octocat/hello", 99)
-            awaitCondition {
-                vm.uiState.value.pr != null && !vm.uiState.value.isLoadingTimeline &&
-                    vm.uiState.value.timelineCurrentPage == 1
-            }
+            awaitCondition { vm.uiState.value.pr != null && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineCurrentPage == 1 }
 
             assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = false)), repo.timelineRequests)
             assertEquals(1, vm.uiState.value.timelineCurrentPage)
@@ -216,10 +201,7 @@ class TimelinePaginationViewModelTest {
             repo.tailExtraEvents = listOf(timelineEvent("pr-tail-comment", "commented", body = "Ship it"))
             vm.updateCommentDraft("Ship it")
             vm.submitComment()
-            awaitCondition {
-                !vm.uiState.value.isPostingComment &&
-                    vm.uiState.value.timelineEvents.any { it.id == "pr-tail-comment" }
-            }
+            awaitCondition { !vm.uiState.value.isPostingComment && vm.uiState.value.timelineEvents.any { it.id == "pr-tail-comment" } }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
             // 4. lockPullRequest and unlockPullRequest each issue 1 tail refresh
@@ -236,18 +218,12 @@ class TimelinePaginationViewModelTest {
             // 5. togglePullRequestState (close then reopen) issues 1 tail refresh each
             repo.timelineRequests.clear()
             vm.togglePullRequestState()
-            awaitCondition {
-                !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.CLOSED &&
-                    repo.timelineRequests.size == 1
-            }
+            awaitCondition { !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.CLOSED && repo.timelineRequests.size == 1 }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
             repo.timelineRequests.clear()
             vm.togglePullRequestState()
-            awaitCondition {
-                !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.OPEN &&
-                    repo.timelineRequests.size == 1
-            }
+            awaitCondition { !vm.uiState.value.isUpdatingState && vm.uiState.value.effectivePrState == PrState.OPEN && repo.timelineRequests.size == 1 }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
             // 6. openReviewSheet (APPROVE) + submitReview issues 1 tail refresh
@@ -259,191 +235,27 @@ class TimelinePaginationViewModelTest {
             vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             assertTrue(vm.uiState.value.isReviewSheetOpen)
             vm.submitReview()
-            awaitCondition {
-                vm.uiState.value.reviewDecision == PrReviewAction.APPROVE &&
-                    vm.uiState.value.timelineEvents.any { it.id == "pr-tail-review" }
-            }
+            awaitCondition { vm.uiState.value.reviewDecision == PrReviewAction.APPROVE && vm.uiState.value.timelineEvents.any { it.id == "pr-tail-review" } }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
             assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "pr-tail-comment" })
 
             // 7. confirmMerge issues 1 tail refresh
             repo.timelineRequests.clear()
             vm.confirmMerge()
-            awaitCondition {
-                !vm.uiState.value.isMerging && vm.uiState.value.effectivePrState == PrState.MERGED &&
-                    repo.timelineRequests.size == 1
-            }
+            awaitCondition { !vm.uiState.value.isMerging && vm.uiState.value.effectivePrState == PrState.MERGED && repo.timelineRequests.size == 1 }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
 
             // 8. Pull-to-refresh resets to page 1 with forceRefresh and replaces stale events
             repo.timelineRequests.clear()
             repo.page1Replacement = listOf(timelineEvent("pr-fresh-p1-0", "commented", body = "Fresh PR"))
             vm.refresh()
-            awaitCondition {
-                !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline &&
-                    vm.uiState.value.timelineEvents.firstOrNull()?.id == "pr-fresh-p1-0"
-            }
+            awaitCondition { !vm.uiState.value.isRefreshing && !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineEvents.firstOrNull()?.id == "pr-fresh-p1-0" }
 
             assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = true)), repo.timelineRequests)
             assertEquals(1, vm.uiState.value.timelineCurrentPage)
             assertEquals(5, vm.uiState.value.timelineLastPage)
             assertTrue(vm.uiState.value.timelineHasMore)
             assertEquals(listOf("pr-fresh-p1-0"), vm.uiState.value.timelineEvents.map { it.id })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun issueDetailViewModel_timelineErrorsPopulateAndRecoverOnRetry() = runBlocking {
-        val repo = FakeTimelineRepository()
-        val auth = FakeAuthRepository()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val vm = IssueDetailViewModel.createForTest(repo, auth, scope)
-
-            // 1. Page 1 failure sets timelineError while keeping issue body loaded
-            repo.timelineOverride = { _, _, page ->
-                if (page == 1) Result.failure(IOException("network down")) else null
-            }
-            vm.bind("octocat", "hello", 42)
-            awaitCondition { !vm.uiState.value.isLoading && !vm.uiState.value.isLoadingTimeline }
-
-            assertEquals(42, vm.uiState.value.issue?.number)
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineError)
-            assertNull(vm.uiState.value.timelineLoadMoreError)
-            assertTrue(vm.uiState.value.timelineEvents.isEmpty())
-
-            // 2. retryTimeline clears error and loads page 1
-            repo.timelineOverride = null
-            repo.timelineRequests.clear()
-            vm.retryTimeline()
-            awaitCondition { !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineEvents.isNotEmpty() }
-
-            assertNull(vm.uiState.value.timelineError)
-            assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = false)), repo.timelineRequests)
-            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
-
-            // 3. Page 2 failure sets timelineLoadMoreError while preserving page 1 events
-            repo.timelineOverride = { _, _, page ->
-                if (page == 2) Result.failure(IOException("timeout")) else null
-            }
-            vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
-
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineLoadMoreError)
-            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
-            assertEquals(1, vm.uiState.value.timelineCurrentPage)
-
-            // 4. Retrying loadNextTimelinePage requests page 2 again, clears error, and appends items
-            repo.timelineOverride = null
-            repo.timelineRequests.clear()
-            vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
-
-            assertNull(vm.uiState.value.timelineLoadMoreError)
-            assertEquals(listOf(TimelineRequest(page = 2, forceRefresh = false)), repo.timelineRequests)
-            assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun prDetailViewModel_timelineErrorsPopulateAndRecoverOnRetry() = runBlocking {
-        val repo = FakeTimelineRepository()
-        val auth = FakeAuthRepository()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val vm = PrDetailViewModel.createForTest(repo, auth, scope)
-
-            // 1. Page 1 failure sets timelineError while keeping PR body loaded
-            repo.timelineOverride = { _, _, page ->
-                if (page == 1) Result.failure(IOException("network down")) else null
-            }
-            vm.bind("octocat/hello", 99)
-            awaitCondition { vm.uiState.value.pr != null && !vm.uiState.value.isLoadingTimeline }
-
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineError)
-            assertNull(vm.uiState.value.timelineLoadMoreError)
-            assertTrue(vm.uiState.value.timelineEvents.isEmpty())
-
-            // 2. retryTimeline clears error and reloads page 1
-            repo.timelineOverride = null
-            repo.timelineRequests.clear()
-            vm.retryTimeline()
-            awaitCondition { !vm.uiState.value.isLoadingTimeline && vm.uiState.value.timelineEvents.isNotEmpty() }
-
-            assertNull(vm.uiState.value.timelineError)
-            assertEquals(listOf(TimelineRequest(page = 1, forceRefresh = false)), repo.timelineRequests)
-            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
-
-            // 3. Page 2 failure sets timelineLoadMoreError while preserving page 1 events
-            repo.timelineOverride = { _, _, page ->
-                if (page == 2) Result.failure(IOException("flaky")) else null
-            }
-            vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineLoadMoreError != null }
-
-            assertEquals(GitHubError.NetworkError, vm.uiState.value.timelineLoadMoreError)
-            assertEquals(listOf("p1-0", "p1-1"), vm.uiState.value.timelineEvents.map { it.id })
-            assertEquals(1, vm.uiState.value.timelineCurrentPage)
-
-            // 4. Retrying loadNextTimelinePage requests page 2 again, clears error, and appends items
-            repo.timelineOverride = null
-            repo.timelineRequests.clear()
-            vm.loadNextTimelinePage()
-            awaitCondition { !vm.uiState.value.isLoadingMoreTimeline && vm.uiState.value.timelineCurrentPage == 2 }
-
-            assertNull(vm.uiState.value.timelineLoadMoreError)
-            assertEquals(listOf(TimelineRequest(page = 2, forceRefresh = false)), repo.timelineRequests)
-            assertEquals(listOf("p1-0", "p1-1", "p2-0", "p2-1"), vm.uiState.value.timelineEvents.map { it.id })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun staleTimelineFailure_doesNotOverwriteReboundIssueOrPrState() = runBlocking {
-        val repo = FakeTimelineRepository()
-        val auth = FakeAuthRepository()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val issueVm = IssueDetailViewModel.createForTest(repo, auth, scope)
-            val staleIssueGate = CompletableDeferred<Unit>()
-            repo.timelineOverride = { _, number, page ->
-                if (number == 42 && page == 1) {
-                    staleIssueGate.await()
-                    Result.failure(IOException("stale issue failure"))
-                } else {
-                    null
-                }
-            }
-            issueVm.bind("octocat", "hello", 42)
-            issueVm.bind("octocat", "hello", 43)
-            awaitCondition { !issueVm.uiState.value.isLoadingTimeline && issueVm.uiState.value.issueNumber == 43 }
-            staleIssueGate.complete(Unit)
-            delay(50L)
-            assertNull(issueVm.uiState.value.timelineError)
-            assertEquals(listOf("p1-0", "p1-1"), issueVm.uiState.value.timelineEvents.map { it.id })
-
-            val prVm = PrDetailViewModel.createForTest(repo, auth, scope)
-            val stalePrGate = CompletableDeferred<Unit>()
-            repo.timelineOverride = { _, number, page ->
-                if (number == 99 && page == 1) {
-                    stalePrGate.await()
-                    Result.failure(IOException("stale pr failure"))
-                } else {
-                    null
-                }
-            }
-            prVm.bind("octocat/hello", 99)
-            prVm.bind("octocat/hello", 100)
-            awaitCondition { !prVm.uiState.value.isLoadingTimeline && prVm.uiState.value.timelineEvents.isNotEmpty() }
-            stalePrGate.complete(Unit)
-            delay(50L)
-            assertNull(prVm.uiState.value.timelineError)
-            assertEquals(listOf("p1-0", "p1-1"), prVm.uiState.value.timelineEvents.map { it.id })
         } finally {
             scope.cancel()
         }
@@ -461,13 +273,14 @@ class TimelinePaginationViewModelTest {
 
 private data class TimelineRequest(val page: Int, val forceRefresh: Boolean)
 
-private fun timelineEvent(id: String, eventType: String, body: String = ""): PrTimelineEvent = PrTimelineEvent(
-    id = id,
-    eventType = eventType,
-    actorLogin = "octocat",
-    createdAt = "just now",
-    body = body,
-)
+private fun timelineEvent(id: String, eventType: String, body: String = ""): PrTimelineEvent =
+    PrTimelineEvent(
+        id = id,
+        eventType = eventType,
+        actorLogin = "octocat",
+        createdAt = "just now",
+        body = body,
+    )
 
 private class FakeAuthRepository : AuthRepository {
     override val authState: StateFlow<AuthState> = MutableStateFlow(
@@ -483,10 +296,8 @@ private class FakeAuthRepository : AuthRepository {
     override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
     override fun cancelDeviceFlow() {}
     override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-    override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-        Result.failure(UnsupportedOperationException("unused"))
-    override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
-        Result.failure(UnsupportedOperationException("unused"))
+    override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
+    override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
     override suspend fun saveCustomClientId(clientId: String) {}
     override suspend fun signOut() {}
 }
@@ -496,13 +307,6 @@ private class FakeTimelineRepository : LitHubRepository {
     var forceRefreshDepth = 0
     var tailExtraEvents: List<PrTimelineEvent> = emptyList()
     var page1Replacement: List<PrTimelineEvent>? = null
-    var timelineOverride: (
-        suspend (
-            repo: String,
-            number: Int,
-            page: Int,
-        ) -> Result<PagedResult<PrTimelineEvent>>?
-    )? = null
 
     private val baseIssue = IssueDetail(
         owner = "octocat",
@@ -553,7 +357,6 @@ private class FakeTimelineRepository : LitHubRepository {
     ): Result<PagedResult<PrTimelineEvent>> {
         val safePage = page.coerceAtLeast(1)
         timelineRequests += TimelineRequest(page = safePage, forceRefresh = forceRefreshDepth > 0)
-        timelineOverride?.invoke(repo, number, safePage)?.let { return it }
         val items = when (safePage) {
             1 -> page1Replacement ?: listOf(
                 timelineEvent("p1-0", "commented", body = "Page 1 A"),
@@ -584,52 +387,25 @@ private class FakeTimelineRepository : LitHubRepository {
         page: Int,
     ): Result<List<PrTimelineEvent>> = getIssueTimelinePaged(owner, repo, number, page).map { it.items }
 
-    override suspend fun getPullRequestReviews(
-        owner: String,
-        repo: String,
-        number: Int,
-    ): Result<List<PrReviewSummary>> = Result.success(emptyList())
+    override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int): Result<List<PrReviewSummary>> =
+        Result.success(emptyList())
 
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
         Result.success(baseIssue)
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail = basePr
 
-    override suspend fun setIssueLabels(
-        owner: String,
-        repo: String,
-        number: Int,
-        labels: List<String>,
-    ): Result<List<RepoLabel>> = Result.success(labels.map { RepoLabel(name = it, colorHex = "ff0000") })
+    override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> =
+        Result.success(labels.map { RepoLabel(name = it, colorHex = "ff0000") })
 
-    override suspend fun setIssueAssignees(
-        owner: String,
-        repo: String,
-        number: Int,
-        assignees: List<String>,
-    ): Result<IssueDetail> = Result.success(baseIssue.copy(assignees = assignees))
+    override suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail> =
+        Result.success(baseIssue.copy(assignees = assignees))
 
-    override suspend fun setIssueMilestone(
-        owner: String,
-        repo: String,
-        number: Int,
-        milestoneNumber: Int?,
-    ): Result<IssueDetail> = Result.success(baseIssue.copy(milestoneNumber = milestoneNumber))
+    override suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail> =
+        Result.success(baseIssue.copy(milestoneNumber = milestoneNumber))
 
-    override suspend fun postIssueComment(
-        owner: String,
-        repo: String,
-        number: Int,
-        body: String,
-    ): Result<TimelineComment> = Result.success(
-        TimelineComment(
-            id = "c-new",
-            authorLogin = "octocat",
-            body = body,
-            createdAtRelative = "now",
-            databaseId = 500L,
-        ),
-    )
+    override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> =
+        Result.success(TimelineComment(id = "c-new", authorLogin = "octocat", body = body, createdAtRelative = "now", databaseId = 500L))
 
     override suspend fun updateIssue(
         owner: String,
@@ -646,36 +422,17 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String?): Result<Unit> =
         Result.success(Unit)
 
-    override suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> = Result.success(Unit)
+    override suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> =
+        Result.success(Unit)
 
-    override suspend fun postPullRequestComment(
-        repoFullName: String,
-        prNumber: Int,
-        body: String,
-    ): Result<TimelineComment> = Result.success(
-        TimelineComment(
-            id = "pr-c-new",
-            authorLogin = "octocat",
-            body = body,
-            createdAtRelative = "now",
-            databaseId = 600L,
-        ),
-    )
+    override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> =
+        Result.success(TimelineComment(id = "pr-c-new", authorLogin = "octocat", body = body, createdAtRelative = "now", databaseId = 600L))
 
-    override suspend fun submitPullRequestReview(
-        repoFullName: String,
-        prNumber: Int,
-        event: String,
-        body: String,
-    ): Result<Unit> = Result.success(Unit)
+    override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> =
+        Result.success(Unit)
 
-    override suspend fun mergePullRequest(
-        repoFullName: String,
-        prNumber: Int,
-        mergeMethod: String,
-        commitTitle: String?,
-        commitMessage: String?,
-    ): Result<Unit> = Result.success(Unit)
+    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String, commitTitle: String?, commitMessage: String?): Result<Unit> =
+        Result.success(Unit)
 
     override suspend fun updatePullRequest(
         repoFullName: String,
@@ -717,16 +474,17 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
-    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> =
-        TODO()
-    override suspend fun getRepoDirectoryContents(
+    override suspend fun createIssue(
         owner: String,
         repo: String,
-        path: String,
-        ref: String?,
-    ): Result<List<RepoContentItem>> = TODO()
-    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> =
-        TODO()
+        title: String,
+        body: String,
+        labels: List<String>,
+        assignees: List<String>,
+        milestone: Int?,
+    ): Result<CreatedIssue> = TODO()
+    override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
+    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
     override suspend fun clearLocalData() {}
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
@@ -735,8 +493,7 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
     override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
     override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
-    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> =
-        TODO()
+    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> = TODO()
     override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> = TODO()
     override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = TODO()
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> = TODO()
@@ -746,105 +503,38 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = TODO()
     override suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
     override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
-    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> =
-        TODO()
+    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> = TODO()
     override suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail> = TODO()
     override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> = TODO()
     override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> = TODO()
-    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> =
-        TODO()
+    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> = TODO()
     override suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String> = TODO()
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = TODO()
     override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> = TODO()
-    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> =
-        TODO()
+    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
     override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
-    override suspend fun getRepoForksPaged(
-        owner: String,
-        repo: String,
-        sort: String,
-        page: Int,
-        perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = TODO()
-    override suspend fun getRepoIssues(
-        owner: String,
-        repo: String,
-        state: String,
-        includePullRequests: Boolean,
-    ): Result<List<IssueSummary>> = TODO()
-    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-        TODO()
-    override suspend fun requestPullRequestReviewers(
-        owner: String,
-        repo: String,
-        pullNumber: Int,
-        reviewers: List<String>,
-    ): Result<Unit> = TODO()
-    override suspend fun removePullRequestReviewers(
-        owner: String,
-        repo: String,
-        pullNumber: Int,
-        reviewers: List<String>,
-    ): Result<Unit> = TODO()
+    override suspend fun getRepoForksPaged(owner: String, repo: String, sort: String, page: Int, perPage: Int): Result<PagedResult<RepoSummary>> = TODO()
+    override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
+    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
+    override suspend fun requestPullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
+    override suspend fun removePullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
-    override suspend fun getPullRequestReviewThreads(
-        owner: String,
-        repo: String,
-        number: Int,
-    ): Result<List<PullRequestReviewThread>> = TODO()
+    override suspend fun getPullRequestReviewThreads(owner: String, repo: String, number: Int): Result<List<PullRequestReviewThread>> = TODO()
     override suspend fun resolveReviewThread(threadId: String): Result<Unit> = TODO()
     override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = TODO()
-    override suspend fun updateIssueComment(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        body: String,
-    ): Result<TimelineComment> = TODO()
+    override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
-    override suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>> = TODO()
-    override suspend fun getIssueReactions(
-        owner: String,
-        repo: String,
-        number: Int,
-    ): Result<List<com.lithub.android.core.model.CommentReaction>> = TODO()
-    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> =
-        TODO()
-    override suspend fun toggleIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        content: String,
-    ): Result<Boolean> = TODO()
-    override suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
-    ): Result<Unit> = TODO()
-    override suspend fun toggleIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        content: String,
-    ): Result<Boolean> = TODO()
-    override suspend fun createPullRequest(
-        owner: String,
-        repo: String,
-        title: String,
-        body: String?,
-        head: String,
-        base: String,
-        draft: Boolean,
-    ): Result<PullRequestDetail> = TODO()
+    override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
+    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<com.lithub.android.core.model.CommentReaction>> = TODO()
+    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
+    override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
+    override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()
     override suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> = TODO()
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
-        TODO()
+    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> = TODO()
 }

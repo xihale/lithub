@@ -34,6 +34,7 @@ room = "2.8.5"
 okhttp = "5.4.0"
 retrofit = "3.0.0"
 kotlinxSerialization = "1.11.0"
+snakeyamlEngine = "2.9"
 
 # Async & Collections
 kotlinxCoroutines = "1.11.0"
@@ -108,6 +109,7 @@ okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor",
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-converter-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+snakeyaml-engine = { group = "org.snakeyaml", name = "snakeyaml-engine", version.ref = "snakeyamlEngine" }
 
 # Coroutines & Immutable Collections
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }

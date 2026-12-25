@@ -917,6 +917,7 @@ fun RepoOverviewScreen(
                                     owner = resolvedOwner,
                                     repoName = resolvedName,
                                     state = uiState.issuesSheet,
+                                    canTriageIssues = uiState.canTriageIssues,
                                     onSelectFilter = viewModel::setIssuesFilter,
                                     onSearchQueryChange = viewModel::setIssuesSearchQuery,
                                     onSearchSubmit = { viewModel.loadIssues() },
@@ -932,8 +933,16 @@ fun RepoOverviewScreen(
                                     },
                                     onOpenComposer = viewModel::openIssueComposer,
                                     onDismissComposer = viewModel::dismissIssueComposer,
-                                    onCreateIssue = { title, body ->
-                                        viewModel.createIssue(title, body) { result ->
+                                    onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
+                                    onOpenExternalUrl = openExternalUrl,
+                                    onCreateIssue = { title, body, labels, assignees, milestone ->
+                                        viewModel.createIssue(
+                                            title = title,
+                                            body = body,
+                                            labels = labels,
+                                            assignees = assignees,
+                                            milestone = milestone,
+                                        ) { result ->
                                             coroutineScope.launch {
                                                 result.onSuccess { number ->
                                                     snackbarHostState.showSnackbar("Created issue #$number")
@@ -988,6 +997,8 @@ fun RepoOverviewScreen(
                                     onOpenComposer = viewModel::openPrComposer,
                                     onDismissComposer = viewModel::dismissPrComposer,
                                     onRetryBranches = viewModel::loadPrComposerBranches,
+                                    onBaseBranchChange = viewModel::loadPrTemplates,
+                                    onOpenExternalUrl = openExternalUrl,
                                     onCreatePullRequest = { title, body, head, base, draft ->
                                         viewModel.createPullRequest(
                                             title = title,
