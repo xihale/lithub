@@ -101,7 +101,6 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -109,6 +108,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
@@ -1105,7 +1105,7 @@ private fun LitHubMarkdownCore(
         h5 = MaterialTheme.typography.titleSmall,
         h6 = MaterialTheme.typography.labelLarge,
         text = MaterialTheme.typography.bodyLarge,
-        code = LitHubCodeTextStyle,
+        code = LitHubTheme.codeTextStyle,
         inlineCode = LitHubInlineCodeTextStyle.copy(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
         ),
@@ -1578,45 +1578,73 @@ private fun LitHubMarkdownCodeBlock(
                 CopyCodeButton()
             }
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-            LitHubFreePanInlineCodeViewport(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = contentHorizontalPad,
-                        vertical = if (isFullBleed) 12.dp else 10.dp,
-                    ),
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = displayedText,
-                        style = LitHubCodeTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        softWrap = false,
-                    )
+            val codeTextStyle = LitHubTheme.codeTextStyle
+            val wrapCode = LocalCodeWordWrapDefault.current
+            val codeContentModifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = contentHorizontalPad,
+                    vertical = if (isFullBleed) 12.dp else 10.dp,
+                )
+            if (wrapCode) {
+                Box(modifier = codeContentModifier) {
+                    SelectionContainer {
+                        Text(
+                            text = displayedText,
+                            style = codeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = true,
+                        )
+                    }
+                }
+            } else {
+                LitHubFreePanInlineCodeViewport(modifier = codeContentModifier) {
+                    SelectionContainer {
+                        Text(
+                            text = displayedText,
+                            style = codeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         } else {
+            val codeTextStyle = LitHubTheme.codeTextStyle
+            val wrapCode = LocalCodeWordWrapDefault.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = if (isSingleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
-                LitHubFreePanInlineCodeViewport(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(
-                            start = contentHorizontalPad,
-                            top = if (isFullBleed) 12.dp else 10.dp,
-                            bottom = if (isFullBleed) 12.dp else 10.dp,
-                            end = 8.dp,
-                        ),
-                ) {
-                    SelectionContainer {
-                        Text(
-                            text = displayedText,
-                            style = LitHubCodeTextStyle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            softWrap = false,
-                        )
+                val codeContentModifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = contentHorizontalPad,
+                        top = if (isFullBleed) 12.dp else 10.dp,
+                        bottom = if (isFullBleed) 12.dp else 10.dp,
+                        end = 8.dp,
+                    )
+                if (wrapCode) {
+                    Box(modifier = codeContentModifier) {
+                        SelectionContainer {
+                            Text(
+                                text = displayedText,
+                                style = codeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                softWrap = true,
+                            )
+                        }
+                    }
+                } else {
+                    LitHubFreePanInlineCodeViewport(modifier = codeContentModifier) {
+                        SelectionContainer {
+                            Text(
+                                text = displayedText,
+                                style = codeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
                 Box(

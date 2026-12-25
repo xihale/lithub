@@ -88,4 +88,19 @@ class LitHubRoutesTest {
             ),
         )
     }
+
+    @Test
+    fun repoDiscussionsRouteSupportsOptionalDiscussionNumber() {
+        val listRoute = LitHubRoute.RepoDiscussions(owner = "xihale", repo = "lithub")
+        assertEquals(null, listRoute.discussionNumber)
+
+        val encodedList = Json.encodeToString<LitHubRoute>(listRoute)
+        val decodedList = Json.decodeFromString<LitHubRoute>(encodedList)
+        assertEquals(listRoute, decodedList)
+
+        val detailRoute = LitHubRoute.RepoDiscussions(owner = "xihale", repo = "lithub", discussionNumber = 42)
+        val encodedDetail = Json.encodeToString<LitHubRoute>(detailRoute)
+        val decodedDetail = Json.decodeFromString<LitHubRoute>(encodedDetail)
+        assertEquals(detailRoute, decodedDetail)
+    }
 }

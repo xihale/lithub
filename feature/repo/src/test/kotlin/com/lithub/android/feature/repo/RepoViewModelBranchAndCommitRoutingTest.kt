@@ -12,6 +12,7 @@ import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +89,19 @@ class RepoViewModelBranchAndCommitRoutingTest {
         },
         val branchesHandler: () -> Result<List<RepoBranchItem>> = { Result.success(emptyList()) },
         val tagsHandler: () -> Result<List<RepoBranchItem>> = { Result.success(emptyList()) },
+        val releasesHandler: () -> Result<PagedResult<ReleaseItem>> = {
+            Result.success(
+                PagedResult(
+                    items = listOf(
+                        ReleaseItem(id = "3", tagName = "v2.0.0-beta.1", name = "Beta", isPrerelease = true),
+                        ReleaseItem(id = "2", tagName = "v1.5.0", name = "v1.5.0"),
+                        ReleaseItem(id = "1", tagName = "v1.4.0", name = "v1.4.0"),
+                    ),
+                    page = 1,
+                    hasNextPage = false,
+                ),
+            )
+        },
     ) {
         val sampleRepo =
             RepoSummary(
@@ -166,6 +180,20 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     name.startsWith("getCommitDetail") -> {
                         val sha = args[2] as String
                         unboxResult(commitDetailHandler(sha))
+                    }
+                    name.startsWith("getRepoReleasesPaged") -> {
+                        unboxResult(releasesHandler())
+                    }
+                    name.startsWith("getRepoForksPaged") -> {
+                        unboxResult(
+                            Result.success(
+                                PagedResult<RepoSummary>(
+                                    items = emptyList(),
+                                    page = 1,
+                                    hasNextPage = false,
+                                ),
+                            ),
+                        )
                     }
                     else ->
                         when (method.returnType) {
@@ -531,6 +559,8 @@ class RepoViewModelBranchAndCommitRoutingTest {
 
     @Test
     fun `single-segment deep link succeeds without calling getRepoBranches or getRepoTags`() = runBlocking {
+
+    fun `initialDestination Commits with branch loads commits for that multi-segment branch`() = runBlocking {
         val harness = TestHarness()
         try {
             harness.viewModel.loadRepo(
@@ -546,6 +576,16 @@ class RepoViewModelBranchAndCommitRoutingTest {
 
             assertEquals(0, harness.branchesCallCount)
             assertEquals(0, harness.tagsCallCount)
+                initialDestination = RepoInitialDestination.Commits(branch = "feature/auth-v2"),
+            )
+            harness.awaitState {
+                it.activeSubpage == RepoActiveSubpage.COMMITS &&
+                    it.commitsSheet.loadedBranch == "feature/auth-v2"
+            }
+
+            assertEquals("feature/auth-v2", harness.viewModel.uiState.value.activeBranch)
+            assertEquals("feature/auth-v2", harness.viewModel.uiState.value.commitsSheet.loadedBranch)
+            assertEquals(listOf("feature/auth-v2"), harness.commitsCalls)
         } finally {
             harness.close()
         }
@@ -559,6 +599,9 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
                 tagsHandler = { Result.success(emptyList()) },
             )
+
+    fun `initialDestination Releases with selectLatest selects latest published release`() = runBlocking {
+        val harness = TestHarness()
         try {
             harness.viewModel.loadRepo(
                 owner = "xihale",
@@ -580,8 +623,46 @@ class RepoViewModelBranchAndCommitRoutingTest {
             harness.viewModel.consumeCodeBrowserFallbackUrl()
             harness.awaitState { it.codeBrowser.fallbackExternalUrl == null }
             assertNull(harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl)
+                initialDestination = RepoInitialDestination.Releases(selectLatest = true),
+            )
+            harness.awaitState {
+                it.activeSubpage == RepoActiveSubpage.RELEASES &&
+                    it.releasesSheet.selectedRelease != null
+            }
+
+            assertEquals("2", harness.viewModel.uiState.value.releasesSheet.selectedRelease?.id)
+            assertEquals("v1.5.0", harness.viewModel.uiState.value.releasesSheet.selectedRelease?.tagName)
+            assertEquals("2", harness.viewModel.uiState.value.releasesSheet.autoSelectedLatestReleaseId)
+            assertFalse(harness.viewModel.uiState.value.releasesSheet.selectLatestPending)
         } finally {
             harness.close()
+        }
+    }
+
+    @Test
+    fun `initialDestination Security, Settings, Forks, and People open matching subpages`() = runBlocking {
+        val cases = listOf(
+            RepoInitialDestination.Security to RepoActiveSubpage.SECURITY,
+            RepoInitialDestination.Settings to RepoActiveSubpage.SETTINGS,
+            RepoInitialDestination.Forks to RepoActiveSubpage.FORKS,
+            RepoInitialDestination.People(initialTab = 1) to RepoActiveSubpage.PEOPLE,
+        )
+        for ((destination, expectedSubpage) in cases) {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = destination,
+                )
+                harness.awaitState { it.activeSubpage == expectedSubpage }
+                assertEquals(expectedSubpage, harness.viewModel.uiState.value.activeSubpage)
+                if (destination is RepoInitialDestination.People) {
+                    assertEquals(1, harness.viewModel.uiState.value.peopleSheet.selectedTab)
+                }
+            } finally {
+                harness.close()
+            }
         }
     }
 }

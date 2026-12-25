@@ -326,6 +326,44 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun syncDefaultWrapLines_updatesDefaultUntilUserExplicitlyToggles() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Default starts false
+            assertFalse(vm.uiState.value.wrapLines)
+
+            // Syncing preference before manual toggle updates wrapLines
+            vm.syncDefaultWrapLines(true)
+            assertTrue(vm.uiState.value.wrapLines)
+
+            // Live preference change still updates when not overridden
+            vm.syncDefaultWrapLines(false)
+            assertFalse(vm.uiState.value.wrapLines)
+
+            vm.syncDefaultWrapLines(true)
+            assertTrue(vm.uiState.value.wrapLines)
+
+            // User explicitly toggles wrap off for this session
+            vm.toggleWrapLines()
+            assertFalse(vm.uiState.value.wrapLines)
+
+            // Subsequent preference emissions must NOT overwrite the user's explicit toggle
+            vm.syncDefaultWrapLines(false)
+            assertFalse(vm.uiState.value.wrapLines)
+            vm.syncDefaultWrapLines(true)
+            assertFalse(vm.uiState.value.wrapLines)
+
+            // Binding a different PR resets the per-PR manual override back to the saved default
+            vm.bind("octocat/hello-world", 99)
+            assertTrue(vm.uiState.value.wrapLines)
+        } finally {
+            harness.close()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
