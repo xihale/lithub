@@ -36,7 +36,7 @@
 | **Inset Hairline Divider (`0.5dp`)** | `rgba(15, 23, 42, 0.06)` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.08)` | `outlineVariant` / `hairline` |
 | **Primary Ink** | `#0F172A` | `#F2F4F8` | `#F2F4F8` | `onSurface` / `onBackground` |
 | **Secondary Ink** | `#475569` | `#949BA6` | `#949BA6` | `onSurfaceVariant` / `secondary` |
-| **Muted / Tertiary Ink** | `#8896A8` | `#636B78` | `#636B78` | `outline` / `textTertiary` |
+| **Muted / Tertiary Ink** | `#5B687A` | `#828B9A` | `#828B9A` | `outline` / `textTertiary` |
 | **Shimmer Base** | `#EAEEF3` | `#191E28` | `#121215` | `shimmerBase` |
 | **Shimmer Highlight** | `#F5F7FA` | `#242B38` | `#1E1E24` | `shimmerHighlight` |
 
@@ -46,10 +46,10 @@
 
 | Role | Light Ink | Light Container | Dark Ink | Dark Container | Typical Meaning |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Primary (Calm Blue)** | `#2574E8` | `#E6F0FD` *(on: `#154CA1`)* | `#58A6FF` *(on: `#071B36`)* | `#1A2F4B` *(on: `#CDE4FF`)* | CTAs, active nav pill, links, unread dot, active progress |
+| **Primary (Calm Blue)** | `#1E66D0` | `#E6F0FD` *(on: `#154CA1`)* | `#58A6FF` *(on: `#071B36`)* | `#1A2F4B` *(on: `#CDE4FF`)* | CTAs, active nav pill, links, unread dot, active progress |
 | **Emerald (Positive)** | `#1A8754` | `#E6F6EE` | `#3FB950` | `#122B1E` | Open, success, pass, confirmed, addition |
 | **Coral (Destructive)** | `#D63E46` | `#FDECEE` | `#F85149` *(on: `#3B0B0E`)* | `#36181C` | Error, closed/rejected, fail, deletion |
-| **Amber (Warning / Highlight)** | `#C97A00` | `#FEF5E4` | `#D29922` | `#302410` | Star, draft, pending, search match highlight |
+| **Amber (Warning / Highlight)** | `#9A5B00` | `#FEF5E4` | `#D29922` | `#302410` | Star, draft, pending, search match highlight |
 | **Purple (Special / Completed)** | `#7552BF` | `#F2ECFC` | `#A371F7` *(on: `#1B1030`)* | `#241B38` | Merged, archived, pro/special state |
 
 ### 2.3 Dynamic Contrast Adjustment Rules
@@ -238,17 +238,17 @@ Reusable across any content/productivity/developer app:
   /* Inks */
   --ink-primary: #0F172A;
   --ink-secondary: #475569;
-  --ink-muted: #8896A8;
+  --ink-muted: #5B687A;
 
   /* Brand & Semantics */
-  --primary: #2574E8;
+  --primary: #1E66D0;
   --primary-container: #E6F0FD;
   --on-primary-container: #154CA1;
   --emerald: #1A8754;
   --emerald-bg: #E6F6EE;
   --coral: #D63E46;
   --coral-bg: #FDECEE;
-  --amber: #C97A00;
+  --amber: #9A5B00;
   --amber-bg: #FEF5E4;
   --purple: #7552BF;
   --purple-bg: #F2ECFC;
@@ -291,7 +291,7 @@ Reusable across any content/productivity/developer app:
 
     --ink-primary: #F2F4F8;
     --ink-secondary: #949BA6;
-    --ink-muted: #636B78;
+    --ink-muted: #828B9A;
 
     --primary: #58A6FF;
     --primary-container: #1A2F4B;
@@ -339,8 +339,8 @@ val LightCardBorder = Color(0x120F172A)   // 7%
 val LightHairline = Color(0x0F0F172A)     // 6%
 val LightInkPrimary = Color(0xFF0F172A)
 val LightInkSecondary = Color(0xFF475569)
-val LightInkMuted = Color(0xFF8896A8)
-val PrimaryLight = Color(0xFF2574E8)
+val LightInkMuted = Color(0xFF5B687A)
+val PrimaryLight = Color(0xFF1E66D0)
 val PrimaryContainerLight = Color(0xFFE6F0FD)
 
 // Dark (Linear Obsidian Flat)
@@ -354,7 +354,7 @@ val DarkCardBorder = Color(0x14FFFFFF)    // 8%
 val DarkHairline = Color(0x10FFFFFF)      // 6%
 val DarkInkPrimary = Color(0xFFF2F4F8)
 val DarkInkSecondary = Color(0xFF949BA6)
-val DarkInkMuted = Color(0xFF636B78)
+val DarkInkMuted = Color(0xFF828B9A)
 val PrimaryDark = Color(0xFF58A6FF)
 val PrimaryContainerDark = Color(0xFF1A2F4B)
 

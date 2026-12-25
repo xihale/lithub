@@ -2,6 +2,7 @@ package com.lithub.android.core.network
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -301,7 +302,10 @@ data class GitHubSearchIssuesResponseDto(
 )
 
 @Serializable
-data class GitHubEventNumberRefDto(val number: Int? = null)
+data class GitHubEventNumberRefDto(
+    val number: Int? = null,
+    @SerialName("pull_request") val pullRequest: JsonElement? = null,
+)
 
 @Serializable
 data class GitHubEventPayloadDto(
