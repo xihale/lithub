@@ -218,10 +218,7 @@ internal class ProfileRemoteSectionLoader(
                     val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
                         it.copy(
-                            profileDetailState = it.profileDetailState.toFailure(
-                                GitHubErrorFormatter.format(error),
-                                classified,
-                            ),
+                            profileDetailState = it.profileDetailState.toFailure(classified),
                         )
                     }
                 }
@@ -246,10 +243,7 @@ internal class ProfileRemoteSectionLoader(
                     val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
                         it.copy(
-                            contributionCalendarState = it.contributionCalendarState.toFailure(
-                                GitHubErrorFormatter.format(error),
-                                classified,
-                            ),
+                            contributionCalendarState = it.contributionCalendarState.toFailure(classified),
                         )
                     }
                 }
@@ -273,10 +267,7 @@ internal class ProfileRemoteSectionLoader(
                     val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
                         it.copy(
-                            pinnedReposState = it.pinnedReposState.toFailure(
-                                GitHubErrorFormatter.format(error),
-                                classified,
-                            ),
+                            pinnedReposState = it.pinnedReposState.toFailure(classified),
                         )
                     }
                 }
@@ -301,10 +292,7 @@ internal class ProfileRemoteSectionLoader(
                     val classified = GitHubErrorFormatter.classify(error)
                     _state.update {
                         it.copy(
-                            recentEventsState = it.recentEventsState.toFailure(
-                                GitHubErrorFormatter.format(error),
-                                classified,
-                            ),
+                            recentEventsState = it.recentEventsState.toFailure(classified),
                         )
                     }
                 }

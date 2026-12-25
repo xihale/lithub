@@ -70,6 +70,13 @@ fun SettingsRouteScreen(
                 onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
                 onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                 onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
+                onToggleWorkingHoursEnabled = viewModel::setWorkingHoursEnabled,
+                onToggleWorkingHoursDay = viewModel::toggleWorkingHoursDay,
+                onSelectWorkingHoursStartMinute = viewModel::setWorkingHoursStartMinute,
+                onSelectWorkingHoursEndMinute = viewModel::setWorkingHoursEndMinute,
+                onToggleDeferredDigest = viewModel::setDeferredDigestEnabled,
+                onToggleSecurityAlertsBypassWorkingHours = viewModel::setSecurityAlertsBypassWorkingHours,
+                onToggleAlertReason = viewModel::setAlertReasonEnabled,
                 onReplayPendingActions = viewModel::replayPendingActions,
                 onSyncNow = viewModel::syncNow,
                 onToggleDoh = viewModel::setDohEnabled,
@@ -126,7 +133,7 @@ fun SettingsRouteScreen(
                     viewModel.removeAccount(login = login, host = host)
                 },
                 onAddAccount = {
-                    onBack()
+                    showAccountSwitcher = false
                     onAddAccount()
                 },
                 onDismiss = { showAccountSwitcher = false },

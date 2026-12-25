@@ -10,6 +10,7 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
@@ -73,9 +74,10 @@ class TodayViewModelLoadStateTest {
     private fun sampleEvent(id: String) = GitHubEventItem(
         id = id,
         type = "PushEvent",
-        actorLogin = "alice",
+        actorLogin = "octocat",
+        actorAvatarUrl = "https://example.com/octocat.png",
         repoFullName = "xihale/lithub",
-        summary = "pushed 1 commit",
+        summary = "Pushed commits",
         createdAt = "2026-12-20T00:00:00Z",
     )
 
@@ -107,6 +109,7 @@ class TodayViewModelLoadStateTest {
             trackedFetchResult = trackedFetchResult,
             receivedEventsResult = receivedEventsResult,
             refreshAllResult = refreshAllResult,
+            receivedEventsResult = receivedEventsResult,
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = TodayViewModel(
@@ -191,6 +194,7 @@ class TodayViewModelLoadStateTest {
                 state.feedLoadState,
             )
             assertNull(state.quickFeedbackMessage)
+            assertNull(state.quickFeedbackError)
             assertEquals(1, state.activePullRequests.size)
         } finally {
             harness.close()
@@ -210,6 +214,78 @@ class TodayViewModelLoadStateTest {
             assertEquals(GitHubError.Timeout, state.error)
             assertEquals(LoadState.Error("Request timed out. Try again.", GitHubError.Timeout), state.feedLoadState)
             assertNull(state.quickFeedbackMessage)
+            assertNull(state.quickFeedbackError)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun coldStartFollowingEventsFailure_withoutOtherContent_setsErrorLoadState() {
+        val harness = createHarness(
+            initialPrs = emptyList(),
+            receivedEventsResult = Result.failure(UnknownHostException("api.github.com")),
+        )
+        try {
+            val state = harness.viewModel.uiState.value
+            assertEquals(GitHubError.NoInternet, state.error)
+            assertEquals(
+                LoadState.Error("No internet connection.", GitHubError.NoInternet),
+                state.feedLoadState,
+            )
+            assertFalse(state.isLoading)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun followingFeedPage1Failure_withCachedEvents_setsErrorNotLoadMoreError_andRefreshRetriesWhenNoNextPage() {
+        val cachedEvent = sampleEvent("evt-1")
+        val refreshedEvent = sampleEvent("evt-2")
+        val requestedPages = mutableListOf<Int>()
+        var nextPagedResult: Result<PagedResult<GitHubEventItem>> =
+            Result.success(PagedResult(items = listOf(cachedEvent), page = 1, hasNextPage = false))
+
+        val harness = createHarness()
+        harness.repo.pagedReceivedEventsHandler = { page ->
+            requestedPages += page
+            nextPagedResult
+        }
+        try {
+            val vm = harness.viewModel
+
+            // Initial open loads page 1 with hasNextPage = false
+            vm.openFollowingFeed()
+            val loaded = vm.followingFeedState.value
+            assertEquals(listOf("evt-1"), loaded.events.map { it.event.id })
+            assertFalse(loaded.hasNextPage)
+            assertNull(loaded.error)
+            assertNull(loaded.loadMoreError)
+            assertEquals(listOf(1), requestedPages)
+
+            // Refresh fails with cached events -> error is set, loadMoreError remains null
+            nextPagedResult = Result.failure(UnknownHostException("api.github.com"))
+            vm.refreshFollowingFeed()
+            val failed = vm.followingFeedState.value
+            assertEquals(listOf("evt-1"), failed.events.map { it.event.id })
+            assertEquals(GitHubError.NoInternet, failed.error)
+            assertNull(failed.loadMoreError)
+            assertFalse(failed.hasNextPage)
+            assertEquals(listOf(1, 1), requestedPages)
+
+            // Pagination guard: loadMoreFollowingEvents is a no-op when hasNextPage is false
+            vm.loadMoreFollowingEvents()
+            assertEquals(listOf(1, 1), requestedPages)
+
+            // Refresh (onRefresh) retries page 1 even when hasNextPage is false
+            nextPagedResult = Result.success(PagedResult(items = listOf(refreshedEvent), page = 1, hasNextPage = false))
+            vm.refreshFollowingFeed()
+            val recovered = vm.followingFeedState.value
+            assertEquals(listOf("evt-2"), recovered.events.map { it.event.id })
+            assertNull(recovered.error)
+            assertNull(recovered.loadMoreError)
+            assertEquals(listOf(1, 1, 1), requestedPages)
         } finally {
             harness.close()
         }
@@ -411,11 +487,15 @@ class TodayViewModelLoadStateTest {
         var trackedFetchResult: Result<List<TrackedItemSummary>>,
         var receivedEventsResult: Result<List<GitHubEventItem>>,
         var refreshAllResult: Result<Unit>,
+        var receivedEventsResult: Result<List<GitHubEventItem>>,
     ) : LitHubRepository by unimplementedRepo {
         var createIssueResult: Result<CreatedIssue> = Result.success(CreatedIssue(number = 1, title = "Issue"))
         var createRepositoryResult: Result<CreatedRepo> = Result.success(
             CreatedRepo(name = "new-repo", fullName = "xihale/new-repo", owner = "xihale"),
         )
+        var pagedReceivedEventsHandler: (Int) -> Result<PagedResult<GitHubEventItem>> = { page ->
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+        }
         private val prsFlow = MutableStateFlow(initialPrs)
         private val allReposFlow = MutableStateFlow(initialRepos)
         private val activityFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
@@ -471,6 +551,12 @@ class TodayViewModelLoadStateTest {
 
         override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> =
             createRepositoryResult
+
+        override suspend fun getReceivedEventsPaged(
+            username: String?,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<GitHubEventItem>> = pagedReceivedEventsHandler(page)
 
         override suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAllResult
 

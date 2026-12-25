@@ -897,6 +897,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update { current ->
                         current.copy(
@@ -932,6 +933,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update {
                         it.copy(
@@ -1008,7 +1010,6 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
                             error = classified,
-                            quickFeedbackError = classified,
                         )
                     }
                 }
@@ -1491,8 +1492,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
                         state.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = if (state.events.isEmpty()) classified else null,
-                            loadMoreError = if (state.events.isNotEmpty()) classified else null,
+                            error = classified,
+                            loadMoreError = null,
                         )
                     }
                 },
