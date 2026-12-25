@@ -156,9 +156,7 @@ class PrDetailDraftStateFlowTest {
         comments = listOf(sampleComment()),
     )
 
-    private fun createHarness(
-        pendingReview: PendingPullRequestReview? = null,
-    ): TestHarness {
+    private fun createHarness(pendingReview: PendingPullRequestReview? = null): TestHarness {
         val repo = FakePrRepository(samplePr(), pendingReview = pendingReview)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
@@ -380,18 +378,16 @@ class PrDetailDraftStateFlowTest {
     }
 }
 
-private fun unimplementedRepo(): LitHubRepository =
-    Proxy.newProxyInstance(
-        LitHubRepository::class.java.classLoader,
-        arrayOf(LitHubRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
-    } as LitHubRepository
+private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
+    LitHubRepository::class.java.classLoader,
+    arrayOf(LitHubRepository::class.java),
+) { _, method, _ ->
+    throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
+} as LitHubRepository
 
-private fun unimplementedAuth(): AuthRepository =
-    Proxy.newProxyInstance(
-        AuthRepository::class.java.classLoader,
-        arrayOf(AuthRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
-    } as AuthRepository
+private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
+    AuthRepository::class.java.classLoader,
+    arrayOf(AuthRepository::class.java),
+) { _, method, _ ->
+    throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
+} as AuthRepository

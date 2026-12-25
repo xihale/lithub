@@ -441,10 +441,7 @@ class DiffReviewSuggestionCommitTest {
             headSha: String,
         ): Result<List<DiffFile>> = Result.success(files)
 
-        override suspend fun getPullRequestCommits(
-            repoFullName: String,
-            prNumber: Int,
-        ): Result<List<CommitSummary>> {
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> {
             commitsLoadCount++
             return Result.success(
                 listOf(

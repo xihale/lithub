@@ -232,10 +232,7 @@ data class ScopePaginationState(
 )
 
 @Immutable
-data class SearchLabel(
-    val name: String,
-    val colorHex: String? = null,
-)
+data class SearchLabel(val name: String, val colorHex: String? = null)
 
 @Immutable
 data class IssueSearchItem(
@@ -335,10 +332,7 @@ class SearchViewModel private constructor(
         nowMs = System::currentTimeMillis,
     )
 
-    private data class TrendingCacheKey(
-        val topicId: String?,
-        val sort: TrendingSortOption,
-    )
+    private data class TrendingCacheKey(val topicId: String?, val sort: TrendingSortOption)
 
     private data class TrendingCacheEntry(
         val items: ImmutableList<RepoSummary>,
@@ -405,11 +399,7 @@ class SearchViewModel private constructor(
         scheduleSearch(debounceMs = searchDebounceMs)
     }
 
-    fun submitQuery(
-        rawQuery: String,
-        forceReposScope: Boolean = false,
-        targetScope: SearchScope? = null,
-    ) {
+    fun submitQuery(rawQuery: String, forceReposScope: Boolean = false, targetScope: SearchScope? = null) {
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) {
             clearQuery()
@@ -621,12 +611,7 @@ class SearchViewModel private constructor(
         }
     }
 
-    private suspend fun fetchTopicsPage(
-        query: String,
-        page: Int,
-        append: Boolean,
-        isFeaturedFeed: Boolean,
-    ) {
+    private suspend fun fetchTopicsPage(query: String, page: Int, append: Boolean, isFeaturedFeed: Boolean) {
         if (append) {
             _uiState.update { it.copy(isLoadingMoreTopics = true, topicsError = null) }
         } else {
@@ -756,7 +741,11 @@ class SearchViewModel private constructor(
         val activeQuery = current.query.trim()
         val scope = current.activeScope
         val pagination = current.paginationByScope[scope] ?: ScopePaginationState()
-        if (!isSearchableQuery(activeQuery) || current.isLoading || pagination.isLoadingMore || !pagination.hasNextPage) {
+        if (!isSearchableQuery(activeQuery) ||
+            current.isLoading ||
+            pagination.isLoadingMore ||
+            !pagination.hasNextPage
+        ) {
             return
         }
 
@@ -943,10 +932,7 @@ class SearchViewModel private constructor(
         return true
     }
 
-    private fun scheduleSearch(
-        debounceMs: Long,
-        recordHistory: Boolean = false,
-    ) {
+    private fun scheduleSearch(debounceMs: Long, recordHistory: Boolean = false) {
         searchJob?.cancel()
         loadMoreJob?.cancel()
         val snapshot = _uiState.value
@@ -1167,10 +1153,7 @@ class SearchViewModel private constructor(
         }
     }
 
-    private fun updateScopePagination(
-        scope: SearchScope,
-        transform: (ScopePaginationState) -> ScopePaginationState,
-    ) {
+    private fun updateScopePagination(scope: SearchScope, transform: (ScopePaginationState) -> ScopePaginationState) {
         _uiState.update { state ->
             val existing = state.paginationByScope[scope] ?: ScopePaginationState()
             state.copy(
@@ -1250,8 +1233,7 @@ private val KNOWN_LANGUAGE_TOPICS: Map<String, String> = mapOf(
     "solidity" to "Solidity",
 )
 
-internal fun detectKnownLanguage(topicName: String): String? =
-    KNOWN_LANGUAGE_TOPICS[topicName.trim().lowercase()]
+internal fun detectKnownLanguage(topicName: String): String? = KNOWN_LANGUAGE_TOPICS[topicName.trim().lowercase()]
 
 internal fun TopicSearchItem.toExploreTopic(): ExploreTopic {
     val slug = name.trim().lowercase()
@@ -1274,17 +1256,13 @@ internal fun TopicSearchItem.toExploreTopic(): ExploreTopic {
     )
 }
 
-internal fun buildTrendingQuery(topic: ExploreTopic?): String =
-    if (topic == null) {
-        SearchViewModel.TRENDING_QUERY
-    } else {
-        "${topic.query} stars:>300"
-    }
+internal fun buildTrendingQuery(topic: ExploreTopic?): String = if (topic == null) {
+    SearchViewModel.TRENDING_QUERY
+} else {
+    "${topic.query} stars:>300"
+}
 
-internal fun buildQualifiedIssuePrQuery(
-    rawQuery: String,
-    stateFilter: IssuePrStateFilter,
-): String {
+internal fun buildQualifiedIssuePrQuery(rawQuery: String, stateFilter: IssuePrStateFilter): String {
     val trimmed = rawQuery.trim()
     if (trimmed.isEmpty()) return ""
     val qualifier = stateFilter.qualifier ?: return trimmed
@@ -1292,10 +1270,7 @@ internal fun buildQualifiedIssuePrQuery(
     return "$trimmed $qualifier"
 }
 
-internal fun buildQualifiedUserQuery(
-    rawQuery: String,
-    organizationsOnly: Boolean,
-): String {
+internal fun buildQualifiedUserQuery(rawQuery: String, organizationsOnly: Boolean): String {
     val trimmed = rawQuery.trim()
     if (trimmed.isEmpty()) return ""
     if (!organizationsOnly) return trimmed
@@ -1303,11 +1278,7 @@ internal fun buildQualifiedUserQuery(
     return "$trimmed type:org"
 }
 
-private fun <T, K> mergeDistinctBy(
-    existing: List<T>,
-    incoming: List<T>,
-    keySelector: (T) -> K,
-): ImmutableList<T> {
+private fun <T, K> mergeDistinctBy(existing: List<T>, incoming: List<T>, keySelector: (T) -> K): ImmutableList<T> {
     if (incoming.isEmpty()) return existing.toImmutableList()
     val seen = LinkedHashSet<K>(existing.size + incoming.size)
     val merged = ArrayList<T>(existing.size + incoming.size)
@@ -1327,8 +1298,7 @@ private fun <T, K> mergeDistinctBy(
 private fun ImmutableMap<SearchScope, ScopePaginationState>.withScopeState(
     scope: SearchScope,
     value: ScopePaginationState,
-): ImmutableMap<SearchScope, ScopePaginationState> =
-    toMutableMap().apply { put(scope, value) }.toImmutableMap()
+): ImmutableMap<SearchScope, ScopePaginationState> = toMutableMap().apply { put(scope, value) }.toImmutableMap()
 
 internal fun IssueSummary.toIssueSearchItem(): IssueSearchItem {
     val fullName = if (owner.isNotBlank() && repo.isNotBlank()) "$owner/$repo" else ""
@@ -1374,9 +1344,8 @@ internal fun IssueSummary.toPrSearchItem(): PrSearchItem {
 private val TOPIC_WHITESPACE_REGEX = Regex("""\s+""")
 private val TOPIC_INVALID_CHARS_REGEX = Regex("""[^a-z0-9-]""")
 
-internal fun normalizeTopicSlug(raw: String): String =
-    raw.trim()
-        .lowercase()
-        .replace(TOPIC_WHITESPACE_REGEX, "-")
-        .replace(TOPIC_INVALID_CHARS_REGEX, "")
-        .trim('-')
+internal fun normalizeTopicSlug(raw: String): String = raw.trim()
+    .lowercase()
+    .replace(TOPIC_WHITESPACE_REGEX, "-")
+    .replace(TOPIC_INVALID_CHARS_REGEX, "")
+    .trim('-')

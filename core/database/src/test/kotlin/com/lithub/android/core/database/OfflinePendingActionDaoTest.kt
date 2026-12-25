@@ -116,7 +116,13 @@ class OfflinePendingActionDaoTest {
         ).use { cursor ->
             val detailCol = cursor.getColumnIndex("detail")
             while (cursor.moveToNext()) {
-                val detail = if (detailCol >= 0) cursor.getString(detailCol) else cursor.getString(cursor.columnCount - 1)
+                val detail = if (detailCol >=
+                    0
+                ) {
+                    cursor.getString(detailCol)
+                } else {
+                    cursor.getString(cursor.columnCount - 1)
+                }
                 planLines += detail.orEmpty()
             }
         }

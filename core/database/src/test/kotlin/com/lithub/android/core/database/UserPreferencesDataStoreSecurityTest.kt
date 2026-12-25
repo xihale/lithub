@@ -97,36 +97,37 @@ class UserPreferencesDataStoreSecurityTest {
     }
 
     @Test
-    fun `getAccessToken preserves encrypted token on transient keystore ProviderException and recovers`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "transient_recovery.preferences_pb") },
-            )
-            val keyProvider = TestKeyProvider()
-            val crypto = TokenCrypto(keyProvider)
-            dataStore.edit { prefs ->
-                prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
-                    crypto.encrypt("gho_recoverable_token", "access_token")
+    fun `getAccessToken preserves encrypted token on transient keystore ProviderException and recovers`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore = PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.root, "transient_recovery.preferences_pb") },
+                )
+                val keyProvider = TestKeyProvider()
+                val crypto = TokenCrypto(keyProvider)
+                dataStore.edit { prefs ->
+                    prefs[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN] =
+                        crypto.encrypt("gho_recoverable_token", "access_token")
+                }
+
+                keyProvider.failExisting = true
+                val store = UserPreferencesDataStore(dataStore, crypto)
+                assertNull(store.getAccessToken())
+
+                val prefsAfterTransient = dataStore.data.first()
+                assertNotNull(
+                    "Transient keystore failure must not wipe encrypted token",
+                    prefsAfterTransient[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN],
+                )
+
+                keyProvider.failExisting = false
+                assertEquals("gho_recoverable_token", store.getAccessToken())
+            } finally {
+                scope.cancel()
             }
-
-            keyProvider.failExisting = true
-            val store = UserPreferencesDataStore(dataStore, crypto)
-            assertNull(store.getAccessToken())
-
-            val prefsAfterTransient = dataStore.data.first()
-            assertNotNull(
-                "Transient keystore failure must not wipe encrypted token",
-                prefsAfterTransient[UserPreferencesDataStore.Keys.ENCRYPTED_ACCESS_TOKEN],
-            )
-
-            keyProvider.failExisting = false
-            assertEquals("gho_recoverable_token", store.getAccessToken())
-        } finally {
-            scope.cancel()
         }
-    }
 
     @Test
     fun `clearAuthSession removes encrypted multi-account registry so expired token cannot resurrect`() = runBlocking {

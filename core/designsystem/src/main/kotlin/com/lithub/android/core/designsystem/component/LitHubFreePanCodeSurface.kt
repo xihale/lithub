@@ -601,7 +601,13 @@ private fun FreePan2DCodeSurface(
                                     ),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
+                                val renderedLine = if (overrideLine != null &&
+                                    index == overrideLineIndex
+                                ) {
+                                    overrideLine
+                                } else {
+                                    line
+                                }
                                 Text(
                                     text = renderedLine,
                                     style = codeTextStyle,
@@ -676,10 +682,7 @@ private fun FreePan2DCodeSurface(
  * panning and flings are forwarded to the parent scroll container through [NestedScrollDispatcher].
  */
 @Composable
-fun LitHubFreePanInlineCodeViewport(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
+fun LitHubFreePanInlineCodeViewport(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val coroutineScope = rememberCoroutineScope()
     val splineDecay = rememberSplineBasedDecay<Float>()
     val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
@@ -689,8 +692,7 @@ fun LitHubFreePanInlineCodeViewport(
     val contentWidthPxState = remember { mutableIntStateOf(0) }
     val flingJobs = remember { FreePanFlingJobs() }
 
-    fun currentMaxScrollX(): Float =
-        max(0, contentWidthPxState.intValue - viewportWidthPxState.intValue).toFloat()
+    fun currentMaxScrollX(): Float = max(0, contentWidthPxState.intValue - viewportWidthPxState.intValue).toFloat()
 
     SideEffect {
         val maxScroll = currentMaxScrollX()
@@ -1012,10 +1014,7 @@ fun LitHubInlineCodeBlock(
 
 internal val CODE_SELECTION_ACCENT_WIDTH = 2.5.dp
 
-internal fun calculateCodeGutterDigits(
-    lineCount: Int,
-    lineNumbers: List<Int>? = null,
-): Int {
+internal fun calculateCodeGutterDigits(lineCount: Int, lineNumbers: List<Int>? = null): Int {
     val maxLineNumber = max(0, max(lineCount, lineNumbers?.maxOrNull() ?: 0))
     return max(2, maxLineNumber.toString().length)
 }
@@ -1047,10 +1046,7 @@ internal fun rememberCodeGutterWidthDp(
     }
 }
 
-internal fun Modifier.codeSelectionAccentBar(
-    isSelected: Boolean,
-    accentColor: Color,
-): Modifier = drawBehind {
+internal fun Modifier.codeSelectionAccentBar(isSelected: Boolean, accentColor: Color): Modifier = drawBehind {
     if (isSelected) {
         drawRect(
             color = accentColor,
@@ -1112,18 +1108,17 @@ private fun OptionalSelectionContainer(
     }
 }
 
-private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString =
-    lines.maxByOrNull { line ->
-        var weight = 0
-        val text = line.text
-        for (i in text.indices) {
-            weight += when (val ch = text[i]) {
-                '\t' -> 4
-                else -> if (ch.code > 0x7F) 2 else 1
-            }
+private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString = lines.maxByOrNull { line ->
+    var weight = 0
+    val text = line.text
+    for (i in text.indices) {
+        weight += when (val ch = text[i]) {
+            '\t' -> 4
+            else -> if (ch.code > 0x7F) 2 else 1
         }
-        weight
-    } ?: AnnotatedString("")
+    }
+    weight
+} ?: AnnotatedString("")
 
 private const val SYNC_MAX_LINE_SCAN_THRESHOLD = 200
 private const val SELECTION_CONTAINER_MAX_LINES = 1_000

@@ -302,7 +302,13 @@ class RepoViewModelErrorAndPaginationTest {
 
             // Page 2 fails
             harness.issuesPagedHandler = { _, page ->
-                if (page == 2) Result.failure(IOException("offline")) else Result.success(PagedResult(listOf(sampleIssue(page)), page, true))
+                if (page ==
+                    2
+                ) {
+                    Result.failure(IOException("offline"))
+                } else {
+                    Result.success(PagedResult(listOf(sampleIssue(page)), page, true))
+                }
             }
             harness.viewModel.loadMoreIssues()
             harness.awaitState { !it.issuesSheet.isLoadingMore && it.issuesSheet.loadMoreError != null }

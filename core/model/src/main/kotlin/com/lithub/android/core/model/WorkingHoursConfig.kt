@@ -32,10 +32,7 @@ data class WorkingHoursConfig(
      * Supports standard daytime windows (`start < end`), overnight windows crossing midnight
      * (`start > end`), and full-day active windows (`start == end`).
      */
-    fun isWithinWorkingHours(
-        instantMs: Long,
-        zoneId: ZoneId = ZoneId.systemDefault(),
-    ): Boolean {
+    fun isWithinWorkingHours(instantMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean {
         if (!enabled) return true
         val dateTime = Instant.ofEpochMilli(instantMs).atZone(zoneId)
         return isWithinWorkingHours(dateTime)

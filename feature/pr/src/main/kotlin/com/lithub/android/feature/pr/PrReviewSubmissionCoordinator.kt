@@ -79,10 +79,7 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    fun openReviewSheet(
-        initialOption: DiffReviewSubmitOption? = null,
-        canReview: Boolean = true,
-    ) {
+    fun openReviewSheet(initialOption: DiffReviewSubmitOption? = null, canReview: Boolean = true) {
         if (!canReview) return
         _state.update { current ->
             if (current.isBusy) {
@@ -125,10 +122,7 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    fun submitReview(
-        request: PrReviewSubmitRequest,
-        callbacks: PrReviewSubmitCallbacks,
-    ) {
+    fun submitReview(request: PrReviewSubmitRequest, callbacks: PrReviewSubmitCallbacks) {
         if (!request.canReview) return
         val option = _state.value.selectedReviewOption
         val summary = _reviewSummaryDraft.value.trim()
@@ -172,10 +166,7 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    fun discardPendingReview(
-        request: PrPendingReviewDiscardRequest,
-        callbacks: PrPendingReviewDiscardCallbacks,
-    ) {
+    fun discardPendingReview(request: PrPendingReviewDiscardRequest, callbacks: PrPendingReviewDiscardCallbacks) {
         if (!tryAcquireBusyLock { it.copy(isDiscardingReview = true) }) return
         scope.launch {
             repository.deletePendingPullRequestReview(
@@ -193,9 +184,7 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    private fun tryAcquireBusyLock(
-        markBusy: (PrReviewSubmissionState) -> PrReviewSubmissionState,
-    ): Boolean {
+    private fun tryAcquireBusyLock(markBusy: (PrReviewSubmissionState) -> PrReviewSubmissionState): Boolean {
         var acquired = false
         _state.update { current ->
             if (current.isBusy) {

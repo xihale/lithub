@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,13 +33,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -78,9 +75,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -99,47 +95,47 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
-import com.lithub.android.core.designsystem.component.LitHubInlineAction
-import com.lithub.android.core.designsystem.component.LitHubLabelChip
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.UserSummary
@@ -723,32 +719,30 @@ private fun rememberQualifierHighlightTransformation(
     parsedQuery: ParsedSearchQuery,
     qualifierColor: Color,
     qualifierBackground: Color,
-): VisualTransformation {
-    return remember(parsedQuery, qualifierColor, qualifierBackground) {
-        VisualTransformation { text ->
-            if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
-                TransformedText(text, OffsetMapping.Identity)
-            } else {
-                val styled = buildAnnotatedString {
-                    append(text.text)
-                    for (q in parsedQuery.qualifiers) {
-                        val start = q.startIndex.coerceIn(0, text.text.length)
-                        val end = q.endIndex.coerceIn(start, text.text.length)
-                        if (end > start) {
-                            addStyle(
-                                style = SpanStyle(
-                                    color = qualifierColor,
-                                    background = qualifierBackground,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                start = start,
-                                end = end,
-                            )
-                        }
+): VisualTransformation = remember(parsedQuery, qualifierColor, qualifierBackground) {
+    VisualTransformation { text ->
+        if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
+            TransformedText(text, OffsetMapping.Identity)
+        } else {
+            val styled = buildAnnotatedString {
+                append(text.text)
+                for (q in parsedQuery.qualifiers) {
+                    val start = q.startIndex.coerceIn(0, text.text.length)
+                    val end = q.endIndex.coerceIn(start, text.text.length)
+                    if (end > start) {
+                        addStyle(
+                            style = SpanStyle(
+                                color = qualifierColor,
+                                background = qualifierBackground,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            start = start,
+                            end = end,
+                        )
                     }
                 }
-                TransformedText(styled, OffsetMapping.Identity)
             }
+            TransformedText(styled, OffsetMapping.Identity)
         }
     }
 }
@@ -1351,10 +1345,7 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
-internal fun SearchCancelAction(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun SearchCancelAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
     LitHubTouchTarget(
         onClick = onClick,
         role = Role.Button,
@@ -1980,194 +1971,204 @@ internal fun ExploreTopicPickerSheet(
                                 .weight(1f),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
-                        if (trimmedQuery.isEmpty()) {
-                            item(key = "sheet-header-featured") {
-                                LitHubSectionHeader(
-                                    title = stringResource(R.string.search_featured_on_github),
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                )
-                            }
-                        } else if (customSlugCandidate.isNotEmpty() && !hasExactSlugMatch) {
-                            item(key = "sheet-custom-slug") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelectCustomSlug(customSlugCandidate) }
-                                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Box(
+                            if (trimmedQuery.isEmpty()) {
+                                item(key = "sheet-header-featured") {
+                                    LitHubSectionHeader(
+                                        title = stringResource(R.string.search_featured_on_github),
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                }
+                            } else if (customSlugCandidate.isNotEmpty() && !hasExactSlugMatch) {
+                                item(key = "sheet-custom-slug") {
+                                    Row(
                                         modifier = Modifier
-                                            .size(30.dp)
-                                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                                        contentAlignment = Alignment.Center,
+                                            .fillMaxWidth()
+                                            .clickable { onSelectCustomSlug(customSlugCandidate) }
+                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = LitHubIcons.LocalOffer,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.search_filter_by_topic,
+                                                    customSlugCandidate,
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.search_use_custom_topic,
+                                                    customSlugCandidate,
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extended.textTertiary,
+                                            )
+                                        }
                                         Icon(
-                                            imageVector = LitHubIcons.LocalOffer,
+                                            imageVector = LitHubIcons.ArrowForward,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.search_filter_by_topic, customSlugCandidate),
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.search_use_custom_topic, customSlugCandidate),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = extended.textTertiary,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = LitHubIcons.ArrowForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
                                 }
                             }
-                        }
 
-                        if (topics.isEmpty() && !isLoading) {
-                            item(key = "sheet-empty") {
-                                Text(
-                                    text = stringResource(R.string.search_no_curated_topics, trimmedQuery, customSlugCandidate),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-                                )
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = topics,
-                                key = { _, topic -> "sheet_topic:${topic.id}" },
-                                contentType = { _, _ -> "sheet_topic" },
-                            ) { index, topic ->
-                                val selected = selectedTopic?.id == topic.id
-                                val accent = topicAccentColor(topic)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            if (topics.isEmpty() && !isLoading) {
+                                item(key = "sheet-empty") {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.search_no_curated_topics,
+                                            trimmedQuery,
+                                            customSlugCandidate,
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = topics,
+                                    key = { _, topic -> "sheet_topic:${topic.id}" },
+                                    contentType = { _, _ -> "sheet_topic" },
+                                ) { index, topic ->
+                                    val selected = selectedTopic?.id == topic.id
+                                    val accent = topicAccentColor(topic)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                            )
+                                            .clickable { onSelectTopic(topic) }
+                                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .background(accent.copy(alpha = 0.14f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (topic.language != null) {
+                                                LitHubLanguageDot(language = topic.language, size = 10.dp)
                                             } else {
-                                                Color.Transparent
-                                            },
-                                        )
-                                        .clickable { onSelectTopic(topic) }
-                                        .padding(horizontal = 20.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
+                                                Icon(
+                                                    imageVector = topicIcon(topic),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp),
+                                                    tint = accent,
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = topic.label,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "#${topic.id}",
+                                                    style = LitHubMonoMetaTextStyle.copy(
+                                                        fontSize = 11.sp,
+                                                        color = extended.textTertiary,
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            if (topic.subtitle.isNotBlank() && topic.subtitle != "#${topic.id}") {
+                                                Text(
+                                                    text = topic.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = LitHubIcons.CheckCircle,
+                                                contentDescription = stringResource(R.string.search_selected_cd),
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                    if (index < topics.lastIndex) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                }
+                            }
+
+                            if (isLoadingMore) {
+                                item(key = "sheet-load-more") {
                                     Box(
                                         modifier = Modifier
-                                            .size(30.dp)
-                                            .background(accent.copy(alpha = 0.14f), CircleShape),
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (topic.language != null) {
-                                            LitHubLanguageDot(language = topic.language, size = 10.dp)
-                                        } else {
-                                            Icon(
-                                                imageVector = topicIcon(topic),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp),
-                                                tint = accent,
-                                            )
-                                        }
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Text(
-                                                text = topic.label,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = if (selected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = "#${topic.id}",
-                                                style = LitHubMonoMetaTextStyle.copy(
-                                                    fontSize = 11.sp,
-                                                    color = extended.textTertiary,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (topic.subtitle.isNotBlank() && topic.subtitle != "#${topic.id}") {
-                                            Text(
-                                                text = topic.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = LitHubIcons.CheckCircle,
-                                            contentDescription = stringResource(R.string.search_selected_cd),
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.primary,
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                 }
-                                if (index < topics.lastIndex) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                }
-                            }
-                        }
-
-                        if (isLoadingMore) {
-                            item(key = "sheet-load-more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary,
+                            } else if (error != null && topics.isNotEmpty()) {
+                                item(key = "sheet-topics-error", contentType = "error") {
+                                    LitHubInlineStatusPill(
+                                        message = error.asString(),
+                                        retryLabel = stringResource(R.string.search_action_retry),
+                                        onRetry = onRetry,
                                     )
                                 }
-                            }
-                        } else if (error != null && topics.isNotEmpty()) {
-                            item(key = "sheet-topics-error", contentType = "error") {
-                                LitHubInlineStatusPill(
-                                    message = error.asString(),
-                                    retryLabel = stringResource(R.string.search_action_retry),
-                                    onRetry = onRetry,
-                                )
                             }
                         }
                     }
                 }
             }
         }
-    }
     }
 }
 
@@ -2413,7 +2414,11 @@ private fun ExploreDiscoveryFeed(
                             "Pick a topic above or type a query to search GitHub."
                         },
                         icon = LitHubIcons.Explore,
-                        actionLabel = if (selectedTopic != null) stringResource(R.string.search_topic_action, selectedTopic.label) else stringResource(R.string.search_action_refresh),
+                        actionLabel = if (selectedTopic != null) {
+                            stringResource(R.string.search_topic_action, selectedTopic.label)
+                        } else {
+                            stringResource(R.string.search_action_refresh)
+                        },
                         onAction = {
                             if (selectedTopic != null) {
                                 onSearchTopic(selectedTopic)
@@ -2533,303 +2538,306 @@ internal fun ActiveSearchResultsPane(
                     },
                     label = "searchScopeResults",
                 ) { scope ->
-                val pagination = uiState.paginationByScope[scope] ?: ScopePaginationState()
-                when (scope) {
-                    SearchScope.REPOSITORIES -> {
-                        if (uiState.repos.isEmpty() && uiState.hasSearched) {
-                            ScopeEmptyResult(
-                                scopeName = "repositories",
-                                query = uiState.query,
-                                onClearQuery = onClearQuery,
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.repos.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.repos,
-                                    key = { _, repo -> "repo:${repo.id}" },
-                                    contentType = { _, _ -> "repo-row" },
-                                ) { index, repo ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        RepoResultCard(
-                                            repo = repo,
-                                            onClick = { onOpenRepo(repo.owner, repo.name) },
-                                            onOwnerClick = { onUserClick(repo.owner) },
-                                        )
-                                        if (index < uiState.repos.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                    val pagination = uiState.paginationByScope[scope] ?: ScopePaginationState()
+                    when (scope) {
+                        SearchScope.REPOSITORIES -> {
+                            if (uiState.repos.isEmpty() && uiState.hasSearched) {
+                                ScopeEmptyResult(
+                                    scopeName = "repositories",
+                                    query = uiState.query,
+                                    onClearQuery = onClearQuery,
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.repos.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.repos,
+                                        key = { _, repo -> "repo:${repo.id}" },
+                                        contentType = { _, _ -> "repo-row" },
+                                    ) { index, repo ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            RepoResultCard(
+                                                repo = repo,
+                                                onClick = { onOpenRepo(repo.owner, repo.name) },
+                                                onOwnerClick = { onUserClick(repo.owner) },
+                                            )
+                                            if (index < uiState.repos.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
-                    }
-                    SearchScope.USERS -> {
-                        if (uiState.users.isEmpty() && uiState.hasSearched) {
-                            val scopedOwner = parsedQuery.qualifiers
-                                .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
-                                ?.value
-                            val suggestReposScope = scopedOwner != null && parsedQuery.freeText.isNotBlank()
-                            ScopeEmptyResult(
-                                scopeName = if (uiState.organizationsOnly) "organizations" else "users",
-                                query = uiState.query,
-                                subtitleOverride = if (suggestReposScope) {
-                                    "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? Try searching Repositories instead."
-                                } else {
-                                    null
-                                },
-                                actionLabel = stringResource(if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd),
-                                onAction = if (suggestReposScope) {
-                                    { onSwitchScope(SearchScope.REPOSITORIES) }
-                                } else {
-                                    onClearQuery
-                                },
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.users.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.users,
-                                    key = { _, user -> "user:${user.login}" },
-                                    contentType = { _, _ -> "user-row" },
-                                ) { index, user ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        UserResultCard(
-                                            user = user,
-                                            onClick = { onUserClick(user.login) },
-                                        )
-                                        if (index < uiState.users.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                        SearchScope.USERS -> {
+                            if (uiState.users.isEmpty() && uiState.hasSearched) {
+                                val scopedOwner = parsedQuery.qualifiers
+                                    .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
+                                    ?.value
+                                val suggestReposScope = scopedOwner != null && parsedQuery.freeText.isNotBlank()
+                                ScopeEmptyResult(
+                                    scopeName = if (uiState.organizationsOnly) "organizations" else "users",
+                                    query = uiState.query,
+                                    subtitleOverride = if (suggestReposScope) {
+                                        "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? " +
+                                            "Try searching Repositories instead."
+                                    } else {
+                                        null
+                                    },
+                                    actionLabel = stringResource(
+                                        if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd,
+                                    ),
+                                    onAction = if (suggestReposScope) {
+                                        { onSwitchScope(SearchScope.REPOSITORIES) }
+                                    } else {
+                                        onClearQuery
+                                    },
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.users.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.users,
+                                        key = { _, user -> "user:${user.login}" },
+                                        contentType = { _, _ -> "user-row" },
+                                    ) { index, user ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            UserResultCard(
+                                                user = user,
+                                                onClick = { onUserClick(user.login) },
+                                            )
+                                            if (index < uiState.users.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
-                    }
-                    SearchScope.ISSUES -> {
-                        if (uiState.issues.isEmpty() && uiState.hasSearched) {
-                            ScopeEmptyResult(
-                                scopeName = "issues",
-                                query = uiState.query,
-                                onClearQuery = onClearQuery,
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.issues.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.issues,
-                                    key = { _, issue -> issue.id },
-                                    contentType = { _, _ -> "issue-row" },
-                                ) { index, issue ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        IssueResultCard(
-                                            issue = issue,
-                                            onClick = { onIssueClick(issue) },
-                                        )
-                                        if (index < uiState.issues.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                        SearchScope.ISSUES -> {
+                            if (uiState.issues.isEmpty() && uiState.hasSearched) {
+                                ScopeEmptyResult(
+                                    scopeName = "issues",
+                                    query = uiState.query,
+                                    onClearQuery = onClearQuery,
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.issues.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.issues,
+                                        key = { _, issue -> issue.id },
+                                        contentType = { _, _ -> "issue-row" },
+                                    ) { index, issue ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            IssueResultCard(
+                                                issue = issue,
+                                                onClick = { onIssueClick(issue) },
+                                            )
+                                            if (index < uiState.issues.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
-                    }
-                    SearchScope.PULL_REQUESTS -> {
-                        if (uiState.pullRequests.isEmpty() && uiState.hasSearched) {
-                            ScopeEmptyResult(
-                                scopeName = "pull requests",
-                                query = uiState.query,
-                                onClearQuery = onClearQuery,
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.pullRequests.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.pullRequests,
-                                    key = { _, pr -> pr.id },
-                                    contentType = { _, _ -> "pr-row" },
-                                ) { index, pr ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        PrResultCard(
-                                            pr = pr,
-                                            onClick = { onOpenPr(pr.repoFullName, pr.number) },
-                                        )
-                                        if (index < uiState.pullRequests.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                        SearchScope.PULL_REQUESTS -> {
+                            if (uiState.pullRequests.isEmpty() && uiState.hasSearched) {
+                                ScopeEmptyResult(
+                                    scopeName = "pull requests",
+                                    query = uiState.query,
+                                    onClearQuery = onClearQuery,
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.pullRequests.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.pullRequests,
+                                        key = { _, pr -> pr.id },
+                                        contentType = { _, _ -> "pr-row" },
+                                    ) { index, pr ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            PrResultCard(
+                                                pr = pr,
+                                                onClick = { onOpenPr(pr.repoFullName, pr.number) },
+                                            )
+                                            if (index < uiState.pullRequests.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
-                    }
-                    SearchScope.CODE -> {
-                        if (uiState.codeMatches.isEmpty() && uiState.hasSearched) {
-                            ScopeEmptyResult(
-                                scopeName = "code matches",
-                                query = uiState.query,
-                                onClearQuery = onClearQuery,
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.codeMatches.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.codeMatches,
-                                    key = { _, match -> match.id },
-                                    contentType = { _, _ -> "code-row" },
-                                ) { index, match ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        CodeMatchResultCard(
-                                            match = match,
-                                            onClick = { onOpenCodeMatch(match) },
-                                        )
-                                        if (index < uiState.codeMatches.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                        SearchScope.CODE -> {
+                            if (uiState.codeMatches.isEmpty() && uiState.hasSearched) {
+                                ScopeEmptyResult(
+                                    scopeName = "code matches",
+                                    query = uiState.query,
+                                    onClearQuery = onClearQuery,
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.codeMatches.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.codeMatches,
+                                        key = { _, match -> match.id },
+                                        contentType = { _, _ -> "code-row" },
+                                    ) { index, match ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            CodeMatchResultCard(
+                                                match = match,
+                                                onClick = { onOpenCodeMatch(match) },
+                                            )
+                                            if (index < uiState.codeMatches.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
-                    }
-                    SearchScope.COMMITS -> {
-                        if (uiState.commits.isEmpty() && uiState.hasSearched) {
-                            ScopeEmptyResult(
-                                scopeName = "commits",
-                                query = uiState.query,
-                                onClearQuery = onClearQuery,
-                            )
-                        } else {
-                            val listState = rememberLazyListState()
-                            AutoPaginateEffect(
-                                listState = listState,
-                                itemCount = uiState.commits.size,
-                                pagination = pagination,
-                                onLoadMore = onLoadMore,
-                            )
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.commits,
-                                    key = { _, commit -> "commit:${commit.repoFullName}@${commit.sha}" },
-                                    contentType = { _, _ -> "commit-row" },
-                                ) { index, commit ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(),
-                                    ) {
-                                        CommitResultCard(
-                                            commit = commit,
-                                            onClick = { onOpenCommit(commit) },
-                                        )
-                                        if (index < uiState.commits.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                                paginationFooterItem(
+                        SearchScope.COMMITS -> {
+                            if (uiState.commits.isEmpty() && uiState.hasSearched) {
+                                ScopeEmptyResult(
+                                    scopeName = "commits",
+                                    query = uiState.query,
+                                    onClearQuery = onClearQuery,
+                                )
+                            } else {
+                                val listState = rememberLazyListState()
+                                AutoPaginateEffect(
+                                    listState = listState,
+                                    itemCount = uiState.commits.size,
                                     pagination = pagination,
                                     onLoadMore = onLoadMore,
                                 )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.commits,
+                                        key = { _, commit -> "commit:${commit.repoFullName}@${commit.sha}" },
+                                        contentType = { _, _ -> "commit-row" },
+                                    ) { index, commit ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(),
+                                        ) {
+                                            CommitResultCard(
+                                                commit = commit,
+                                                onClick = { onOpenCommit(commit) },
+                                            )
+                                            if (index < uiState.commits.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                    paginationFooterItem(
+                                        pagination = pagination,
+                                        onLoadMore = onLoadMore,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
     }
 }
 
@@ -2861,11 +2869,7 @@ private fun RepoResultCard(
 }
 
 @Composable
-private fun UserResultCard(
-    user: UserSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val badgeLabel = remember(user.type) {
         if (user.type.equals("Organization", ignoreCase = true)) "Organization" else "User"
@@ -2934,11 +2938,7 @@ private fun UserResultCard(
 }
 
 @Composable
-private fun IssueResultCard(
-    issue: IssueSearchItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
     val repoMeta = remember(issue.repoFullName, issue.number) {
@@ -2958,7 +2958,9 @@ private fun IssueResultCard(
     ) {
         Icon(
             imageVector = LitHubIcons.IssueOpened,
-            contentDescription = stringResource(if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd),
+            contentDescription = stringResource(
+                if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd,
+            ),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp),
@@ -3016,11 +3018,7 @@ private fun IssueResultCard(
 }
 
 @Composable
-private fun PrResultCard(
-    pr: PrSearchItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun PrResultCard(pr: PrSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(pr.updatedAt)
     val repoMeta = remember(pr.repoFullName, pr.number) {
@@ -3102,11 +3100,7 @@ private fun PrResultCard(
 }
 
 @Composable
-private fun CodeMatchResultCard(
-    match: CodeSearchMatch,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
 
     Column(
@@ -3179,11 +3173,7 @@ private fun CodeMatchResultCard(
 }
 
 @Composable
-private fun CommitResultCard(
-    commit: CommitSearchResult,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun CommitResultCard(commit: CommitSearchResult, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(commit.committedAt)
     val headline = remember(commit.message, commit.sha) {
@@ -3316,10 +3306,7 @@ private fun AutoPaginateEffect(
     }
 }
 
-internal fun LazyListScope.paginationFooterItem(
-    pagination: ScopePaginationState,
-    onLoadMore: () -> Unit,
-) {
+internal fun LazyListScope.paginationFooterItem(pagination: ScopePaginationState, onLoadMore: () -> Unit) {
     if (!pagination.isLoadingMore && pagination.loadMoreError == null) {
         return
     }
@@ -3367,7 +3354,9 @@ internal fun LazyListScope.paginationFooterItem(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.search_action_retry),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }

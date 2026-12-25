@@ -273,12 +273,12 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
         }
 
         val iterations = 30
+
         // Time cursor traversal of the exact bounded vs full-table SQL instead of Room Flow
         // subscriptions: Flow setup/scheduling overhead is comparable for both shapes and noisy
         // on loaded CI runners, while the row/byte work is what COUNT/LIMIT actually saves.
         // Take the minimum of 3 rounds so scheduler/JIT noise does not look like a regression.
-        fun benchmark(block: () -> Unit): Long =
-            (1..3).minOf { measureNanoTime { repeat(iterations) { block() } } }
+        fun benchmark(block: () -> Unit): Long = (1..3).minOf { measureNanoTime { repeat(iterations) { block() } } }
 
         val fullNotificationsNs = benchmark { measureCursorStats(db, notifFullSql) }
         val countNotificationsNs = benchmark { measureCursorStats(db, notifCountSql) }
@@ -291,16 +291,22 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
 
         println(
             "Room count & bounded benchmark ($iterations iterations, min of 3 rounds): " +
-                "notifications full=${fullNotificationsNs / 1_000_000.0}ms (${notifFullStats.rows} rows/${notifFullStats.bytes}B) vs " +
-                "count=${countNotificationsNs / 1_000_000.0}ms (${notifCountStats.rows} rows/${notifCountStats.bytes}B); " +
-                "repos full=${fullReposNs / 1_000_000.0}ms (${repoFullStats.rows} rows/${repoFullStats.bytes}B) vs " +
-                "count=${countReposNs / 1_000_000.0}ms and top5=${topReposNs / 1_000_000.0}ms (${repoTop5Stats.rows} rows/${repoTop5Stats.bytes}B); " +
+                "notifications full=${fullNotificationsNs / 1_000_000.0}ms " +
+                "(${notifFullStats.rows} rows/${notifFullStats.bytes}B) vs " +
+                "count=${countNotificationsNs / 1_000_000.0}ms " +
+                "(${notifCountStats.rows} rows/${notifCountStats.bytes}B); " +
+                "repos full=${fullReposNs / 1_000_000.0}ms " +
+                "(${repoFullStats.rows} rows/${repoFullStats.bytes}B) vs " +
+                "count=${countReposNs / 1_000_000.0}ms and top5=${topReposNs / 1_000_000.0}ms " +
+                "(${repoTop5Stats.rows} rows/${repoTop5Stats.bytes}B); " +
                 "PRs full=${fullPrsNs / 1_000_000.0}ms (${prFullStats.rows} rows/${prFullStats.bytes}B) vs " +
-                "count=${countPrsNs / 1_000_000.0}ms and top3=${topPrsNs / 1_000_000.0}ms (${prTop3Stats.rows} rows/${prTop3Stats.bytes}B)",
+                "count=${countPrsNs / 1_000_000.0}ms and top3=${topPrsNs / 1_000_000.0}ms " +
+                "(${prTop3Stats.rows} rows/${prTop3Stats.bytes}B)",
         )
 
         assertTrue(
-            "Expected unread COUNT(*) (${countNotificationsNs}ns) to run faster than full notifications query (${fullNotificationsNs}ns)",
+            "Expected unread COUNT(*) (${countNotificationsNs}ns) to run faster than " +
+                "full notifications query (${fullNotificationsNs}ns)",
             countNotificationsNs < fullNotificationsNs,
         )
         assertTrue(
@@ -323,10 +329,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
 
     private data class CursorStats(val rows: Int, val bytes: Long)
 
-    private fun measureCursorStats(
-        db: androidx.sqlite.db.SupportSQLiteDatabase,
-        sql: String,
-    ): CursorStats {
+    private fun measureCursorStats(db: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): CursorStats {
         var rows = 0
         var totalBytes = 0L
         db.query(sql).use { cursor ->
@@ -340,7 +343,8 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
                         Cursor.FIELD_TYPE_BLOB ->
                             cursor.getBlob(i)?.size?.toLong() ?: 0L
                         Cursor.FIELD_TYPE_INTEGER,
-                        Cursor.FIELD_TYPE_FLOAT -> 8L
+                        Cursor.FIELD_TYPE_FLOAT,
+                        -> 8L
                         else -> 0L
                     }
                 }
@@ -349,35 +353,27 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
         return CursorStats(rows = rows, bytes = totalBytes)
     }
 
-    private fun sampleRepo(
-        id: String,
-        starsCount: Int,
-        isPinned: Boolean,
-        readmePreview: String = "",
-    ): RepoEntity = RepoEntity(
-        id = id,
-        owner = "xihale",
-        name = id,
-        description = "Description for $id",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFFA97BFFL,
-        starsCount = starsCount,
-        forksCount = 10,
-        openIssuesCount = 2,
-        openPrsCount = 1,
-        defaultBranch = "main",
-        isStarred = true,
-        isPinned = isPinned,
-        isPrivate = false,
-        updatedAtRelative = "1h ago",
-        readmePreview = readmePreview,
-    )
+    private fun sampleRepo(id: String, starsCount: Int, isPinned: Boolean, readmePreview: String = ""): RepoEntity =
+        RepoEntity(
+            id = id,
+            owner = "xihale",
+            name = id,
+            description = "Description for $id",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFFA97BFFL,
+            starsCount = starsCount,
+            forksCount = 10,
+            openIssuesCount = 2,
+            openPrsCount = 1,
+            defaultBranch = "main",
+            isStarred = true,
+            isPinned = isPinned,
+            isPrivate = false,
+            updatedAtRelative = "1h ago",
+            readmePreview = readmePreview,
+        )
 
-    private fun samplePr(
-        id: String,
-        orderIndex: Int,
-        body: String = "",
-    ): ActivePrEntity = ActivePrEntity(
+    private fun samplePr(id: String, orderIndex: Int, body: String = ""): ActivePrEntity = ActivePrEntity(
         id = id,
         repoFullName = "xihale/lithub",
         number = 100 + orderIndex,
@@ -400,22 +396,19 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
         orderIndex = orderIndex,
     )
 
-    private fun sampleNotification(
-        id: String,
-        isUnread: Boolean,
-        isDone: Boolean,
-    ): NotificationEntity = NotificationEntity(
-        id = id,
-        repoFullName = "xihale/lithub",
-        title = "Notification $id",
-        subjectType = "PullRequest",
-        subjectNumber = 42,
-        reason = "mention",
-        authorLogin = "octocat",
-        updatedAtRelative = "5m ago",
-        isUnread = isUnread,
-        isSaved = false,
-        isDone = isDone,
-        groupSection = "TODAY",
-    )
+    private fun sampleNotification(id: String, isUnread: Boolean, isDone: Boolean): NotificationEntity =
+        NotificationEntity(
+            id = id,
+            repoFullName = "xihale/lithub",
+            title = "Notification $id",
+            subjectType = "PullRequest",
+            subjectNumber = 42,
+            reason = "mention",
+            authorLogin = "octocat",
+            updatedAtRelative = "5m ago",
+            isUnread = isUnread,
+            isSaved = false,
+            isDone = isDone,
+            groupSection = "TODAY",
+        )
 }

@@ -199,10 +199,7 @@ class RepoViewModelCompareTest {
             viewModel.uiState.collect {}
         }
 
-        suspend fun awaitState(
-            timeoutMs: Long = 2_000L,
-            predicate: (RepoUiState) -> Boolean,
-        ): RepoUiState {
+        suspend fun awaitState(timeoutMs: Long = 2_000L, predicate: (RepoUiState) -> Boolean): RepoUiState {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 val current = viewModel.uiState.value

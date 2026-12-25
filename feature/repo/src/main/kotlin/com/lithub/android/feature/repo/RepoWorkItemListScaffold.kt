@@ -63,21 +63,19 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
-import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
-import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -516,12 +514,7 @@ private fun RepoListFilterBar(
 }
 
 @Composable
-private fun RepoFilterChip(
-    text: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    leadingIcon: ImageVector? = null,
-) {
+private fun RepoFilterChip(text: String, active: Boolean, onClick: () -> Unit, leadingIcon: ImageVector? = null) {
     val contentColor = if (active) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -530,8 +523,11 @@ private fun RepoFilterChip(
     Row(
         modifier = Modifier
             .background(
-                if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                else Color.Transparent,
+                if (active) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                } else {
+                    Color.Transparent
+                },
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -569,8 +565,11 @@ private fun RepoLabelFilterPickerContent(
     var customInput by remember(selectedLabel) { mutableStateOf(selectedLabel.orEmpty()) }
     val filteredLabels = remember(availableLabels, customInput) {
         val q = customInput.trim()
-        if (q.isEmpty()) availableLabels
-        else availableLabels.filter { it.name.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) {
+            availableLabels
+        } else {
+            availableLabels.filter { it.name.contains(q, ignoreCase = true) }
+        }
     }
 
     Column(
@@ -685,7 +684,11 @@ private fun RepoLabelFilterPickerContent(
             }
             else -> {
                 Text(
-                    text = if (availableLabels.isEmpty()) "Enter any label name above and tap Apply." else "No matching repository labels.",
+                    text = if (availableLabels.isEmpty()) {
+                        "Enter any label name above and tap Apply."
+                    } else {
+                        "No matching repository labels."
+                    },
                     style = LitHubMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
