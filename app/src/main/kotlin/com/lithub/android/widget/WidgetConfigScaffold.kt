@@ -33,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -211,7 +210,6 @@ internal fun applyPrivacyScreenFlag(window: Window, enabled: Boolean) {
  * Shared flat, edge-to-edge editorial scaffold for Glance widget configuration activities,
  * aligned with LitHub's Crisp Paper × Linear Obsidian design system.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WidgetConfigScaffold(
     title: String,

@@ -43,7 +43,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -148,7 +147,6 @@ import kotlinx.collections.immutable.persistentListOf
 // Hero Card & Skeleton
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProfileHeroHeader(
     login: String,
@@ -827,7 +825,6 @@ private val OrganizationProfileTabs = listOf(
     UserProfileTab.TEAMS,
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun UserProfileTabStrip(
     selectedTab: UserProfileTab,
@@ -1166,7 +1163,6 @@ fun ProfileActivityRow(
 // Tab 2: Repositories (Sort chips + full LazyColumn)
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.repositoriesTabItems(
     ownerLogin: String,
     repos: ImmutableList<RepoSummary>,
@@ -1397,7 +1393,6 @@ internal fun LazyListScope.starredTabItems(
 // Tab 4: Social (Followers / Following Underline Sub-Tab Bar)
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SocialTabContent(
     segment: UserSocialSegment,
@@ -1987,7 +1982,6 @@ private val GistLineQuoteSaver = listSaver<GistLineQuote?, Any>(
 
 private const val GIST_INITIAL_VISIBLE_LINES = 250
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GistDetailScreen(
     gist: GistSummary,

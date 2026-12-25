@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -328,7 +327,6 @@ fun LitHubTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = defaultLitHubTopAppBarWindowInsets(),
-    scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     TopAppBar(
@@ -345,7 +343,6 @@ fun LitHubTopAppBar(
             titleContentColor = colorScheme.onSurface,
             actionIconContentColor = colorScheme.onSurfaceVariant,
         ),
-        scrollBehavior = scrollBehavior,
     )
 }
 
@@ -353,7 +350,6 @@ fun LitHubTopAppBar(
  * Convenience [LitHubTopAppBar] overload for standard detail screens with title, optional
  * subtitle, and optional back button.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LitHubTopAppBar(
     title: String,
@@ -362,7 +358,6 @@ fun LitHubTopAppBar(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = defaultLitHubTopAppBarWindowInsets(),
-    scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     LitHubTopAppBar(
         title = {
@@ -407,6 +402,5 @@ fun LitHubTopAppBar(
         },
         actions = actions,
         windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
     )
 }

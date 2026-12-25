@@ -43,7 +43,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,7 +143,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // --- 2. Enhanced Code Browser Sheet ---
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CodeBrowserScreen(
     owner: String,
@@ -1424,7 +1422,6 @@ private fun CodeFileViewer(
 
 private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CodeFinderSheet(
     owner: String,
@@ -1840,7 +1837,6 @@ private fun RepoCodeSearchResultRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FileCommitHistorySheet(
     branch: String,

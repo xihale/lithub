@@ -1273,7 +1273,6 @@ private fun EmptyPickerRow(message: String) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DetailEditSheetScaffold(
     title: String,
@@ -2070,7 +2069,6 @@ private fun gitHubNamedColorHex(color: String): String = when (color.lowercase()
     else -> color
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CheckRunDetailSheet(
     check: PrCheckRunItem,
@@ -2884,7 +2882,6 @@ internal fun ZenImmersiveRevealPill(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CommentFullscreenComposer(
     subtitle: String,
