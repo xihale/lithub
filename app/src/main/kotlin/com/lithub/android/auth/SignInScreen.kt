@@ -3,11 +3,7 @@ package com.lithub.android.auth
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.animation.AnimatedContent
-import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -17,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -109,6 +104,7 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -585,9 +581,13 @@ fun SignInScreen(
                                                                         },
                                                                         contentDescription =
                                                                         if (enterpriseTokenVisible) {
-                                                                            stringResource(R.string.signin_hide_token_cd)
+                                                                            stringResource(
+                                                                                R.string.signin_hide_token_cd,
+                                                                            )
                                                                         } else {
-                                                                            stringResource(R.string.signin_show_token_cd)
+                                                                            stringResource(
+                                                                                R.string.signin_show_token_cd,
+                                                                            )
                                                                         },
                                                                     )
                                                                 }
@@ -625,7 +625,9 @@ fun SignInScreen(
                                                             ),
                                                         ) {
                                                             Text(
-                                                                text = stringResource(R.string.signin_enterprise_submit),
+                                                                text = stringResource(
+                                                                    R.string.signin_enterprise_submit,
+                                                                ),
                                                                 style = MaterialTheme.typography.titleSmall.copy(
                                                                     platformStyle =
                                                                     PlatformTextStyle(includeFontPadding = false),
@@ -1203,11 +1205,10 @@ private fun copyToClipboard(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", text))
 }
 
-private fun launchUrlInCustomTabs(context: Context, url: String): Boolean =
-    ExternalBrowserLauncher.openUrl(
-        context = context,
-        rawUrl = url,
-        useCustomTabs = true,
-        requireExplicitHttpScheme = true,
-        sheetConfig = ExternalBrowserLauncher.SIGN_IN_SHEET_CONFIG,
-    )
+private fun launchUrlInCustomTabs(context: Context, url: String): Boolean = ExternalBrowserLauncher.openUrl(
+    context = context,
+    rawUrl = url,
+    useCustomTabs = true,
+    requireExplicitHttpScheme = true,
+    sheetConfig = ExternalBrowserLauncher.SIGN_IN_SHEET_CONFIG,
+)

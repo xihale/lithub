@@ -3,13 +3,11 @@ package com.lithub.android.feature.user
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import com.lithub.android.core.designsystem.theme.LitHubMotion
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,11 +36,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +50,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -74,62 +67,57 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
-
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
+import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
+import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
+import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
-import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
-import com.lithub.android.core.designsystem.component.LocalImagePreviewer
-import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
-import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubInlineCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LocalReducedMotion
-import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
-import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -142,6 +130,8 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 // ---------------------------------------------------------------------------
 // Hero Card & Skeleton
@@ -535,17 +525,10 @@ internal fun UserProfileHeroCard(
     )
 }
 
-private data class HeroMetaEntry(
-    val text: String,
-    val url: String? = null,
-)
+private data class HeroMetaEntry(val text: String, val url: String? = null)
 
 @Composable
-private fun InlineZenSocialLink(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun InlineZenSocialLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -631,11 +614,7 @@ private fun ProfileQuickStripStatCell(
 }
 
 @Composable
-private fun InlineEditorialStat(
-    count: String,
-    label: String,
-    onClick: () -> Unit,
-) {
+private fun InlineEditorialStat(count: String, label: String, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
@@ -665,11 +644,7 @@ private fun InlineEditorialStat(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FollowActionButton(
-    isFollowing: Boolean,
-    isPending: Boolean,
-    onClick: () -> Unit,
-) {
+internal fun FollowActionButton(isFollowing: Boolean, isPending: Boolean, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val reducedMotion = LocalReducedMotion.current
     val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
@@ -734,7 +709,9 @@ internal fun FollowActionButton(
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = stringResource(if (isFollowing) R.string.user_action_following else R.string.user_action_follow),
+                    text = stringResource(
+                        if (isFollowing) R.string.user_action_following else R.string.user_action_follow,
+                    ),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                 )
@@ -744,9 +721,7 @@ internal fun FollowActionButton(
 }
 
 @Composable
-fun UserProfileHeroSkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun UserProfileHeroSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             Column(
@@ -1063,7 +1038,11 @@ internal fun LazyListScope.overviewTabItems(
             itemsIndexed(
                 items = events,
                 key = { index, event ->
-                    if (event.id.isNotBlank()) "event_${event.id}" else "event_${index}_${event.createdAt}_${event.repoFullName}"
+                    if (event.id.isNotBlank()) {
+                        "event_${event.id}"
+                    } else {
+                        "event_${index}_${event.createdAt}_${event.repoFullName}"
+                    }
                 },
                 contentType = { _, _ -> "activity_event" },
             ) { index, event ->
@@ -1642,11 +1621,7 @@ internal fun LazyListScope.userListLoadMoreFooter(
 }
 
 @Composable
-internal fun UserSummaryRow(
-    user: UserSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun UserSummaryRow(user: UserSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val displayName = user.name.trim().ifEmpty { user.login }
 
@@ -1725,7 +1700,10 @@ internal fun LazyListScope.gistsTabItems(
     if (gists.isNotEmpty()) {
         item(key = "gists_count_header", contentType = "gists_header") {
             Text(
-                text = stringResource(if (gists.size == 1) R.string.user_gist_count_one else R.string.user_gist_count_many, gists.size),
+                text = stringResource(
+                    if (gists.size == 1) R.string.user_gist_count_one else R.string.user_gist_count_many,
+                    gists.size,
+                ),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -1802,11 +1780,7 @@ internal fun LazyListScope.gistsTabItems(
 }
 
 @Composable
-private fun GistListRow(
-    gist: GistSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun GistListRow(gist: GistSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val primaryFile = gist.files.firstOrNull()
     val title = primaryFile?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
@@ -1904,7 +1878,11 @@ private fun GistListRow(
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = if (fileCount == 1) stringResource(R.string.user_file_count_one) else stringResource(R.string.user_file_count_many, fileCount),
+                    text = if (fileCount == 1) {
+                        stringResource(R.string.user_file_count_one)
+                    } else {
+                        stringResource(R.string.user_file_count_many, fileCount)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2089,10 +2067,19 @@ internal fun GistDetailScreen(
                     },
                     actions = {
                         val hasLoadedFiles = gist.files.any { it.content != null }
-                        if (isSingleFile && primaryFile?.content != null && !isLoading && (errorMessage == null || hasLoadedFiles)) {
+                        if (isSingleFile &&
+                            primaryFile?.content != null &&
+                            !isLoading &&
+                            (errorMessage == null || hasLoadedFiles)
+                        ) {
                             IconButton(
                                 onClick = {
-                                    if (copyTextToClipboard(context, primaryTitle, primaryFile.content.orEmpty()).copied) {
+                                    val copyResult = copyTextToClipboard(
+                                        context,
+                                        primaryTitle,
+                                        primaryFile.content.orEmpty(),
+                                    )
+                                    if (copyResult.copied) {
                                         singleFileCopied = true
                                     }
                                 },
@@ -2111,7 +2098,13 @@ internal fun GistDetailScreen(
                             IconButton(onClick = { singleFileWrapOverride = !singleFileWrap }) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
-                                    contentDescription = stringResource(if (singleFileWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
+                                    contentDescription = stringResource(
+                                        if (singleFileWrap) {
+                                            R.string.user_disable_line_wrap_cd
+                                        } else {
+                                            R.string.user_wrap_lines_cd
+                                        },
+                                    ),
                                     tint = if (singleFileWrap) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -2226,73 +2219,78 @@ internal fun GistDetailScreen(
                     LitHubLoadableSectionState.CONTENT,
                     LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                     -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .navigationBarsPadding()
-                            .imePadding(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                    ) {
-                        if (gist.description.isNotBlank()) {
-                            item(key = "gist_description") {
-                                Text(
-                                    text = gist.description.trim(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .navigationBarsPadding()
+                                .imePadding(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                        ) {
+                            if (gist.description.isNotBlank()) {
+                                item(key = "gist_description") {
+                                    Text(
+                                        text = gist.description.trim(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
+                                }
+                            }
+
+                            gist.files.forEachIndexed { fileIndex, file ->
+                                item(key = "gist_file_${fileIndex}_${file.filename}") {
+                                    val fileSelectedRange = pendingQuote
+                                        ?.takeIf { it.fileIndex == fileIndex }
+                                        ?.let { (it.startLine - 1)..(it.endLine - 1) }
+
+                                    GistInlineCodeBlock(
+                                        file = file,
+                                        showHeader = !isSingleFile,
+                                        wrapLinesOverride = if (isSingleFile) singleFileWrap else null,
+                                        selectedLineRange = fileSelectedRange,
+                                        onSelectLine = { clickedIdx, normalizedLines ->
+                                            val current = pendingQuote?.takeIf { it.fileIndex == fileIndex }
+                                            val isSameSingleLine = current != null &&
+                                                current.startLine == current.endLine &&
+                                                current.startLine - 1 == clickedIdx
+                                            val nextRange: IntRange? = when {
+                                                current == null -> clickedIdx..clickedIdx
+                                                isSameSingleLine -> null
+                                                clickedIdx < current.startLine - 1 -> clickedIdx..(current.endLine - 1)
+                                                else -> (current.startLine - 1)..clickedIdx
+                                            }
+                                            pendingQuote = nextRange?.let { range ->
+                                                val startIdx = range.first.coerceIn(0, normalizedLines.lastIndex)
+                                                val endIdx = range.last.coerceIn(startIdx, normalizedLines.lastIndex)
+                                                GistLineQuote(
+                                                    fileIndex = fileIndex,
+                                                    filename = file.filename,
+                                                    language = file.language.ifBlank {
+                                                        file.filename.substringAfterLast('.', "")
+                                                    },
+                                                    startLine = startIdx + 1,
+                                                    endLine = endIdx + 1,
+                                                    snippet = normalizedLines
+                                                        .subList(startIdx, endIdx + 1)
+                                                        .joinToString("\n"),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+
+                            item(key = "gist_comments_header") {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                )
-                            }
-                        }
-
-                        gist.files.forEachIndexed { fileIndex, file ->
-                            item(key = "gist_file_${fileIndex}_${file.filename}") {
-                                val fileSelectedRange = pendingQuote
-                                    ?.takeIf { it.fileIndex == fileIndex }
-                                    ?.let { (it.startLine - 1)..(it.endLine - 1) }
-
-                                GistInlineCodeBlock(
-                                    file = file,
-                                    showHeader = !isSingleFile,
-                                    wrapLinesOverride = if (isSingleFile) singleFileWrap else null,
-                                    selectedLineRange = fileSelectedRange,
-                                    onSelectLine = { clickedIdx, normalizedLines ->
-                                        val current = pendingQuote?.takeIf { it.fileIndex == fileIndex }
-                                        val nextRange: IntRange? = when {
-                                            current == null -> clickedIdx..clickedIdx
-                                            current.startLine == current.endLine && (current.startLine - 1) == clickedIdx -> null
-                                            clickedIdx < (current.startLine - 1) -> clickedIdx..(current.endLine - 1)
-                                            else -> (current.startLine - 1)..clickedIdx
-                                        }
-                                        pendingQuote = nextRange?.let { range ->
-                                            val startIdx = range.first.coerceIn(0, normalizedLines.lastIndex)
-                                            val endIdx = range.last.coerceIn(startIdx, normalizedLines.lastIndex)
-                                            GistLineQuote(
-                                                fileIndex = fileIndex,
-                                                filename = file.filename,
-                                                language = file.language.ifBlank {
-                                                    file.filename.substringAfterLast('.', "")
-                                                },
-                                                startLine = startIdx + 1,
-                                                endLine = endIdx + 1,
-                                                snippet = normalizedLines.subList(startIdx, endIdx + 1).joinToString("\n"),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
-
-                        item(key = "gist_comments_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     Text(
                                         text = if (comments.isNotEmpty()) {
                                             "Comments · ${comments.size}"
@@ -2302,116 +2300,118 @@ internal fun GistDetailScreen(
                                         style = MaterialTheme.typography.titleSmall.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
+                                }
                             }
-                        }
 
-                        val commentsSectionState = resolveLoadableSectionState(
-                            isLoading = isLoadingComments,
-                            isEmpty = comments.isEmpty(),
-                            errorMessage = if (commentsError != null) "error" else null,
-                        )
+                            val commentsSectionState = resolveLoadableSectionState(
+                                isLoading = isLoadingComments,
+                                isEmpty = comments.isEmpty(),
+                                errorMessage = if (commentsError != null) "error" else null,
+                            )
 
-                        if (commentsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && commentsError != null) {
-                            item(key = "gist_comments_refresh_error", contentType = "status_pill") {
-                                LitHubInlineStatusPill(
-                                    message = commentsError.asString(),
-                                    onRetry = onRetryComments,
+                            if (commentsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR &&
+                                commentsError != null
+                            ) {
+                                item(key = "gist_comments_refresh_error", contentType = "status_pill") {
+                                    LitHubInlineStatusPill(
+                                        message = commentsError.asString(),
+                                        onRetry = onRetryComments,
+                                    )
+                                }
+                            }
+
+                            when (commentsSectionState) {
+                                LitHubLoadableSectionState.LOADING -> {
+                                    item(key = "gist_comments_loading") {
+                                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                            LitHubCommentLoadingCard()
+                                        }
+                                    }
+                                }
+                                LitHubLoadableSectionState.ERROR_EMPTY -> {
+                                    item(key = "gist_comments_error") {
+                                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                            LitHubCommentErrorCard(
+                                                message = (commentsError ?: GitHubError.Unknown).asString(),
+                                                onRetry = onRetryComments,
+                                            )
+                                        }
+                                    }
+                                }
+                                LitHubLoadableSectionState.EMPTY -> {
+                                    item(key = "gist_comments_empty") {
+                                        Text(
+                                            text = stringResource(R.string.user_empty_gist_comments_inline),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extended.textTertiary,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+                                LitHubLoadableSectionState.CONTENT,
+                                LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                                -> {
+                                    itemsIndexed(
+                                        items = comments,
+                                        key = { index, item -> "gist_comment_${item.id}_$index" },
+                                    ) { index, comment ->
+                                        GistCommentTimelineRow(
+                                            comment = comment,
+                                            onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                                        )
+                                        if (index < comments.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                        }
+                                    }
+                                }
+                            }
+                            item(key = "gist_comment_composer") {
+                                val quote = pendingQuote
+                                LitHubCommentComposerBar(
+                                    draft = draft,
+                                    onDraftChange = { draft = it },
+                                    onSubmit = {
+                                        val trimmed = draft.trim()
+                                        if (trimmed.isNotEmpty() && !isPostingComment) {
+                                            val finalBody = if (quote != null) {
+                                                quote.toMarkdownPrefix() + trimmed
+                                            } else {
+                                                trimmed
+                                            }
+                                            onPostComment(finalBody) {
+                                                draft = ""
+                                                pendingQuote = null
+                                            }
+                                        }
+                                    },
+                                    placeholder = if (quote != null) {
+                                        "Comment on ${quote.lineRangeLabel}…"
+                                    } else {
+                                        "Add a comment…"
+                                    },
+                                    isPosting = isPostingComment,
+                                    focusRequester = composerFocusRequester,
+                                    docked = false,
+                                    applyBottomInsets = false,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    contextBanner = if (quote != null) {
+                                        {
+                                            GistQuoteContextBanner(
+                                                quote = quote,
+                                                onDismiss = { pendingQuote = null },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
-                        }
-
-                        when (commentsSectionState) {
-                            LitHubLoadableSectionState.LOADING -> {
-                                item(key = "gist_comments_loading") {
-                                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        LitHubCommentLoadingCard()
-                                    }
-                                }
-                            }
-                            LitHubLoadableSectionState.ERROR_EMPTY -> {
-                                item(key = "gist_comments_error") {
-                                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        LitHubCommentErrorCard(
-                                            message = (commentsError ?: GitHubError.Unknown).asString(),
-                                            onRetry = onRetryComments,
-                                        )
-                                    }
-                                }
-                            }
-                            LitHubLoadableSectionState.EMPTY -> {
-                                item(key = "gist_comments_empty") {
-                                    Text(
-                                        text = stringResource(R.string.user_empty_gist_comments_inline),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = extended.textTertiary,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    )
-                                }
-                            }
-                            LitHubLoadableSectionState.CONTENT,
-                            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-                            -> {
-                                itemsIndexed(
-                                    items = comments,
-                                    key = { index, item -> "gist_comment_${item.id}_$index" },
-                                ) { index, comment ->
-                                    GistCommentTimelineRow(
-                                        comment = comment,
-                                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
-                                    )
-                                    if (index < comments.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                    }
-                                }
-                            }
-                        }
-                        item(key = "gist_comment_composer") {
-                            val quote = pendingQuote
-                            LitHubCommentComposerBar(
-                                draft = draft,
-                                onDraftChange = { draft = it },
-                                onSubmit = {
-                                    val trimmed = draft.trim()
-                                    if (trimmed.isNotEmpty() && !isPostingComment) {
-                                        val finalBody = if (quote != null) {
-                                            quote.toMarkdownPrefix() + trimmed
-                                        } else {
-                                            trimmed
-                                        }
-                                        onPostComment(finalBody) {
-                                            draft = ""
-                                            pendingQuote = null
-                                        }
-                                    }
-                                },
-                                placeholder = if (quote != null) {
-                                    "Comment on ${quote.lineRangeLabel}…"
-                                } else {
-                                    "Add a comment…"
-                                },
-                                isPosting = isPostingComment,
-                                focusRequester = composerFocusRequester,
-                                docked = false,
-                                applyBottomInsets = false,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                contextBanner = if (quote != null) {
-                                    {
-                                        GistQuoteContextBanner(
-                                            quote = quote,
-                                            onDismiss = { pendingQuote = null },
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
                         }
                     }
                 }
             }
-        }
         }
     }
 }
@@ -2564,7 +2564,12 @@ private fun GistInlineCodeBlock(
                     ) {
                         LitHubIconButton(
                             onClick = {
-                                if (copyTextToClipboard(context, file.filename.ifBlank { "Gist file" }, content).copied) {
+                                val copyResult = copyTextToClipboard(
+                                    context,
+                                    file.filename.ifBlank { "Gist file" },
+                                    content,
+                                )
+                                if (copyResult.copied) {
                                     copied = true
                                 }
                             },
@@ -2638,10 +2643,7 @@ private fun GistInlineCodeBlock(
 }
 
 @Composable
-private fun GistQuoteContextBanner(
-    quote: GistLineQuote,
-    onDismiss: () -> Unit,
-) {
+private fun GistQuoteContextBanner(quote: GistLineQuote, onDismiss: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier.fillMaxWidth(),

@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -103,16 +101,15 @@ import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
-import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
-import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.model.GitHubEmoji
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
@@ -125,7 +122,6 @@ import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.ImageWidth
 import com.mikepenz.markdown.model.MarkdownAnimations
 import com.mikepenz.markdown.model.PlaceholderConfig
-import com.mikepenz.markdown.model.State as MarkdownParseState
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +134,8 @@ import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 import java.util.concurrent.ConcurrentHashMap
+import coil3.size.Size as CoilSize
+import com.mikepenz.markdown.model.State as MarkdownParseState
 
 private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
@@ -187,9 +185,8 @@ private val markdownAstStateCache = object : LinkedHashMap<String, MarkdownParse
     0.75f,
     true,
 ) {
-    override fun removeEldestEntry(
-        eldest: MutableMap.MutableEntry<String, MarkdownParseState.Success>?,
-    ): Boolean = size > MAX_MARKDOWN_AST_CACHE_ENTRIES
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MarkdownParseState.Success>?): Boolean =
+        size > MAX_MARKDOWN_AST_CACHE_ENTRIES
 }
 
 private fun getCachedMarkdownAstState(content: String): MarkdownParseState.Success? =
@@ -199,10 +196,7 @@ private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState
     synchronized(markdownAstCacheLock) { markdownAstStateCache[content] = state }
 }
 
-enum class GitHubAlertType(
-    val label: String,
-    @param:androidx.annotation.StringRes val labelRes: Int,
-) {
+enum class GitHubAlertType(val label: String, @param:androidx.annotation.StringRes val labelRes: Int) {
     NOTE("Note", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_note),
     TIP("Tip", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_tip),
     IMPORTANT("Important", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_important),
@@ -215,17 +209,11 @@ sealed interface MarkdownSection {
     val checkboxStartIndex: Int
 
     @Immutable
-    data class Content(
-        val markdown: String,
-        override val checkboxStartIndex: Int = 0,
-    ) : MarkdownSection
+    data class Content(val markdown: String, override val checkboxStartIndex: Int = 0) : MarkdownSection
 
     @Immutable
-    data class Alert(
-        val type: GitHubAlertType,
-        val body: String,
-        override val checkboxStartIndex: Int = 0,
-    ) : MarkdownSection
+    data class Alert(val type: GitHubAlertType, val body: String, override val checkboxStartIndex: Int = 0) :
+        MarkdownSection
 
     @Immutable
     data class Details(
@@ -303,8 +291,7 @@ fun rememberParsedMarkdown(
 class MarkdownDetailsState {
     private val expandedOverrides = mutableStateMapOf<String, Boolean>()
 
-    fun isExpanded(key: String, initiallyOpen: Boolean): Boolean =
-        expandedOverrides[key] ?: initiallyOpen
+    fun isExpanded(key: String, initiallyOpen: Boolean): Boolean = expandedOverrides[key] ?: initiallyOpen
 
     fun toggle(key: String, initiallyOpen: Boolean) {
         expandedOverrides[key] = !isExpanded(key, initiallyOpen)
@@ -312,8 +299,7 @@ class MarkdownDetailsState {
 }
 
 @Composable
-fun rememberMarkdownDetailsState(vararg keys: Any?): MarkdownDetailsState =
-    remember(*keys) { MarkdownDetailsState() }
+fun rememberMarkdownDetailsState(vararg keys: Any?): MarkdownDetailsState = remember(*keys) { MarkdownDetailsState() }
 
 internal sealed interface LazyMarkdownItem {
     val key: String
@@ -343,11 +329,8 @@ internal sealed interface LazyMarkdownItem {
         override val contentType: String = "DetailsHeader"
     }
 
-    data class DetailsFooter(
-        override val key: String,
-        override val depth: Int,
-        override val hasNextSibling: Boolean,
-    ) : LazyMarkdownItem {
+    data class DetailsFooter(override val key: String, override val depth: Int, override val hasNextSibling: Boolean) :
+        LazyMarkdownItem {
         override val contentType: String = "DetailsFooter"
         override val isFirstInDetails: Boolean = false
     }
@@ -361,11 +344,7 @@ internal fun flattenMarkdownSectionsForLazyList(
     if (blocks.isEmpty()) return emptyList()
     val out = ArrayList<LazyMarkdownItem>(blocks.size)
 
-    fun appendLevel(
-        sections: List<MarkdownSection>,
-        prefix: String,
-        depth: Int,
-    ) {
+    fun appendLevel(sections: List<MarkdownSection>, prefix: String, depth: Int) {
         sections.forEachIndexed { index, section ->
             val key = "${prefix}_${index}_${section::class.simpleName}"
             val isFirstInDetails = depth > 0 && index == 0
@@ -490,7 +469,13 @@ fun LazyListScope.litHubMarkdownItems(
         val remainingStart = (startPadding - horizontalPadding).coerceAtLeast(0.dp)
         val remainingEnd = (endPadding - horizontalPadding).coerceAtLeast(0.dp)
         val depth = item.depth
-        val topGap = if (depth > 0 && item.isFirstInDetails) 10.dp else if (depth == 0) topPadding else 0.dp
+        val topGap = if (depth > 0 && item.isFirstInDetails) {
+            10.dp
+        } else if (depth == 0) {
+            topPadding
+        } else {
+            0.dp
+        }
         val siblingGap = if (item.hasNextSibling) {
             if (depth == 0) 10.dp else 8.dp
         } else {
@@ -1349,10 +1334,7 @@ private fun Modifier.bleedHorizontal(padding: Dp): Modifier {
 }
 
 @Immutable
-internal data class ParsedCodeBlock(
-    val code: String,
-    val language: String?,
-)
+internal data class ParsedCodeBlock(val code: String, val language: String?)
 
 private fun lineStartOffset(content: String, offset: Int): Int {
     if (offset <= 0) return 0
@@ -1621,7 +1603,13 @@ private fun LitHubMarkdownCodeBlock(
             val copiedText = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copied)
             Icon(
                 imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                contentDescription = if (copied) copiedText else stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code),
+                contentDescription = if (copied) {
+                    copiedText
+                } else {
+                    stringResource(
+                        com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
+                    )
+                },
                 modifier = Modifier.size(16.dp),
                 tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1750,7 +1738,10 @@ private fun LitHubMarkdownCodeBlock(
                     text = if (showAllLines) {
                         stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_less)
                     } else {
-                        stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_lines, totalLineCount)
+                        stringResource(
+                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_lines,
+                            totalLineCount,
+                        )
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
@@ -1831,9 +1822,8 @@ private val imageLayoutMetaCache = object : LinkedHashMap<String, CachedImageLay
     0.75f,
     true,
 ) {
-    override fun removeEldestEntry(
-        eldest: MutableMap.MutableEntry<String, CachedImageLayoutMeta>?,
-    ): Boolean = size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedImageLayoutMeta>?): Boolean =
+        size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
 }
 
 private fun getCachedImageLayoutMeta(url: String): CachedImageLayoutMeta? =
@@ -1843,11 +1833,7 @@ private fun putCachedImageLayoutMeta(url: String, meta: CachedImageLayoutMeta) {
     synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] = meta }
 }
 
-private data class SummaryAnnotatedCacheKey(
-    val markdown: String,
-    val linkColor: ULong,
-    val codeBackground: ULong,
-)
+private data class SummaryAnnotatedCacheKey(val markdown: String, val linkColor: ULong, val codeBackground: ULong)
 
 private val summaryAnnotatedCacheLock = Any()
 private val summaryAnnotatedCache = object : LinkedHashMap<SummaryAnnotatedCacheKey, AnnotatedString>(
@@ -1913,10 +1899,7 @@ private const val IMAGE_SIZE_HINT_WIDTH_PARAM = "lh-w"
 private const val IMAGE_SIZE_HINT_HEIGHT_PARAM = "lh-h"
 
 @Immutable
-internal data class MarkdownImageSizeHint(
-    val widthDp: Int? = null,
-    val heightDp: Int? = null,
-) {
+internal data class MarkdownImageSizeHint(val widthDp: Int? = null, val heightDp: Int? = null) {
     val isCompactBadge: Boolean
         get() = heightDp != null && heightDp in 1..44 && (widthDp == null || widthDp > heightDp)
 
@@ -1963,8 +1946,7 @@ internal fun extractImageSizeHint(rawUrl: String): Pair<String, MarkdownImageSiz
     return cleanUrl to MarkdownImageSizeHint(widthDp = w, heightDp = h)
 }
 
-private fun isLargeShieldsBadgeUrl(url: String): Boolean =
-    url.contains("style=for-the-badge", ignoreCase = true)
+private fun isLargeShieldsBadgeUrl(url: String): Boolean = url.contains("style=for-the-badge", ignoreCase = true)
 
 internal enum class TableCellImageKind {
     ICON,
@@ -1972,10 +1954,7 @@ internal enum class TableCellImageKind {
     SCREENSHOT,
 }
 
-internal fun classifyTableCellImage(
-    image: ParsedTableImage,
-    cellHasText: Boolean,
-): TableCellImageKind {
+internal fun classifyTableCellImage(image: ParsedTableImage, cellHasText: Boolean): TableCellImageKind {
     val url = image.url.trim()
     val lower = url.lowercase()
     val path = lower.substringBefore('?').substringBefore('#')
@@ -2254,11 +2233,7 @@ private fun LitHubMarkdownTable(
             val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
-            fun consider(
-                cell: ParsedTableCell,
-                segmentAnnotated: Map<String, AnnotatedString>,
-                cellStyle: TextStyle,
-            ) {
+            fun consider(cell: ParsedTableCell, segmentAnnotated: Map<String, AnnotatedString>, cellStyle: TextStyle) {
                 val hasText = segmentAnnotated.isNotEmpty()
                 val textWidth = segmentAnnotated.values.fold(0.dp) { acc, annotated ->
                     acc + with(density) {
@@ -2270,9 +2245,10 @@ private fun LitHubMarkdownTable(
                         ).size.width.toDp()
                     }
                 }
-                val hasScreenshot = !hasText && cell.images.any { img ->
-                    classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
-                }
+                val hasScreenshot = !hasText &&
+                    cell.images.any { img ->
+                        classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
+                    }
                 val imagesWidth = if (hasScreenshot) {
                     TABLE_SCREENSHOT_WIDTH
                 } else {
@@ -2392,7 +2368,10 @@ private fun LitHubMarkdownTable(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_rows, table.rows.size),
+                        text = stringResource(
+                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_rows,
+                            table.rows.size,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -2636,27 +2615,32 @@ private fun TableCellImage(
     val defaultBadgeHeight = detectedBadgeHeightDp
         ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
     val sizeModifier = when {
-        hint?.widthDp != null && hint.heightDp != null -> Modifier
-            .size(
-                width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
-                height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
-            )
+        hint?.widthDp != null && hint.heightDp != null ->
+            Modifier
+                .size(
+                    width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
+                    height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
+                )
 
-        hint?.heightDp != null -> Modifier
-            .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
-            .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+        hint?.heightDp != null ->
+            Modifier
+                .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
+                .widthIn(max = TABLE_SCREENSHOT_WIDTH)
 
-        hint?.widthDp != null -> Modifier
-            .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
-            .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+        hint?.widthDp != null ->
+            Modifier
+                .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
+                .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        resolvedKind == TableCellImageKind.SCREENSHOT -> Modifier
-            .widthIn(max = TABLE_SCREENSHOT_WIDTH)
-            .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+        resolvedKind == TableCellImageKind.SCREENSHOT ->
+            Modifier
+                .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        resolvedKind == TableCellImageKind.BADGE -> Modifier
-            .height(defaultBadgeHeight)
-            .widthIn(min = defaultBadgeHeight, max = 200.dp)
+        resolvedKind == TableCellImageKind.BADGE ->
+            Modifier
+                .height(defaultBadgeHeight)
+                .widthIn(min = defaultBadgeHeight, max = 200.dp)
 
         else -> Modifier.size(TABLE_ICON_HEIGHT)
     }
@@ -2697,7 +2681,8 @@ private fun TableCellImage(
                             }
                         }
                         resolvedKind == TableCellImageKind.SCREENSHOT &&
-                            wDp <= 48f && hDp <= 48f -> {
+                            wDp <= 48f &&
+                            hDp <= 48f -> {
                             putCachedImageLayoutMeta(
                                 image.url,
                                 CachedImageLayoutMeta(isIcon = true),
@@ -2969,9 +2954,7 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
 }
 
 @Composable
-private fun MarkdownBlockImages(
-    images: List<MarkdownBlockImageSpec>,
-) {
+private fun MarkdownBlockImages(images: List<MarkdownBlockImageSpec>) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val isDark = LitHubTheme.extendedColors.isDark
@@ -3043,7 +3026,9 @@ private fun MarkdownBlockImageItem(
 
     val clickModifier = when {
         effectiveIsBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-        spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+        spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null -> Modifier.clickable {
+            uriHandler.openUri(spec.linkUrl)
+        }
         imagePreviewer != null -> Modifier.clickable(
             interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
             indication = null,
@@ -3097,24 +3082,28 @@ private fun MarkdownBlockImageItem(
         ?: hint?.heightDp?.dp?.coerceIn(18.dp, 40.dp)
         ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
     val sizingModifier = when {
-        hint?.widthDp != null && hint.heightDp != null -> Modifier
-            .widthIn(max = hint.widthDp.dp)
-            .heightIn(max = hint.heightDp.dp)
-            .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
+        hint?.widthDp != null && hint.heightDp != null ->
+            Modifier
+                .widthIn(max = hint.widthDp.dp)
+                .heightIn(max = hint.heightDp.dp)
+                .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
 
-        hint?.heightDp != null -> Modifier
-            .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
-            .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
+        hint?.heightDp != null ->
+            Modifier
+                .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
+                .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
 
-        hint?.widthDp != null -> Modifier
-            .widthIn(max = hint.widthDp.dp)
-            .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-            .clip(BlockImageShape)
+        hint?.widthDp != null ->
+            Modifier
+                .widthIn(max = hint.widthDp.dp)
+                .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                .clip(BlockImageShape)
 
-        effectiveIsBadge -> Modifier
-            .height(badgeHeightDp)
-            .widthIn(min = badgeHeightDp, max = 380.dp)
-            .clip(TableBadgeShape)
+        effectiveIsBadge ->
+            Modifier
+                .height(badgeHeightDp)
+                .widthIn(min = badgeHeightDp, max = 380.dp)
+                .clip(TableBadgeShape)
 
         else -> {
             val cappedWidth = smallRasterMaxWidthDp
@@ -3166,7 +3155,9 @@ private fun MarkdownBlockImageItem(
                             }
                         }
                     }
-                } else if (!isBadge && !isSvg && hint == null &&
+                } else if (!isBadge &&
+                    !isSvg &&
+                    hint == null &&
                     intrinsic.width in 1f..320f &&
                     intrinsic.height in 1f..320f
                 ) {
@@ -3247,8 +3238,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
     }
 
     @Composable
-    override fun intrinsicSize(painter: Painter): Size =
-        Coil3ImageTransformerImpl.intrinsicSize(painter)
+    override fun intrinsicSize(painter: Painter): Size = Coil3ImageTransformerImpl.intrinsicSize(painter)
 
     override fun placeholderConfig(
         link: String,
@@ -3483,14 +3473,9 @@ private val LEADING_ALERT_EMOJI_REGEX = Regex(
     """^(?:\u26A0\uFE0F?|\u2139\uFE0F?|\uD83D\uDCA1|\u2757|\uD83D\uDEA8)\s+""",
 )
 
-internal data class ParsedDetailsSummary(
-    val text: String,
-    val iconUrls: List<String>,
-    val markdown: String = text,
-)
+internal data class ParsedDetailsSummary(val text: String, val iconUrls: List<String>, val markdown: String = text)
 
-internal fun isMarkdownCheckboxChecked(tokenText: CharSequence): Boolean =
-    tokenText.contains("[x]", ignoreCase = true)
+internal fun isMarkdownCheckboxChecked(tokenText: CharSequence): Boolean = tokenText.contains("[x]", ignoreCase = true)
 
 private fun collectMarkdownCheckboxIndexMap(state: MarkdownParseState): Map<Int, Int> {
     val root = (state as? MarkdownParseState.Success)?.node ?: return emptyMap()
@@ -3520,11 +3505,7 @@ private const val TAB_STOP_WIDTH = 4
  * skipping fenced code blocks, indented code blocks, and inline code spans.
  * Returns [markdown] unchanged if [checkboxIndex] is out of range.
  */
-fun toggleMarkdownTaskCheckbox(
-    markdown: String,
-    checkboxIndex: Int,
-    checked: Boolean,
-): String {
+fun toggleMarkdownTaskCheckbox(markdown: String, checkboxIndex: Int, checked: Boolean): String {
     val targetOffset = if (checkboxIndex >= 0 && markdown.isNotEmpty()) {
         findMarkdownTaskCheckboxOffsets(markdown).getOrNull(checkboxIndex)
     } else {
@@ -3549,11 +3530,7 @@ fun toggleMarkdownTaskCheckbox(
 fun countMarkdownTaskCheckboxes(markdown: String): Int =
     if (markdown.isEmpty()) 0 else findMarkdownTaskCheckboxOffsets(markdown).size
 
-private data class ListMarkerMatch(
-    val contentPos: Int,
-    val contentColumn: Int,
-    val trailingSpaceColumns: Int,
-)
+private data class ListMarkerMatch(val contentPos: Int, val contentColumn: Int, val trailingSpaceColumns: Int)
 
 private class TaskCheckboxScanState {
     var inFence: Boolean = false
@@ -3616,13 +3593,7 @@ private fun matchFenceOpener(markdown: String, pos: Int, lineEnd: Int): Pair<Cha
     return if (count >= MIN_FENCE_LENGTH && !hasBacktickInInfo) ch to count else null
 }
 
-private fun isFenceCloser(
-    markdown: String,
-    pos: Int,
-    lineEnd: Int,
-    fenceChar: Char,
-    fenceLen: Int,
-): Boolean {
+private fun isFenceCloser(markdown: String, pos: Int, lineEnd: Int, fenceChar: Char, fenceLen: Int): Boolean {
     val count = if (pos < lineEnd && markdown[pos] == fenceChar) {
         countRepeatedChar(markdown, pos, lineEnd, fenceChar)
     } else {
@@ -3670,12 +3641,7 @@ private fun findListMarkerEnd(markdown: String, pos: Int, lineEnd: Int): Int {
     }
 }
 
-private fun matchTaskListMarker(
-    markdown: String,
-    pos: Int,
-    lineEnd: Int,
-    indent: Int,
-): ListMarkerMatch? {
+private fun matchTaskListMarker(markdown: String, pos: Int, lineEnd: Int, indent: Int): ListMarkerMatch? {
     val markerEnd = findListMarkerEnd(markdown, pos, lineEnd)
     val hasTrailingSpace = markerEnd in (pos + 1) until lineEnd &&
         (markdown[markerEnd] == ' ' || markdown[markerEnd] == '\t')
@@ -3711,12 +3677,7 @@ private fun isTaskCheckboxAt(markdown: String, cp: Int, lineEnd: Int): Boolean {
     return markdown[cp] == '[' && isValidState && markdown[cp + 2] == ']' && hasTrailingWs
 }
 
-private fun processTaskCheckboxLine(
-    markdown: String,
-    lineStart: Int,
-    lineEnd: Int,
-    state: TaskCheckboxScanState,
-) {
+private fun processTaskCheckboxLine(markdown: String, lineStart: Int, lineEnd: Int, state: TaskCheckboxScanState) {
     val (afterQuotes, quoteDepth) = stripBlockquotePrefix(markdown, lineStart, lineEnd)
     if (quoteDepth != state.prevQuoteDepth) {
         if (state.inFence && quoteDepth < state.fenceQuoteDepth) {
@@ -3975,11 +3936,7 @@ private fun inferRepositoryRootBase(normalizedBase: String): String =
         ?: GENERIC_ORIGIN_REGEX.matchEntire(normalizedBase)?.groupValues?.get(1)
         ?: normalizedBase
 
-internal fun resolveRelativeUrl(
-    url: String,
-    baseUrl: String?,
-    rootBaseUrl: String? = null,
-): String {
+internal fun resolveRelativeUrl(url: String, baseUrl: String?, rootBaseUrl: String? = null): String {
     val trimmed = url.trim()
     if (trimmed.isEmpty() ||
         trimmed.startsWith("#") ||
@@ -4080,16 +4037,9 @@ internal fun preprocessGitHubMarkdownSections(
     ).first
 }
 
-private data class DetailsBlockMatch(
-    val range: IntRange,
-    val attrs: String,
-    val innerContent: String,
-)
+private data class DetailsBlockMatch(val range: IntRange, val attrs: String, val innerContent: String)
 
-private fun findTopLevelDetailsBlocks(
-    text: String,
-    fenceRanges: List<IntRange>,
-): List<DetailsBlockMatch> {
+private fun findTopLevelDetailsBlocks(text: String, fenceRanges: List<IntRange>): List<DetailsBlockMatch> {
     val blocks = mutableListOf<DetailsBlockMatch>()
     var depth = 0
     var openStart = -1
@@ -4267,7 +4217,12 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
                     !stripped.startsWith("|") &&
                     !ORDERED_LIST_ITEM_REGEX.containsMatchIn(stripped) &&
                     !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped) &&
-                    (stripped.isEmpty() || stripped.startsWith(">") || stripped.startsWith("- ") || stripped.startsWith("* "))
+                    (
+                        stripped.isEmpty() ||
+                            stripped.startsWith(">") ||
+                            stripped.startsWith("- ") ||
+                            stripped.startsWith("* ")
+                        )
                 if (shouldSplitHeading || shouldSplitBlankLine || shouldSplitTopBullet || shouldSplitFallback) {
                     out += MarkdownSection.Content(current.toString().trim())
                     current.clear()
@@ -4365,8 +4320,7 @@ private fun transformOutsideFences(input: String, transform: (String) -> String)
     return result.toString()
 }
 
-private fun isHtmlTagWordChar(c: Char): Boolean =
-    c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
+private fun isHtmlTagWordChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
 
 private fun stripHtmlComments(input: String, replacement: String): String {
     var searchStart = input.indexOf("<!--")
@@ -4604,11 +4558,7 @@ private fun convertInlineHtmlTags(input: String): String {
     return out
 }
 
-private fun convertSimpleHtmlTablesToGfm(
-    input: String,
-    baseWebUrl: String?,
-    repoRootWebUrl: String? = null,
-): String {
+private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?, repoRootWebUrl: String? = null): String {
     if (!input.contains("<table", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, TABLE_TAGS) { _, _, inner, fullMatch ->
         if (inner.contains("<table", ignoreCase = true) || inner.contains("<details", ignoreCase = true)) {
@@ -4658,11 +4608,7 @@ private fun convertSimpleHtmlTablesToGfm(
     }
 }
 
-private fun convertHtmlAnchors(
-    input: String,
-    baseWebUrl: String?,
-    repoRootWebUrl: String? = null,
-): String {
+private fun convertHtmlAnchors(input: String, baseWebUrl: String?, repoRootWebUrl: String? = null): String {
     if (!input.contains("<a", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, ANCHOR_TAGS) { _, attrs, rawInner, fullMatch ->
         if (rawInner.contains("<details", ignoreCase = true) || rawInner.contains("<summary", ignoreCase = true)) {
@@ -4863,16 +4809,14 @@ private fun isolateStandaloneBlockImageLines(text: String): String {
 private const val GH_DARK_MODE_ONLY_FRAGMENT = "#gh-dark-mode-only"
 private const val GH_LIGHT_MODE_ONLY_FRAGMENT = "#gh-light-mode-only"
 
-private fun filterThemeUrl(url: String, isDark: Boolean): String? {
-    return when {
-        url.endsWith(GH_DARK_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
-            if (isDark) url.dropLast(GH_DARK_MODE_ONLY_FRAGMENT.length) else null
+private fun filterThemeUrl(url: String, isDark: Boolean): String? = when {
+    url.endsWith(GH_DARK_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+        if (isDark) url.dropLast(GH_DARK_MODE_ONLY_FRAGMENT.length) else null
 
-        url.endsWith(GH_LIGHT_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
-            if (!isDark) url.dropLast(GH_LIGHT_MODE_ONLY_FRAGMENT.length) else null
+    url.endsWith(GH_LIGHT_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+        if (!isDark) url.dropLast(GH_LIGHT_MODE_ONLY_FRAGMENT.length) else null
 
-        else -> url
-    }
+    else -> url
 }
 
 private val NEWLINE_WHITESPACE_REGEX = Regex("\\s*\\n\\s*")

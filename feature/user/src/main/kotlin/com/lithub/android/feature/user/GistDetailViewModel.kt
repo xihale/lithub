@@ -264,12 +264,7 @@ class GistDetailViewModel internal constructor(
         }
     }
 
-    fun updateGist(
-        description: String,
-        originalFilename: String?,
-        filename: String,
-        content: String,
-    ) {
+    fun updateGist(description: String, originalFilename: String?, filename: String, content: String) {
         val gistId = activeGistId
         if (gistId.isEmpty() || _uiState.value.isUpdatingGist || !_uiState.value.isOwner) return
         val cleanFilename = filename.trim()
@@ -443,11 +438,7 @@ class GistDetailViewModel internal constructor(
         )
     }
 
-    private fun mergeFallbackMetadata(
-        detail: GistSummary,
-        existingOwner: String,
-        hint: String?,
-    ): GistSummary {
+    private fun mergeFallbackMetadata(detail: GistSummary, existingOwner: String, hint: String?): GistSummary {
         val resolvedOwner = detail.ownerLogin.ifBlank { existingOwner.ifBlank { hint.orEmpty() } }
         val resolvedHtmlUrl = detail.htmlUrl.ifBlank { buildGistHtmlUrl(detail.id, resolvedOwner.ifBlank { null }) }
         return if (resolvedOwner == detail.ownerLogin && resolvedHtmlUrl == detail.htmlUrl) {
@@ -457,10 +448,9 @@ class GistDetailViewModel internal constructor(
         }
     }
 
-    private fun buildGistHtmlUrl(gistId: String, owner: String?): String =
-        if (!owner.isNullOrBlank()) {
-            "https://gist.github.com/$owner/$gistId"
-        } else {
-            "https://gist.github.com/$gistId"
-        }
+    private fun buildGistHtmlUrl(gistId: String, owner: String?): String = if (!owner.isNullOrBlank()) {
+        "https://gist.github.com/$owner/$gistId"
+    } else {
+        "https://gist.github.com/$gistId"
+    }
 }

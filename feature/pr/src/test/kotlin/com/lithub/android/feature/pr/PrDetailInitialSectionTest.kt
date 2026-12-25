@@ -101,10 +101,8 @@ class PrDetailInitialSectionTest {
         override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
             Result.success(RepoSettings(owner = owner, name = repo))
 
-        override suspend fun getPullRequestCommits(
-            repoFullName: String,
-            prNumber: Int,
-        ): Result<List<CommitSummary>> = Result.success(sampleCommits)
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
+            Result.success(sampleCommits)
     }
 
     private fun createViewModel(scope: CoroutineScope): PrDetailViewModel {

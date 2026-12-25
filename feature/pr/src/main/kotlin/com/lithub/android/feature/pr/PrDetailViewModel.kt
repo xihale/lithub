@@ -89,12 +89,11 @@ data class PrCheckRunItem(
     val workflowRunId: Long? = null,
 )
 
-internal fun PrCheckRunItem.canRerunWorkflow(): Boolean =
-    appSlug.equals("github-actions", ignoreCase = true) &&
-        workflowRunId != null &&
-        workflowRunId > 0L &&
-        status != CheckStatus.RUNNING &&
-        status != CheckStatus.PENDING
+internal fun PrCheckRunItem.canRerunWorkflow(): Boolean = appSlug.equals("github-actions", ignoreCase = true) &&
+    workflowRunId != null &&
+    workflowRunId > 0L &&
+    status != CheckStatus.RUNNING &&
+    status != CheckStatus.PENDING
 
 enum class PrDetailInitialSection {
     CONVERSATION,
@@ -262,10 +261,7 @@ internal fun canDeletePullRequestHeadBranch(
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
 
-private data class CommentReactionOverride(
-    val reactions: Map<String, Int>,
-    val viewerReactions: Set<String>,
-)
+private data class CommentReactionOverride(val reactions: Map<String, Int>, val viewerReactions: Set<String>)
 
 private data class PrLocalOverrides(
     val loadedPr: PullRequestDetail? = null,
@@ -391,11 +387,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     val editPrTitleDraft: StateFlow<String> = _editPrTitleDraft.asStateFlow()
     private val _editPrBodyDraft = MutableStateFlow("")
     val editPrBodyDraft: StateFlow<String> = _editPrBodyDraft.asStateFlow()
-    private val _editPrInitialTitle = MutableStateFlow("")
-    private val _editPrInitialBody = MutableStateFlow("")
+    private val editPrInitialTitle = MutableStateFlow("")
+    private val editPrInitialBody = MutableStateFlow("")
     private val _editCommentDraft = MutableStateFlow("")
     val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
-    private val _editCommentInitialDraft = MutableStateFlow("")
+    private val editCommentInitialDraft = MutableStateFlow("")
     private val _mergeCommitTitle = MutableStateFlow("")
     val mergeCommitTitle: StateFlow<String> = _mergeCommitTitle.asStateFlow()
     private val _mergeCommitMessage = MutableStateFlow("")
@@ -413,9 +409,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     val hasUnsavedPrEdit: StateFlow<Boolean> = combine(
         localState.map { it.isEditPrSheetOpen }.distinctUntilChanged(),
         _editPrTitleDraft,
-        _editPrInitialTitle,
+        editPrInitialTitle,
         _editPrBodyDraft,
-        _editPrInitialBody,
+        editPrInitialBody,
     ) { isOpen, titleDraft, initialTitle, bodyDraft, initialBody ->
         isOpen && (titleDraft != initialTitle || bodyDraft != initialBody)
     }
@@ -429,7 +425,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     val hasUnsavedCommentEdit: StateFlow<Boolean> = combine(
         localState.map { it.editingCommentId }.distinctUntilChanged(),
         _editCommentDraft,
-        _editCommentInitialDraft,
+        editCommentInitialDraft,
     ) { editingId, draft, initial ->
         editingId != null && draft != initial
     }
@@ -474,9 +470,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         authRepository.authState,
         repository.observeManualTrackedItems(),
     ) { key, pr, local, auth, trackedItems ->
-        val isCurrentTracked = key != null && trackedItems.any {
-            it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
-        }
+        val isCurrentTracked = key != null &&
+            trackedItems.any {
+                it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
+            }
         val currentLogin = (auth as? AuthState.SignedIn)?.user?.login
         val matchingObservedPr = pr?.takeIf {
             key != null &&
@@ -511,11 +508,19 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 labels = local.labelsOverride ?: loaded.labels,
                 assignees = local.assigneesOverride ?: loaded.assignees,
                 milestone = if (local.milestoneOverride != null) local.milestoneOverride.first else loaded.milestone,
-                milestoneNumber = if (local.milestoneOverride != null) local.milestoneOverride.second else loaded.milestoneNumber,
+                milestoneNumber = if (local.milestoneOverride != null) {
+                    local.milestoneOverride.second
+                } else {
+                    loaded.milestoneNumber
+                },
                 requestedReviewers = local.requestedReviewersOverride ?: loaded.requestedReviewers,
                 isDraft = local.isDraftOverride ?: loaded.isDraft,
                 locked = local.lockedOverride?.first ?: loaded.locked,
-                activeLockReason = if (local.lockedOverride != null) local.lockedOverride.second else loaded.activeLockReason,
+                activeLockReason = if (local.lockedOverride != null) {
+                    local.lockedOverride.second
+                } else {
+                    loaded.activeLockReason
+                },
                 comments = mergedComments,
             )
         }
@@ -693,10 +698,10 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             reviewCoordinator.reset()
             _editPrTitleDraft.value = ""
             _editPrBodyDraft.value = ""
-            _editPrInitialTitle.value = ""
-            _editPrInitialBody.value = ""
+            editPrInitialTitle.value = ""
+            editPrInitialBody.value = ""
             _editCommentDraft.value = ""
-            _editCommentInitialDraft.value = ""
+            editCommentInitialDraft.value = ""
             _mergeCommitTitle.value = ""
             _mergeCommitMessage.value = ""
             localState.update {
@@ -980,11 +985,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    private fun refreshTimelineTail(
-        repoFullName: String,
-        prNumber: Int,
-        refreshReviews: Boolean = false,
-    ) {
+    private fun refreshTimelineTail(repoFullName: String, prNumber: Int, refreshReviews: Boolean = false) {
         val parts = repoFullName.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
         val owner = parts[0]
@@ -1160,7 +1161,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             rerunningWorkflowRunId = null,
-                            snackbar = plainSnackbar(if (failedJobsOnly) "Re-running failed jobs" else "Re-run requested"),
+                            snackbar = plainSnackbar(
+                                if (failedJobsOnly) "Re-running failed jobs" else "Re-run requested",
+                            ),
                             snackbarError = null,
                         )
                     }
@@ -1214,7 +1217,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1269,7 +1273,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1344,7 +1349,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         } else {
                             state.descriptionViewerReactions - apiContent
                         },
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
                     )
                 }
             }
@@ -1373,7 +1379,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         reactions = optimisticCounts,
                         viewerReactions = optimisticViewer,
                     )
-                ),
+                    ),
             )
         }
 
@@ -1387,8 +1393,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                     reactions = baseReactions,
                                     viewerReactions = baseViewerReactions,
                                 )
-                            ),
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                ),
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1416,7 +1423,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun openEditComment(comment: TimelineComment) {
         val currentLogin = uiState.value.currentUserLogin
         if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
-        _editCommentInitialDraft.value = comment.body
+        editCommentInitialDraft.value = comment.body
         _editCommentDraft.value = comment.body
         localState.update {
             it.copy(
@@ -1430,7 +1437,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun requestDismissEditComment() {
         val state = localState.value
         if (state.editingCommentId == null || state.isSavingCommentEdit) return
-        if (_editCommentDraft.value != _editCommentInitialDraft.value) {
+        if (_editCommentDraft.value != editCommentInitialDraft.value) {
             localState.update { it.copy(showEditCommentDiscardDialog = true) }
         } else {
             dismissEditComment()
@@ -1444,7 +1451,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun dismissEditComment() {
         if (localState.value.isSavingCommentEdit) return
         _editCommentDraft.value = ""
-        _editCommentInitialDraft.value = ""
+        editCommentInitialDraft.value = ""
         localState.update {
             it.copy(
                 editingCommentId = null,
@@ -1469,7 +1476,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
                     _editCommentDraft.value = ""
-                    _editCommentInitialDraft.value = ""
+                    editCommentInitialDraft.value = ""
                     localState.update { state ->
                         state.copy(
                             editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
@@ -1484,7 +1491,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1524,7 +1532,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     .onSuccess { updated ->
                         if (prKey.value == key) {
                             localState.update { state ->
-                                state.copy(editedCommentBodies = state.editedCommentBodies + (commentId to updated.body))
+                                state.copy(
+                                    editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
+                                )
                             }
                         }
                     }
@@ -1592,7 +1602,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1844,7 +1855,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     labelsOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1872,7 +1884,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     assigneesOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1910,7 +1923,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                                 it.copy(
                                     milestoneOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -2017,7 +2031,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     localState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -2173,7 +2188,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
                     )
                 }
             }
@@ -2297,8 +2313,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         val state = uiState.value
         val pr = state.pr ?: return
         if (!state.canEditPr || localState.value.isSavingPrEdit) return
-        _editPrInitialTitle.value = pr.title
-        _editPrInitialBody.value = pr.body
+        editPrInitialTitle.value = pr.title
+        editPrInitialBody.value = pr.body
         _editPrTitleDraft.value = pr.title
         _editPrBodyDraft.value = pr.body
         localState.update {
@@ -2321,8 +2337,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     fun requestDismissEditPrSheet() {
         val state = localState.value
         if (!state.isEditPrSheetOpen || state.isSavingPrEdit) return
-        if (_editPrTitleDraft.value != _editPrInitialTitle.value ||
-            _editPrBodyDraft.value != _editPrInitialBody.value
+        if (_editPrTitleDraft.value != editPrInitialTitle.value ||
+            _editPrBodyDraft.value != editPrInitialBody.value
         ) {
             localState.update { it.copy(showEditPrDiscardDialog = true) }
         } else {
@@ -2338,8 +2354,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (localState.value.isSavingPrEdit) return
         _editPrTitleDraft.value = ""
         _editPrBodyDraft.value = ""
-        _editPrInitialTitle.value = ""
-        _editPrInitialBody.value = ""
+        editPrInitialTitle.value = ""
+        editPrInitialBody.value = ""
         localState.update {
             it.copy(
                 isEditPrSheetOpen = false,
@@ -2376,8 +2392,8 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 if (prKey.value != key) return@onSuccess
                 _editPrTitleDraft.value = ""
                 _editPrBodyDraft.value = ""
-                _editPrInitialTitle.value = ""
-                _editPrInitialBody.value = ""
+                editPrInitialTitle.value = ""
+                editPrInitialBody.value = ""
                 localState.update { current ->
                     current.copy(
                         titleOverride = updated.title,
@@ -2692,17 +2708,16 @@ private fun computeLatestReviewerSummaries(reviews: List<PrReviewSummary>): List
     return latestByReviewer.values.toList()
 }
 
-private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =
-    runs.map { run ->
-        PrCheckRunItem(
-            id = run.id,
-            name = run.name,
-            status = run.status,
-            duration = run.duration,
-            checkRunId = run.checkRunId,
-            appSlug = run.appSlug,
-            outputTitle = run.outputTitle,
-            outputSummary = run.outputSummary,
-            workflowRunId = run.workflowRunId,
-        )
-    }
+private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> = runs.map { run ->
+    PrCheckRunItem(
+        id = run.id,
+        name = run.name,
+        status = run.status,
+        duration = run.duration,
+        checkRunId = run.checkRunId,
+        appSlug = run.appSlug,
+        outputTitle = run.outputTitle,
+        outputSummary = run.outputSummary,
+        workflowRunId = run.workflowRunId,
+    )
+}

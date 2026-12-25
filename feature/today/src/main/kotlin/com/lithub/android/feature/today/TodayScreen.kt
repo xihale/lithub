@@ -1,6 +1,5 @@
 package com.lithub.android.feature.today
 
-import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -64,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +97,6 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTodaySkeleton
-import androidx.compose.ui.semantics.Role
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
@@ -111,6 +110,7 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -3664,10 +3664,7 @@ internal fun FollowingFeedHeaderActions(
 }
 
 @Composable
-internal fun PinnedReposClearAllAction(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun PinnedReposClearAllAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     LitHubTouchTarget(
         onClick = onClick,

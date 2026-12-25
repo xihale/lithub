@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,10 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,7 +44,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.R
@@ -58,13 +52,9 @@ import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
-import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
@@ -76,8 +66,8 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -88,14 +78,11 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.dispatchTarget
-import com.lithub.android.feature.user.ProfileActivityRow
 import com.lithub.android.feature.user.ProfileHeroHeader
 import com.lithub.android.feature.user.UserProfileHeroSkeleton
 import com.lithub.android.feature.user.UserProfileTab
@@ -246,7 +233,11 @@ fun ProfileScreen(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
                 ) {
                     when {
-                        !hasProfile && (uiState.authState is AuthState.Restoring || uiState.profileDetailLoadState is LoadState.Loading) -> {
+                        !hasProfile &&
+                            (
+                                uiState.authState is AuthState.Restoring ||
+                                    uiState.profileDetailLoadState is LoadState.Loading
+                                ) -> {
                             item(key = "hero-skeleton", contentType = "skeleton") {
                                 UserProfileHeroSkeleton()
                             }
@@ -341,7 +332,9 @@ fun ProfileScreen(
                                 uiState.recentRepos.isNotEmpty()
 
                             when {
-                                uiState.profileDetailLoadState is LoadState.Loading && detail == null && !hasBodyContent -> {
+                                uiState.profileDetailLoadState is LoadState.Loading &&
+                                    detail == null &&
+                                    !hasBodyContent -> {
                                     item(key = "profile-body-skeleton", contentType = "skeleton") {
                                         LitHubListSkeleton(itemCount = 4, showDividers = false)
                                     }
@@ -361,7 +354,8 @@ fun ProfileScreen(
                                 else -> {
                                     val calendarState = uiState.contributionCalendarLoadState
                                     val eventsState = uiState.recentEventsLoadState
-                                    val showContributionsSection = calendarState !is LoadState.Empty || eventsState !is LoadState.Empty
+                                    val showContributionsSection =
+                                        calendarState !is LoadState.Empty || eventsState !is LoadState.Empty
                                     if (showContributionsSection) {
                                         item(key = "activity-section", contentType = "activity") {
                                             Spacer(modifier = Modifier.height(18.dp))
@@ -376,7 +370,9 @@ fun ProfileScreen(
                                         }
                                     }
 
-                                    if (uiState.activePullRequests.isNotEmpty() || uiState.unreadNotificationCount > 0) {
+                                    if (uiState.activePullRequests.isNotEmpty() ||
+                                        uiState.unreadNotificationCount > 0
+                                    ) {
                                         item(key = "radar-section", contentType = "radar") {
                                             Spacer(modifier = Modifier.height(18.dp))
                                             LitHubSectionHeader(title = "On Your Radar")
@@ -428,7 +424,9 @@ fun ProfileScreen(
                                                     )
                                                 },
                                             )
-                                        } else if (uiState.pinnedReposLoadState !is LoadState.Loading && !uiState.isLoadingActivity) {
+                                        } else if (uiState.pinnedReposLoadState !is LoadState.Loading &&
+                                            !uiState.isLoadingActivity
+                                        ) {
                                             LitHubEmptyState(
                                                 title = "No repositories yet",
                                                 subtitle = "Your recent and pinned repositories will appear here.",
@@ -442,7 +440,7 @@ fun ProfileScreen(
                         }
                     }
                 }
-        }
+            }
         }
 
         if (showAccountSwitcher) {
@@ -486,10 +484,7 @@ fun ProfileScreen(
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun AccountSwitcherTrigger(
-    accountCount: Int,
-    onClick: () -> Unit,
-) {
+internal fun AccountSwitcherTrigger(accountCount: Int, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     LitHubInlineAction(
         onClick = onClick,
@@ -519,10 +514,7 @@ internal fun AccountSwitcherTrigger(
 }
 
 @Composable
-private fun CleanSurfaceBand(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun CleanSurfaceBand(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = modifier.fillMaxWidth(),
         content = content,
@@ -530,11 +522,7 @@ private fun CleanSurfaceBand(
 }
 
 @Composable
-internal fun ProfileRepositoriesSeeAllAction(
-    publicRepos: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun ProfileRepositoriesSeeAllAction(publicRepos: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     LitHubTouchTarget(
         onClick = onClick,
         role = Role.Button,
@@ -556,9 +544,7 @@ internal fun ProfileRepositoriesSeeAllAction(
 }
 
 @Composable
-internal fun StarredReposRow(
-    onClick: () -> Unit,
-) {
+internal fun StarredReposRow(onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
@@ -596,9 +582,7 @@ internal fun StarredReposRow(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun ProfileHeatmapSkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun ProfileHeatmapSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(
             modifier = modifier
@@ -617,9 +601,7 @@ private fun ProfileHeatmapSkeleton(
 }
 
 @Composable
-private fun ProfileEventsSkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun ProfileEventsSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(
             modifier = modifier
@@ -666,8 +648,10 @@ private fun ProfileActivityBand(
                 )
             }
             is LoadState.StaleContent -> {
+                val errorText = calendarState.githubErrorOrNull?.asString()
+                    ?: calendarState.errorMessage
                 LitHubInlineStatusPill(
-                    message = "Showing cached contributions · ${calendarState.githubErrorOrNull?.asString() ?: calendarState.errorMessage}",
+                    message = "Showing cached contributions · $errorText",
                     onRetry = onRetryCalendar,
                 )
                 LitHubContributionHeatmap(
@@ -696,8 +680,10 @@ private fun ProfileActivityBand(
                 )
             }
             is LoadState.StaleContent -> {
+                val errorText = recentEventsState.githubErrorOrNull?.asString()
+                    ?: recentEventsState.errorMessage
                 LitHubInlineStatusPill(
-                    message = "Showing cached activity · ${recentEventsState.githubErrorOrNull?.asString() ?: recentEventsState.errorMessage}",
+                    message = "Showing cached activity · $errorText",
                     onRetry = onRetryEvents,
                 )
                 val previewEvents = remember(recentEventsState.data) { recentEventsState.data.take(3) }
@@ -729,10 +715,7 @@ private fun ProfileActivityBand(
 }
 
 @Composable
-private fun CompactActivityRow(
-    event: GitHubEventItem,
-    onClick: () -> Unit,
-) {
+private fun CompactActivityRow(event: GitHubEventItem, onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val dotColor = when (event.type) {
         "PushEvent" -> extended.emerald

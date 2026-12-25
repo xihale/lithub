@@ -334,6 +334,9 @@ class DiffHunkHighlightSliceTest {
         assertEquals(EmptyDiffHunkReason.DELETED, resolveEmptyDiffHunkReason(file("removed", deletions = 12)))
         assertEquals(EmptyDiffHunkReason.ADDED, resolveEmptyDiffHunkReason(file("added")))
         assertEquals(EmptyDiffHunkReason.BINARY_OR_NO_CHANGES, resolveEmptyDiffHunkReason(file("modified")))
-        assertEquals(EmptyDiffHunkReason.UNAVAILABLE, resolveEmptyDiffHunkReason(file("modified", additions = 500, deletions = 20)))
+        assertEquals(
+            EmptyDiffHunkReason.UNAVAILABLE,
+            resolveEmptyDiffHunkReason(file("modified", additions = 500, deletions = 20)),
+        )
     }
 }

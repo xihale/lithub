@@ -10,7 +10,6 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -55,9 +54,7 @@ class UserPreferencesDataStoreDispatcherTest {
         }
     }
 
-    private class CountingDispatcher(
-        private val delegate: CoroutineDispatcher,
-    ) : CoroutineDispatcher() {
+    private class CountingDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
         val dispatchCount = AtomicInteger(0)
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
@@ -66,10 +63,9 @@ class UserPreferencesDataStoreDispatcherTest {
         }
     }
 
-    private fun newSingleThreadDispatcher(threadName: String) =
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, threadName).apply { isDaemon = true }
-        }.asCoroutineDispatcher()
+    private fun newSingleThreadDispatcher(threadName: String) = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, threadName).apply { isDaemon = true }
+    }.asCoroutineDispatcher()
 
     private fun assertCryptoRanOnlyOnIoThread(
         operationName: String,
@@ -123,7 +119,12 @@ class UserPreferencesDataStoreDispatcherTest {
                 val store = newStore()
                 keyProvider.clearRecorded()
                 store.setAccessToken("ghp_initial_token")
-                assertCryptoRanOnlyOnIoThread("setAccessToken", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "setAccessToken",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 2. setCachedUser (encrypts multi-account registry)
                 keyProvider.clearRecorded()
@@ -134,19 +135,34 @@ class UserPreferencesDataStoreDispatcherTest {
                         avatarUrl = "https://example/octocat.png",
                     ),
                 )
-                assertCryptoRanOnlyOnIoThread("setCachedUser", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "setCachedUser",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 3. getAccessToken (cold start on fresh store)
                 val coldStoreForGet = newStore()
                 keyProvider.clearRecorded()
                 assertEquals("ghp_initial_token", coldStoreForGet.getAccessToken())
-                assertCryptoRanOnlyOnIoThread("getAccessToken", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "getAccessToken",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 4. readAccessToken (cold start on fresh store)
                 val coldStoreForRead = newStore()
                 keyProvider.clearRecorded()
                 assertEquals(TokenReadResult.Present("ghp_initial_token"), coldStoreForRead.readAccessToken())
-                assertCryptoRanOnlyOnIoThread("readAccessToken", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "readAccessToken",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 5. setPendingPkceSession
                 keyProvider.clearRecorded()
@@ -158,12 +174,22 @@ class UserPreferencesDataStoreDispatcherTest {
                     createdAtEpochMs = 1_700_000_000_000L,
                 )
                 store.setPendingPkceSession(pkceSession)
-                assertCryptoRanOnlyOnIoThread("setPendingPkceSession", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "setPendingPkceSession",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 6. getPendingPkceSession
                 keyProvider.clearRecorded()
                 assertEquals(pkceSession, store.getPendingPkceSession())
-                assertCryptoRanOnlyOnIoThread("getPendingPkceSession", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "getPendingPkceSession",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 7. addOrUpdateAccount
                 keyProvider.clearRecorded()
@@ -176,7 +202,12 @@ class UserPreferencesDataStoreDispatcherTest {
                         authMethod = "pat",
                     ),
                 )
-                assertCryptoRanOnlyOnIoThread("addOrUpdateAccount", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "addOrUpdateAccount",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 8. commitSignedInAccount
                 keyProvider.clearRecorded()
@@ -194,18 +225,33 @@ class UserPreferencesDataStoreDispatcherTest {
                         avatarUrl = "https://example/mona.png",
                     ),
                 )
-                assertCryptoRanOnlyOnIoThread("commitSignedInAccount", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "commitSignedInAccount",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 9. switchAccount
                 keyProvider.clearRecorded()
                 assertTrue(store.switchAccount("octocat"))
-                assertCryptoRanOnlyOnIoThread("switchAccount", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "switchAccount",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // 10. removeAccount
                 keyProvider.clearRecorded()
                 val nextActive = store.removeAccount("octocat")
                 assertNotNull(nextActive)
-                assertCryptoRanOnlyOnIoThread("removeAccount", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "removeAccount",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
             }
         } finally {
             dataStoreScope.cancel()
@@ -248,7 +294,12 @@ class UserPreferencesDataStoreDispatcherTest {
                 countingIoDispatcher.dispatchCount.set(0)
                 assertEquals(TokenReadResult.Present("ghp_warm_cached_token"), store.readAccessToken())
                 assertTrue("Cold readAccessToken should dispatch to IO", countingIoDispatcher.dispatchCount.get() > 0)
-                assertCryptoRanOnlyOnIoThread("cold readAccessToken", keyProvider.recordedThreads.toList(), callerThreadName, ioThreadName)
+                assertCryptoRanOnlyOnIoThread(
+                    "cold readAccessToken",
+                    keyProvider.recordedThreads.toList(),
+                    callerThreadName,
+                    ioThreadName,
+                )
 
                 // Warm read: tokenLoaded and accountsLoaded are now true; must NOT dispatch or touch crypto.
                 keyProvider.clearRecorded()

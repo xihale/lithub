@@ -16,11 +16,7 @@ object GitHubLinkHeaderParser {
      * When a non-blank `Link` header is present, `rel="next"` is authoritative.
      * When `Link` is absent or blank, falls back to `perPage > 0 && itemCount >= perPage`.
      */
-    fun hasNextPage(
-        linkHeader: String?,
-        itemCount: Int,
-        perPage: Int,
-    ): Boolean {
+    fun hasNextPage(linkHeader: String?, itemCount: Int, perPage: Int): Boolean {
         if (!linkHeader.isNullOrBlank()) {
             return parseRelUrl(linkHeader, "next") != null
         }

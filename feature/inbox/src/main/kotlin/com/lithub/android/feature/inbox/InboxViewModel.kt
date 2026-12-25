@@ -321,8 +321,10 @@ internal constructor(
             @Suppress("UNCHECKED_CAST")
             val allItems = baseData[0] as List<NotificationItem>
             val promptDismissed = baseData[1] as Boolean
+
             @Suppress("UNCHECKED_CAST")
             val offlineActions = baseData[2] as List<OfflinePendingAction>
+
             @Suppress("UNCHECKED_CAST")
             val savedFilters = baseData[3] as List<SavedInboxFilter>
             latestItemsById = allItems.associateBy { it.id }
@@ -1114,14 +1116,16 @@ internal constructor(
                 result.failedCount == 0 && result.succeededCount == 0 && result.queuedCount > 0 ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} to sync when online",
+                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} " +
+                                "to sync when online",
                             snackbarError = null,
                         )
                     }
                 result.failedCount == 0 && result.queuedCount > 0 ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = "Marked ${result.succeededCount} read · ${result.queuedCount} queued for sync",
+                            snackbarMessage = "Marked ${result.succeededCount} read · " +
+                                "${result.queuedCount} queued for sync",
                             snackbarError = null,
                         )
                     }
@@ -1135,7 +1139,10 @@ internal constructor(
                 else ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = partialMessage(result.succeededCount + result.queuedCount, result.failedCount),
+                            snackbarMessage = partialMessage(
+                                result.succeededCount + result.queuedCount,
+                                result.failedCount,
+                            ),
                             snackbarError = null,
                         )
                     }

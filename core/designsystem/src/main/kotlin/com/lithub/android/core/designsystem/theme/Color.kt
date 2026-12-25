@@ -17,7 +17,7 @@ val ThingsLightContainer = Color(0xFFFFFFFF) // overlays
 val ThingsLightContainerHighest = Color(0xFFE2E6EC)
 val ThingsLightSubtlePill = Color(0xFFECEFF4)
 val ThingsLightCardBorder = Color(0x120F172A) // 7% quiet frame (overlays / inputs / a11y)
-val ThingsLightHairline = Color(0x0F0F172A)   // 6% whisper-quiet inset hairline
+val ThingsLightHairline = Color(0x0F0F172A) // 6% whisper-quiet inset hairline
 val ThingsLightSegmentedTrack = Color(0xFFEEF1F5)
 val ThingsLightSegmentedActive = Color(0xFFFFFFFF)
 val ThingsLightPrimaryInk = Color(0xFF0F172A)
@@ -46,7 +46,7 @@ val ThingsDarkContainer = Color(0xFF151922) // overlays lift off canvas
 val ThingsDarkContainerHighest = Color(0xFF283040)
 val ThingsDarkSubtlePill = Color(0xFF1C212C)
 val ThingsDarkCardBorder = Color(0x14FFFFFF) // 8% quiet frame
-val ThingsDarkHairline = Color(0x10FFFFFF)   // 6% whisper-quiet inset hairline
+val ThingsDarkHairline = Color(0x10FFFFFF) // 6% whisper-quiet inset hairline
 val ThingsDarkSegmentedTrack = Color(0xFF11151C)
 val ThingsDarkSegmentedActive = Color(0xFF222836)
 val ThingsDarkPrimaryInk = Color(0xFFF2F4F8)
@@ -68,9 +68,9 @@ val LitHubPurpleContainerDark = Color(0xFF241B38)
 
 // Pure Black (AMOLED / OLED) Dark Mode Tokens (Flat Edge-to-Edge)
 val AmoledBlack = Color(0xFF000000)
-val AmoledCard = Color(0xFF000000)          // surfaceContainerLowest / cardSurface (identical to canvas)
-val AmoledSurface = Color(0xFF121215)       // surfaceContainer (overlays lift off canvas)
-val AmoledSurfaceHigh = Color(0xFF1A1A1E)   // surfaceContainerHigh / surfaceInset / subtlePill
+val AmoledCard = Color(0xFF000000) // surfaceContainerLowest / cardSurface (identical to canvas)
+val AmoledSurface = Color(0xFF121215) // surfaceContainer (overlays lift off canvas)
+val AmoledSurfaceHigh = Color(0xFF1A1A1E) // surfaceContainerHigh / surfaceInset / subtlePill
 val AmoledSurfaceHighest = Color(0xFF25252A) // surfaceContainerHighest
 val AmoledCardBorder = Color(0x18FFFFFF)
 val AmoledHairline = Color(0x14FFFFFF)
@@ -269,10 +269,7 @@ fun ColorScheme.toPureBlackDarkScheme(): ColorScheme = copy(
 /**
  * Adjusts ink and border contrast for [ThemeContrast.MEDIUM] and [ThemeContrast.HIGH].
  */
-fun ColorScheme.withContrast(
-    contrast: ThemeContrast,
-    darkTheme: Boolean,
-): ColorScheme = when (contrast) {
+fun ColorScheme.withContrast(contrast: ThemeContrast, darkTheme: Boolean): ColorScheme = when (contrast) {
     ThemeContrast.STANDARD -> this
     ThemeContrast.MEDIUM -> {
         val targetInk = if (darkTheme) Color.White else Color.Black

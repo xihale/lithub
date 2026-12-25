@@ -34,11 +34,7 @@ import java.lang.reflect.Proxy
 
 class PrAndIssueTieredSafetyTest {
 
-    private data class PrUpdateCall(
-        val repoFullName: String,
-        val prNumber: Int,
-        val state: String?,
-    )
+    private data class PrUpdateCall(val repoFullName: String, val prNumber: Int, val state: String?)
 
     private data class IssueUpdateCall(
         val owner: String,
@@ -420,30 +416,28 @@ class PrAndIssueTieredSafetyTest {
     }
 
     companion object {
-        private fun samplePr(
-            state: PrState = PrState.OPEN,
-            isDraft: Boolean = false,
-        ): PullRequestDetail = PullRequestDetail(
-            id = "pr-42",
-            nodeId = "PR_node_42",
-            repoFullName = "acme/lithub",
-            number = 42,
-            title = "Tiered safety",
-            body = "PR description",
-            authorLogin = "alice",
-            state = state,
-            isDraft = isDraft,
-            sourceBranch = "feat/tiered-safety",
-            targetBranch = "main",
-            createdAtRelative = "5m ago",
-            additions = 10,
-            deletions = 2,
-            changedFilesCount = 1,
-            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-            viewerCanReview = true,
-            viewerCanMerge = true,
-            viewerCanClose = true,
-        )
+        private fun samplePr(state: PrState = PrState.OPEN, isDraft: Boolean = false): PullRequestDetail =
+            PullRequestDetail(
+                id = "pr-42",
+                nodeId = "PR_node_42",
+                repoFullName = "acme/lithub",
+                number = 42,
+                title = "Tiered safety",
+                body = "PR description",
+                authorLogin = "alice",
+                state = state,
+                isDraft = isDraft,
+                sourceBranch = "feat/tiered-safety",
+                targetBranch = "main",
+                createdAtRelative = "5m ago",
+                additions = 10,
+                deletions = 2,
+                changedFilesCount = 1,
+                checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+                viewerCanReview = true,
+                viewerCanMerge = true,
+                viewerCanClose = true,
+            )
 
         private fun sampleIssue(state: String = "OPEN"): IssueDetail = IssueDetail(
             owner = "acme",
@@ -456,20 +450,18 @@ class PrAndIssueTieredSafetyTest {
             viewerCanEdit = true,
         )
 
-        private fun unimplementedRepo(): LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repo call: ${method.name}")
-            } as LitHubRepository
+        private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
+            LitHubRepository::class.java.classLoader,
+            arrayOf(LitHubRepository::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected repo call: ${method.name}")
+        } as LitHubRepository
 
-        private fun unimplementedAuth(): AuthRepository =
-            Proxy.newProxyInstance(
-                AuthRepository::class.java.classLoader,
-                arrayOf(AuthRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
-            } as AuthRepository
+        private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
+            AuthRepository::class.java.classLoader,
+            arrayOf(AuthRepository::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
+        } as AuthRepository
     }
 }

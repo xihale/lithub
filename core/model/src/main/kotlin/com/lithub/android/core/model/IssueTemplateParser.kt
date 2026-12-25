@@ -43,11 +43,7 @@ object IssueTemplateParser {
         )
     }
 
-    fun parseMarkdownTemplate(
-        fileName: String,
-        path: String,
-        raw: String,
-    ): IssueTemplate.Markdown {
+    fun parseMarkdownTemplate(fileName: String, path: String, raw: String): IssueTemplate.Markdown {
         val normalized = normalizeLineEndings(raw)
         val (frontmatterRaw, bodyContent) = splitFrontmatter(normalized)
         val fallbackName = beautifyTemplateFileName(fileName)
@@ -94,11 +90,7 @@ object IssueTemplateParser {
         )
     }
 
-    fun parseYamlFormTemplate(
-        fileName: String,
-        path: String,
-        raw: String,
-    ): IssueTemplate {
+    fun parseYamlFormTemplate(fileName: String, path: String, raw: String): IssueTemplate {
         val normalized = normalizeLineEndings(raw)
         val id = path.ifBlank { fileName }
         val root = try {
@@ -204,10 +196,7 @@ object IssueTemplateParser {
         )
     }
 
-    fun validateYamlForm(
-        elements: List<IssueFormElement>,
-        values: IssueFormValues,
-    ): Set<String> {
+    fun validateYamlForm(elements: List<IssueFormElement>, values: IssueFormValues): Set<String> {
         val invalidKeys = mutableSetOf<String>()
         elements.forEach { element ->
             when (element) {
@@ -243,10 +232,7 @@ object IssueTemplateParser {
         return invalidKeys
     }
 
-    fun serializeYamlFormToMarkdown(
-        elements: List<IssueFormElement>,
-        values: IssueFormValues,
-    ): String {
+    fun serializeYamlFormToMarkdown(elements: List<IssueFormElement>, values: IssueFormValues): String {
         val sections = elements.mapNotNull { element ->
             when (element) {
                 is IssueFormElement.MarkdownText -> null
@@ -438,8 +424,7 @@ object IssueTemplateParser {
         else -> emptyList()
     }
 
-    private fun normalizeLineEndings(raw: String): String =
-        raw.replace("\r\n", "\n").replace("\r", "\n")
+    private fun normalizeLineEndings(raw: String): String = raw.replace("\r\n", "\n").replace("\r", "\n")
 
     private fun Any?.asCleanString(): String = this?.toString()?.trim().orEmpty()
 

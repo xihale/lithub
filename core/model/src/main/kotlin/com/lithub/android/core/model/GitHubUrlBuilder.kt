@@ -152,12 +152,11 @@ object GitHubUrlBuilder {
         }
     }
 
-    private fun isUnreserved(code: Int): Boolean =
-        (code in 'A'.code..'Z'.code) ||
-            (code in 'a'.code..'z'.code) ||
-            (code in '0'.code..'9'.code) ||
-            code == '-'.code ||
-            code == '.'.code ||
-            code == '_'.code ||
-            code == '~'.code
+    private fun isUnreserved(code: Int): Boolean = (code in 'A'.code..'Z'.code) ||
+        (code in 'a'.code..'z'.code) ||
+        (code in '0'.code..'9'.code) ||
+        code == '-'.code ||
+        code == '.'.code ||
+        code == '_'.code ||
+        code == '~'.code
 }

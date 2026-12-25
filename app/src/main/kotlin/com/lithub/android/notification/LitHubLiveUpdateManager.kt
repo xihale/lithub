@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
@@ -26,9 +25,7 @@ import javax.inject.Singleton
  * notification fallback on Android 8–15.
  */
 @Singleton
-class LitHubLiveUpdateManager @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-) {
+class LitHubLiveUpdateManager @Inject constructor(@param:ApplicationContext private val context: Context) {
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -43,10 +40,8 @@ class LitHubLiveUpdateManager @Inject constructor(
         return notificationManager.areNotificationsEnabled()
     }
 
-    fun canPostPromotedLiveUpdates(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-            notificationManager.canPostPromotedNotifications()
-    }
+    fun canPostPromotedLiveUpdates(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+        notificationManager.canPostPromotedNotifications()
 
     fun showSyncProgress(
         stepLabel: String,

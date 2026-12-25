@@ -987,9 +987,4 @@ data class UpdateRepoSettingsRequest(
 )
 
 @Serializable
-data class RawRepoFile(
-    val path: String,
-    val sha: String,
-    val contentUtf8: String,
-)
-
+data class RawRepoFile(val path: String, val sha: String, val contentUtf8: String)

@@ -183,10 +183,5 @@ class SearchResultsStateAndRoutingTest {
         openPrsCount = 1,
     )
 
-    private data class OpenedCodeFile(
-        val owner: String,
-        val repo: String,
-        val path: String,
-        val lineNumber: Int?,
-    )
+    private data class OpenedCodeFile(val owner: String, val repo: String, val path: String, val lineNumber: Int?)
 }

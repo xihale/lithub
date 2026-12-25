@@ -997,7 +997,8 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         logTiming(timing)
     }
 
-    private fun span(start: Long, end: Long): Long = if (start != 0L && end != 0L &&
+    private fun span(start: Long, end: Long): Long = if (start != 0L &&
+        end != 0L &&
         end >= start
     ) {
         (end - start) / 1_000_000
