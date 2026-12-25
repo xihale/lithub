@@ -625,7 +625,7 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
-    fun postGistComment(body: String) {
+    fun postGistComment(body: String, onSuccess: () -> Unit = {}) {
         val gist = _uiState.value.selectedGist ?: return
         val trimmed = body.trim()
         if (trimmed.isEmpty() || _uiState.value.isPostingGistComment) return
@@ -636,10 +636,12 @@ class UserProfileViewModel : ViewModel {
             repository.addGistComment(gist.id, trimmed).fold(
                 onSuccess = { created ->
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    var appended = false
                     _uiState.update { current ->
                         if (current.selectedGist?.id != gist.id) {
                             current.copy(isPostingGistComment = false)
                         } else {
+                            appended = true
                             val updatedSelected = current.selectedGist.copy(
                                 commentsCount = current.selectedGist.commentsCount + 1,
                             )
@@ -658,6 +660,9 @@ class UserProfileViewModel : ViewModel {
                                 snackbarMessage = "Comment posted",
                             )
                         }
+                    }
+                    if (appended) {
+                        onSuccess()
                     }
                 },
                 onFailure = { error ->

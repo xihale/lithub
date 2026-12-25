@@ -59,6 +59,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -1944,6 +1946,37 @@ internal data class GistLineQuote(
     }
 }
 
+private val GistLineQuoteSaver = listSaver<GistLineQuote?, Any>(
+    save = { quote ->
+        if (quote == null) {
+            emptyList()
+        } else {
+            listOf(
+                quote.fileIndex,
+                quote.filename,
+                quote.language,
+                quote.startLine,
+                quote.endLine,
+                quote.snippet,
+            )
+        }
+    },
+    restore = { list ->
+        if (list.size == 6) {
+            GistLineQuote(
+                fileIndex = list[0] as Int,
+                filename = list[1] as String,
+                language = list[2] as String,
+                startLine = list[3] as Int,
+                endLine = list[4] as Int,
+                snippet = list[5] as String,
+            )
+        } else {
+            null
+        }
+    },
+)
+
 private const val GIST_INITIAL_VISIBLE_LINES = 250
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1963,7 +1996,7 @@ internal fun GistDetailScreen(
     commentsError: GitHubError? = null,
     isPostingComment: Boolean = false,
     onRetryComments: () -> Unit = {},
-    onPostComment: (String) -> Unit = {},
+    onPostComment: (String, () -> Unit) -> Unit = { _, _ -> },
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
 ) {
@@ -1979,8 +2012,10 @@ internal fun GistDetailScreen(
     var singleFileWrapOverride by remember(gist.id) { mutableStateOf<Boolean?>(null) }
     val singleFileWrap = singleFileWrapOverride ?: defaultWordWrap
     var singleFileCopied by remember(gist.id) { mutableStateOf(false) }
-    var draft by remember(gist.id) { mutableStateOf("") }
-    var pendingQuote by remember(gist.id) { mutableStateOf<GistLineQuote?>(null) }
+    var draft by rememberSaveable(gist.id) { mutableStateOf("") }
+    var pendingQuote by rememberSaveable(gist.id, stateSaver = GistLineQuoteSaver) {
+        mutableStateOf<GistLineQuote?>(null)
+    }
     val composerFocusRequester = remember(gist.id) { FocusRequester() }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
@@ -2330,15 +2365,16 @@ internal fun GistDetailScreen(
                                 onDraftChange = { draft = it },
                                 onSubmit = {
                                     val trimmed = draft.trim()
-                                    if (trimmed.isNotEmpty()) {
+                                    if (trimmed.isNotEmpty() && !isPostingComment) {
                                         val finalBody = if (quote != null) {
                                             quote.toMarkdownPrefix() + trimmed
                                         } else {
                                             trimmed
                                         }
-                                        onPostComment(finalBody)
-                                        draft = ""
-                                        pendingQuote = null
+                                        onPostComment(finalBody) {
+                                            draft = ""
+                                            pendingQuote = null
+                                        }
                                     }
                                 },
                                 placeholder = if (quote != null) {
