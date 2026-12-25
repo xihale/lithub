@@ -8,11 +8,20 @@
     <string name="inbox_filter_saved">Saved</string>
     <string name="inbox_filter_done">Done</string>
     <string name="inbox_subtitle_saved_device">Saved · This device</string>
-    <string name="inbox_subtitle_saved_count_device">%1$d saved · This device</string>
+    <plurals name="inbox_subtitle_saved_count_device">
+        <item quantity="one">%1$d saved · This device</item>
+        <item quantity="other">%1$d saved · This device</item>
+    </plurals>
     <string name="inbox_subtitle_done">Done</string>
-    <string name="inbox_subtitle_done_count">%1$d done</string>
+    <plurals name="inbox_subtitle_done_count">
+        <item quantity="one">%1$d done</item>
+        <item quantity="other">%1$d done</item>
+    </plurals>
     <string name="inbox_subtitle_new_items">New items</string>
-    <string name="inbox_subtitle_unread_count">%1$d unread</string>
+    <plurals name="inbox_subtitle_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="inbox_subtitle_all_caught_up">All caught up</string>
     <string name="inbox_subtitle_focus_suffix">%1$s · Focus</string>
     <string name="inbox_action_select">Select</string>
@@ -28,16 +37,25 @@
     <string name="inbox_section_done">DONE</string>
     <string name="inbox_section_saved_device">SAVED (THIS DEVICE)</string>
     <string name="inbox_section_earlier">EARLIER</string>
-    <string name="inbox_undo_marked_done_one">Marked as done</string>
-    <string name="inbox_undo_marked_done_many">Marked %1$d done</string>
-    <string name="inbox_undo_muted_one">Muted thread</string>
-    <string name="inbox_undo_muted_many">Muted %1$d threads</string>
-    <string name="inbox_undo_unsubscribed_one">Unsubscribed from thread</string>
-    <string name="inbox_undo_unsubscribed_many">Unsubscribed from %1$d threads</string>
+    <plurals name="inbox_undo_marked_done">
+        <item quantity="one">Marked as done</item>
+        <item quantity="other">Marked %1$d done</item>
+    </plurals>
+    <plurals name="inbox_undo_muted">
+        <item quantity="one">Muted thread</item>
+        <item quantity="other">Muted %1$d threads</item>
+    </plurals>
+    <plurals name="inbox_undo_unsubscribed">
+        <item quantity="one">Unsubscribed from thread</item>
+        <item quantity="other">Unsubscribed from %1$d threads</item>
+    </plurals>
     <string name="inbox_action_undo">Undo</string>
     <string name="inbox_exit_selection_cd">Exit selection mode</string>
     <string name="inbox_select_notifications">Select notifications</string>
-    <string name="inbox_selected_count">%1$d selected</string>
+    <plurals name="inbox_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="inbox_action_clear">Clear</string>
     <string name="inbox_action_select_all">Select all</string>
     <string name="inbox_filter_label">Filter</string>
@@ -86,4 +104,10 @@
     <string name="inbox_reason_commented">Commented</string>
     <string name="inbox_reason_ci_activity">CI activity</string>
     <string name="inbox_reason_state_updated">State updated</string>
+    <string name="inbox_action_cancel">Cancel</string>
+    <string name="inbox_mark_all_read_dialog_title">Mark all notifications read?</string>
+    <plurals name="inbox_mark_all_read_dialog_message">
+        <item quantity="one">Mark %1$d unread notification as read across your GitHub account? This action cannot be undone.</item>
+        <item quantity="other">Mark %1$d unread notifications as read across your GitHub account? This action cannot be undone.</item>
+    </plurals>
 </resources>

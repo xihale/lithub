@@ -114,7 +114,7 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -1877,7 +1877,7 @@ internal fun RepoHeroCard(
     val hideSocialMetrics = zenMode.isHideSocialMetricsActive
     val minimalistUi = zenMode.isMinimalistUiActive
     val homepage = repo.homepage?.trim().orEmpty()
-    val updatedRelative = remember(repo.updatedAtRelative) { formatRelativeTime(repo.updatedAtRelative) }
+    val updatedRelative = rememberFormattedRelativeTime(repo.updatedAtRelative)
 
     // Spring scale pulse for Star button
     var starPulsing by remember { mutableStateOf(false) }

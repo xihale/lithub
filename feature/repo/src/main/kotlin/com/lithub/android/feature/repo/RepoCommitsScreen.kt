@@ -82,6 +82,7 @@ import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -531,7 +532,7 @@ internal fun CommitHistoryRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val displayAuthor = commit.authorLogin.ifBlank { commit.authorName }
-    val relativeTime = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
+    val relativeTime = rememberFormattedRelativeTime(commit.authoredAt)
     val effectiveAuthorClick = if (onAuthorClick != null && commit.authorLogin.isNotBlank()) {
         onAuthorClick
     } else {
@@ -669,7 +670,7 @@ private fun CommitDetailDiffView(
                 item(key = "commit_header") {
                     val summary = detail.summary
                     val displayAuthor = summary.authorLogin.ifBlank { summary.authorName }
-                    val relativeTime = remember(summary.authoredAt) { formatRelativeTime(summary.authoredAt) }
+                    val relativeTime = rememberFormattedRelativeTime(summary.authoredAt)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1080,7 +1081,7 @@ private fun CommitCommentRow(
     onLinkClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
     val author = comment.authorLogin.ifBlank { "ghost" }
 
     Column(

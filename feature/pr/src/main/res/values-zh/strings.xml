@@ -133,6 +133,16 @@
     <string name="pr_no_commits_found">此 Pull Request 中未找到提交记录。</string>
     <string name="pr_suggested_change">建议修改</string>
     <string name="pr_delete_selected_lines">删除所选行</string>
+    <string name="pr_issue_opened_by_time">%1$s 于 %2$s 创建</string>
+    <string name="pr_issue_opened_by">%1$s 创建</string>
+    <string name="pr_issue_closed_by_at">由 %1$s 于 %2$s 关闭</string>
+    <string name="pr_issue_closed_by">由 %1$s 关闭</string>
+    <string name="pr_issue_closed_at">于 %1$s 关闭</string>
+    <string name="pr_issue_closed">已关闭</string>
+    <string name="pr_merged_by_at">由 %1$s 于 %2$s 合并</string>
+    <string name="pr_merged_by">由 %1$s 合并</string>
+    <string name="pr_merged_at">于 %1$s 合并</string>
+    <string name="pr_merged">已合并</string>
     <string name="pr_edit_pull_request">编辑 Pull Request</string>
     <string name="pr_diff_empty_renamed_title">文件已重命名且无内容变更</string>
     <string name="pr_diff_empty_renamed_body">此文件仅重命名，没有可显示的文本差异行。</string>

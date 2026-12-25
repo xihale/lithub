@@ -1,0 +1,25 @@
+# Baseline of pre-existing hardcoded Compose Text(...) string literals per file.
+# Format: relative/path/to/File.kt=count
+# New files and migrated files must NOT be added here (their allowed count is 0).
+# Pre-existing files must never exceed their recorded baseline count.
+app/src/main/kotlin/com/lithub/android/profile/ProfileScreen.kt=2
+app/src/main/kotlin/com/lithub/android/profile/settings/SettingsDetailScreens.kt=12
+app/src/main/kotlin/com/lithub/android/profile/settings/SettingsPreviews.kt=9
+feature/inbox/src/main/kotlin/com/lithub/android/feature/inbox/InboxScreen.kt=9
+feature/pr/src/main/kotlin/com/lithub/android/feature/pr/DiffReviewScreen.kt=3
+feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt=1
+feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrDetailScreen.kt=8
+feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrReviewComposerSheet.kt=9
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoActionsScreen.kt=24
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoCodeEditSheet.kt=15
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoCodeScreen.kt=14
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoCommitsScreen.kt=4
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoDiscussionsScreen.kt=10
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoScreen.kt=9
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoSecurityScreen.kt=8
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoSettingsScreen.kt=15
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoSheets.kt=63
+feature/repo/src/main/kotlin/com/lithub/android/feature/repo/RepoWorkItemListScaffold.kt=9
+feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt=1
+feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileExtrasComponents.kt=1
+feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileSections.kt=1

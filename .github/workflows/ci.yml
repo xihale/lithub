@@ -118,6 +118,9 @@ jobs:
       - name: Run touch-target Detekt guardrail and Android Lint
         run: ./gradlew detektTouchTargets :app:lintDebug
 
+      - name: Check for new hardcoded Compose UI strings
+        run: ./gradlew checkHardcodedComposeStrings
+
       - name: Upload Android Lint reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -116,6 +116,7 @@ import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -2120,9 +2121,7 @@ private fun ReviewThreadCommentRow(
     val avatarUrl = remember(comment.authorAvatarUrl, authorLogin) {
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
     }
-    val relativeTime = remember(comment.createdAt) {
-        formatRelativeTime(comment.createdAt)
-    }
+    val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 
     Column(
         modifier = Modifier

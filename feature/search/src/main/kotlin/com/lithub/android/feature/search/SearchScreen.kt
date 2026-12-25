@@ -127,7 +127,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -2935,7 +2935,7 @@ private fun IssueResultCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(issue.updatedAt) { formatRelativeTime(issue.updatedAt) }
+    val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
     val repoMeta = remember(issue.repoFullName, issue.number) {
         listOfNotNull(
             issue.repoFullName.takeIf { it.isNotBlank() },
@@ -3017,7 +3017,7 @@ private fun PrResultCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(pr.updatedAt) { formatRelativeTime(pr.updatedAt) }
+    val relativeTime = rememberFormattedRelativeTime(pr.updatedAt)
     val repoMeta = remember(pr.repoFullName, pr.number) {
         listOfNotNull(
             pr.repoFullName.takeIf { it.isNotBlank() },
@@ -3180,7 +3180,7 @@ private fun CommitResultCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(commit.committedAt) { formatRelativeTime(commit.committedAt) }
+    val relativeTime = rememberFormattedRelativeTime(commit.committedAt)
     val headline = remember(commit.message, commit.sha) {
         commit.messageHeadline.ifBlank {
             commit.message.trim().ifBlank { "Commit ${commit.shortSha}" }

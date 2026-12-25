@@ -101,6 +101,7 @@ import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraft
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -673,7 +674,8 @@ private fun IssueHeaderCard(
     onEditTriage: (TriagePickerKind) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(issue.createdAt)
+    val relativeClosedAt = rememberFormattedRelativeTime(issue.closedAt.orEmpty())
     val avatarUrl = remember(issue.author, issue.authorAvatarUrl) {
         issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
     }
@@ -756,46 +758,58 @@ private fun IssueHeaderCard(
                         fallbackName = issue.author,
                         size = 20.dp,
                     )
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(
-                                    SpanStyle(
+                    val authorDisplay = if (issue.authorRole.isNotBlank()) {
+                        "${issue.author} (${issue.authorRole})"
+                    } else {
+                        issue.author
+                    }
+                    val openedText = if (relativeTime.isNotBlank()) {
+                        stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeTime)
+                    } else {
+                        stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                    }
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = extended.textTertiary)) {
+                                append(openedText)
+                            }
+                            val authorStart = openedText.indexOf(issue.author)
+                            if (authorStart >= 0) {
+                                addStyle(
+                                    style = SpanStyle(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     ),
-                                ) {
-                                    append(issue.author)
-                                }
-                                if (issue.authorRole.isNotBlank()) {
-                                    withStyle(SpanStyle(color = extended.textTertiary)) {
-                                        append(" (${issue.authorRole})")
-                                    }
-                                }
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(
-                                        if (relativeTime.isNotBlank()) " opened $relativeTime" else " opened",
-                                    )
-                                }
-                            },
-                            style = LitHubMetaTextStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                                    start = authorStart,
+                                    end = authorStart + issue.author.length,
+                                )
+                            }
+                        },
+                        style = LitHubMetaTextStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
-                    if (!isOpen && (!issue.closedBy.isNullOrBlank() || !issue.closedAt.isNullOrBlank())) {
-                        val closedSummary = buildString {
-                            append("Closed")
-                            if (!issue.closedBy.isNullOrBlank()) append(" by ${issue.closedBy}")
-                            if (!issue.closedAt.isNullOrBlank()) append(" ${issue.closedAt}")
-                        }
-                        Text(
-                            text = closedSummary,
-                            style = LitHubMetaTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                if (!isOpen && (!issue.closedBy.isNullOrBlank() || relativeClosedAt.isNotBlank())) {
+                    val closedBy = issue.closedBy?.takeIf { it.isNotBlank() }
+                    val closedSummary = when {
+                        closedBy != null && relativeClosedAt.isNotBlank() ->
+                            stringResource(R.string.pr_issue_closed_by_at, closedBy, relativeClosedAt)
+                        closedBy != null ->
+                            stringResource(R.string.pr_issue_closed_by, closedBy)
+                        relativeClosedAt.isNotBlank() ->
+                            stringResource(R.string.pr_issue_closed_at, relativeClosedAt)
+                        else ->
+                            stringResource(R.string.pr_issue_closed)
+                    }
+                    Text(
+                        text = closedSummary,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     }
             }
 

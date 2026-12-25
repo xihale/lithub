@@ -458,9 +458,7 @@ fun LitHubRepoRow(
     val textTertiary = extended.textTertiary
     val showLanguage = !language.isNullOrBlank() && !language.equals("Unknown", ignoreCase = true)
     val formattedUpdatedAt =
-        remember(updatedAt) {
-            updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
-        }
+        updatedAt?.takeIf { it.isNotBlank() }?.let { rememberFormattedRelativeTime(it) }.orEmpty()
     val formattedStars = remember(starsCount) { formatCompactCount(starsCount) }
     val formattedForks = remember(forksCount) { if (forksCount > 0) formatCompactCount(forksCount) else "" }
     val baseTitleStyle = MaterialTheme.typography.titleMedium

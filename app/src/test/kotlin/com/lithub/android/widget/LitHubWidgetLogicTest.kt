@@ -9,6 +9,8 @@ import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.resolveWidgetRefreshFeedback
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -870,6 +872,22 @@ class LitHubWidgetLogicTest {
 
         assertFalse("updateWidgets must not run after cancellation", widgetsUpdated)
         assertNotNull("Expected CancellationException to propagate", caughtCancellation)
+    }
+
+    @Test
+    fun formatRelativeTime_parsesIso8601ForEnglishAndChinese_andKeepsLegacyFallback() {
+        val fiveMinutesAgoIso = Instant.now().minus(5, ChronoUnit.MINUTES).toString()
+
+        val enFormatted = LitHubWidgetLogic.formatRelativeTime(fiveMinutesAgoIso, isChinese = false)
+        val zhFormatted = LitHubWidgetLogic.formatRelativeTime(fiveMinutesAgoIso, isChinese = true)
+
+        assertTrue("Expected English relative time, got '$enFormatted'", enFormatted.endsWith("m ago"))
+        assertTrue("Expected Chinese relative time, got '$zhFormatted'", zhFormatted.endsWith("分钟前"))
+
+        assertEquals("刚刚", LitHubWidgetLogic.formatRelativeTime("Just now", isChinese = true))
+        assertEquals("12分钟前", LitHubWidgetLogic.formatRelativeTime("12m ago", isChinese = true))
+        assertEquals("3小时前", LitHubWidgetLogic.formatRelativeTime("3h ago", isChinese = true))
+        assertEquals("12m ago", LitHubWidgetLogic.formatRelativeTime("12m ago", isChinese = false))
     }
 
     @Test

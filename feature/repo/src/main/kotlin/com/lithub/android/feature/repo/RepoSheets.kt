@@ -119,7 +119,7 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -1335,7 +1335,7 @@ private fun RepoIssueRow(
         normalizedReason == "completed" -> "Closed as completed"
         else -> "Closed"
     }
-    val relativeTime = remember(issue.updatedAt) { formatRelativeTime(issue.updatedAt) }
+    val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
 
     Column(
         modifier = Modifier
@@ -2215,7 +2215,7 @@ private fun RepoPullRequestRow(
         PrState.MERGED -> Triple("Merged", extended.purpleContainer, extended.purple)
         PrState.CLOSED -> Triple("Closed", extended.coralContainer, extended.coral)
     }
-    val relativeTime = remember(pr.createdAtRelative) { formatRelativeTime(pr.createdAtRelative) }
+    val relativeTime = rememberFormattedRelativeTime(pr.createdAtRelative)
     val effectiveComments = maxOf(commentCount, pr.comments.size)
 
     Row(
@@ -2615,7 +2615,7 @@ internal fun ReleaseCard(
 ) {
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
-    val publishedRelative = remember(release.publishedAt) { formatRelativeTime(release.publishedAt) }
+    val publishedRelative = rememberFormattedRelativeTime(release.publishedAt)
 
     Column(
         modifier = Modifier
@@ -3001,7 +3001,7 @@ internal fun ReleaseDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val publishedRelative = remember(release.publishedAt) { formatRelativeTime(release.publishedAt) }
+    val publishedRelative = rememberFormattedRelativeTime(release.publishedAt)
     val releaseTitle = release.name.ifBlank { release.tagName }
     val releaseMarkdownBlocks = rememberParsedMarkdown(
         markdown = release.body,

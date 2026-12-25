@@ -116,7 +116,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
@@ -1095,7 +1095,7 @@ fun ProfileActivityRow(
             null
         }
     }
-    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(event.createdAt)
 
     Row(
         modifier = modifier
@@ -1808,7 +1808,7 @@ private fun GistListRow(
     val primaryFile = gist.files.firstOrNull()
     val title = primaryFile?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
     val fileCount = gist.files.size
-    val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
+    val relativeUpdated = rememberFormattedRelativeTime(gist.updatedAt)
 
     Column(
         modifier = modifier
@@ -2005,7 +2005,7 @@ internal fun GistDetailScreen(
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
     val isSingleFile = gist.files.size == 1
-    val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
+    val relativeUpdated = rememberFormattedRelativeTime(gist.updatedAt)
     var menuExpanded by remember { mutableStateOf(false) }
 
     val defaultWordWrap = LocalCodeWordWrapDefault.current
@@ -2415,7 +2415,7 @@ private fun GistCommentTimelineRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val author = comment.authorLogin.ifBlank { "ghost" }
-    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
+    val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 
     Row(
         modifier = modifier
