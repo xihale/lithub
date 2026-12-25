@@ -204,7 +204,20 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 - **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 
-`.github/workflows/release.yml` is tag-triggered and builds/signs the release APK and AAB with SLSA provenance.
+`.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
+
+- **`verify`**: runs first with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 36 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
+- **`build`**: depends on `verify`, runs in the `release` environment with `contents: read`, validates the SemVer tag against `versionName`, and builds/signs the release APK and AAB.
+- **`publish`**: depends on `build`, verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
+
+Local parity commands matching the pre-release `verify` gate:
+
+```bash
+git merge-base --is-ancestor HEAD origin/main
+./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew spotlessCheck detekt
+```
 
 ## 8. Mandatory Rules for Contributors & Coding Agents
 
