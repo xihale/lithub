@@ -55,6 +55,7 @@ import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -69,6 +70,7 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsHostSnapshot
 import com.lithub.android.core.model.DnsNodeGroup
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
@@ -77,6 +79,11 @@ import com.lithub.android.profile.signOutConfirmationContent
 import com.lithub.android.worker.LitHubSyncWorker
 import java.time.DayOfWeek
 import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Composable
 fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
@@ -969,16 +976,34 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
 
                 val pendingSubtitle = when {
                     state.isReplayingPending -> "Replaying queued offline actions…"
-                    state.pendingActionsCount == 0 -> "No pending offline actions"
-                    state.pendingActionsCount == 1 -> "1 action waiting to sync"
-                    else -> "${state.pendingActionsCount} actions waiting to sync"
+                    state.pendingActionsCount == 0 && state.failedActionsCount == 0 -> "No queued offline actions"
+                    else -> buildList {
+                        if (state.pendingActionsCount > 0) {
+                            add(
+                                if (state.pendingActionsCount == 1) {
+                                    "1 pending"
+                                } else {
+                                    "${state.pendingActionsCount} pending"
+                                },
+                            )
+                        }
+                        if (state.failedActionsCount > 0) {
+                            add(
+                                if (state.failedActionsCount == 1) {
+                                    "1 failed (needs attention)"
+                                } else {
+                                    "${state.failedActionsCount} failed (need attention)"
+                                },
+                            )
+                        }
+                    }.joinToString(" · ")
                 }
                 SettingsActionRow(
                     icon = LitHubIcons.History,
-                    iconTint = if (state.pendingActionsCount > 0) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                    iconTint = when {
+                        state.failedActionsCount > 0 -> MaterialTheme.colorScheme.error
+                        state.pendingActionsCount > 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     title = stringResource(R.string.settings_replay_pending),
                     subtitle = pendingSubtitle,
@@ -994,25 +1019,30 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                                 )
                             }
                         }
-                        state.pendingActionsCount > 0 -> {
+                        state.pendingActionsCount > 0 || state.failedActionsCount > 0 -> {
                             {
-                                Surface(
-                                    shape = RoundedCornerShape(0.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                ) {
-                                    Text(
-                                        text = "${state.pendingActionsCount}",
-                                        style = LitHubMetaTextStyle.tabularNumbers().copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
+                                OfflineQueueCountBadges(
+                                    pendingCount = state.pendingActionsCount,
+                                    failedCount = state.failedActionsCount,
+                                )
                             }
                         }
                         else -> null
                     },
+                )
+            }
+        }
+
+        if (state.offlineQueueActions.isNotEmpty()) {
+            item(key = "offline-queue-recovery") {
+                OfflineQueueRecoverySection(
+                    actions = state.offlineQueueActions,
+                    failedCount = state.failedActionsCount,
+                    isReplaying = state.isReplayingPending,
+                    onRetryFailedAction = callbacks.onRetryFailedAction,
+                    onRetryAllFailedActions = callbacks.onRetryAllFailedActions,
+                    onDiscardOfflineAction = callbacks.onDiscardOfflineAction,
+                    onDiscardAllFailedActions = callbacks.onDiscardAllFailedActions,
                 )
             }
         }
@@ -1882,5 +1912,256 @@ fun AboutSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallback
                 }
             }
         }
+    }
+}
+
+private const val MAX_OFFLINE_RETRIES_DISPLAY = 5
+
+@Composable
+private fun OfflineQueueCountBadges(pendingCount: Int, failedCount: Int) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (pendingCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            ) {
+                Text(
+                    text = "$pendingCount pending",
+                    style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        if (failedCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+            ) {
+                Text(
+                    text = "$failedCount failed",
+                    style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineQueueRecoverySection(
+    actions: List<OfflinePendingAction>,
+    failedCount: Int,
+    isReplaying: Boolean,
+    onRetryFailedAction: (Long) -> Unit,
+    onRetryAllFailedActions: () -> Unit,
+    onDiscardOfflineAction: (Long) -> Unit,
+    onDiscardAllFailedActions: () -> Unit,
+) {
+    val orderedActions = remember(actions) {
+        actions.sortedWith(
+            compareByDescending<OfflinePendingAction> { it.status == OfflinePendingAction.STATUS_FAILED }
+                .thenBy { it.createdAtMs }
+                .thenBy { it.id },
+        )
+    }
+
+    SettingsGroupLabel(title = stringResource(R.string.settings_section_offline_queue))
+    SettingsGroupCard {
+        if (failedCount > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (failedCount == 1) {
+                        "1 failed action needs review"
+                    } else {
+                        "$failedCount failed actions need review"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = onRetryAllFailedActions,
+                        enabled = !isReplaying,
+                    ) {
+                        Text(text = "Retry all")
+                    }
+                    TextButton(
+                        onClick = onDiscardAllFailedActions,
+                        enabled = !isReplaying,
+                    ) {
+                        Text(
+                            text = "Discard failed",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+        }
+
+        orderedActions.forEachIndexed { index, action ->
+            if (index > 0) {
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+            }
+            OfflineQueueActionRow(
+                action = action,
+                isReplaying = isReplaying,
+                onRetry = { onRetryFailedAction(action.id) },
+                onDiscard = { onDiscardOfflineAction(action.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineQueueActionRow(
+    action: OfflinePendingAction,
+    isReplaying: Boolean,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val isFailed = action.status == OfflinePendingAction.STATUS_FAILED
+    val display = remember(action.id, action.actionType, action.targetKey, action.payloadJson) {
+        describeOfflineAction(action)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = display.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = if (isFailed) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                },
+            ) {
+                Text(
+                    text = if (isFailed) "Failed" else "Pending",
+                    style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        Text(
+            text = display.target,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LitHubMonoFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        if (!display.preview.isNullOrBlank()) {
+            Text(
+                text = display.preview,
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.textTertiary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Retries: ${action.retryCount}/$MAX_OFFLINE_RETRIES_DISPLAY",
+                style = LitHubMetaTextStyle.tabularNumbers(),
+                color = if (isFailed) MaterialTheme.colorScheme.error else extended.textTertiary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (isFailed) {
+                    TextButton(
+                        onClick = onRetry,
+                        enabled = !isReplaying,
+                    ) {
+                        Text(text = "Retry")
+                    }
+                }
+                TextButton(
+                    onClick = onDiscard,
+                    enabled = !isReplaying,
+                ) {
+                    Text(
+                        text = "Discard",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class OfflineActionDisplay(
+    val title: String,
+    val target: String,
+    val preview: String? = null,
+)
+
+private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDisplay {
+    val payload = action.payloadJson.trim()
+        .takeIf { it.isNotEmpty() }
+        ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+    val target = action.targetKey.trim().ifBlank { "Unknown target" }
+    return when (action.actionType) {
+        OfflinePendingAction.ACTION_STAR_REPO -> {
+            val starred = payload?.get("starred")?.jsonPrimitive?.booleanOrNull ?: true
+            OfflineActionDisplay(
+                title = if (starred) "Star repository" else "Unstar repository",
+                target = target,
+            )
+        }
+        OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ -> OfflineActionDisplay(
+            title = "Mark notification read",
+            target = "Thread #$target",
+        )
+        OfflinePendingAction.ACTION_ISSUE_COMMENT -> {
+            val bodyPreview = payload?.get("body")?.jsonPrimitive?.contentOrNull?.trim()
+            OfflineActionDisplay(
+                title = "Post issue comment",
+                target = target,
+                preview = bodyPreview,
+            )
+        }
+        else -> OfflineActionDisplay(
+            title = action.actionType,
+            target = target,
+        )
     }
 }

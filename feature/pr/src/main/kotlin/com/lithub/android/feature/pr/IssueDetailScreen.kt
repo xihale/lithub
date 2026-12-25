@@ -8,9 +8,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -129,6 +133,7 @@ fun IssueDetailScreen(
     onUserClick: (String) -> Unit = {},
     onRepoClick: (String, String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = {},
+    onOpenSyncSettings: () -> Unit = {},
     onOpenSavedReplies: (() -> Unit)? = null,
     targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
@@ -354,20 +359,32 @@ fun IssueDetailScreen(
                 enter = LitHubMotion.bottomBarEnter(),
                 exit = LitHubMotion.bottomBarExit(),
             ) {
-                IssueFloatingCommentBar(
-                    draft = uiState.commentDraft,
-                    isPosting = uiState.isPostingComment,
-                    focusRequester = commentFocusRequester,
-                    cursorToStartRequestId = uiState.commentCursorToStartId,
-                    onDraftChange = viewModel::updateCommentDraft,
-                    onExpand = { isCommentFullscreen = true },
-                    onSend = viewModel::postComment,
-                    savedReplies = savedReplies,
-                    onOpenSavedRepliesSettings = onOpenSavedReplies,
-                    suggestions = composerAutocomplete.suggestions,
-                    isLoadingSuggestions = composerAutocomplete.isLoading,
-                    onTriggerChanged = onComposerTriggerChanged,
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (uiState.queuedCommentsCount > 0 || uiState.failedOfflineActionsCount > 0) {
+                        IssueOfflineSyncBanner(
+                            queuedCommentsCount = uiState.queuedCommentsCount,
+                            failedActionsCount = uiState.failedOfflineActionsCount,
+                            onOpenSyncSettings = onOpenSyncSettings,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    IssueFloatingCommentBar(
+                        draft = uiState.commentDraft,
+                        isPosting = uiState.isPostingComment,
+                        focusRequester = commentFocusRequester,
+                        cursorToStartRequestId = uiState.commentCursorToStartId,
+                        onDraftChange = viewModel::updateCommentDraft,
+                        onExpand = { isCommentFullscreen = true },
+                        onSend = viewModel::postComment,
+                        savedReplies = savedReplies,
+                        onOpenSavedRepliesSettings = onOpenSavedReplies,
+                        suggestions = composerAutocomplete.suggestions,
+                        isLoadingSuggestions = composerAutocomplete.isLoading,
+                        onTriggerChanged = onComposerTriggerChanged,
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -937,5 +954,64 @@ internal fun githubAvatarUrl(login: String): String {
         "https://github.com/$cleaned.png?size=96"
     } else {
         ""
+    }
+}
+
+@Composable
+private fun IssueOfflineSyncBanner(
+    queuedCommentsCount: Int,
+    failedActionsCount: Int,
+    onOpenSyncSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val hasFailed = failedActionsCount > 0
+    val accent = if (hasFailed) extended.coral else extended.amber
+    val message = when {
+        queuedCommentsCount > 0 && failedActionsCount > 0 ->
+            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued · $failedActionsCount failed"
+        queuedCommentsCount > 0 ->
+            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued for sync"
+        else ->
+            "$failedActionsCount offline action${if (failedActionsCount == 1) "" else "s"} failed to sync"
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = accent.copy(alpha = 0.08f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.3f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (hasFailed) LitHubIcons.ErrorOutline else LitHubIcons.Sync,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onOpenSyncSettings,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Sync status",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = accent,
+                )
+            }
+        }
     }
 }

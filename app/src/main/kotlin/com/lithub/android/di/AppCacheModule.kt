@@ -2,7 +2,9 @@ package com.lithub.android.di
 
 import android.content.Context
 import coil3.SingletonImageLoader
+import com.lithub.android.core.data.OfflineSyncTrigger
 import com.lithub.android.core.data.cache.ImageCacheCleaner
+import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -41,4 +43,8 @@ abstract class AppCacheModule {
     @Binds
     @Singleton
     abstract fun bindImageCacheCleaner(impl: CoilImageCacheCleaner): ImageCacheCleaner
+
+    @Binds
+    @Singleton
+    abstract fun bindOfflineSyncTrigger(impl: LitHubSyncScheduler): OfflineSyncTrigger
 }

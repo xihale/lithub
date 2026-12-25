@@ -18,6 +18,7 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
@@ -89,6 +90,8 @@ private fun defaultSettingsDisplayState(
     isSyncing = false,
     isReplayingPending = false,
     pendingActionsCount = 0,
+    failedActionsCount = 0,
+    offlineQueueActions = emptyList(),
     cachedRepoCount = 0,
     cachedPrCount = 0,
     unreadNotificationCount = 0,
@@ -117,6 +120,8 @@ private data class SettingsCountsBundle(
     val unreadNotificationCount: Int,
     val savedRepliesCount: Int,
     val pendingActionsCount: Int,
+    val failedActionsCount: Int,
+    val offlineQueueActions: List<OfflinePendingAction>,
 )
 
 private data class SettingsSyncStatusBundle(
@@ -212,14 +217,18 @@ class SettingsViewModel @VisibleForTesting internal constructor(
         repository.observeActivePullRequestCount(),
         repository.observeUnreadNotificationCount(),
         repository.observeSavedReplyCount(),
-        repository.observePendingActionCount(),
-    ) { repoCount, prCount, unreadCount, savedRepliesCount, pendingActionsCount ->
+        repository.observePendingActions(),
+    ) { repoCount, prCount, unreadCount, savedRepliesCount, queueActions ->
+        val pendingCount = queueActions.count { it.status == OfflinePendingAction.STATUS_PENDING }
+        val failedCount = queueActions.count { it.status == OfflinePendingAction.STATUS_FAILED }
         SettingsCountsBundle(
             cachedRepoCount = repoCount,
             cachedPrCount = prCount,
             unreadNotificationCount = unreadCount,
             savedRepliesCount = savedRepliesCount,
-            pendingActionsCount = pendingActionsCount,
+            pendingActionsCount = pendingCount,
+            failedActionsCount = failedCount,
+            offlineQueueActions = queueActions,
         )
     }
 
@@ -276,6 +285,8 @@ class SettingsViewModel @VisibleForTesting internal constructor(
             isSyncing = syncStatus.isSyncing,
             isReplayingPending = syncStatus.isReplayingPending,
             pendingActionsCount = counts.pendingActionsCount,
+            failedActionsCount = counts.failedActionsCount,
+            offlineQueueActions = counts.offlineQueueActions,
             cachedRepoCount = counts.cachedRepoCount,
             cachedPrCount = counts.cachedPrCount,
             unreadNotificationCount = counts.unreadNotificationCount,
@@ -547,6 +558,76 @@ class SettingsViewModel @VisibleForTesting internal constructor(
                     }
                 },
                 onFailure = { "Failed to sync pending actions" },
+            )
+        }
+    }
+
+    fun retryFailedAction(actionId: Long) {
+        if (isReplayingPending.value) return
+        scope.launch {
+            isReplayingPending.value = true
+            val result = try {
+                repository.retryFailedAction(actionId)
+            } finally {
+                isReplayingPending.value = false
+            }
+            statusMessage.value = result.fold(
+                onSuccess = { synced ->
+                    if (synced > 0) {
+                        "Retried and synced failed action"
+                    } else {
+                        "Queued failed action for retry"
+                    }
+                },
+                onFailure = { "Failed to retry offline action" },
+            )
+        }
+    }
+
+    fun retryAllFailedActions() {
+        if (isReplayingPending.value) return
+        scope.launch {
+            isReplayingPending.value = true
+            val result = try {
+                repository.retryAllFailedActions()
+            } finally {
+                isReplayingPending.value = false
+            }
+            statusMessage.value = result.fold(
+                onSuccess = { synced ->
+                    when {
+                        synced <= 0 -> "Queued failed actions for retry"
+                        synced == 1 -> "Retried and synced 1 action"
+                        else -> "Retried and synced $synced actions"
+                    }
+                },
+                onFailure = { "Failed to retry offline actions" },
+            )
+        }
+    }
+
+    fun discardOfflineAction(actionId: Long) {
+        scope.launch {
+            val result = repository.discardPendingAction(actionId)
+            statusMessage.value = result.fold(
+                onSuccess = { "Discarded queued offline action" },
+                onFailure = { "Could not discard offline action" },
+            )
+        }
+    }
+
+    fun discardAllFailedActions() {
+        scope.launch {
+            val result = repository.discardAllFailedActions()
+            statusMessage.value = result.fold(
+                onSuccess = { count ->
+                    when {
+                        count <= 0 -> "No failed actions to discard"
+                        count == 1 -> "Discarded 1 failed action"
+                        else -> "Discarded $count failed actions"
+                    }
+                },
+                onFailure = { "Could not discard failed actions" },
             )
         }
     }

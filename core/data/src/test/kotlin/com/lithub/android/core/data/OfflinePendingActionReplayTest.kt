@@ -13,6 +13,7 @@ import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.network.GitHubApiService
@@ -31,9 +32,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
+import java.io.IOException
 import java.lang.reflect.Proxy
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.measureTimeMillis
@@ -122,7 +133,7 @@ class OfflinePendingActionReplayTest {
     }
 
     private class StubRepoDao : RepoDao {
-        private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
+        val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
@@ -133,17 +144,31 @@ class OfflinePendingActionReplayTest {
                     .take(limit)
                     .map { it.toSummaryProjection() }
             }
-        override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
+        override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
+            state.map { list -> list.firstOrNull { it.owner.equals(owner, true) && it.name.equals(name, true) } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
-        override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
+        override suspend fun getByFullName(owner: String, name: String): RepoEntity? =
+            state.value.firstOrNull { it.owner.equals(owner, true) && it.name.equals(name, true) }
         override suspend fun upsertAll(repos: List<RepoEntity>) { state.value = repos }
-        override suspend fun toggleStar(repoId: String) = Unit
+        override suspend fun toggleStar(repoId: String) {
+            state.value = state.value.map { repo ->
+                if (repo.id == repoId) {
+                    val nextStarred = !repo.isStarred
+                    repo.copy(
+                        isStarred = nextStarred,
+                        starsCount = (repo.starsCount + if (nextStarred) 1 else -1).coerceAtLeast(0),
+                    )
+                } else {
+                    repo
+                }
+            }
+        }
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() { state.value = emptyList() }
     }
 
     private class StubNotificationDao : NotificationDao {
-        private val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
+        val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { !it.isDone && it.isUnread } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
@@ -151,15 +176,45 @@ class OfflinePendingActionReplayTest {
         override suspend fun markDone(id: String) = Unit
         override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
-        override suspend fun markRead(id: String) = Unit
-        override suspend fun markUnread(id: String) = Unit
+        override suspend fun markRead(id: String) {
+            state.value = state.value.map { if (it.id == id) it.copy(isUnread = false) else it }
+        }
+        override suspend fun markUnread(id: String) {
+            state.value = state.value.map { if (it.id == id) it.copy(isUnread = true) else it }
+        }
         override suspend fun markDoneIds(ids: List<String>) = Unit
-        override suspend fun markReadIds(ids: List<String>) = Unit
-        override suspend fun markUnreadIds(ids: List<String>) = Unit
+        override suspend fun markReadIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = false) else it }
+        }
+        override suspend fun markUnreadIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = true) else it }
+        }
         override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() { state.value = emptyList() }
+    }
+
+    private class RecordingSyncTrigger : OfflineSyncTrigger {
+        var triggerCount = 0
+        override fun triggerImmediateSync() {
+            triggerCount++
+        }
+    }
+
+    private fun httpException(code: Int): HttpException {
+        val rawResponse =
+            okhttp3.Response
+                .Builder()
+                .request(Request.Builder().url("https://api.github.com/user").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("Error $code")
+                .body("{}".toResponseBody("application/json".toMediaType()))
+                .build()
+        return HttpException(Response.error<Any>("{}".toResponseBody("application/json".toMediaType()), rawResponse))
     }
 
     private class FakePreferences(
@@ -609,5 +664,353 @@ class OfflinePendingActionReplayTest {
         // Fast action must be deleted so it won't replay twice; slow action remains PENDING.
         assertEquals(listOf(slowId), dao.items.value.map { it.id })
         assertTrue(dao.items.value.none { it.id == fastId })
+    }
+
+    @Test
+    fun `setRepoStarred coalesces repeated offline toggles and keeps optimistic local state`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val repoDao = StubRepoDao()
+        val trigger = RecordingSyncTrigger()
+        var failNetwork = true
+        val starCalls = mutableListOf<String>()
+        val unstarCalls = mutableListOf<String>()
+
+        repoDao.upsertAll(
+            listOf(
+                RepoEntity(
+                    id = "acme/app",
+                    owner = "acme",
+                    name = "app",
+                    description = "",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 10,
+                    forksCount = 1,
+                    openIssuesCount = 0,
+                    openPrsCount = 0,
+                    defaultBranch = "main",
+                    isStarred = false,
+                    isPinned = false,
+                    isPrivate = false,
+                    updatedAtRelative = "now",
+                    readmePreview = "",
+                ),
+            ),
+        )
+
+        val api = suspendingApi(
+            onStarRepo = { owner, name ->
+                if (failNetwork) throw UnknownHostException("offline")
+                starCalls += "$owner/$name"
+            },
+            onUnstarRepo = { owner, name ->
+                if (failNetwork) throw UnknownHostException("offline")
+                unstarCalls += "$owner/$name"
+            },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = repoDao,
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        // Toggle 1: star (offline) -> queued, optimistic local state becomes starred
+        val starResult = repo.setRepoStarred("acme", "app", starred = true)
+        assertTrue(starResult.isSuccess)
+        assertTrue(repoDao.getByFullName("acme", "app")!!.isStarred)
+        assertEquals(1, dao.items.value.size)
+        assertTrue(dao.items.value.single().payloadJson.contains("\"starred\":true"))
+        assertEquals(1, trigger.triggerCount)
+
+        // Toggle 2: unstar (offline) -> coalesces into single row with starred=false
+        val unstarResult = repo.setRepoStarred("acme", "app", starred = false)
+        assertTrue(unstarResult.isSuccess)
+        assertFalse(repoDao.getByFullName("acme", "app")!!.isStarred)
+        assertEquals(1, dao.items.value.size)
+        assertTrue(dao.items.value.single().payloadJson.contains("\"starred\":false"))
+        assertEquals(2, trigger.triggerCount)
+
+        // Now network recovers -> replay executes only unstar once
+        failNetwork = false
+        val replayed = repo.replayPendingActions().getOrThrow()
+        assertEquals(1, replayed)
+        assertTrue(starCalls.isEmpty())
+        assertEquals(listOf("acme/app"), unstarCalls)
+        assertTrue(dao.items.value.isEmpty())
+    }
+
+    @Test
+    fun `permanent HTTP errors do not enqueue star, notification read, or comment actions`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val trigger = RecordingSyncTrigger()
+        val api = suspendingApi(
+            onStarRepo = { _, _ -> throw httpException(403) },
+            onMarkNotificationRead = { _ -> throw httpException(404) },
+            onCreateIssueComment = { _, _, _, _ -> throw httpException(422) },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        assertTrue(repo.setRepoStarred("acme", "app", starred = true).isFailure)
+        assertTrue(repo.markNotificationReadResult("notif-1").isFailure)
+        assertTrue(repo.postIssueComment("acme", "app", 1, "hello").isFailure)
+
+        assertTrue("Permanent errors must never enqueue offline actions", dao.items.value.isEmpty())
+        assertEquals(0, trigger.triggerCount)
+    }
+
+    @Test
+    fun `markNotificationReadResult and batch enqueue on transient failure and preserve optimistic read state`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val notificationDao = StubNotificationDao()
+        val trigger = RecordingSyncTrigger()
+        notificationDao.upsertAll(
+            listOf(
+                NotificationEntity(
+                    id = "t1",
+                    repoFullName = "acme/app",
+                    title = "Thread 1",
+                    subjectType = "Issue",
+                    subjectNumber = 1,
+                    reason = "MENTION",
+                    authorLogin = "alice",
+                    updatedAtRelative = "1m",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                    groupSection = "NEW",
+                ),
+                NotificationEntity(
+                    id = "t2",
+                    repoFullName = "acme/app",
+                    title = "Thread 2",
+                    subjectType = "Issue",
+                    subjectNumber = 2,
+                    reason = "MENTION",
+                    authorLogin = "bob",
+                    updatedAtRelative = "2m",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                    groupSection = "NEW",
+                ),
+            ),
+        )
+        val api = suspendingApi(
+            onMarkNotificationRead = { throw IOException("offline") },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = notificationDao,
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        val single = repo.markNotificationReadResult("t1")
+        assertTrue(single.exceptionOrNull() is OfflineActionQueuedException)
+        assertFalse(notificationDao.state.value.first { it.id == "t1" }.isUnread)
+        assertEquals(1, dao.items.value.size)
+        assertEquals(1, trigger.triggerCount)
+
+        val batch = repo.markNotificationsReadResult(listOf("t2"))
+        assertEquals(listOf("t2"), batch.queuedIds)
+        assertEquals(0, batch.failedCount)
+        assertFalse(notificationDao.state.value.first { it.id == "t2" }.isUnread)
+        assertEquals(2, dao.items.value.size)
+        assertEquals(2, trigger.triggerCount)
+    }
+
+    @Test
+    fun `postIssueComment enqueues on offline and timeout with isTimeout flag`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val trigger = RecordingSyncTrigger()
+        var nextError: Throwable = UnknownHostException("offline")
+        val api = suspendingApi(
+            onCreateIssueComment = { _, _, _, _ -> throw nextError },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        val offlineResult = repo.postIssueComment("acme", "app", 5, "offline comment")
+        val offlineError = offlineResult.exceptionOrNull() as? OfflineActionQueuedException
+        assertTrue(offlineError != null)
+        assertFalse(offlineError!!.isTimeout)
+
+        nextError = SocketTimeoutException("read timed out")
+        val timeoutResult = repo.postIssueComment("acme", "app", 5, "timeout comment")
+        val timeoutError = timeoutResult.exceptionOrNull() as? OfflineActionQueuedException
+        assertTrue(timeoutError != null)
+        assertTrue(timeoutError!!.isTimeout)
+
+        assertEquals(2, dao.items.value.size)
+        assertEquals(2, trigger.triggerCount)
+    }
+
+    @Test
+    fun `replayPendingActions does not enqueue duplicate rows when replay fails`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val trigger = RecordingSyncTrigger()
+        val api = suspendingApi(
+            onStarRepo = { _, _ -> throw UnknownHostException("still offline") },
+            onMarkNotificationRead = { _ -> throw IOException("still offline") },
+            onCreateIssueComment = { _, _, _, _ -> throw SocketTimeoutException("still offline") },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/one",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 1L,
+            ),
+        )
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                targetKey = "thread-1",
+                payloadJson = "{}",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 2L,
+            ),
+        )
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/one#3",
+                payloadJson = """{"body":"hi"}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 3L,
+            ),
+        )
+
+        val replayed = repo.replayPendingActions().getOrThrow()
+        assertEquals(0, replayed)
+        assertEquals("Replay failure must not enqueue duplicate rows", 3, dao.items.value.size)
+        assertTrue(dao.items.value.all { it.retryCount == 1 })
+        assertEquals(0, trigger.triggerCount)
+    }
+
+    @Test
+    fun `retry and discard recovery methods update failed rows and trigger sync`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val trigger = RecordingSyncTrigger()
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = suspendingApi(),
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        val failed1 = dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/a",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 1L,
+            ),
+        )
+        val failed2 = dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/b#2",
+                payloadJson = """{"body":"retry me"}""",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 2L,
+            ),
+        )
+        val otherAccountFailed = dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "other-user",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/c",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 3L,
+            ),
+        )
+
+        // Single retry resets status to PENDING, schedules sync, and immediately replays when online
+        val retriedSingle = repo.retryFailedAction(failed1).getOrThrow()
+        assertEquals(1, retriedSingle)
+        assertTrue(dao.items.value.none { it.id == failed1 })
+        assertEquals(1, trigger.triggerCount)
+
+        // Insert a pending row and discard it explicitly
+        val pendingToDiscard = dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/discard-me",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 4L,
+            ),
+        )
+        repo.discardPendingAction(pendingToDiscard).getOrThrow()
+        assertTrue(dao.items.value.none { it.id == pendingToDiscard })
+
+        // Retry all failed actions (scoped to active account only) -> replays failed2, leaves otherAccountFailed untouched
+        val retriedCount = repo.retryAllFailedActions().getOrThrow()
+        assertEquals(1, retriedCount)
+        assertTrue(dao.items.value.none { it.id == failed2 })
+        assertEquals(OfflinePendingAction.STATUS_FAILED, dao.items.value.first { it.id == otherAccountFailed }.status)
+        assertEquals(2, trigger.triggerCount)
+
+        // Re-insert a failed row for active account and discard all failed actions for active account
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/b#3",
+                payloadJson = """{"body":"drop me"}""",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 5L,
+            ),
+        )
+        val discardedCount = repo.discardAllFailedActions().getOrThrow()
+        assertEquals(1, discardedCount)
+        assertEquals(listOf(otherAccountFailed), dao.items.value.map { it.id })
     }
 }

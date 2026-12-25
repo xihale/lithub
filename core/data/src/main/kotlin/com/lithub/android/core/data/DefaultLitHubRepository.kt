@@ -61,6 +61,7 @@ import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
@@ -215,6 +216,7 @@ class DefaultLitHubRepository private constructor(
     private val savedReplyDaoProvider: (() -> SavedReplyDao)? = null,
     private val savedInboxFilterDaoProvider: (() -> SavedInboxFilterDao)? = null,
     private val offlinePendingActionDaoProvider: (() -> OfflinePendingActionDao)? = null,
+    private val offlineSyncTrigger: OfflineSyncTrigger? = null,
 ) : LitHubRepository {
 
     internal constructor(
@@ -233,6 +235,7 @@ class DefaultLitHubRepository private constructor(
         savedReplyDao: SavedReplyDao? = null,
         savedInboxFilterDao: SavedInboxFilterDao? = null,
         offlinePendingActionDao: OfflinePendingActionDao? = null,
+        offlineSyncTrigger: OfflineSyncTrigger? = null,
     ) : this(
         repoDaoProvider = { repoDao },
         notificationDaoProvider = { notificationDao },
@@ -249,6 +252,7 @@ class DefaultLitHubRepository private constructor(
         savedReplyDaoProvider = savedReplyDao?.let { dao -> { dao } },
         savedInboxFilterDaoProvider = savedInboxFilterDao?.let { dao -> { dao } },
         offlinePendingActionDaoProvider = offlinePendingActionDao?.let { dao -> { dao } },
+        offlineSyncTrigger = offlineSyncTrigger,
     )
 
     @Inject
@@ -267,6 +271,7 @@ class DefaultLitHubRepository private constructor(
         httpCacheController: Lazy<HttpCacheController>,
         imageCacheCleaner: Optional<ImageCacheCleaner>,
         okHttpClient: Lazy<OkHttpClient>,
+        offlineSyncTrigger: Optional<OfflineSyncTrigger>,
     ) : this(
         repoDaoProvider = { repoDao.get() },
         notificationDaoProvider = { notificationDao.get() },
@@ -282,6 +287,7 @@ class DefaultLitHubRepository private constructor(
         savedReplyDaoProvider = { savedReplyDao.get() },
         savedInboxFilterDaoProvider = { savedInboxFilterDao.get() },
         offlinePendingActionDaoProvider = { offlinePendingActionDao.get() },
+        offlineSyncTrigger = offlineSyncTrigger.orElse(null),
     )
 
     private val repoDao: RepoDao get() = repoDaoProvider()
@@ -1346,57 +1352,48 @@ class DefaultLitHubRepository private constructor(
     override suspend fun toggleStar(owner: String, name: String) {
         val target = repoDao.getByFullName(owner, name)
         val currentlyStarred = target?.isStarred ?: false
+        val desiredStarred = !currentlyStarred
         if (target != null) {
             repoDao.toggleStar(target.id)
         }
         if (!preferences.getAccessToken().isNullOrBlank()) {
             runCatchingCancellable {
-                if (currentlyStarred) {
-                    apiService.unstarRepository(owner, name)
-                } else {
-                    apiService.starRepository(owner, name)
-                }
-            }.onSuccess {
-                if (currentlyStarred) {
-                    removeRepoFromCachedStarLists(owner, name)
-                }
-                invalidateRepoCaches(owner, name)
+                executeStarRepoRemote(owner = owner, name = name, starred = desiredStarred)
             }.onFailureCancellable { error ->
                 Timber.w(error, "Failed to sync star state")
-                if (target != null) {
+                if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                    enqueueStarRepoAction(owner = owner, name = name, starred = desiredStarred)
+                } else if (target != null) {
                     repoDao.toggleStar(target.id)
                 }
             }
         }
     }
 
-    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> =
-        runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
-            val target = repoDao.getByFullName(owner, name)
-            val currentlyStarred = target?.isStarred ?: false
-            val toggledLocal = target != null && currentlyStarred != starred
-            if (toggledLocal) {
-                repoDao.toggleStar(target.id)
-            }
-            if (!preferences.getAccessToken().isNullOrBlank()) {
-                try {
-                    if (starred) {
-                        apiService.starRepository(owner, name)
-                    } else {
-                        apiService.unstarRepository(owner, name)
-                        removeRepoFromCachedStarLists(owner, name)
-                    }
-                    invalidateRepoCaches(owner, name)
-                } catch (error: Throwable) {
-                    if (error is CancellationException) throw error
+    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> = runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
+        val target = repoDao.getByFullName(owner, name)
+        val currentlyStarred = target?.isStarred ?: false
+        val toggledLocal = target != null && currentlyStarred != starred
+        if (toggledLocal) {
+            repoDao.toggleStar(target.id)
+        }
+        if (!preferences.getAccessToken().isNullOrBlank()) {
+            try {
+                executeStarRepoRemote(owner = owner, name = name, starred = starred)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                    enqueueStarRepoAction(owner = owner, name = name, starred = starred)
+                } else {
                     if (toggledLocal) {
                         repoDao.toggleStar(target.id)
                     }
                     throw error
                 }
             }
-            starred
         }
+        starred
+    }
 
     override suspend fun getRepoStarLists(
         owner: String,
@@ -1559,22 +1556,40 @@ class DefaultLitHubRepository private constructor(
         notificationDao.toggleSavedBatch(uniqueIds)
     }
 
-    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> =
-        runCatchingLogged("Failed to mark notification %s read", notificationId) {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
+    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s read", notificationId) {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (hasToken) {
+            try {
                 apiService.markNotificationThreadRead(notificationId)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                    enqueueMarkNotificationReadActions(listOf(notificationId))
+                    notificationDao.markRead(notificationId)
+                    throw OfflineActionQueuedException(
+                        actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                        isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
+                    )
+                }
+                throw error
             }
-            notificationDao.markRead(notificationId)
         }
+        notificationDao.markRead(notificationId)
+    }
 
-    override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
-        executeRemoteNotificationBatch(
-            ids = notificationIds,
-            remoteAction = { id -> apiService.markNotificationThreadRead(id) },
-            localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
-            errorLogLabel = "mark read",
-        )
+    override suspend fun markNotificationsReadResult(
+        notificationIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = notificationIds,
+        remoteAction = { id -> apiService.markNotificationThreadRead(id) },
+        localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
+        errorLogLabel = "mark read",
+        onTransientFailureEnqueue = if (offlinePendingActionDao != null) {
+            { queuedIds -> enqueueMarkNotificationReadActions(queuedIds) }
+        } else {
+            null
+        },
+    )
 
     override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> =
         runCatchingLogged("Failed to mark notification %s unread", notificationId) {
@@ -2974,12 +2989,29 @@ class DefaultLitHubRepository private constructor(
         require(trimmed.isNotEmpty()) { "Comment cannot be empty" }
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to post comments" }
-        apiService.createIssueComment(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            request = GitHubCreateCommentRequestDto(body = trimmed),
-        ).toTimelineComment()
+        try {
+            executePostIssueCommentRemote(
+                owner = owner,
+                repo = repo,
+                number = number,
+                trimmedBody = trimmed,
+            )
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                enqueueIssueCommentAction(
+                    owner = owner,
+                    repo = repo,
+                    number = number,
+                    body = trimmed,
+                )
+                throw OfflineActionQueuedException(
+                    actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                    isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
+                )
+            }
+            throw error
+        }
     }
 
     override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
@@ -4307,6 +4339,7 @@ class DefaultLitHubRepository private constructor(
         remoteAction: suspend (String) -> Unit,
         localBatchPersist: suspend (List<String>) -> Unit,
         errorLogLabel: String,
+        onTransientFailureEnqueue: (suspend (List<String>) -> Unit)? = null,
     ): NotificationBatchResult {
         val uniqueIds = ids.distinct()
         if (uniqueIds.isEmpty()) return NotificationBatchResult()
@@ -4337,23 +4370,32 @@ class DefaultLitHubRepository private constructor(
         }
 
         val succeededIds = ArrayList<String>(outcomes.size)
+        val queuedIds = ArrayList<String>()
         var failedCount = 0
         var lastError: Throwable? = null
         for ((id, error) in outcomes) {
             if (error == null) {
                 succeededIds += id
+            } else if (onTransientFailureEnqueue != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                queuedIds += id
             } else {
                 failedCount++
                 lastError = error
             }
         }
 
-        if (succeededIds.isNotEmpty()) {
-            localBatchPersist(succeededIds)
+        if (queuedIds.isNotEmpty() && onTransientFailureEnqueue != null) {
+            onTransientFailureEnqueue(queuedIds)
+        }
+
+        val locallyPersistedIds = if (queuedIds.isEmpty()) succeededIds else succeededIds + queuedIds
+        if (locallyPersistedIds.isNotEmpty()) {
+            localBatchPersist(locallyPersistedIds)
         }
 
         return NotificationBatchResult(
             succeededIds = succeededIds,
+            queuedIds = queuedIds,
             failedCount = failedCount,
             lastError = lastError,
         )
@@ -5764,52 +5806,111 @@ class DefaultLitHubRepository private constructor(
         updatedAtMs = updatedAtMs,
     )
 
-    override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlinePendingActionDao?.observeAll()
-        ?.map { entities ->
-            entities.map { entity ->
-                OfflinePendingAction(
-                    id = entity.id,
-                    accountLogin = entity.accountLogin,
-                    actionType = entity.actionType,
-                    targetKey = entity.targetKey,
-                    payloadJson = entity.payloadJson,
-                    status = entity.status,
-                    retryCount = entity.retryCount,
-                    createdAtMs = entity.createdAtMs,
-                )
-            }
-        }
-        ?.distinctUntilChanged()
-        ?: flowOf(emptyList())
+    override fun observePendingActions(): Flow<List<OfflinePendingAction>> {
+        val dao = offlinePendingActionDao ?: return flowOf(emptyList())
+        return combine(
+            dao.observeAll(),
+            preferences.activeAccountLogin,
+            preferences.cachedUserFlow,
+        ) { entities, activeLoginPref, cachedUser ->
+            val activeLogin = activeLoginPref?.takeIf { it.isNotBlank() }
+                ?: cachedUser?.login?.takeIf { it.isNotBlank() }
+            entities
+                .filter { entity -> matchesOfflineAccountScope(entity.accountLogin, activeLogin) }
+                .map { entity ->
+                    OfflinePendingAction(
+                        id = entity.id,
+                        accountLogin = entity.accountLogin,
+                        actionType = entity.actionType,
+                        targetKey = entity.targetKey,
+                        payloadJson = entity.payloadJson,
+                        status = entity.status,
+                        retryCount = entity.retryCount,
+                        createdAtMs = entity.createdAtMs,
+                    )
+                }
+        }.distinctUntilChanged()
+    }
 
     override fun observePendingActionCount(): Flow<Int> =
         offlinePendingActionDao?.observeCount()?.distinctUntilChanged()
             ?: flowOf(0)
 
+    override suspend fun retryFailedAction(actionId: Long): Result<Int> {
+        val dao = offlinePendingActionDao ?: return Result.success(0)
+        return try {
+            dao.updateStatus(
+                id = actionId,
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+            )
+            offlineSyncTrigger?.triggerImmediateSync()
+            replayPendingActions()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    override suspend fun retryAllFailedActions(): Result<Int> {
+        val dao = offlinePendingActionDao ?: return Result.success(0)
+        return try {
+            val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+            val failedRows = queryOfflineActionsForAccount(
+                dao = dao,
+                activeLogin = activeLogin,
+                status = OfflinePendingAction.STATUS_FAILED,
+            )
+            if (failedRows.isEmpty()) return Result.success(0)
+            failedRows.map { it.id }
+                .chunked(OFFLINE_ACTION_BATCH_CHUNK_SIZE)
+                .forEach { chunk ->
+                    dao.updateStatusByIds(
+                        ids = chunk,
+                        status = OfflinePendingAction.STATUS_PENDING,
+                        retryCount = 0,
+                    )
+                }
+            offlineSyncTrigger?.triggerImmediateSync()
+            replayPendingActions()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    override suspend fun discardPendingAction(actionId: Long): Result<Unit> =
+        runCatchingLogged("Failed to discard offline action id=%d", actionId) {
+            offlinePendingActionDao?.deleteById(actionId)
+        }
+
+    override suspend fun discardAllFailedActions(): Result<Int> =
+        runCatchingLogged("Failed to discard failed offline actions") {
+            val dao = offlinePendingActionDao ?: return@runCatchingLogged 0
+            val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+            val failedRows = queryOfflineActionsForAccount(
+                dao = dao,
+                activeLogin = activeLogin,
+                status = OfflinePendingAction.STATUS_FAILED,
+            )
+            if (failedRows.isEmpty()) return@runCatchingLogged 0
+            failedRows.map { it.id }
+                .chunked(OFFLINE_ACTION_BATCH_CHUNK_SIZE)
+                .forEach { chunk -> dao.deleteByIds(chunk) }
+            failedRows.size
+        }
+
     override suspend fun replayPendingActions(): Result<Int> {
         val dao = offlinePendingActionDao ?: return Result.success(0)
         return try {
-            val activeLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-                ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
-            val pending = if (activeLogin != null) {
-                val trimmedLogin = activeLogin.trim()
-                val candidateLogins = listOf(
-                    trimmedLogin,
-                    trimmedLogin.lowercase(Locale.ROOT),
-                    trimmedLogin.uppercase(Locale.ROOT),
-                    "",
-                ).distinct()
-                dao.getByAccountLoginsAndStatus(
-                    accountLogins = candidateLogins,
-                    status = OfflinePendingAction.STATUS_PENDING,
-                )
-            } else {
-                dao.getByStatus(OfflinePendingAction.STATUS_PENDING)
-            }.filter { action ->
-                activeLogin == null ||
-                    action.accountLogin.isBlank() ||
-                    action.accountLogin.equals(activeLogin, ignoreCase = true)
-            }
+            val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+            val pending = queryOfflineActionsForAccount(
+                dao = dao,
+                activeLogin = activeLogin,
+                status = OfflinePendingAction.STATUS_PENDING,
+            )
 
             if (pending.isEmpty()) return Result.success(0)
 
@@ -5901,7 +6002,14 @@ class DefaultLitHubRepository private constructor(
                     ?: error("Missing issue number for ISSUE_COMMENT")
                 val body = payload["body"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: error("Missing comment body for ISSUE_COMMENT")
-                postIssueComment(owner = owner, repo = repo, number = number, body = body).getOrThrow()
+                val token = preferences.getAccessToken()
+                require(!token.isNullOrBlank()) { "Sign in to GitHub to post comments" }
+                executePostIssueCommentRemote(
+                    owner = owner,
+                    repo = repo,
+                    number = number,
+                    trimmedBody = body.trim(),
+                )
             }
 
             OfflinePendingAction.ACTION_STAR_REPO -> {
@@ -5913,7 +6021,11 @@ class DefaultLitHubRepository private constructor(
                     ?: repoPair?.second
                     ?: error("Missing repo for STAR_REPO")
                 val starred = payload["starred"]?.jsonPrimitive?.booleanOrNull ?: true
-                setRepoStarred(owner = owner, name = repo, starred = starred).getOrThrow()
+                executeStarRepoRemote(owner = owner, name = repo, starred = starred)
+                val cachedRepo = repoDao.getByFullName(owner, repo)
+                if (cachedRepo != null && cachedRepo.isStarred != starred) {
+                    repoDao.toggleStar(cachedRepo.id)
+                }
             }
 
             OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ -> {
@@ -5922,11 +6034,180 @@ class DefaultLitHubRepository private constructor(
                     ?: payload["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: normalizedTargetKey.takeIf { it.isNotBlank() }
                     ?: error("Missing notificationId for MARK_NOTIFICATION_READ")
-                markNotificationReadResult(notificationId).getOrThrow()
+                executeMarkNotificationReadRemote(notificationId)
             }
 
             else -> error("Unsupported offline action type: ${action.actionType}")
         }
+    }
+
+    private suspend fun executeStarRepoRemote(owner: String, name: String, starred: Boolean) {
+        if (starred) {
+            apiService.starRepository(owner, name)
+        } else {
+            apiService.unstarRepository(owner, name)
+            removeRepoFromCachedStarLists(owner, name)
+        }
+        invalidateRepoCaches(owner, name)
+    }
+
+    private suspend fun executeMarkNotificationReadRemote(notificationId: String) {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (hasToken) {
+            apiService.markNotificationThreadRead(notificationId)
+        }
+        notificationDao.markRead(notificationId)
+    }
+
+    private suspend fun executePostIssueCommentRemote(
+        owner: String,
+        repo: String,
+        number: Int,
+        trimmedBody: String,
+    ): TimelineComment = apiService.createIssueComment(
+        owner = owner,
+        repo = repo,
+        issueNumber = number,
+        request = GitHubCreateCommentRequestDto(body = trimmedBody),
+    ).toTimelineComment()
+
+    private suspend fun resolveActiveOfflineAccountLoginOrNull(): String? =
+        (preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
+            ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() })
+            ?.trim()
+
+    private fun matchesOfflineAccountScope(actionAccountLogin: String, activeLogin: String?): Boolean =
+        activeLogin == null ||
+            actionAccountLogin.isBlank() ||
+            actionAccountLogin.equals(activeLogin, ignoreCase = true)
+
+    private suspend fun queryOfflineActionsForAccount(
+        dao: OfflinePendingActionDao,
+        activeLogin: String?,
+        status: String,
+    ): List<OfflinePendingActionEntity> = if (activeLogin != null) {
+        val candidateLogins = listOf(
+            activeLogin,
+            activeLogin.lowercase(Locale.ROOT),
+            activeLogin.uppercase(Locale.ROOT),
+            "",
+        ).distinct()
+        dao.getByAccountLoginsAndStatus(
+            accountLogins = candidateLogins,
+            status = status,
+        )
+    } else {
+        dao.getByStatus(status)
+    }.filter { action -> matchesOfflineAccountScope(action.accountLogin, activeLogin) }
+
+    private suspend fun enqueueStarRepoAction(owner: String, name: String, starred: Boolean) {
+        val dao = offlinePendingActionDao ?: return
+        val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+        val accountLogin = activeLogin.orEmpty()
+        val targetKey = "$owner/$name"
+        val normalizedTarget = normalizeOfflineActionTargetKey(targetKey)
+        val existingPending = queryOfflineActionsForAccount(
+            dao = dao,
+            activeLogin = activeLogin,
+            status = OfflinePendingAction.STATUS_PENDING,
+        )
+        val duplicateIds = existingPending
+            .filter {
+                it.actionType == OfflinePendingAction.ACTION_STAR_REPO &&
+                    normalizeOfflineActionTargetKey(it.targetKey) == normalizedTarget
+            }
+            .map { it.id }
+        if (duplicateIds.isNotEmpty()) {
+            dao.deleteByIds(duplicateIds)
+        }
+        val payloadJson = buildJsonObject {
+            put("owner", owner)
+            put("repo", name)
+            put("starred", starred)
+        }.toString()
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = accountLogin,
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = targetKey,
+                payloadJson = payloadJson,
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = clock(),
+            ),
+        )
+        offlineSyncTrigger?.triggerImmediateSync()
+    }
+
+    private suspend fun enqueueMarkNotificationReadActions(notificationIds: List<String>) {
+        val dao = offlinePendingActionDao ?: return
+        val uniqueIds = notificationIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uniqueIds.isEmpty()) return
+        val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+        val accountLogin = activeLogin.orEmpty()
+        val existingTargets = queryOfflineActionsForAccount(
+            dao = dao,
+            activeLogin = activeLogin,
+            status = OfflinePendingAction.STATUS_PENDING,
+        )
+            .filter { it.actionType == OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ }
+            .map { normalizeOfflineActionTargetKey(it.targetKey) }
+            .toHashSet()
+        val nowMs = clock()
+        var insertedAny = false
+        uniqueIds.forEach { notificationId ->
+            val normalizedTarget = normalizeOfflineActionTargetKey(notificationId)
+            if (normalizedTarget !in existingTargets) {
+                val payloadJson = buildJsonObject {
+                    put("notificationId", notificationId)
+                }.toString()
+                dao.insert(
+                    OfflinePendingActionEntity(
+                        accountLogin = accountLogin,
+                        actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                        targetKey = notificationId,
+                        payloadJson = payloadJson,
+                        status = OfflinePendingAction.STATUS_PENDING,
+                        retryCount = 0,
+                        createdAtMs = nowMs,
+                    ),
+                )
+                existingTargets += normalizedTarget
+                insertedAny = true
+            }
+        }
+        if (insertedAny) {
+            offlineSyncTrigger?.triggerImmediateSync()
+        }
+    }
+
+    private suspend fun enqueueIssueCommentAction(
+        owner: String,
+        repo: String,
+        number: Int,
+        body: String,
+    ) {
+        val dao = offlinePendingActionDao ?: return
+        val accountLogin = resolveActiveOfflineAccountLoginOrNull().orEmpty()
+        val targetKey = "$owner/$repo#$number"
+        val payloadJson = buildJsonObject {
+            put("owner", owner)
+            put("repo", repo)
+            put("number", number)
+            put("body", body)
+        }.toString()
+        dao.insert(
+            OfflinePendingActionEntity(
+                accountLogin = accountLogin,
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = targetKey,
+                payloadJson = payloadJson,
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = clock(),
+            ),
+        )
+        offlineSyncTrigger?.triggerImmediateSync()
     }
 
     private fun currentStarListsAccountKey(): String =
@@ -7044,6 +7325,7 @@ private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
 private const val META_REFRESH_ALL = "refresh_all"
 private const val MAX_OFFLINE_ACTION_RETRIES = 5
+private const val OFFLINE_ACTION_BATCH_CHUNK_SIZE = 500
 internal const val MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS = 4
 internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
 

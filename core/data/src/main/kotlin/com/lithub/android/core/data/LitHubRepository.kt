@@ -29,6 +29,7 @@ import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
@@ -85,10 +86,12 @@ data class TrackedItemsCacheSnapshot(
 
 data class NotificationBatchResult(
     val succeededIds: List<String> = emptyList(),
+    val queuedIds: List<String> = emptyList(),
     val failedCount: Int = 0,
     val lastError: Throwable? = null,
 ) {
     val succeededCount: Int get() = succeededIds.size
+    val queuedCount: Int get() = queuedIds.size
 }
 
 interface LitHubRepository {
@@ -912,6 +915,14 @@ interface LitHubRepository {
     fun observePendingActionCount(): Flow<Int> = observePendingActions().map { it.size }.distinctUntilChanged()
 
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
+
+    suspend fun retryFailedAction(actionId: Long): Result<Int> = Result.success(0)
+
+    suspend fun retryAllFailedActions(): Result<Int> = Result.success(0)
+
+    suspend fun discardPendingAction(actionId: Long): Result<Unit> = Result.success(Unit)
+
+    suspend fun discardAllFailedActions(): Result<Int> = Result.success(0)
 }
 
 private fun unsupportedNotificationBatch(ids: List<String>, message: String): NotificationBatchResult {
@@ -930,18 +941,24 @@ private suspend fun runFallbackNotificationBatch(
     val uniqueIds = ids.distinct()
     if (uniqueIds.isEmpty()) return NotificationBatchResult()
     val succeeded = ArrayList<String>(uniqueIds.size)
+    val queued = ArrayList<String>()
     var failedCount = 0
     var lastError: Throwable? = null
     uniqueIds.forEach { id ->
         action(id)
             .onSuccess { succeeded += id }
             .onFailure { error ->
-                failedCount++
-                lastError = error
+                if (error is OfflineActionQueuedException) {
+                    queued += id
+                } else {
+                    failedCount++
+                    lastError = error
+                }
             }
     }
     return NotificationBatchResult(
         succeededIds = succeeded,
+        queuedIds = queued,
         failedCount = failedCount,
         lastError = lastError,
     )

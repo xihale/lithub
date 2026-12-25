@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.lithub.android.core.data.OfflineSyncTrigger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -17,7 +18,7 @@ import javax.inject.Singleton
 @Singleton
 class LitHubSyncScheduler
 @Inject
-constructor(@param:ApplicationContext private val context: Context) {
+constructor(@param:ApplicationContext private val context: Context) : OfflineSyncTrigger {
     fun schedulePeriodicSync(intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES, replaceExisting: Boolean = false) {
         val clampedMinutes = intervalMinutes.toLong().coerceAtLeast(MIN_INTERVAL_MINUTES)
         val constraints =
@@ -56,7 +57,7 @@ constructor(@param:ApplicationContext private val context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_SYNC_WORK_NAME)
     }
 
-    fun triggerImmediateSync() {
+    override fun triggerImmediateSync() {
         val constraints =
             Constraints
                 .Builder()

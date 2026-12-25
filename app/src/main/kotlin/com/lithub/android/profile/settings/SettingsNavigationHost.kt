@@ -29,8 +29,13 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
  * category sub-screens so predictive back reveals the hub instead of a blank canvas.
  */
 @Composable
-fun SettingsNavigationHost(state: SettingsDisplayState, callbacks: SettingsCallbacks, modifier: Modifier = Modifier) {
-    var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+fun SettingsNavigationHost(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    modifier: Modifier = Modifier,
+    initialCategory: SettingsCategory? = null,
+) {
+    var activeCategory by rememberSaveable { mutableStateOf(initialCategory) }
     var lastDisplayedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     SideEffect {
         if (activeCategory != null) {

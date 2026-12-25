@@ -198,6 +198,7 @@ fun InboxScreen(
         { owner, repo, num, _ ->
             onIssueClick(owner, repo, num)
         },
+    onOpenSyncSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: InboxViewModel = hiltViewModel(),
 ) {
@@ -624,6 +625,17 @@ fun InboxScreen(
                                 isSearchExpanded = false
                             },
                             modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+
+                    if (uiState.pendingOfflineCount > 0 || uiState.failedOfflineCount > 0) {
+                        InboxOfflineQueueBanner(
+                            pendingCount = uiState.pendingOfflineCount,
+                            failedCount = uiState.failedOfflineCount,
+                            onOpenSyncSettings = onOpenSyncSettings,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -2891,4 +2903,63 @@ private fun launchInboxSettingsIntent(context: Context, intent: Intent): Boolean
     false
 } catch (_: SecurityException) {
     false
+}
+
+@Composable
+private fun InboxOfflineQueueBanner(
+    pendingCount: Int,
+    failedCount: Int,
+    onOpenSyncSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val hasFailed = failedCount > 0
+    val accent = if (hasFailed) extended.coral else extended.amber
+    val message = when {
+        pendingCount > 0 && failedCount > 0 ->
+            "$pendingCount queued for sync · $failedCount failed"
+        failedCount > 0 ->
+            "$failedCount offline action${if (failedCount == 1) "" else "s"} failed to sync"
+        else ->
+            "$pendingCount offline change${if (pendingCount == 1) "" else "s"} waiting to sync"
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = accent.copy(alpha = 0.08f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.3f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (hasFailed) LitHubIcons.ErrorOutline else LitHubIcons.Sync,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onOpenSyncSettings,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Sync status",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = accent,
+                )
+            }
+        }
+    }
 }
