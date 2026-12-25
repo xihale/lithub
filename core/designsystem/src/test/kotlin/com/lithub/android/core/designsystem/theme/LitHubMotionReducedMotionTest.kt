@@ -1,15 +1,40 @@
 package com.lithub.android.core.designsystem.theme
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class LitHubMotionReducedMotionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     @Test
     fun `skeletonToContentTransform uses instant swap when reducedMotion is true`() {
         val normal = LitHubMotion.skeletonToContentTransform(reducedMotion = false)
@@ -36,34 +61,57 @@ class LitHubMotionReducedMotionTest {
 
     @Test
     fun `expandEnter and collapseExit omit vertical springs when reducedMotion is true`() {
-        val normalEnter = LitHubMotion.expandEnter(expandFrom = Alignment.Top, reducedMotion = false)
-        val reducedEnter = LitHubMotion.expandEnter(expandFrom = Alignment.Top, reducedMotion = true)
+        lateinit var normalEnter: EnterTransition
+        lateinit var reducedEnter: EnterTransition
+        lateinit var normalExit: ExitTransition
+        lateinit var reducedExit: ExitTransition
+
+        composeRule.setContent {
+            normalEnter = LitHubMotion.expandEnter(expandFrom = Alignment.Top, reducedMotion = false)
+            reducedEnter = LitHubMotion.expandEnter(expandFrom = Alignment.Top, reducedMotion = true)
+            normalExit = LitHubMotion.collapseExit(shrinkTowards = Alignment.Bottom, reducedMotion = false)
+            reducedExit = LitHubMotion.collapseExit(shrinkTowards = Alignment.Bottom, reducedMotion = true)
+        }
+        composeRule.waitForIdle()
+
         assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), reducedEnter)
         assertNotEquals(normalEnter, reducedEnter)
-
-        val normalExit = LitHubMotion.collapseExit(shrinkTowards = Alignment.Bottom, reducedMotion = false)
-        val reducedExit = LitHubMotion.collapseExit(shrinkTowards = Alignment.Bottom, reducedMotion = true)
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
         assertNotEquals(normalExit, reducedExit)
     }
 
     @Test
     fun `overlayExit omits scale springs when reducedMotion is true`() {
-        val normalExit = LitHubMotion.overlayExit(reducedMotion = false)
-        val reducedExit = LitHubMotion.overlayExit(reducedMotion = true)
+        lateinit var normalExit: ExitTransition
+        lateinit var reducedExit: ExitTransition
+
+        composeRule.setContent {
+            normalExit = LitHubMotion.overlayExit(reducedMotion = false)
+            reducedExit = LitHubMotion.overlayExit(reducedMotion = true)
+        }
+        composeRule.waitForIdle()
+
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
         assertNotEquals(normalExit, reducedExit)
     }
 
     @Test
     fun `bottomBarEnter and bottomBarExit omit vertical slides when reducedMotion is true`() {
-        val normalEnter = LitHubMotion.bottomBarEnter(reducedMotion = false)
-        val reducedEnter = LitHubMotion.bottomBarEnter(reducedMotion = true)
+        lateinit var normalEnter: EnterTransition
+        lateinit var reducedEnter: EnterTransition
+        lateinit var normalExit: ExitTransition
+        lateinit var reducedExit: ExitTransition
+
+        composeRule.setContent {
+            normalEnter = LitHubMotion.bottomBarEnter(reducedMotion = false)
+            reducedEnter = LitHubMotion.bottomBarEnter(reducedMotion = true)
+            normalExit = LitHubMotion.bottomBarExit(reducedMotion = false)
+            reducedExit = LitHubMotion.bottomBarExit(reducedMotion = true)
+        }
+        composeRule.waitForIdle()
+
         assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), reducedEnter)
         assertNotEquals(normalEnter, reducedEnter)
-
-        val normalExit = LitHubMotion.bottomBarExit(reducedMotion = false)
-        val reducedExit = LitHubMotion.bottomBarExit(reducedMotion = true)
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
         assertNotEquals(normalExit, reducedExit)
     }
@@ -123,5 +171,121 @@ class LitHubMotionReducedMotionTest {
             )
         assertNotEquals(toDetailNormal.targetContentEnter, toDetailReduced.targetContentEnter)
         assertEquals(-1f, toDetailReduced.targetContentZIndex, 0.0001f)
+    }
+
+    @Test
+    fun `composable visibility helpers default to LocalReducedMotion`() {
+        lateinit var defaultNormalExpand: EnterTransition
+        lateinit var defaultReducedExpand: EnterTransition
+        lateinit var defaultReducedCollapse: ExitTransition
+        lateinit var defaultReducedOverlay: ExitTransition
+        lateinit var defaultReducedBottomEnter: EnterTransition
+        lateinit var defaultReducedBottomExit: ExitTransition
+        lateinit var defaultReducedFadeEnter: EnterTransition
+        lateinit var defaultReducedFadeExit: ExitTransition
+        lateinit var defaultReducedScaleFadeEnter: EnterTransition
+        lateinit var defaultReducedScaleFadeExit: ExitTransition
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReducedMotion provides false) {
+                defaultNormalExpand = LitHubMotion.expandEnter()
+            }
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                defaultReducedExpand = LitHubMotion.expandEnter()
+                defaultReducedCollapse = LitHubMotion.collapseExit()
+                defaultReducedOverlay = LitHubMotion.overlayExit()
+                defaultReducedBottomEnter = LitHubMotion.bottomBarEnter()
+                defaultReducedBottomExit = LitHubMotion.bottomBarExit()
+                defaultReducedFadeEnter = LitHubMotion.fadeEnter()
+                defaultReducedFadeExit = LitHubMotion.fadeExit()
+                defaultReducedScaleFadeEnter = LitHubMotion.scaleFadeEnter()
+                defaultReducedScaleFadeExit = LitHubMotion.scaleFadeExit()
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertNotEquals(defaultNormalExpand, defaultReducedExpand)
+        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedExpand)
+        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedCollapse)
+        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedOverlay)
+        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedBottomEnter)
+        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedBottomExit)
+        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedFadeEnter)
+        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedFadeExit)
+        assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedScaleFadeEnter)
+        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedScaleFadeExit)
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Test
+    fun `theme-aware specs and MaterialTheme motionScheme return snap when reducedMotion is true`() {
+        lateinit var normalColorSpec: FiniteAnimationSpec<Color>
+        lateinit var reducedColorSpec: FiniteAnimationSpec<Color>
+        lateinit var reducedSpatialSpec: FiniteAnimationSpec<Float>
+        lateinit var reducedEffectsSpec: FiniteAnimationSpec<Float>
+        lateinit var reducedPressSpec: FiniteAnimationSpec<Float>
+        lateinit var reducedCustomSpec: FiniteAnimationSpec<Float>
+        lateinit var schemeFastEffects: FiniteAnimationSpec<Color>
+        lateinit var schemeFastSpatial: FiniteAnimationSpec<Float>
+
+        composeRule.setContent {
+            LitHubTheme(reducedMotion = false) {
+                normalColorSpec = LitHubMotion.colorSpec()
+            }
+            LitHubTheme(reducedMotion = true) {
+                reducedColorSpec = LitHubMotion.colorSpec()
+                reducedSpatialSpec = LitHubMotion.spatialSpec(fast = true)
+                reducedEffectsSpec = LitHubMotion.effectsSpec(fast = true)
+                reducedPressSpec = LitHubMotion.pressScaleSpec()
+                reducedCustomSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360))
+                schemeFastEffects = MaterialTheme.motionScheme.fastEffectsSpec()
+                schemeFastSpatial = MaterialTheme.motionScheme.fastSpatialSpec()
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(normalColorSpec is SnapSpec)
+        assertTrue(reducedColorSpec is SnapSpec)
+        assertTrue(reducedSpatialSpec is SnapSpec)
+        assertTrue(reducedEffectsSpec is SnapSpec)
+        assertTrue(reducedPressSpec is SnapSpec)
+        assertTrue(reducedCustomSpec is SnapSpec)
+        assertTrue(schemeFastEffects is SnapSpec)
+        assertTrue(schemeFastSpatial is SnapSpec)
+    }
+
+    @Test
+    fun `rememberLitHubMotionTransitions and LitHubAnimatedContent capture LocalReducedMotion`() {
+        lateinit var transitions: LitHubMotionTransitions
+        var capturedTransform: ContentTransform? = null
+        var state by mutableStateOf("first")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                transitions = rememberLitHubMotionTransitions()
+                LitHubAnimatedContent(
+                    targetState = state,
+                    transitionSpec = { reducedMotion ->
+                        LitHubMotion.tabSwitchTransform(direction = 1, reducedMotion = reducedMotion).also {
+                            capturedTransform = it
+                        }
+                    },
+                ) { value ->
+                    Text(value)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(transitions.reducedMotion)
+        assertEquals(EnterTransition.None, transitions.skeletonToContent().targetContentEnter)
+        assertEquals(ExitTransition.None, transitions.tabSwitch(1).initialContentExit)
+
+        composeRule.runOnIdle { state = "second" }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("second").assertExists()
+        assertEquals(EnterTransition.None, capturedTransform?.targetContentEnter)
+        assertEquals(ExitTransition.None, capturedTransform?.initialContentExit)
     }
 }

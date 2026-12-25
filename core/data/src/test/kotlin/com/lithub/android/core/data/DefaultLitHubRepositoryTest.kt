@@ -1,5 +1,6 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.database.ActivePrEntity
 import com.lithub.android.core.database.ActivePrSummaryProjection
 import com.lithub.android.core.database.ActivityEventEntity
@@ -94,6 +95,7 @@ import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestResponseDto
+import com.lithub.android.core.network.GitHubUpdatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.RepoPermissionsDto
 
@@ -2920,6 +2922,337 @@ class DefaultLitHubRepositoryTest {
         // Subsequent read fetches updated settings from API
         val updated = repository.getRepoSettings("xihale", "lithub").getOrThrow()
         assertFalse(updated.allowMergeCommit)
+        assertEquals(2, getRepoCalls.get())
+    }
+
+    @Test
+    fun `getIssueDetail reuses cached permissions after getRepoOverview and getPullRequestDetail`() = runBlocking {
+        val getRepoCalls = AtomicInteger(0)
+        val baseApi = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getRepoReadme" -> GitHubReadmeDto(content = "", encoding = "base64")
+                "getRepoSubscription" -> GitHubRepoSubscriptionDto(subscribed = false, ignored = false)
+                "checkRepoStarred" -> Response.success(Unit)
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 501L,
+                    number = 12,
+                    title = "Cached PR",
+                    body = "Body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/cache", sha = "sha-12"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssue" -> GitHubIssueDto(
+                    id = 601L,
+                    number = 15,
+                    title = "Cached issue",
+                    body = "Issue body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                )
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                return sampleRepoDto(id = 40L, owner = owner, name = repo).copy(
+                    permissions = RepoPermissionsDto(
+                        admin = false,
+                        maintain = false,
+                        push = true,
+                        triage = true,
+                        pull = true,
+                    ),
+                )
+            }
+        }
+
+        // Case 1: Warmed via getRepoOverview
+        val overviewRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+        assertNotNull(overviewRepo.getRepoOverview("xihale", "lithub"))
+        assertEquals(1, getRepoCalls.get())
+
+        val issueAfterOverview = overviewRepo.getIssueDetail("xihale", "lithub", 15).getOrThrow()
+        assertTrue(issueAfterOverview.viewerCanEdit)
+        assertEquals("Opening issue after repo overview should make 0 extra getRepo calls", 1, getRepoCalls.get())
+
+        // Case 2: Warmed via getPullRequestDetail
+        val prRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+        assertNotNull(prRepo.getPullRequestDetail("xihale/lithub", 12))
+        assertEquals(2, getRepoCalls.get())
+
+        val issueAfterPr = prRepo.getIssueDetail("xihale", "lithub", 15).getOrThrow()
+        assertTrue(issueAfterPr.viewerCanEdit)
+        assertEquals("Opening issue after PR detail should make 0 extra getRepo calls", 2, getRepoCalls.get())
+    }
+
+    @Test
+    fun `getIssueDetail populates cache on cold miss honors force refresh and tolerates getRepo failure`() =
+        runBlocking {
+        val getRepoCalls = AtomicInteger(0)
+        var canPush = true
+        var failGetRepo = false
+
+        val baseApi = fakeApi { methodName, args ->
+            when (methodName) {
+                "getIssue" -> {
+                    val issueNumber = args?.get(2) as Int
+                    GitHubIssueDto(
+                        id = 700L + issueNumber,
+                        number = issueNumber,
+                        title = "Issue #$issueNumber",
+                        body = "Body",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "alice"),
+                    )
+                }
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                if (failGetRepo) throw IOException("Network unavailable")
+                return sampleRepoDto(id = 41L, owner = owner, name = repo).copy(
+                    permissions = RepoPermissionsDto(
+                        admin = false,
+                        maintain = false,
+                        push = canPush,
+                        triage = canPush,
+                        pull = true,
+                    ),
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        // Cold miss fetches repo metadata once and warms cache
+        val firstIssue = repository.getIssueDetail("xihale", "lithub", 1).getOrThrow()
+        assertTrue(firstIssue.viewerCanEdit)
+        assertEquals(1, getRepoCalls.get())
+
+        // Opening another issue in the same repo reuses cached permissions
+        val secondIssue = repository.getIssueDetail("xihale", "lithub", 2).getOrThrow()
+        assertTrue(secondIssue.viewerCanEdit)
+        assertEquals(1, getRepoCalls.get())
+
+        // Force refresh fetches fresh permissions
+        canPush = false
+        val refreshedIssue = repository.withForceRefresh {
+            repository.getIssueDetail("xihale", "lithub", 2).getOrThrow()
+        }
+        assertFalse(refreshedIssue.viewerCanEdit)
+        assertEquals(2, getRepoCalls.get())
+
+        // Failure fallback on cold cache returns null permissions without failing issue load
+        failGetRepo = true
+        val coldRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+        val fallbackIssue = coldRepo.getIssueDetail("xihale", "lithub", 3).getOrThrow()
+        assertEquals("Issue #3", fallbackIssue.title)
+        assertFalse(fallbackIssue.viewerCanEdit)
+        assertEquals(3, getRepoCalls.get())
+    }
+
+    @Test
+    fun `updatePullRequest reuses cached permissions after getPullRequestDetail and warms cache on cold miss`() =
+        runBlocking {
+        val getRepoCalls = AtomicInteger(0)
+        val baseApi = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 800L,
+                    number = 77,
+                    title = "Original title",
+                    body = "Original body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/pr-update", sha = "sha-77"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssue" -> GitHubIssueDto(
+                    id = 801L,
+                    number = 78,
+                    title = "Follow-up issue",
+                    body = "Body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                )
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                return sampleRepoDto(id = 42L, owner = owner, name = repo).copy(
+                    permissions = RepoPermissionsDto(
+                        admin = false,
+                        maintain = false,
+                        push = true,
+                        triage = true,
+                        pull = true,
+                    ),
+                )
+            }
+
+            override suspend fun updatePullRequest(
+                owner: String,
+                repo: String,
+                pullNumber: Int,
+                request: GitHubUpdatePullRequestRequestDto,
+            ): GitHubPullRequestDto = GitHubPullRequestDto(
+                id = 800L,
+                number = pullNumber,
+                title = request.title ?: "Original title",
+                body = request.body ?: "Original body",
+                state = request.state ?: "open",
+                user = GitHubOwnerDto(login = "alice"),
+                head = GitHubPullRequestBranchDto(ref = "feat/pr-update", sha = "sha-77"),
+                base = GitHubPullRequestBranchDto(ref = "main"),
+            )
+        }
+
+        // Warm cache: viewing PR caches permissions, so updatePullRequest makes 0 extra getRepo calls
+        val warmRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+        val initialPr = warmRepo.getPullRequestDetail("xihale/lithub", 77)
+        assertNotNull(initialPr)
+        assertTrue(initialPr!!.viewerCanMerge)
+        assertTrue(initialPr.viewerCanClose)
+        assertEquals(1, getRepoCalls.get())
+
+        val updatedPr = warmRepo.updatePullRequest(
+            repoFullName = "xihale/lithub",
+            prNumber = 77,
+            title = "Updated title",
+            body = "Updated body",
+            state = "open",
+        ).getOrThrow()
+        assertEquals("Updated title", updatedPr.title)
+        assertTrue(updatedPr.viewerCanMerge)
+        assertTrue(updatedPr.viewerCanClose)
+        assertEquals("Updating PR after viewing PR should make 0 extra getRepo calls", 1, getRepoCalls.get())
+
+        // Cold cache: updatePullRequest fetches once and warms cache for subsequent requests
+        val coldRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+        val coldUpdatedPr = coldRepo.updatePullRequest(
+            repoFullName = "xihale/lithub",
+            prNumber = 77,
+            title = "Cold updated title",
+            body = "Body",
+            state = "open",
+        ).getOrThrow()
+        assertTrue(coldUpdatedPr.viewerCanMerge)
+        assertTrue(coldUpdatedPr.viewerCanClose)
+        assertEquals(2, getRepoCalls.get())
+
+        // Subsequent issue detail reuses permissions warmed by updatePullRequest
+        val issueAfterUpdate = coldRepo.getIssueDetail("xihale", "lithub", 78).getOrThrow()
+        assertTrue(issueAfterUpdate.viewerCanEdit)
+        assertEquals(2, getRepoCalls.get())
+    }
+
+    @Test
+    fun `cached repo permissions expire after 2 minute TTL and refetch from API`() = runBlocking {
+        var nowMs = 1_000L
+        val clock = { nowMs }
+        val getRepoCalls = AtomicInteger(0)
+        var canPush = true
+
+        val baseApi = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoReadme" -> GitHubReadmeDto(content = "", encoding = "base64")
+                "getRepoSubscription" -> GitHubRepoSubscriptionDto(subscribed = false, ignored = false)
+                "checkRepoStarred" -> Response.success(Unit)
+                "getIssue" -> {
+                    val issueNumber = args?.get(2) as Int
+                    GitHubIssueDto(
+                        id = 900L + issueNumber,
+                        number = issueNumber,
+                        title = "TTL issue #$issueNumber",
+                        body = "Body",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "alice"),
+                    )
+                }
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getRepo(owner: String, repo: String): GitHubRepoDto {
+                getRepoCalls.incrementAndGet()
+                return sampleRepoDto(id = 43L, owner = owner, name = repo).copy(
+                    permissions = RepoPermissionsDto(
+                        admin = false,
+                        maintain = false,
+                        push = canPush,
+                        triage = canPush,
+                        pull = true,
+                    ),
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+            memoryCache = RepositoryMemoryCache(clock = clock),
+            clock = clock,
+        )
+
+        assertNotNull(repository.getRepoOverview("xihale", "lithub"))
+        assertEquals(1, getRepoCalls.get())
+
+        // Within 2-minute TTL: reuses cached permissions
+        nowMs += 60_000L
+        val freshIssue = repository.getIssueDetail("xihale", "lithub", 1).getOrThrow()
+        assertTrue(freshIssue.viewerCanEdit)
+        assertEquals(1, getRepoCalls.get())
+
+        // Past 2-minute TTL: does not serve stale repoPermissionsCache entry; refetches from API
+        nowMs += 61_000L
+        canPush = false
+        val expiredIssue = repository.getIssueDetail("xihale", "lithub", 2).getOrThrow()
+        assertFalse(expiredIssue.viewerCanEdit)
         assertEquals(2, getRepoCalls.get())
     }
 }

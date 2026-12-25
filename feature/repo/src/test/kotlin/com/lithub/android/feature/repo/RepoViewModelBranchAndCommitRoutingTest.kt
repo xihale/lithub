@@ -11,6 +11,8 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +87,21 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 ),
             )
         },
+        val branchesHandler: () -> Result<List<RepoBranchItem>> = { Result.success(emptyList()) },
+        val tagsHandler: () -> Result<List<RepoBranchItem>> = { Result.success(emptyList()) },
+        val releasesHandler: () -> Result<PagedResult<ReleaseItem>> = {
+            Result.success(
+                PagedResult(
+                    items = listOf(
+                        ReleaseItem(id = "3", tagName = "v2.0.0-beta.1", name = "Beta", isPrerelease = true),
+                        ReleaseItem(id = "2", tagName = "v1.5.0", name = "v1.5.0"),
+                        ReleaseItem(id = "1", tagName = "v1.4.0", name = "v1.4.0"),
+                    ),
+                    page = 1,
+                    hasNextPage = false,
+                ),
+            )
+        },
     ) {
         val sampleRepo =
             RepoSummary(
@@ -114,7 +131,10 @@ class RepoViewModelBranchAndCommitRoutingTest {
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
 
         val directoryCalls = mutableListOf<Pair<String, String?>>()
+        val fileCalls = mutableListOf<Pair<String, String?>>()
         val commitsCalls = mutableListOf<String?>()
+        var branchesCallCount = 0
+        var tagsCallCount = 0
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -141,7 +161,16 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     name.startsWith("getRepoFileContent") -> {
                         val path = args[2] as String
                         val ref = args[3] as String?
+                        fileCalls += path to ref
                         unboxResult(fileHandler(path, ref))
+                    }
+                    name.startsWith("getRepoBranches") -> {
+                        branchesCallCount++
+                        unboxResult(branchesHandler())
+                    }
+                    name.startsWith("getRepoTags") -> {
+                        tagsCallCount++
+                        unboxResult(tagsHandler())
                     }
                     name.startsWith("getRepoCommitsPaged") -> {
                         val branch = args[2] as String?
@@ -151,6 +180,20 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     name.startsWith("getCommitDetail") -> {
                         val sha = args[2] as String
                         unboxResult(commitDetailHandler(sha))
+                    }
+                    name.startsWith("getRepoReleasesPaged") -> {
+                        unboxResult(releasesHandler())
+                    }
+                    name.startsWith("getRepoForksPaged") -> {
+                        unboxResult(
+                            Result.success(
+                                PagedResult<RepoSummary>(
+                                    items = emptyList(),
+                                    page = 1,
+                                    hasNextPage = false,
+                                ),
+                            ),
+                        )
                     }
                     else ->
                         when (method.returnType) {
@@ -409,6 +452,217 @@ class RepoViewModelBranchAndCommitRoutingTest {
             assertTrue(writable.viewModel.uiState.value.canManageActions)
         } finally {
             writable.close()
+        }
+    }
+
+    @Test
+    fun `code viewer deep link on slash-named branch resolves longest branch prefix and opens file`() = runBlocking {
+        val harness =
+            TestHarness(
+                fileHandler = { path, ref ->
+                    if (ref == "feature/nav" && path == "src/App.kt") {
+                        Result.success(
+                            CodeFile(
+                                repoFullName = "xihale/lithub",
+                                path = path,
+                                branch = ref,
+                                language = "Kotlin",
+                                lines = listOf("fun app() {}"),
+                            ),
+                        )
+                    } else {
+                        Result.failure(IllegalStateException("HTTP 404 Not Found"))
+                    }
+                },
+                branchesHandler = {
+                    Result.success(
+                        listOf(
+                            RepoBranchItem(name = "main", sha = "1111111"),
+                            RepoBranchItem(name = "feature", sha = "2222222"),
+                            RepoBranchItem(name = "feature/nav", sha = "3333333"),
+                        ),
+                    )
+                },
+            )
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
+                initialDestination = RepoInitialDestination.CodeViewer(
+                    ref = "feature",
+                    path = "nav/src/App.kt",
+                    startLine = 10,
+                    endLine = 20,
+                    refAndPath = "feature/nav/src/App.kt",
+                ),
+            )
+            harness.awaitState {
+                it.activeBranch == "feature/nav" &&
+                    it.codeBrowser.selectedFile?.path == "src/App.kt"
+            }
+
+            assertEquals("feature/nav", harness.viewModel.uiState.value.activeBranch)
+            assertEquals("src/App.kt", harness.viewModel.uiState.value.codeBrowser.selectedFile?.path)
+            assertEquals("src", harness.viewModel.uiState.value.codeBrowser.currentPath)
+            assertEquals(10, harness.viewModel.uiState.value.codeBrowser.targetStartLine)
+            assertEquals(20, harness.viewModel.uiState.value.codeBrowser.targetEndLine)
+            assertNull(harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl)
+            assertEquals(1, harness.branchesCallCount)
+            assertEquals(1, harness.tagsCallCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `code browser deep link on slash-named tag resolves ref and remaining directory`() = runBlocking {
+        val harness =
+            TestHarness(
+                directoryHandler = { path, ref ->
+                    if (ref == "release/v1.0" && path == "docs/guides") {
+                        Result.success(
+                            listOf(RepoContentItem(name = "setup.md", path = "docs/guides/setup.md", type = "file")),
+                        )
+                    } else {
+                        Result.failure(IllegalStateException("HTTP 404 Not Found"))
+                    }
+                },
+                tagsHandler = {
+                    Result.success(listOf(RepoBranchItem(name = "release/v1.0", sha = "4444444")))
+                },
+            )
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
+                initialDestination = RepoInitialDestination.CodeBrowser(
+                    ref = "release",
+                    path = "v1.0/docs/guides",
+                    refAndPath = "release/v1.0/docs/guides",
+                ),
+            )
+            harness.awaitState {
+                it.activeBranch == "release/v1.0" &&
+                    it.codeBrowser.currentPath == "docs/guides" &&
+                    it.codeBrowser.entries.isNotEmpty()
+            }
+
+            assertEquals("release/v1.0", harness.viewModel.uiState.value.activeBranch)
+            assertEquals("docs/guides", harness.viewModel.uiState.value.codeBrowser.currentPath)
+            assertEquals("docs/guides", harness.viewModel.uiState.value.codeBrowser.resolvedInitialPath)
+            assertEquals("setup.md", harness.viewModel.uiState.value.codeBrowser.entries.first().name)
+            assertNull(harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `single-segment deep link succeeds without calling getRepoBranches or getRepoTags`() = runBlocking {
+
+    fun `initialDestination Commits with branch loads commits for that multi-segment branch`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
+                initialDestination = RepoInitialDestination.CodeViewer(
+                    ref = "main",
+                    path = "README.md",
+                    refAndPath = "main/README.md",
+                ),
+            )
+            harness.awaitState { it.codeBrowser.selectedFile?.path == "README.md" }
+
+            assertEquals(0, harness.branchesCallCount)
+            assertEquals(0, harness.tagsCallCount)
+                initialDestination = RepoInitialDestination.Commits(branch = "feature/auth-v2"),
+            )
+            harness.awaitState {
+                it.activeSubpage == RepoActiveSubpage.COMMITS &&
+                    it.commitsSheet.loadedBranch == "feature/auth-v2"
+            }
+
+            assertEquals("feature/auth-v2", harness.viewModel.uiState.value.activeBranch)
+            assertEquals("feature/auth-v2", harness.viewModel.uiState.value.commitsSheet.loadedBranch)
+            assertEquals(listOf("feature/auth-v2"), harness.commitsCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `unmatched multi-segment ref emits percent-encoded external fallback url`() = runBlocking {
+        val harness =
+            TestHarness(
+                fileHandler = { _, _ -> Result.failure(IllegalStateException("HTTP 404 Not Found")) },
+                branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
+                tagsHandler = { Result.success(emptyList()) },
+            )
+
+    fun `initialDestination Releases with selectLatest selects latest published release`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo(
+                owner = "xihale",
+                name = "lithub",
+                initialDestination = RepoInitialDestination.CodeViewer(
+                    ref = "unknown",
+                    path = "branch/design spec #2.md",
+                    startLine = 5,
+                    endLine = 12,
+                    refAndPath = "unknown/branch/design spec #2.md",
+                ),
+            )
+            harness.awaitState { it.codeBrowser.fallbackExternalUrl != null }
+
+            assertEquals(
+                "https://github.com/xihale/lithub/blob/unknown/branch/design%20spec%20%232.md#L5-L12",
+                harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl,
+            )
+            harness.viewModel.consumeCodeBrowserFallbackUrl()
+            harness.awaitState { it.codeBrowser.fallbackExternalUrl == null }
+            assertNull(harness.viewModel.uiState.value.codeBrowser.fallbackExternalUrl)
+                initialDestination = RepoInitialDestination.Releases(selectLatest = true),
+            )
+            harness.awaitState {
+                it.activeSubpage == RepoActiveSubpage.RELEASES &&
+                    it.releasesSheet.selectedRelease != null
+            }
+
+            assertEquals("2", harness.viewModel.uiState.value.releasesSheet.selectedRelease?.id)
+            assertEquals("v1.5.0", harness.viewModel.uiState.value.releasesSheet.selectedRelease?.tagName)
+            assertEquals("2", harness.viewModel.uiState.value.releasesSheet.autoSelectedLatestReleaseId)
+            assertFalse(harness.viewModel.uiState.value.releasesSheet.selectLatestPending)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `initialDestination Security, Settings, Forks, and People open matching subpages`() = runBlocking {
+        val cases = listOf(
+            RepoInitialDestination.Security to RepoActiveSubpage.SECURITY,
+            RepoInitialDestination.Settings to RepoActiveSubpage.SETTINGS,
+            RepoInitialDestination.Forks to RepoActiveSubpage.FORKS,
+            RepoInitialDestination.People(initialTab = 1) to RepoActiveSubpage.PEOPLE,
+        )
+        for ((destination, expectedSubpage) in cases) {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = destination,
+                )
+                harness.awaitState { it.activeSubpage == expectedSubpage }
+                assertEquals(expectedSubpage, harness.viewModel.uiState.value.activeSubpage)
+                if (destination is RepoInitialDestination.People) {
+                    assertEquals(1, harness.viewModel.uiState.value.peopleSheet.selectedTab)
+                }
+            } finally {
+                harness.close()
+            }
         }
     }
 }

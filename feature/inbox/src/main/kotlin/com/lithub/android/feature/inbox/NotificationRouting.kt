@@ -15,6 +15,8 @@ sealed interface NotificationDestination {
 
     data class Actions(val owner: String, val repo: String) : NotificationDestination
 
+    data class Discussion(val owner: String, val repo: String, val number: Int) : NotificationDestination
+
     data class ExternalUrl(val url: String) : NotificationDestination
 
     data class Repository(val owner: String, val repo: String) : NotificationDestination
@@ -109,8 +111,10 @@ internal fun resolveNotificationDestination(item: NotificationItem): Notificatio
                     ?.get(1)
                     ?.toIntOrNull()
             if (number != null && number > 0) {
-                NotificationDestination.ExternalUrl(
-                    url = "https://github.com/$owner/$repo/discussions/$number",
+                NotificationDestination.Discussion(
+                    owner = owner,
+                    repo = repo,
+                    number = number,
                 )
             } else {
                 NotificationDestination.Repository(owner, repo)
