@@ -41,4 +41,45 @@ class ProfileTouchTargetTest {
 
         assertEquals(1, switcherClicks)
     }
+
+    @Test
+    fun profileRepositoriesSeeAllAction_isAtLeast48dpAndInvokesClick() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                ProfileRepositoriesSeeAllAction(
+                    publicRepos = 12,
+                    onClick = { clicks++ },
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("All 12")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun starredReposRow_isAtLeast48dpAndInvokesClick() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                StarredReposRow(onClick = { clicks++ })
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Starred repositories")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, clicks)
+    }
 }

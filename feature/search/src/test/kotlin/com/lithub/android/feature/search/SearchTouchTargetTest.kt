@@ -2,6 +2,7 @@ package com.lithub.android.feature.search
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.SearchHistoryEntry
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,5 +166,88 @@ class SearchTouchTargetTest {
             .performClick()
 
         assertEquals("", latestQuery)
+    }
+
+    @Test
+    fun searchCancelAction_isAtLeast48dpAndInvokesClick() {
+        var cancelClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SearchCancelAction(onClick = { cancelClicks++ })
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Cancel")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, cancelClicks)
+    }
+
+    @Test
+    fun searchFocusPane_clearAllActionIsAtLeast48dpAndInvokesClick() {
+        var clearClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SearchFocusPane(
+                    searchHistory =
+                        persistentListOf(
+                            SearchHistoryEntry(
+                                id = 1L,
+                                query = "compose",
+                                scope = SearchScope.REPOSITORIES.name,
+                                updatedAtMs = 1_000L,
+                            ),
+                        ),
+                    activeScope = SearchScope.REPOSITORIES,
+                    onSelectHistory = {},
+                    onRemoveHistory = {},
+                    onClearHistory = { clearClicks++ },
+                    onSelectQualifier = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Clear all")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun paginationFooterItem_retryButtonIsAtLeast48dpAndInvokesClick() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LazyColumn {
+                    paginationFooterItem(
+                        pagination =
+                            ScopePaginationState(
+                                currentPage = 1,
+                                hasNextPage = true,
+                                isLoadingMore = false,
+                                loadMoreError = GitHubError.NoInternet,
+                            ),
+                        onLoadMore = { retryClicks++ },
+                    )
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Retry")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, retryClicks)
     }
 }

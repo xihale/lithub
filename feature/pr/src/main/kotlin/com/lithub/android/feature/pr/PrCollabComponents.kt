@@ -576,7 +576,7 @@ internal fun CommentReactionBar(
                                 val isSelected = option.apiContent in viewerReactions || option.emoji in viewerReactions
                                 Box(
                                     modifier = Modifier
-                                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(LitHubControlShape)
                                         .background(
                                             if (isSelected) {
