@@ -9,11 +9,12 @@ import org.gradle.kotlin.dsl.configure
 class AndroidLintConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         val rootLintConfig = target.isolated.rootProject.projectDirectory.file("lint.xml").asFile
+        val moduleLintBaseline = target.layout.projectDirectory.file("lint-baseline.xml").asFile
 
         target.pluginManager.withPlugin("com.android.application") {
             target.extensions.configure<ApplicationExtension> {
                 lint {
-                    configureSharedLint(rootLintConfig)
+                    configureSharedLint(rootLintConfig, moduleLintBaseline)
                 }
             }
         }
@@ -21,15 +22,19 @@ class AndroidLintConventionPlugin : Plugin<Project> {
         target.pluginManager.withPlugin("com.android.library") {
             target.extensions.configure<LibraryExtension> {
                 lint {
-                    configureSharedLint(rootLintConfig)
+                    configureSharedLint(rootLintConfig, moduleLintBaseline)
                 }
             }
         }
     }
 }
 
-private fun Lint.configureSharedLint(rootLintConfig: File) {
+private fun Lint.configureSharedLint(
+    rootLintConfig: File,
+    moduleLintBaseline: File,
+) {
     lintConfig = rootLintConfig
+    baseline = moduleLintBaseline
     abortOnError = true
     warningsAsErrors = true
 }

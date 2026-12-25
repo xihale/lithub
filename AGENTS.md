@@ -75,7 +75,7 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 All modules enforce strict compiler and Android Lint rules via `build-logic` convention plugins:
 
 - **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 12 modules (`:core:model` and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
-- **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
+- **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` and a module-local `lint-baseline.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
 - **Root `lint.xml`**: Shared Android Lint policy across the repository (enforces `MissingTranslation` as an error).
 
 When adding a new module:
@@ -152,9 +152,13 @@ Run these exact commands before opening or updating a pull request. They match t
   ```
 
 ### Android Lint & Localization Guardrails
-- Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml`):
+- Run Android Lint across `:app` and all dependent library modules (`checkDependencies = true`, with `MissingTranslation` enforced as an error in `lint.xml` and pre-existing findings isolated in module-local `lint-baseline.xml` files):
   ```bash
   ./gradlew :app:lintDebug
+  ```
+- Regenerate Android Lint baselines (only when intentionally updating pre-existing findings, such as removing resolved entries after fixing baselined debt — never to hide new regressions):
+  ```bash
+  ./gradlew updateLintBaselineDebug
   ```
 - Verify no new hardcoded Compose UI string literals were introduced (tracked against `config/i18n/hardcoded-compose-strings-baseline.txt`):
   ```bash
