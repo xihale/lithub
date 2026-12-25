@@ -853,7 +853,11 @@ fun TodayScreen(
                         }
                     }
 
-                    if (uiState.followingEvents.isNotEmpty() || uiState.rawFollowingEventCount > 0) {
+                    if (
+                        uiState.followingEvents.isNotEmpty() ||
+                        uiState.rawFollowingEventCount > 0 ||
+                        uiState.followingEventsError != null
+                    ) {
                         val showFollowingRows = !collapseFollowing || followingExpanded
                         if (collapseFollowing) {
                             item(key = "following-activity-disclosure", contentType = "zen-disclosure") {
@@ -905,68 +909,103 @@ fun TodayScreen(
                                     },
                                 )
                             }
-                            if (uiState.followingEvents.isEmpty()) {
-                                item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
-                                    Row(
+                            val followingError = uiState.followingEventsError
+                            if (followingError != null && uiState.rawFollowingEventCount == 0) {
+                                item(key = "following-activity-error", contentType = "error-section") {
+                                    LitHubSectionErrorRow(
+                                        title = stringResource(R.string.today_load_activity_failed),
+                                        message = followingError.asString(),
+                                        onRetry = viewModel::retryFollowingEvents,
+                                        retryLabel = stringResource(R.string.today_retry),
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = viewModel::openFollowingFilterSheet)
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.today_all_filtered_inline),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LitHubTheme.extendedColors.textTertiary,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.today_action_manage),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            } else {
-                                itemsIndexed(
-                                    items = uiState.followingEvents,
-                                    key = { _, item -> "following-${item.event.id}" },
-                                    contentType = { _, _ -> "following-row" },
-                                ) { index, displayItem ->
-                                    val event = displayItem.event
-                                    val onActorClick = remember(event.actorLogin, onUserClick) {
-                                        { onUserClick(event.actorLogin) }
-                                    }
-                                    val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                                        {
-                                            val parts = event.repoFullName.split("/")
-                                            if (parts.size == 2) {
-                                                onOpenRepo(parts[0], parts[1])
-                                            }
-                                        }
-                                    }
-                                    val onLongClick = remember(event, viewModel) {
-                                        { viewModel.openEventMuteSheet(event) }
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
                                             .animateItem(
                                                 fadeInSpec = null,
                                                 placementSpec = LitHubMotion.ListItemPlacementSpec,
                                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                             ),
-                                    ) {
-                                        FollowingEventRow(
-                                            displayItem = displayItem,
-                                            onActorClick = onActorClick,
-                                            onRepoClick = onRepoClick,
-                                            onLongClick = onLongClick,
+                                    )
+                                }
+                            } else {
+                                if (followingError != null) {
+                                    item(key = "following-activity-stale-status", contentType = "status-pill") {
+                                        LitHubInlineStatusPill(
+                                            message = "Showing cached activity · ${followingError.asString()}",
+                                            onRetry = viewModel::retryFollowingEvents,
+                                            retryLabel = stringResource(R.string.today_retry),
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                         )
-                                        if (index < uiState.followingEvents.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+                                    }
+                                }
+                                if (uiState.followingEvents.isEmpty()) {
+                                    item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.today_all_filtered_inline),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = LitHubTheme.extendedColors.textTertiary,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.today_action_manage),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    itemsIndexed(
+                                        items = uiState.followingEvents,
+                                        key = { _, item -> "following-${item.event.id}" },
+                                        contentType = { _, _ -> "following-row" },
+                                    ) { index, displayItem ->
+                                        val event = displayItem.event
+                                        val onActorClick = remember(event.actorLogin, onUserClick) {
+                                            { onUserClick(event.actorLogin) }
+                                        }
+                                        val onRepoClick = remember(event.repoFullName, onOpenRepo) {
+                                            {
+                                                val parts = event.repoFullName.split("/")
+                                                if (parts.size == 2) {
+                                                    onOpenRepo(parts[0], parts[1])
+                                                }
+                                            }
+                                        }
+                                        val onLongClick = remember(event, viewModel) {
+                                            { viewModel.openEventMuteSheet(event) }
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
+                                        ) {
+                                            FollowingEventRow(
+                                                displayItem = displayItem,
+                                                onActorClick = onActorClick,
+                                                onRepoClick = onRepoClick,
+                                                onLongClick = onLongClick,
+                                            )
+                                            if (index < uiState.followingEvents.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+                                            }
                                         }
                                     }
                                 }
@@ -1028,11 +1067,6 @@ fun TodayScreen(
             }
         }
 
-        LitHubSnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-
         LitHubPredictiveBackContainer(
             enabled = followingFeedState.isOpen,
             dismissHandlesExit = true,
@@ -1064,21 +1098,30 @@ fun TodayScreen(
                 }
             }
         }
-    }
 
-    TodaySheetsHost(
-        viewModel = viewModel,
-        topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
-        pinnedRepos = uiState.pinnedRepos,
-        allRepos = uiState.allRepos,
-        trackedWatchedRepos = uiState.trackedWatchedRepos,
-        maintainedRepos = uiState.maintainedRepos,
-        isLoadingMaintainedRepos = uiState.isLoadingMaintainedRepos,
-        maintainedReposError = uiState.maintainedReposError,
-        followingFeedPreferences = uiState.followingFeedPreferences,
-        onOpenRepo = onOpenRepo,
-        onOpenSearch = onOpenSearch,
-    )
+        TodaySheetsHost(
+            viewModel = viewModel,
+            topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
+            pinnedRepos = uiState.pinnedRepos,
+            allRepos = uiState.allRepos,
+            trackedWatchedRepos = uiState.trackedWatchedRepos,
+            maintainedRepos = uiState.maintainedRepos,
+            isLoadingMaintainedRepos = uiState.isLoadingMaintainedRepos,
+            maintainedReposError = uiState.maintainedReposError,
+            followingFeedPreferences = uiState.followingFeedPreferences,
+            onOpenRepo = onOpenRepo,
+            onOpenSearch = onOpenSearch,
+        )
+
+        LitHubSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding(),
+            windowInsets = WindowInsets(0, 0, 0, 0),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1392,6 +1435,7 @@ private fun TodaySheetsHost(
             isPrivate = sheetState.repoIsPrivate,
             autoInit = sheetState.repoAutoInit,
             isCreating = sheetState.isCreatingRepo,
+            submitError = sheetState.createRepoError,
             onNameChange = viewModel::updateRepoNameDraft,
             onDescriptionChange = viewModel::updateRepoDescriptionDraft,
             onPrivateChange = viewModel::updateRepoIsPrivate,
@@ -1417,6 +1461,7 @@ private fun TodaySheetsHost(
             title = sheetState.issueTitleDraft,
             body = sheetState.issueBodyDraft,
             isSubmitting = sheetState.isSubmittingIssue,
+            submitError = sheetState.issueSubmitError,
             onSelectRepo = viewModel::selectIssueRepo,
             onTitleChange = viewModel::updateIssueTitle,
             onBodyChange = viewModel::updateIssueBody,
@@ -2068,6 +2113,7 @@ private fun NewIssueSheetContent(
     title: String,
     body: String,
     isSubmitting: Boolean,
+    submitError: GitHubError?,
     onSelectRepo: (String) -> Unit,
     onTitleChange: (String) -> Unit,
     onBodyChange: (String) -> Unit,
@@ -2109,6 +2155,13 @@ private fun NewIssueSheetContent(
                             )
                         },
                     )
+                    if (submitError != null) {
+                        LitHubInlineStatusPill(
+                            message = submitError.asString(),
+                            onRetry = if (isSubmitting) null else onSubmit,
+                            retryLabel = stringResource(R.string.today_retry),
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
@@ -2240,6 +2293,7 @@ private fun CreateRepoSheetContent(
     isPrivate: Boolean,
     autoInit: Boolean,
     isCreating: Boolean,
+    submitError: GitHubError?,
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onPrivateChange: (Boolean) -> Unit,
@@ -2281,6 +2335,13 @@ private fun CreateRepoSheetContent(
                             )
                         },
                     )
+                    if (submitError != null) {
+                        LitHubInlineStatusPill(
+                            message = submitError.asString(),
+                            onRetry = if (isCreating) null else onSubmit,
+                            retryLabel = stringResource(R.string.today_retry),
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
