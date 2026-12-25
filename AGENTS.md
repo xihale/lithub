@@ -75,6 +75,7 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 All modules enforce strict compiler and Android Lint rules via `build-logic` convention plugins:
 
 - **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 12 modules (`:core:model` and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
+- **`build-logic:convention`**: `build-logic/convention/build.gradle.kts` also enforces `allWarningsAsErrors = true` in `kotlin.compilerOptions` so convention plugin sources follow the same strict compiler policy.
 - **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
 - **Root `lint.xml`**: Shared Android Lint policy across the repository (enforces `MissingTranslation` as an error).
 
@@ -89,17 +90,17 @@ When adding a new module:
 - Static analysis is enforced via **Detekt** using `config/detekt/detekt.yml` and pre-existing findings tracked in `config/detekt/baseline.xml`.
 
 ### Formatting (Spotless + ktlint)
-- Auto-format all Kotlin sources and `.gradle.kts` scripts:
+- Auto-format all Kotlin sources and `.gradle.kts` scripts (including `build-logic`):
   ```bash
   ./gradlew spotlessApply
   ```
-- Verify formatting strictly (fails with non-zero exit code on drift):
+- Verify formatting strictly across root scripts, all subprojects, and `build-logic` (fails with non-zero exit code on drift):
   ```bash
   ./gradlew spotlessCheck
   ```
 
 ### Static Analysis (Detekt)
-- Run Detekt across all 12 modules against `config/detekt/baseline.xml`:
+- Run Detekt across all subprojects and `build-logic` against `config/detekt/baseline.xml`:
   ```bash
   ./gradlew detekt
   ```
