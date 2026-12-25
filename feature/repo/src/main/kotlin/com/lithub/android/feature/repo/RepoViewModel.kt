@@ -302,6 +302,7 @@ data class RepoStarListsSheetState(
     val errorFromSave: Boolean = false,
 ) {
     val hasListChanges: Boolean get() = selectedListIds != initialListIds
+    val requiresUnstarConfirmation: Boolean get() = isLoading || initialListIds.isNotEmpty()
 }
 
 @Immutable
@@ -603,7 +604,14 @@ class RepoViewModel internal constructor(
             initialValue = RepoUiState(),
         )
 
+    private data class PendingUnstarUndo(
+        val key: RepoKey,
+        val mutationVersion: Long,
+    )
+
     private var appliedInitialDestination: Pair<RepoKey, RepoInitialDestination>? = null
+    private var starMutationVersion: Long = 0L
+    private var pendingUnstarUndo: PendingUnstarUndo? = null
 
     fun loadRepo(
         owner: String,
@@ -622,6 +630,8 @@ class RepoViewModel internal constructor(
             forksCache.clear()
             isFetching.value = true
             appliedInitialDestination = null
+            starMutationVersion++
+            pendingUnstarUndo = null
             localOverrides.value = LocalOverrides()
             sheetStates.value = SheetStates()
             repoKey.value = next
@@ -849,6 +859,8 @@ class RepoViewModel internal constructor(
         val key = repoKey.value ?: return
         val repo = uiState.value.repo ?: return
         if (localOverrides.value.isTogglingStar) return
+        starMutationVersion++
+        pendingUnstarUndo = null
         localOverrides.update { it.copy(isTogglingStar = true) }
         viewModelScope.launch {
             try {
@@ -873,6 +885,10 @@ class RepoViewModel internal constructor(
         val repo = uiState.value.repo ?: return
         val key = repoKey.value ?: return
         val wasStarred = repo.isStarred
+        if (!wasStarred) {
+            starMutationVersion++
+            pendingUnstarUndo = null
+        }
 
         sheetStates.update {
             it.copy(
@@ -1004,6 +1020,8 @@ class RepoViewModel internal constructor(
             dismissStarSheet()
             return
         }
+        starMutationVersion++
+        pendingUnstarUndo = null
         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isSaving = true, errorMessage = null)) }
         viewModelScope.launch {
             val selectedIds = currentSheet.selectedListIds.toList()
@@ -1201,6 +1219,8 @@ class RepoViewModel internal constructor(
         } else {
             currentRepo?.starsCount ?: 0
         }
+        val mutationVersion = ++starMutationVersion
+        pendingUnstarUndo = null
         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false)) }
         localOverrides.update {
             it.copy(
@@ -1212,6 +1232,54 @@ class RepoViewModel internal constructor(
         viewModelScope.launch {
             val result = try {
                 repository.setRepoStarred(key.owner, key.name, starred = false)
+            } finally {
+                if (repoKey.value == key) {
+                    localOverrides.update { it.copy(isTogglingStar = false) }
+                }
+            }
+            if (repoKey.value != key) return@launch
+            if (result.isFailure) {
+                localOverrides.update {
+                    it.copy(
+                        isStarredOverride = previousIsStarredOverride,
+                        starsCountOverride = previousStarsCountOverride,
+                    )
+                }
+            } else if (starMutationVersion == mutationVersion) {
+                pendingUnstarUndo = PendingUnstarUndo(key = key, mutationVersion = mutationVersion)
+            }
+            onResult(result)
+        }
+    }
+
+    fun undoUnstarRepo(onResult: (Result<Boolean>) -> Unit = {}) {
+        val pending = pendingUnstarUndo ?: return
+        val key = repoKey.value
+        if (key == null || key != pending.key || starMutationVersion != pending.mutationVersion) {
+            pendingUnstarUndo = null
+            return
+        }
+        if (localOverrides.value.isTogglingStar) return
+        val currentRepo = uiState.value.repo
+        if (currentRepo?.isStarred == true) {
+            pendingUnstarUndo = null
+            return
+        }
+        pendingUnstarUndo = null
+        starMutationVersion++
+        val previousIsStarredOverride = localOverrides.value.isStarredOverride
+        val previousStarsCountOverride = localOverrides.value.starsCountOverride
+        val optimisticStarsCount = (currentRepo?.starsCount ?: 0) + 1
+        localOverrides.update {
+            it.copy(
+                isTogglingStar = true,
+                isStarredOverride = true,
+                starsCountOverride = optimisticStarsCount,
+            )
+        }
+        viewModelScope.launch {
+            val result = try {
+                repository.setRepoStarred(key.owner, key.name, starred = true)
             } finally {
                 if (repoKey.value == key) {
                     localOverrides.update { it.copy(isTogglingStar = false) }

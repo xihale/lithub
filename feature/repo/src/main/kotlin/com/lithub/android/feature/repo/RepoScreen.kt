@@ -1457,11 +1457,32 @@ fun RepoOverviewScreen(
                     }
                 },
                 onUnstar = {
+                    val offerUndo = !uiState.starSheet.requiresUnstarConfirmation
                     haptics.toggleOff()
                     viewModel.unstarRepo { result ->
                         coroutineScope.launch {
                             result.onSuccess {
-                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                if (offerUndo) {
+                                    val action = snackbarHostState.showSnackbar(
+                                        message = "Removed star from ${repo.fullName}",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                    if (action == SnackbarResult.ActionPerformed) {
+                                        haptics.toggleOn()
+                                        viewModel.undoUnstarRepo { undoResult ->
+                                            undoResult.onFailure { error ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        error.toLocalizedErrorMessage(context),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                }
                             }.onFailure { error ->
                                 snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
