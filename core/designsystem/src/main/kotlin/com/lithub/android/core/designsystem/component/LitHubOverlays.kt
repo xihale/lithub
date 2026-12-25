@@ -489,6 +489,16 @@ fun LitHubModalBottomSheet(
                     currentSheetState.hide()
                 } finally {
                     currentOnDismissRequest()
+                    if (currentSheetState.isVisible) {
+                        isDismissing = false
+                        dragOffsetY.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                    }
                 }
             }
         } else if (dragOffsetY.value > 0f) {
@@ -557,6 +567,16 @@ fun LitHubModalBottomSheet(
                             currentSheetState.hide()
                         } finally {
                             currentOnDismissRequest()
+                            if (currentSheetState.isVisible) {
+                                isDismissing = false
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
                         }
                     }
                     return available
@@ -762,7 +782,8 @@ fun LitHubUnsavedChangesDialog(
 /**
  * Shared destructive confirmation dialog built on [LitHubAlertDialog].
  * Uses `LitHubTheme.extendedColors.coral` for the confirm button, `"Cancel"` for
- * the dismiss button, and triggers [LitHubHaptics.segmentTick] on confirmation.
+ * the dismiss button, optional inline loading state ([isLoading]), and triggers
+ * [LitHubHaptics.segmentTick] on confirmation.
  */
 @Composable
 fun LitHubDestructiveConfirmDialog(
@@ -773,12 +794,13 @@ fun LitHubDestructiveConfirmDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     dismissLabel: String = "Cancel",
+    isLoading: Boolean = false,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
 
     LitHubAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isLoading) onDismiss() },
         modifier = modifier,
         title = { Text(title) },
         text = { Text(message) },
@@ -788,63 +810,16 @@ fun LitHubDestructiveConfirmDialog(
                     haptics.segmentTick()
                     onConfirm()
                 },
-            ) {
-                Text(confirmLabel, color = extended.coral)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissLabel)
-            }
-        },
-    )
-}
-
-/**
- * Shared confirmation dialog built on [LitHubAlertDialog] with uniform `0.dp` button geometry,
- * optional destructive error styling ([isDestructive]), and inline loading state ([isLoading]).
- */
-@Composable
-fun LitHubConfirmationDialog(
-    title: String,
-    message: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    dismissLabel: String = "Cancel",
-    isDestructive: Boolean = false,
-    isLoading: Boolean = false,
-    icon: (@Composable () -> Unit)? = null,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val confirmContainerColor = if (isDestructive) colorScheme.error else colorScheme.primary
-    val confirmContentColor = if (isDestructive) colorScheme.onError else colorScheme.onPrimary
-
-    LitHubAlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
-        modifier = modifier,
-        icon = icon,
-        title = { Text(text = title) },
-        text = { Text(text = message) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
                 enabled = !isLoading,
-                shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = confirmContainerColor,
-                    contentColor = confirmContentColor,
-                ),
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = confirmContentColor,
+                        color = extended.coral,
                     )
                 } else {
-                    Text(text = confirmLabel)
+                    Text(confirmLabel, color = extended.coral)
                 }
             }
         },
@@ -852,9 +827,8 @@ fun LitHubConfirmationDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isLoading,
-                shape = LitHubControlShape,
             ) {
-                Text(text = dismissLabel)
+                Text(dismissLabel)
             }
         },
     )

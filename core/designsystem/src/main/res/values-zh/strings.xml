@@ -62,6 +62,7 @@
 
     <!-- LitHubComponents / LitHubInputs / LitHubMarkdown -->
     <string name="designsystem_action_back">返回</string>
+    <string name="designsystem_action_close">关闭</string>
     <string name="designsystem_action_collapse">收起</string>
     <string name="designsystem_action_expand">展开</string>
     <string name="designsystem_markdown_alert_note">备注</string>
