@@ -363,8 +363,11 @@ fun DiffReviewScreen(
                         val fileThreads = remember(targetFile.path, uiState.threadsByFile) {
                             uiState.threadsByFile[targetFile.path].orEmpty()
                         }
-                        val (hunkThreadsMap, unmatchedThreads) = remember(targetFile.hunks, fileThreads) {
-                            partitionThreadsForFile(targetFile.hunks, fileThreads)
+                        val hunkLineIndex = remember(targetFile.hunks) {
+                            buildDiffHunkLineIndex(targetFile.hunks)
+                        }
+                        val (hunkThreadsMap, unmatchedThreads) = remember(hunkLineIndex, fileThreads) {
+                            partitionThreadsForFile(hunkLineIndex, fileThreads)
                         }
                         val listState = rememberLazyListState()
                         val sharedHorizontalScroll = rememberScrollState()
@@ -1163,33 +1166,86 @@ internal fun selectDiffLinesForRange(
         .toImmutableList()
 }
 
-private fun threadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLine): Boolean {
-    val targetLine = thread.line ?: return false
-    return if (thread.diffSide.equals("LEFT", ignoreCase = true)) {
-        line.oldLineNumber == targetLine
-    } else {
-        line.newLineNumber == targetLine || (line.newLineNumber == null && line.oldLineNumber == targetLine)
+@Immutable
+internal class DiffHunkLineIndex(
+    private val leftLineToHunkIndex: Map<Int, Int>,
+    private val rightLineToHunkIndex: Map<Int, Int>,
+) {
+    val isEmpty: Boolean
+        get() = leftLineToHunkIndex.isEmpty() && rightLineToHunkIndex.isEmpty()
+
+    fun findHunkIndex(thread: PullRequestReviewThread): Int? {
+        val targetLine = thread.line ?: return null
+        return if (thread.diffSide.equals("LEFT", ignoreCase = true)) {
+            leftLineToHunkIndex[targetLine]
+        } else {
+            rightLineToHunkIndex[targetLine]
+        }
+    }
+
+    companion object {
+        val EMPTY = DiffHunkLineIndex(
+            leftLineToHunkIndex = emptyMap(),
+            rightLineToHunkIndex = emptyMap(),
+        )
     }
 }
 
-private fun partitionThreadsForFile(
-    hunks: List<DiffHunk>,
-    threads: List<PullRequestReviewThread>,
-): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> {
-    if (threads.isEmpty()) return emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
-    val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
-    val unmatched = mutableListOf<PullRequestReviewThread>()
-    threads.forEach { thread ->
-        val matchedIdx = hunks.indexOfFirst { hunk ->
-            hunk.lines.any { line -> threadMatchesDiffLine(thread, line) }
-        }
-        if (matchedIdx >= 0) {
-            byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
-        } else {
-            unmatched.add(thread)
+internal fun buildDiffHunkLineIndex(hunks: List<DiffHunk>): DiffHunkLineIndex {
+    val estimatedLineCount = hunks.sumOf { it.lines.size }
+    if (estimatedLineCount == 0) return DiffHunkLineIndex.EMPTY
+    val initialCapacity = ((estimatedLineCount / 0.75f).toInt() + 1).coerceAtLeast(16)
+    val leftLineToHunkIndex = HashMap<Int, Int>(initialCapacity)
+    val rightLineToHunkIndex = HashMap<Int, Int>(initialCapacity)
+    hunks.forEachIndexed { hunkIndex, hunk ->
+        hunk.lines.forEach { line ->
+            line.oldLineNumber?.let { oldLine ->
+                leftLineToHunkIndex.putIfAbsent(oldLine, hunkIndex)
+            }
+            val rightLine = line.newLineNumber ?: line.oldLineNumber
+            if (rightLine != null) {
+                rightLineToHunkIndex.putIfAbsent(rightLine, hunkIndex)
+            }
         }
     }
-    return byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
+    return if (leftLineToHunkIndex.isEmpty() && rightLineToHunkIndex.isEmpty()) {
+        DiffHunkLineIndex.EMPTY
+    } else {
+        DiffHunkLineIndex(
+            leftLineToHunkIndex = leftLineToHunkIndex,
+            rightLineToHunkIndex = rightLineToHunkIndex,
+        )
+    }
+}
+
+internal fun partitionThreadsForFile(
+    hunks: List<DiffHunk>,
+    threads: List<PullRequestReviewThread>,
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> = when {
+    threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
+    hunks.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
+    else -> partitionThreadsForFile(buildDiffHunkLineIndex(hunks), threads)
+}
+
+internal fun partitionThreadsForFile(
+    hunkLineIndex: DiffHunkLineIndex,
+    threads: List<PullRequestReviewThread>,
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> = when {
+    threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
+    hunkLineIndex.isEmpty -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
+    else -> {
+        val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
+        val unmatched = mutableListOf<PullRequestReviewThread>()
+        threads.forEach { thread ->
+            val matchedIdx = hunkLineIndex.findHunkIndex(thread)
+            if (matchedIdx != null) {
+                byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
+            } else {
+                unmatched.add(thread)
+            }
+        }
+        byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
+    }
 }
 
 internal fun isDiffLineHighlighted(
