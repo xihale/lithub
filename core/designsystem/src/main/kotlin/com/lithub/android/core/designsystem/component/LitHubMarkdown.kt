@@ -105,7 +105,6 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -113,6 +112,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
@@ -158,6 +158,8 @@ private data class MarkdownCacheKey(
     val markdown: String,
     val baseRawImageUrl: String?,
     val baseWebUrl: String?,
+    val repoRootRawImageUrl: String?,
+    val repoRootWebUrl: String?,
     val isDark: Boolean,
 )
 
@@ -246,11 +248,13 @@ fun rememberParsedMarkdown(
     markdown: String,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    repoRootRawImageUrl: String? = null,
+    repoRootWebUrl: String? = null,
 ): List<MarkdownSection> {
     if (markdown.isBlank()) return emptyList()
     val isDark = LitHubTheme.extendedColors.isDark
-    val cacheKey = remember(markdown, baseRawImageUrl, baseWebUrl, isDark) {
-        MarkdownCacheKey(markdown, baseRawImageUrl, baseWebUrl, isDark)
+    val cacheKey = remember(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark) {
+        MarkdownCacheKey(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark)
     }
     val cached = remember(cacheKey) { getCachedMarkdownSections(cacheKey) }
     if (cached != null) return cached
@@ -261,6 +265,8 @@ fun rememberParsedMarkdown(
                 rawMarkdown = markdown,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = repoRootWebUrl,
                 isDark = isDark,
             ).also { putCachedMarkdownSections(cacheKey, it) }
         }
@@ -280,6 +286,8 @@ fun rememberParsedMarkdown(
                 rawMarkdown = markdown,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = repoRootWebUrl,
                 isDark = isDark,
             ).also { putCachedMarkdownSections(cacheKey, it) }
         }
@@ -640,6 +648,8 @@ fun LitHubMarkdown(
     modifier: Modifier = Modifier,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    repoRootRawImageUrl: String? = null,
+    repoRootWebUrl: String? = null,
     contentHorizontalPadding: Dp = 0.dp,
     onLinkClick: ((String) -> Unit)? = null,
     onUserClick: ((String) -> Unit)? = null,
@@ -649,6 +659,8 @@ fun LitHubMarkdown(
         markdown = markdown,
         baseRawImageUrl = baseRawImageUrl,
         baseWebUrl = baseWebUrl,
+        repoRootRawImageUrl = repoRootRawImageUrl,
+        repoRootWebUrl = repoRootWebUrl,
     )
     if (sections.isEmpty()) return
 
@@ -1150,7 +1162,7 @@ private fun LitHubMarkdownCore(
         h5 = MaterialTheme.typography.titleSmall,
         h6 = MaterialTheme.typography.labelLarge,
         text = MaterialTheme.typography.bodyLarge,
-        code = LitHubCodeTextStyle,
+        code = LitHubTheme.codeTextStyle,
         inlineCode = LitHubInlineCodeTextStyle.copy(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
         ),
@@ -1645,45 +1657,73 @@ private fun LitHubMarkdownCodeBlock(
                 CopyCodeButton()
             }
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-            LitHubFreePanInlineCodeViewport(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = contentHorizontalPad,
-                        vertical = if (isFullBleed) 12.dp else 10.dp,
-                    ),
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = displayedText,
-                        style = LitHubCodeTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        softWrap = false,
-                    )
+            val codeTextStyle = LitHubTheme.codeTextStyle
+            val wrapCode = LocalCodeWordWrapDefault.current
+            val codeContentModifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = contentHorizontalPad,
+                    vertical = if (isFullBleed) 12.dp else 10.dp,
+                )
+            if (wrapCode) {
+                Box(modifier = codeContentModifier) {
+                    SelectionContainer {
+                        Text(
+                            text = displayedText,
+                            style = codeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = true,
+                        )
+                    }
+                }
+            } else {
+                LitHubFreePanInlineCodeViewport(modifier = codeContentModifier) {
+                    SelectionContainer {
+                        Text(
+                            text = displayedText,
+                            style = codeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         } else {
+            val codeTextStyle = LitHubTheme.codeTextStyle
+            val wrapCode = LocalCodeWordWrapDefault.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = if (isSingleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
-                LitHubFreePanInlineCodeViewport(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(
-                            start = contentHorizontalPad,
-                            top = if (isFullBleed) 12.dp else 10.dp,
-                            bottom = if (isFullBleed) 12.dp else 10.dp,
-                            end = 8.dp,
-                        ),
-                ) {
-                    SelectionContainer {
-                        Text(
-                            text = displayedText,
-                            style = LitHubCodeTextStyle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            softWrap = false,
-                        )
+                val codeContentModifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = contentHorizontalPad,
+                        top = if (isFullBleed) 12.dp else 10.dp,
+                        bottom = if (isFullBleed) 12.dp else 10.dp,
+                        end = 8.dp,
+                    )
+                if (wrapCode) {
+                    Box(modifier = codeContentModifier) {
+                        SelectionContainer {
+                            Text(
+                                text = displayedText,
+                                style = codeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                softWrap = true,
+                            )
+                        }
+                    }
+                } else {
+                    LitHubFreePanInlineCodeViewport(modifier = codeContentModifier) {
+                        SelectionContainer {
+                            Text(
+                                text = displayedText,
+                                style = codeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
                 Box(
@@ -3824,6 +3864,8 @@ internal fun parseDetailsSummary(
     rawSummary: String,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    repoRootRawImageUrl: String? = null,
+    repoRootWebUrl: String? = null,
     isDark: Boolean = false,
 ): ParsedDetailsSummary {
     val iconUrls = mutableListOf<String>()
@@ -3832,7 +3874,7 @@ internal fun parseDetailsSummary(
     working = IMG_TAG_REGEX.replace(working) { match ->
         val src = extractHtmlAttr(match.groupValues[1], "src")
         val resolved = src?.let { filterThemeUrl(it, isDark) }
-            ?.let { resolveRelativeUrl(it, baseRawImageUrl) }
+            ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
             ?.let { extractImageSizeHint(it).first }
             ?.takeIf { isAllowedRemoteImageUrl(it) }
         if (resolved != null) {
@@ -3844,7 +3886,7 @@ internal fun parseDetailsSummary(
     working = MD_IMAGE_REGEX.replace(working) { match ->
         val url = match.groupValues[2]
         val resolved = filterThemeUrl(url, isDark)
-            ?.let { resolveRelativeUrl(it, baseRawImageUrl) }
+            ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
             ?.let { extractImageSizeHint(it).first }
             ?.takeIf { isAllowedRemoteImageUrl(it) }
         if (resolved != null) {
@@ -3863,7 +3905,7 @@ internal fun parseDetailsSummary(
         } else if (href.isNullOrBlank()) {
             inner
         } else {
-            val resolvedHref = resolveRelativeUrl(href, baseWebUrl)
+            val resolvedHref = resolveRelativeUrl(href, baseWebUrl, repoRootWebUrl)
             if (resolvedHref.isEmpty()) inner else "[$inner]($resolvedHref)"
         }
     }
@@ -3909,23 +3951,35 @@ internal fun cleanDetailsBody(rawBody: String): String {
 }
 
 private val RAW_GITHUB_URL_REGEX =
-    Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)(/.*)?$")
+    Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/(.+?)/?$", RegexOption.IGNORE_CASE)
+private val GITHUB_WEB_ROOT_REGEX =
+    Regex("^(https?://(?:www\\.)?github\\.com/[^/]+/[^/]+/(?:blob|tree)/[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
+private val RAW_GITHUB_ROOT_REGEX =
+    Regex("^(https?://raw\\.githubusercontent\\.com/[^/]+/[^/]+/[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
+private val GENERIC_ORIGIN_REGEX =
+    Regex("^(https?://[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
 
 internal fun deriveBaseWebUrl(baseRawImageUrl: String?): String? {
     val raw = baseRawImageUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val match = RAW_GITHUB_URL_REGEX.matchEntire(raw) ?: return null
     val owner = match.groupValues[1]
     val repo = match.groupValues[2]
-    val branch = match.groupValues[3]
-    val rest = match.groupValues[4].trim('/')
-    return if (rest.isEmpty()) {
-        "https://github.com/$owner/$repo/blob/$branch/"
-    } else {
-        "https://github.com/$owner/$repo/blob/$branch/$rest/"
-    }
+    val refAndPath = match.groupValues[3].trim('/')
+    if (refAndPath.isEmpty()) return null
+    return "https://github.com/$owner/$repo/blob/$refAndPath/"
 }
 
-internal fun resolveRelativeUrl(url: String, baseUrl: String?): String {
+private fun inferRepositoryRootBase(normalizedBase: String): String =
+    GITHUB_WEB_ROOT_REGEX.matchEntire(normalizedBase)?.groupValues?.get(1)
+        ?: RAW_GITHUB_ROOT_REGEX.matchEntire(normalizedBase)?.groupValues?.get(1)
+        ?: GENERIC_ORIGIN_REGEX.matchEntire(normalizedBase)?.groupValues?.get(1)
+        ?: normalizedBase
+
+internal fun resolveRelativeUrl(
+    url: String,
+    baseUrl: String?,
+    rootBaseUrl: String? = null,
+): String {
     val trimmed = url.trim()
     if (trimmed.isEmpty() ||
         trimmed.startsWith("#") ||
@@ -3939,26 +3993,77 @@ internal fun resolveRelativeUrl(url: String, baseUrl: String?): String {
     if (EXPLICIT_SCHEME_REGEX.containsMatchIn(trimmed)) {
         return ""
     }
-    val base = baseUrl?.trimEnd('/') ?: return trimmed
-    val cleaned = trimmed.removePrefix("./").removePrefix("/")
-    return "$base/$cleaned"
+    val normalizedBase = baseUrl?.trim()?.trimEnd('/') ?: return trimmed
+    if (normalizedBase.isEmpty()) return trimmed
+
+    val suffixIdx = trimmed.indexOfAny(charArrayOf('?', '#'))
+    val pathPart = if (suffixIdx >= 0) trimmed.substring(0, suffixIdx) else trimmed
+    val suffix = if (suffixIdx >= 0) trimmed.substring(suffixIdx) else ""
+
+    val explicitRoot = rootBaseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+    val rootPrefix = explicitRoot ?: inferRepositoryRootBase(normalizedBase)
+    val baseSubpath = when {
+        normalizedBase.startsWith("$rootPrefix/") -> normalizedBase.removePrefix("$rootPrefix/")
+        normalizedBase == rootPrefix -> ""
+        else -> ""
+    }
+    val effectiveRoot = if (normalizedBase == rootPrefix || normalizedBase.startsWith("$rootPrefix/")) {
+        rootPrefix
+    } else {
+        normalizedBase
+    }
+
+    val isRootRelative = pathPart.startsWith("/")
+    val stack = mutableListOf<String>()
+    if (!isRootRelative && baseSubpath.isNotEmpty()) {
+        for (seg in baseSubpath.split('/')) {
+            if (seg.isNotEmpty()) stack += seg
+        }
+    }
+
+    val inputSegments = (if (isRootRelative) pathPart.trimStart('/') else pathPart).split('/')
+    for (seg in inputSegments) {
+        when (seg) {
+            "", "." -> Unit
+            ".." -> if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+            else -> stack += seg
+        }
+    }
+
+    val hasTrailingSlash = pathPart.endsWith("/") && stack.isNotEmpty()
+    return buildString {
+        append(effectiveRoot)
+        if (stack.isEmpty()) {
+            append('/')
+        } else {
+            append('/')
+            append(stack.joinToString("/"))
+            if (hasTrailingSlash) append('/')
+        }
+        append(suffix)
+    }
 }
 
 internal fun preprocessGitHubMarkdownSections(
     rawMarkdown: String,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    repoRootRawImageUrl: String? = null,
+    repoRootWebUrl: String? = null,
     isDark: Boolean = false,
 ): List<MarkdownSection> {
     val normalized = rawMarkdown.replace("\r\n", "\n").trim()
     if (normalized.isEmpty()) return emptyList()
 
     val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
+    val effectiveRootWebUrl = repoRootWebUrl ?: deriveBaseWebUrl(repoRootRawImageUrl)
     val preprocessed = transformOutsideFences(normalized) { chunk ->
         preprocessProseChunk(
             chunk = chunk,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = effectiveWebUrl,
+            repoRootRawImageUrl = repoRootRawImageUrl,
+            repoRootWebUrl = effectiveRootWebUrl,
             isDark = isDark,
         )
     }
@@ -3968,6 +4073,8 @@ internal fun preprocessGitHubMarkdownSections(
             preprocessed = preprocessed,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = effectiveWebUrl,
+            repoRootRawImageUrl = repoRootRawImageUrl,
+            repoRootWebUrl = effectiveRootWebUrl,
             isDark = isDark,
         ),
     ).first
@@ -4018,6 +4125,8 @@ private fun parseSectionsFromPreprocessed(
     preprocessed: String,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    repoRootRawImageUrl: String?,
+    repoRootWebUrl: String?,
     isDark: Boolean,
 ): List<MarkdownSection> {
     val fenceRanges = findFencedCodeRanges(preprocessed)
@@ -4041,6 +4150,8 @@ private fun parseSectionsFromPreprocessed(
             rawSummary = rawSummary,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
+            repoRootRawImageUrl = repoRootRawImageUrl,
+            repoRootWebUrl = repoRootWebUrl,
             isDark = isDark,
         )
         val body = cleanDetailsBody(rawBody)
@@ -4049,6 +4160,8 @@ private fun parseSectionsFromPreprocessed(
                 preprocessed = body,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = repoRootWebUrl,
                 isDark = isDark,
             )
         } else {
@@ -4491,7 +4604,11 @@ private fun convertInlineHtmlTags(input: String): String {
     return out
 }
 
-private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?): String {
+private fun convertSimpleHtmlTablesToGfm(
+    input: String,
+    baseWebUrl: String?,
+    repoRootWebUrl: String? = null,
+): String {
     if (!input.contains("<table", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, TABLE_TAGS) { _, _, inner, fullMatch ->
         if (inner.contains("<table", ignoreCase = true) || inner.contains("<details", ignoreCase = true)) {
@@ -4504,7 +4621,7 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?): St
             forEachPairedHtmlTag(trInner, CELL_TAGS) { cellTag, _, cellInner ->
                 if (cellTag.equals("th", ignoreCase = true)) hasHeaderTag = true
                 var cell = convertInlineHtmlTags(cellInner)
-                cell = convertHtmlAnchors(cell, baseWebUrl)
+                cell = convertHtmlAnchors(cell, baseWebUrl, repoRootWebUrl)
                 cell = cell
                     .replace(INLINE_BR_REGEX, " ")
                     .replace(HTML_INLINE_UNWRAP_REGEX, "")
@@ -4541,7 +4658,11 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?): St
     }
 }
 
-private fun convertHtmlAnchors(input: String, baseWebUrl: String?): String {
+private fun convertHtmlAnchors(
+    input: String,
+    baseWebUrl: String?,
+    repoRootWebUrl: String? = null,
+): String {
     if (!input.contains("<a", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, ANCHOR_TAGS) { _, attrs, rawInner, fullMatch ->
         if (rawInner.contains("<details", ignoreCase = true) || rawInner.contains("<summary", ignoreCase = true)) {
@@ -4553,7 +4674,7 @@ private fun convertHtmlAnchors(input: String, baseWebUrl: String?): String {
             .trim()
         if (cleanedInner.isEmpty()) return@replacePairedHtmlTags ""
         if (href.isNullOrBlank()) return@replacePairedHtmlTags cleanedInner
-        val resolvedHref = resolveRelativeUrl(href, baseWebUrl)
+        val resolvedHref = resolveRelativeUrl(href, baseWebUrl, repoRootWebUrl)
         if (resolvedHref.isEmpty()) cleanedInner else "[$cleanedInner]($resolvedHref)"
     }
 }
@@ -4562,6 +4683,8 @@ private fun preprocessProseChunk(
     chunk: String,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    repoRootRawImageUrl: String?,
+    repoRootWebUrl: String?,
     isDark: Boolean,
 ): String = transformOutsideInlineCode(chunk) { segment ->
     var out = stripHtmlComments(segment, "")
@@ -4584,7 +4707,7 @@ private fun preprocessProseChunk(
         val fallbackSrc = extractHtmlAttr(imgAttrs, "src")
         val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
         val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return@replacePairedHtmlTags ""
-        val resolved = resolveRelativeUrl(chosen, baseRawImageUrl)
+        val resolved = resolveRelativeUrl(chosen, baseRawImageUrl, repoRootRawImageUrl)
         if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
     }
 
@@ -4594,7 +4717,7 @@ private fun preprocessProseChunk(
         val src = extractHtmlAttr(attrs, "src") ?: return@replace ""
         val alt = extractHtmlAttr(attrs, "alt").orEmpty()
         val filtered = filterThemeUrl(src, isDark) ?: return@replace ""
-        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl)
+        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
         if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, attrs)})"
     }
 
@@ -4603,18 +4726,18 @@ private fun preprocessProseChunk(
         val alt = match.groupValues[1]
         val url = match.groupValues[2]
         val filtered = filterThemeUrl(url, isDark) ?: return@replace ""
-        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl)
+        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
         if (resolved.isEmpty()) "" else "![$alt]($resolved)"
     }
 
     // Convert simple HTML <table> blocks into GFM pipe tables before general tag unwrapping.
-    out = convertSimpleHtmlTablesToGfm(out, baseWebUrl)
+    out = convertSimpleHtmlTablesToGfm(out, baseWebUrl, repoRootWebUrl)
 
     // Convert common inline HTML tags (<kbd>, <code>, <del>, <s>, <strong>, <b>, <em>, <i>).
     out = convertInlineHtmlTags(out)
 
     // Convert HTML <a> tags (including clickable shields.io badges <a href="..."><img ...></a>).
-    out = convertHtmlAnchors(out, baseWebUrl)
+    out = convertHtmlAnchors(out, baseWebUrl, repoRootWebUrl)
 
     // Convert HTML thematic breaks <hr> into GFM horizontal rules.
     out = HTML_HR_REGEX.replace(out, "\n\n---\n\n")
@@ -4663,13 +4786,13 @@ private fun preprocessProseChunk(
     out = MD_LINKED_IMAGE_REGEX.replace(out) { match ->
         val imgMd = match.groupValues[1]
         val url = match.groupValues[2]
-        val resolved = resolveRelativeUrl(url, baseWebUrl)
+        val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
         if (resolved.isEmpty()) imgMd else "[$imgMd]($resolved)"
     }
     out = MD_LINK_REGEX.replace(out) { match ->
         val text = match.groupValues[1]
         val url = match.groupValues[2]
-        val resolved = resolveRelativeUrl(url, baseWebUrl)
+        val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
         if (resolved.isEmpty()) text else "[$text]($resolved)"
     }
 

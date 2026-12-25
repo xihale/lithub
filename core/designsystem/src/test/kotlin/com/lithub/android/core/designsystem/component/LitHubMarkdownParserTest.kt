@@ -1502,4 +1502,78 @@ class LitHubMarkdownParserTest {
         assertEquals(2, detailsSection.bodySections.first().checkboxStartIndex)
         assertEquals(4, contentAfter.checkboxStartIndex)
     }
+
+    @Test
+    fun `resolveRelativeUrl normalizes dot segments, clamps at repo root, and anchors root-relative links`() {
+        val base = "https://github.com/xihale/lithub/blob/main/docs/guides/"
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/docs/guides/setup.md",
+            resolveRelativeUrl("./setup.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/docs/api/auth.md",
+            resolveRelativeUrl("../api/auth.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/README.md",
+            resolveRelativeUrl("../../README.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/escape.md",
+            resolveRelativeUrl("../../../../escape.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/docs/api.md",
+            resolveRelativeUrl("/docs/api.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/CONTRIBUTING.md",
+            resolveRelativeUrl("/CONTRIBUTING.md", base),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/main/docs/api/auth.md?plain=1#L10-L20",
+            resolveRelativeUrl("../api/auth.md?plain=1#L10-L20", base),
+        )
+    }
+
+    @Test
+    fun `resolveRelativeUrl and deriveBaseWebUrl preserve slash-named branch prefixes`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/feature/nav/docs/guides/",
+            deriveBaseWebUrl("https://raw.githubusercontent.com/xihale/lithub/feature/nav/docs/guides/"),
+        )
+
+        val rootWeb = "https://github.com/xihale/lithub/blob/feature/nav/"
+        val nestedWeb = "https://github.com/xihale/lithub/blob/feature/nav/docs/guides/"
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/feature/nav/docs/api/auth.md",
+            resolveRelativeUrl("../api/auth.md", nestedWeb, rootWeb),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/feature/nav/CONTRIBUTING.md",
+            resolveRelativeUrl("/CONTRIBUTING.md", nestedWeb, rootWeb),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/feature/nav/escape.md",
+            resolveRelativeUrl("../../../../escape.md", nestedWeb, rootWeb),
+        )
+
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = "See [Auth](../api/auth.md#L10-L20) and [Contrib](/CONTRIBUTING.md).",
+                baseWebUrl = nestedWeb,
+                repoRootWebUrl = rootWeb,
+            ).single() as MarkdownSection.Content
+            ).markdown
+        assertTrue(
+            content.contains(
+                "[Auth](https://github.com/xihale/lithub/blob/feature/nav/docs/api/auth.md#L10-L20)",
+            ),
+        )
+        assertTrue(
+            content.contains(
+                "[Contrib](https://github.com/xihale/lithub/blob/feature/nav/CONTRIBUTING.md)",
+            ),
+        )
+    }
 }

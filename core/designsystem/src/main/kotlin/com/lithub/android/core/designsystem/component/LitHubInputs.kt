@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
@@ -303,12 +305,14 @@ fun LitHubOutlinedTextField(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun defaultLitHubTopAppBarWindowInsets(): WindowInsets {
+fun defaultLitHubTopAppBarWindowInsets(): WindowInsets {
     val defaultInsets = TopAppBarDefaults.windowInsets
     return if (LocalZenStatusBarHidden.current) {
         defaultInsets.only(WindowInsetsSides.Horizontal)
     } else {
         defaultInsets
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     }
 }
 

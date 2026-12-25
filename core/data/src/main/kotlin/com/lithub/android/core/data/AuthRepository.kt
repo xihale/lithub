@@ -2,6 +2,7 @@ package com.lithub.android.core.data
 
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -10,6 +11,8 @@ interface AuthRepository {
     val authState: StateFlow<AuthState>
     val configuredClientId: Flow<String>
     val secondaryAuthErrors: Flow<String>
+        get() = emptyFlow()
+    val secondaryAuthGitHubErrors: Flow<GitHubError>
         get() = emptyFlow()
     val signInCompletions: Flow<AuthSession>
         get() = emptyFlow()

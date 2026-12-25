@@ -120,6 +120,8 @@ fun SettingsNavigationHost(state: SettingsDisplayState, callbacks: SettingsCallb
                             SettingsCategory.WIDGETS ->
                                 WidgetsHubScreen(
                                     onBack = popToHub,
+                                    onSavePendingTrackedPreset = callbacks.onSavePendingTrackedPreset,
+                                    onClearPendingTrackedPreset = callbacks.onClearPendingTrackedPreset,
                                 )
                             SettingsCategory.ACCOUNTS ->
                                 AccountsSettingsScreen(
