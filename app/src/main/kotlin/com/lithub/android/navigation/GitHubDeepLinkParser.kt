@@ -130,7 +130,8 @@ object GitHubDeepLinkParser {
         val trimmed = rawUrl?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
 
-        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val normalized = normalizeRawUrl(trimmed)
+        val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme !in SUPPORTED_SCHEMES) return null
         if (hasUserInfo(uri)) return null
@@ -336,6 +337,7 @@ object GitHubDeepLinkParser {
                 if (segments.size < 5) return null
                 val path = segments.drop(4).joinToString("/")
                 if (path.isBlank()) return null
+                val refAndPath = segments.drop(3).joinToString("/")
                 val lineRange = parseLineAnchor(uri.fragment)
                 LitHubRoute.CodeViewer(
                     owner = owner,
@@ -344,13 +346,21 @@ object GitHubDeepLinkParser {
                     path = path,
                     startLine = lineRange?.first,
                     endLine = lineRange?.second,
+                    refAndPath = refAndPath,
                 )
             }
 
             "tree" -> {
                 val ref = segments.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return null
                 val path = if (segments.size >= 5) segments.drop(4).joinToString("/") else ""
-                LitHubRoute.CodeBrowser(owner = owner, repo = repo, ref = ref, path = path)
+                val refAndPath = segments.drop(3).joinToString("/")
+                LitHubRoute.CodeBrowser(
+                    owner = owner,
+                    repo = repo,
+                    ref = ref,
+                    path = path,
+                    refAndPath = refAndPath,
+                )
             }
 
             "actions" -> {
@@ -480,6 +490,86 @@ object GitHubDeepLinkParser {
             REPO_SEGMENT_REGEX.matches(segment)
 
     private fun isValidCommitRef(ref: String): Boolean = ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+
+    private val HEX_DIGITS = "0123456789ABCDEF".toCharArray()
+    private const val SCHEME_SEPARATOR = "://"
+    private const val URL_ENCODE_PADDING = 16
+    private const val BYTE_MASK = 0xFF
+    private const val NIBBLE_MASK = 0x0F
+    private const val HIGH_NIBBLE_SHIFT = 4
+
+    internal fun normalizeRawUrl(rawUrl: String): String {
+        val schemeEnd = rawUrl.indexOf(SCHEME_SEPARATOR)
+        val pathStart = if (schemeEnd > 0) {
+            rawUrl.indexOfAny(charArrayOf('/', '?', '#'), startIndex = schemeEnd + SCHEME_SEPARATOR.length)
+        } else {
+            -1
+        }
+        if (pathStart < 0) return rawUrl
+
+        val prefix = rawUrl.substring(0, pathStart)
+        val remainder = rawUrl.substring(pathStart)
+
+        val hashIdx = remainder.indexOf('#')
+        val beforeFragment = if (hashIdx >= 0) remainder.substring(0, hashIdx) else remainder
+        val rawFragment = if (hashIdx >= 0) remainder.substring(hashIdx + 1) else null
+
+        val queryIdx = beforeFragment.indexOf('?')
+        val rawPath = if (queryIdx >= 0) beforeFragment.substring(0, queryIdx) else beforeFragment
+        val rawQuery = if (queryIdx >= 0) beforeFragment.substring(queryIdx + 1) else null
+
+        return buildString(rawUrl.length + URL_ENCODE_PADDING) {
+            append(prefix)
+            append(encodeUriComponentPreservingEscapes(rawPath, allowQueryChars = false))
+            if (rawQuery != null) {
+                append('?')
+                append(encodeUriComponentPreservingEscapes(rawQuery, allowQueryChars = true))
+            }
+            if (rawFragment != null) {
+                append('#')
+                append(encodeUriComponentPreservingEscapes(rawFragment, allowQueryChars = true))
+            }
+        }
+    }
+
+    private fun encodeUriComponentPreservingEscapes(component: String, allowQueryChars: Boolean): String {
+        val out = StringBuilder(component.length)
+        var i = 0
+        while (i < component.length) {
+            val ch = component[i]
+            if (ch == '%' && i + 2 < component.length && isHexDigit(component[i + 1]) && isHexDigit(component[i + 2])) {
+                out.append(ch).append(component[i + 1]).append(component[i + 2])
+                i += 3
+            } else if (isAllowedUriChar(ch, allowQueryChars)) {
+                out.append(ch)
+                i++
+            } else {
+                val codePoint = component.codePointAt(i)
+                val charCount = Character.charCount(codePoint)
+                val bytes = component.substring(i, i + charCount).toByteArray(StandardCharsets.UTF_8)
+                for (rawByte in bytes) {
+                    val code = rawByte.toInt() and BYTE_MASK
+                    out.append('%')
+                    out.append(HEX_DIGITS[code ushr HIGH_NIBBLE_SHIFT])
+                    out.append(HEX_DIGITS[code and NIBBLE_MASK])
+                }
+                i += charCount
+            }
+        }
+        return out.toString()
+    }
+
+    private fun isHexDigit(ch: Char): Boolean =
+        ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+
+    private fun isAllowedUriChar(ch: Char, allowQueryChars: Boolean): Boolean {
+        if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') return true
+        return when (ch) {
+            '-', '.', '_', '~', '!', '$', '&', '\'', '(', ')', '*', '+', ',', ';', '=', ':', '@', '/' -> true
+            '?' -> allowQueryChars
+            else -> false
+        }
+    }
 
     private fun decodeSegment(segment: String): String = runCatching {
         // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)

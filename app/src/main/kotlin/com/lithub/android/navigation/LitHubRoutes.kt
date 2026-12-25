@@ -57,10 +57,17 @@ sealed interface LitHubRoute : NavKey {
         val path: String,
         val startLine: Int? = null,
         val endLine: Int? = null,
+        val refAndPath: String = listOf(ref, path).filter { it.isNotBlank() }.joinToString("/"),
     ) : LitHubRoute
 
     @Serializable
-    data class CodeBrowser(val owner: String, val repo: String, val ref: String, val path: String = "") : LitHubRoute
+    data class CodeBrowser(
+        val owner: String,
+        val repo: String,
+        val ref: String,
+        val path: String = "",
+        val refAndPath: String = listOf(ref, path).filter { it.isNotBlank() }.joinToString("/"),
+    ) : LitHubRoute
 
     @Serializable
     data class WorkflowRunDetail(val owner: String, val repo: String, val runId: Long) : LitHubRoute

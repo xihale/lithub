@@ -569,6 +569,57 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `parses unencoded spaces, reserved characters, percent-encoded segments, and multiple hashes`() {
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/design spec.md",
+                refAndPath = "main/docs/design spec.md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/docs/design spec.md"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/design spec #2.md",
+                startLine = 10,
+                endLine = 20,
+                refAndPath = "main/docs/design spec #2.md",
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/owner/repo/blob/main/docs/design%20spec%20%232.md#L10-L20",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "docs/100% done [v1].md",
+                refAndPath = "main/docs/100% done [v1].md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/docs/100% done [v1].md"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/App.kt",
+                refAndPath = "main/src/App.kt",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/App.kt#section#2"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "compose navigation3"),
+            GitHubDeepLinkParser.parse("https://github.com/search?q=compose navigation3&type=repositories"),
+    }
+
+    @Test
     fun `allows fallback urls for github hosts and upgrades cleartext http to https`() {
         assertEquals(
             "https://github.com/settings/tokens",
@@ -701,6 +752,41 @@ class GitHubDeepLinkParserTest {
             ),
             GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"),
         )
+    }
+
+    @Test
+    fun `preserves full multi-segment refAndPath tail for blob and tree urls`() {
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav/src/App.kt",
+                startLine = 12,
+                endLine = 24,
+                refAndPath = "feature/nav/src/App.kt",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/feature/nav/src/App.kt#L12-L24"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav/core/network",
+                refAndPath = "feature/nav/core/network",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/feature/nav/core/network/"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(
+                owner = "owner",
+                repo = "repo",
+                ref = "feature",
+                path = "nav",
+                refAndPath = "feature/nav",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/feature/nav"),
     }
 
     @Test

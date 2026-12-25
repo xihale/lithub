@@ -181,6 +181,7 @@ import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.feature.inbox.InboxScreen
@@ -920,67 +921,63 @@ private fun LitHubApp(
     }
 }
 
-private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
-    is LitHubRoute.Repo -> "https://github.com/${key.owner}/${key.name}"
+internal fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
+    is LitHubRoute.Repo -> GitHubUrlBuilder.repoUrl(key.owner, key.name)
     is LitHubRoute.PrDetail -> when (key.initialSection) {
         PrInitialSection.COMMITS -> "https://github.com/${key.repoFullName}/pull/${key.number}/commits"
         PrInitialSection.CHECKS -> "https://github.com/${key.repoFullName}/pull/${key.number}/checks"
         PrInitialSection.CONVERSATION -> "https://github.com/${key.repoFullName}/pull/${key.number}"
     }
     is LitHubRoute.DiffReview -> if (key.baseSha != null && key.headSha != null) {
-        "https://github.com/${key.repoFullName}/pull/${key.number}/changes/${key.baseSha}..${key.headSha}"
+        "https://github.com/${key.repoFullName}/pull/${key.number}/changes/" +
+            "${GitHubUrlBuilder.encodeSegment(key.baseSha)}..${GitHubUrlBuilder.encodeSegment(key.headSha)}"
     } else {
         "https://github.com/${key.repoFullName}/pull/${key.number}/files"
     }
-    is IssueDetailRoute -> "https://github.com/${key.owner}/${key.repo}/issues/${key.number}"
-    is UserProfileRoute -> "https://github.com/${key.username}"
-    is LitHubRoute.CommitDetail -> "https://github.com/${key.owner}/${key.repo}/commit/${key.sha}"
-    is LitHubRoute.CodeViewer -> buildString {
-        append("https://github.com/${key.owner}/${key.repo}/blob/${key.ref.ifBlank { "HEAD" }}/${key.path}")
-        val start = key.startLine?.takeIf { it > 0 }
-        if (start != null) {
-            append("#L$start")
-            val end = key.endLine?.takeIf { it > 0 && it != start }
-            if (end != null) {
-                append("-L$end")
-            }
-        }
-    }
-    is LitHubRoute.CodeBrowser -> buildString {
-        append("https://github.com/${key.owner}/${key.repo}")
-        if (key.ref.isNotBlank()) {
-            append("/tree/${key.ref}")
-            if (key.path.isNotBlank()) {
-                append("/${key.path}")
-            }
-        }
-    }
-    is LitHubRoute.WorkflowRunDetail -> "https://github.com/${key.owner}/${key.repo}/actions/runs/${key.runId}"
-    is LitHubRoute.RepoActions -> "https://github.com/${key.owner}/${key.repo}/actions"
-    is LitHubRoute.RepoIssues -> "https://github.com/${key.owner}/${key.repo}/issues"
-    is LitHubRoute.RepoPullRequests -> "https://github.com/${key.owner}/${key.repo}/pulls"
+    is IssueDetailRoute -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues/${key.number}"
+    is UserProfileRoute -> "https://github.com/${GitHubUrlBuilder.encodeSegment(key.username)}"
+    is LitHubRoute.CommitDetail ->
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commit/${GitHubUrlBuilder.encodeSegment(key.sha)}"
+    is LitHubRoute.CodeViewer -> GitHubUrlBuilder.blobUrl(
+        owner = key.owner,
+        repo = key.repo,
+        ref = key.ref.ifBlank { "HEAD" },
+        path = key.path,
+        startLine = key.startLine,
+        endLine = key.endLine,
+    )
+    is LitHubRoute.CodeBrowser -> GitHubUrlBuilder.treeUrl(
+        owner = key.owner,
+        repo = key.repo,
+        ref = key.ref,
+        path = key.path,
+    )
+    is LitHubRoute.WorkflowRunDetail -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}"
+    is LitHubRoute.RepoActions -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions"
+    is LitHubRoute.RepoIssues -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues"
+    is LitHubRoute.RepoPullRequests -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/pulls"
     is LitHubRoute.RepoCommits -> if (key.branch.isNullOrBlank()) {
-        "https://github.com/${key.owner}/${key.repo}/commits"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commits"
     } else {
-        "https://github.com/${key.owner}/${key.repo}/commits/${key.branch}"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commits/${GitHubUrlBuilder.encodePathSegments(key.branch)}"
     }
     is LitHubRoute.RepoDiscussions -> if (key.discussionNumber != null && key.discussionNumber > 0) {
-        "https://github.com/${key.owner}/${key.repo}/discussions/${key.discussionNumber}"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/discussions/${key.discussionNumber}"
     } else {
-        "https://github.com/${key.owner}/${key.repo}/discussions"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/discussions"
     }
     is LitHubRoute.RepoReleases -> when {
-        !key.tag.isNullOrBlank() -> "https://github.com/${key.owner}/${key.repo}/releases/tag/${key.tag}"
-        key.selectLatest -> "https://github.com/${key.owner}/${key.repo}/releases/latest"
-        else -> "https://github.com/${key.owner}/${key.repo}/releases"
+        !key.tag.isNullOrBlank() -> GitHubUrlBuilder.releaseTagUrl(key.owner, key.repo, key.tag)
+        key.selectLatest -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/releases/latest"
+        else -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/releases"
     }
-    is LitHubRoute.RepoSecurity -> "https://github.com/${key.owner}/${key.repo}/security"
-    is LitHubRoute.RepoSettings -> "https://github.com/${key.owner}/${key.repo}/settings"
-    is LitHubRoute.RepoForks -> "https://github.com/${key.owner}/${key.repo}/forks"
+    is LitHubRoute.RepoSecurity -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/security"
+    is LitHubRoute.RepoSettings -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/settings"
+    is LitHubRoute.RepoForks -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/forks"
     is LitHubRoute.RepoPeople -> if (key.initialTab == 1) {
-        "https://github.com/${key.owner}/${key.repo}/stargazers"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/stargazers"
     } else {
-        "https://github.com/${key.owner}/${key.repo}/graphs/contributors"
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/graphs/contributors"
     }
     is LitHubRoute.Search -> if (key.query.isNullOrBlank()) {
         "https://github.com/search"
@@ -1622,6 +1619,7 @@ private fun LitHubAppShell(
                                     path = route.path,
                                     startLine = route.startLine,
                                     endLine = route.endLine,
+                                    refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
                                 ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
@@ -1643,6 +1641,7 @@ private fun LitHubAppShell(
                                 initialDestination = RepoInitialDestination.CodeBrowser(
                                     ref = route.ref.takeIf { it.isNotBlank() },
                                     path = route.path.takeIf { it.isNotBlank() },
+                                    refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
                                 ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,

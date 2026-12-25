@@ -133,6 +133,7 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -563,7 +564,12 @@ internal fun CodeBrowserScreen(
                                     leadingIcon = LitHubIcons.OpenInNew,
                                     onClick = {
                                         showOverflowMenu = false
-                                        val url = "https://github.com/$owner/$repoName/blob/$branch/${selectedFile.path}"
+                                        val url = GitHubUrlBuilder.blobUrl(
+                                            owner = owner,
+                                            repo = repoName,
+                                            ref = branch,
+                                            path = selectedFile.path,
+                                        )
                                         onOpenInBrowser(url)
                                     },
                                 )
@@ -1196,24 +1202,24 @@ private fun CodeFileViewer(
         val parentDir = remember(codeFile.path) {
             codeFile.path.substringBeforeLast('/', missingDelimiterValue = "")
         }
+        val repoRootRawImageUrl = remember(owner, repoName, branch) {
+            GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch)
+        }
+        val repoRootWebUrl = remember(owner, repoName, branch) {
+            GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch)
+        }
         val baseRawImageUrl = remember(owner, repoName, branch, parentDir) {
-            if (parentDir.isBlank()) {
-                "https://raw.githubusercontent.com/$owner/$repoName/$branch/"
-            } else {
-                "https://raw.githubusercontent.com/$owner/$repoName/$branch/$parentDir/"
-            }
+            GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, parentDir)
         }
         val baseWebUrl = remember(owner, repoName, branch, parentDir) {
-            if (parentDir.isBlank()) {
-                "https://github.com/$owner/$repoName/blob/$branch/"
-            } else {
-                "https://github.com/$owner/$repoName/blob/$branch/$parentDir/"
-            }
+            GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, parentDir)
         }
         val markdownBlocks = rememberParsedMarkdown(
             markdown = markdownText,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
+            repoRootRawImageUrl = repoRootRawImageUrl,
+            repoRootWebUrl = repoRootWebUrl,
         )
         val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
         LazyColumn(
