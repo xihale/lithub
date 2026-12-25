@@ -318,19 +318,24 @@ class DohGitHubDns(
             }
         val merged = LinkedHashSet<String>()
         val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DOH_ALL_DEADLINE_MS)
-        for (future in futures) {
-            val remainingMs =
-                TimeUnit.NANOSECONDS
-                    .toMillis(deadlineNanos - System.nanoTime())
-                    .coerceAtLeast(1L)
-            val entry = runCatching { future.get(remainingMs, TimeUnit.MILLISECONDS) }.getOrNull()
-            entry?.addresses?.forEach { addr ->
-                addr.hostAddress
-                    ?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
-                    ?.let { merged.add(it) }
+        try {
+            for (future in futures) {
+                val remainingMs =
+                    TimeUnit.NANOSECONDS
+                        .toMillis(deadlineNanos - System.nanoTime())
+                        .coerceAtLeast(1L)
+                val result = runCatching { future.get(remainingMs, TimeUnit.MILLISECONDS) }
+                if (result.exceptionOrNull() is InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+                result.getOrNull()?.addresses
+                    ?.mapNotNull { it.hostAddress?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal) }
+                    ?.let(merged::addAll)
             }
+        } finally {
+            futures.forEach { it.cancel(true) }
         }
-        futures.forEach { it.cancel(true) }
         if (merged.isNotEmpty()) {
             val inetList = merged.mapNotNull { ip -> runCatching { InetAddress.getByName(ip) }.getOrNull() }
             if (inetList.isNotEmpty()) {

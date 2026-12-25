@@ -1074,6 +1074,56 @@ class DohGitHubDnsTest {
         )
     }
 
+    @Test
+    fun `interrupted resolveAllEndpoints cancels bulk tasks without stalling subsequent calls`() {
+        val hosts = GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }
+        val started = CountDownLatch(DohGitHubDns.BULK_QUERY_EXECUTOR_THREADS)
+        val slowDns =
+            DohGitHubDns(
+                configProvider = testDohConfig(),
+                json = json,
+                fallbackDns = Dns { emptyList() },
+                dohEndpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS,
+                dohFetcher = {
+                    started.countDown()
+                    Thread.sleep(2_000L)
+                    dohAnswerJson("20.205.243.168")
+                },
+            )
+
+        val callerPool = Executors.newFixedThreadPool(hosts.size)
+        try {
+            val bulkFutures =
+                hosts.map { host ->
+                    callerPool.submit<List<String>> { slowDns.resolveAllEndpoints(host) }
+                }
+            assertTrue("Expected bulk executor to saturate", started.await(2, TimeUnit.SECONDS))
+            bulkFutures.forEach { it.cancel(true) }
+        } finally {
+            callerPool.shutdownNow()
+            callerPool.awaitTermination(2, TimeUnit.SECONDS)
+        }
+
+        val fastDns =
+            DohGitHubDns(
+                configProvider = testDohConfig(),
+                json = json,
+                fallbackDns = Dns { emptyList() },
+                dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
+                dohFetcher = { dohAnswerJson("20.6.7.17") },
+            )
+        val startNanos = System.nanoTime()
+        val resolved = fastDns.resolveAllEndpoints("api.github.com")
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+
+        assertEquals(listOf("20.6.7.17"), resolved)
+        assertTrue(
+            "Expected subsequent resolveAllEndpoints to finish quickly (<500ms) after cancellation, " +
+                "took ${elapsedMs}ms",
+            elapsedMs < 500L,
+        )
+    }
+
     private fun runUnboundedSixThreadBaseline(
         hosts: List<String>,
         endpoints: List<String>,
