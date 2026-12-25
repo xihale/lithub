@@ -47,6 +47,49 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
 
+  release-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Ensure Android SDK platform 36 and licenses
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-36"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Assemble debug-signed release APK (R8 full-mode verification)
+        run: ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
+
+      - name: Upload R8 diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r8-release-diagnostics
+          path: |
+            app/build/outputs/mapping/release/missing_rules.txt
+            app/build/outputs/mapping/release/configuration.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/mapping/release/seeds.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30

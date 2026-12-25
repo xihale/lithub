@@ -193,14 +193,16 @@ Release packaging tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `
 
 ## 7. CI Workflow
 
-`.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
+`.github/workflows/ci.yml` runs four parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
 
 - **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
+- **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
 - **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
 - **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
 
 Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs are never cancelled. Failure diagnostics are uploaded as artifacts (retention 14 days):
 
+- **R8 release diagnostics**: `app/build/outputs/mapping/release/missing_rules.txt`, `app/build/outputs/mapping/release/configuration.txt`, `app/build/outputs/mapping/release/usage.txt`, and `app/build/outputs/mapping/release/seeds.txt` (`r8-release-diagnostics`).
 - **Unit test reports**: `**/build/test-results/**/*.xml` and `**/build/reports/tests/**` (`unit-test-reports`).
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 
