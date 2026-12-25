@@ -88,10 +88,13 @@ class DohGitHubDns(
 ) : Dns {
     internal data class CacheEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
 
+    private data class EndpointHealthState(val consecutiveFailures: Int = 0, val cooldownUntilMs: Long = 0L)
+
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val preferredAddresses = ConcurrentHashMap<String, List<InetAddress>>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
     private val failedHostIpTimestamps = ConcurrentHashMap<String, Pair<Long, Long>>()
+    private val endpointHealth = ConcurrentHashMap<String, EndpointHealthState>()
     private val connectRttEmaMs = ConcurrentHashMap<String, Double>()
     private val rttLock = Any()
 
@@ -284,6 +287,7 @@ class DohGitHubDns(
         cache.clear()
         failedIpTimestamps.clear()
         failedHostIpTimestamps.clear()
+        endpointHealth.clear()
         synchronized(rttLock) { connectRttEmaMs.clear() }
         dohFailureCooldownUntilMs.set(0L)
         if (configProvider.isDnsOnlyMode) {
@@ -309,8 +313,9 @@ class DohGitHubDns(
         val normalized = GitHubAccelerationPolicy.normalizeHost(hostname)
         if (normalized.isEmpty() || dohEndpoints.isEmpty()) return emptyList()
         val now = clockMs()
+        val endpoints = selectActiveEndpoints(now)
         val futures =
-            dohEndpoints.map { endpoint ->
+            endpoints.map { endpoint ->
                 bulkQueryExecutor.submit(Callable { fetchDohEndpoint(endpoint, normalized, now) })
             }
         val merged = LinkedHashSet<String>()
@@ -545,7 +550,7 @@ class DohGitHubDns(
         cache[GitHubAccelerationPolicy.normalizeHost(hostname)]?.expiresAtMs
 
     private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
-        val endpoints = dohEndpoints.take(DOH_RACED_ENDPOINT_COUNT)
+        val endpoints = selectActiveEndpoints(nowMs).take(DOH_RACED_ENDPOINT_COUNT)
         if (endpoints.isEmpty()) return null
 
         val completionService = ExecutorCompletionService<CacheEntry?>(foregroundQueryExecutor)
@@ -641,10 +646,59 @@ class DohGitHubDns(
         return out
     }
 
+    private fun selectActiveEndpoints(nowMs: Long): List<String> {
+        if (dohEndpoints.isEmpty()) return emptyList()
+        val active = dohEndpoints.filterNot { isEndpointInCooldown(it, nowMs) }
+        return active.ifEmpty { dohEndpoints }
+    }
+
+    private fun isEndpointInCooldown(endpoint: String, nowMs: Long): Boolean {
+        val state = endpointHealth[endpoint] ?: return false
+        return state.cooldownUntilMs > 0L && nowMs < state.cooldownUntilMs
+    }
+
+    private fun recordEndpointSuccess(endpoint: String) {
+        endpointHealth.remove(endpoint)
+    }
+
+    private fun recordEndpointFailure(endpoint: String) {
+        val now = clockMs()
+        endpointHealth.compute(endpoint) { _, existing ->
+            val newFailures = (existing?.consecutiveFailures ?: 0) + 1
+            if (newFailures >= ENDPOINT_FAILURE_THRESHOLD) {
+                EndpointHealthState(
+                    consecutiveFailures = newFailures,
+                    cooldownUntilMs = now + ENDPOINT_COOLDOWN_MS,
+                )
+            } else {
+                EndpointHealthState(
+                    consecutiveFailures = newFailures,
+                    cooldownUntilMs = existing?.cooldownUntilMs?.takeIf { it > now } ?: 0L,
+                )
+            }
+        }
+    }
+
     private fun fetchDohEndpoint(endpoint: String, hostname: String, nowMs: Long): CacheEntry? {
         val url = "$endpoint?name=$hostname&type=A"
-        val body = runCatching { dohFetcher(url) }.getOrNull() ?: return null
-        return parseDohJson(body, nowMs)
+        val bodyResult = runCatching { dohFetcher(url) }
+        val exception = bodyResult.exceptionOrNull()
+        val interrupted = exception is InterruptedException || Thread.currentThread().isInterrupted
+        if (exception is InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        return if (interrupted) {
+            null
+        } else {
+            val parsed = bodyResult.getOrNull()?.let { parseDohJson(it, nowMs) }
+            if (parsed != null && parsed.addresses.isNotEmpty()) {
+                recordEndpointSuccess(endpoint)
+                parsed
+            } else {
+                recordEndpointFailure(endpoint)
+                null
+            }
+        }
     }
 
     internal fun parseDohJson(rawJson: String, nowMs: Long): CacheEntry? {
@@ -738,11 +792,13 @@ class DohGitHubDns(
         private const val DOH_PER_ENDPOINT_READ_TIMEOUT_MS = 1_500L
         private const val DOH_PER_ENDPOINT_CALL_TIMEOUT_MS = 2_000L
         internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
+        internal const val ENDPOINT_FAILURE_THRESHOLD = 2
+        internal const val ENDPOINT_COOLDOWN_MS = 60_000L
         internal const val DOH_BOOTSTRAP_MAX_IDLE_CONNECTIONS = 4
 
         private const val REFRESH_EXECUTOR_THREADS = 4
         private const val FOREGROUND_QUERY_EXECUTOR_THREADS = 8
-        private const val BULK_QUERY_EXECUTOR_THREADS = 6
+        internal const val BULK_QUERY_EXECUTOR_THREADS = 8
 
         private val refreshExecutor: ExecutorService =
             newDaemonPool(REFRESH_EXECUTOR_THREADS, "lithub-doh-refresh")
