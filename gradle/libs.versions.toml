@@ -34,7 +34,7 @@ room = "2.8.5"
 okhttp = "5.4.0"
 retrofit = "3.0.0"
 kotlinxSerialization = "1.11.0"
-snakeyamlEngine = "2.9"
+snakeyamlEngine = "3.2"
 
 # Async & Collections
 kotlinxCoroutines = "1.11.0"
