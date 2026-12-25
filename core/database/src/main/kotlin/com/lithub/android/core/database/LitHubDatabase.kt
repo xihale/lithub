@@ -351,6 +351,7 @@ data class FollowingEventEntity(
     val summary: String,
     val createdAt: String,
     val orderIndex: Int,
+    val targetJson: String? = null,
 )
 
 @Entity(tableName = "cache_metadata")
@@ -705,7 +706,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -1118,6 +1119,12 @@ abstract class LitHubDatabase :
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_saved_inbox_filters_sortOrder_id` ON `saved_inbox_filters` (`sortOrder`, `id`)",
                 )
+            }
+        }
+
+        val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `following_events` ADD COLUMN `targetJson` TEXT")
             }
         }
     }

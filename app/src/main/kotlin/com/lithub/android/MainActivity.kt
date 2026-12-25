@@ -1193,6 +1193,39 @@ private fun LitHubAppShell(
             }
         }
     }
+    val onOpenCodeViewer = remember(pushDetail) {
+        { owner: String, repo: String, ref: String, path: String, startLine: Int? ->
+            pushDetail(
+                LitHubRoute.CodeViewer(
+                    owner = owner,
+                    repo = repo,
+                    ref = ref,
+                    path = path,
+                    startLine = startLine,
+                ),
+            )
+        }
+    }
+    val onOpenPrComment = remember(pushDetail) {
+        { repoFullName: String, number: Int, targetCommentId: Long? ->
+            pushDetail(LitHubRoute.PrDetail(repoFullName, number, targetCommentId))
+        }
+    }
+    val onOpenIssueComment = remember(pushDetail) {
+        { owner: String, repo: String, number: Int, targetCommentId: Long? ->
+            pushDetail(IssueDetailRoute(owner, repo, number, targetCommentId))
+        }
+    }
+    val onOpenRelease = remember(pushDetail) {
+        { owner: String, repo: String, tag: String?, releaseId: Long? ->
+            pushDetail(LitHubRoute.RepoReleases(owner, repo, tag = tag, releaseId = releaseId))
+        }
+    }
+    val onOpenDiscussions = remember(pushDetail) {
+        { owner: String, repo: String ->
+            pushDetail(LitHubRoute.RepoDiscussions(owner, repo))
+        }
+    }
     var activeImagePreview by remember { mutableStateOf<MediaPreviewRequest?>(null) }
     val openImagePreview: (MediaPreviewRequest) -> Unit = remember {
         { request -> activeImagePreview = request }
@@ -1480,18 +1513,21 @@ private fun LitHubAppShell(
                         TopLevelTab.TODAY -> TodayScreen(
                             onOpenRepo = onOpenRepo,
                             onOpenPr = onOpenPr,
+                            onOpenPrComment = onOpenPrComment,
                             onOpenIssue = onOpenIssue,
+                            onOpenIssueComment = onOpenIssueComment,
+                            onOpenRelease = onOpenRelease,
+                            onOpenCommit = onOpenCommit,
+                            onOpenDiscussions = onOpenDiscussions,
                             onOpenSearch = onOpenSearch,
                             onUserClick = onOpenUser,
                         )
                         TopLevelTab.INBOX -> InboxScreen(
                             onOpenPr = onOpenPr,
-                            onOpenPrComment = { repoFullName, number, targetCommentId ->
-                                pushDetail(LitHubRoute.PrDetail(repoFullName, number, targetCommentId))
-                            },
+                            onOpenPrComment = onOpenPrComment,
                             onOpenRepo = onOpenRepo,
                             onOpenRelease = { owner, repo, releaseId ->
-                                pushDetail(LitHubRoute.RepoReleases(owner, repo, releaseId = releaseId))
+                                onOpenRelease(owner, repo, null, releaseId)
                             },
                             onOpenCommit = onOpenCommit,
                             onOpenActions = { owner, repo ->
@@ -1511,9 +1547,7 @@ private fun LitHubAppShell(
                             },
                             onOpenUrl = onOpenUrl,
                             onIssueClick = onOpenIssue,
-                            onIssueCommentClick = { owner, repo, number, targetCommentId ->
-                                pushDetail(IssueDetailRoute(owner, repo, number, targetCommentId))
-                            },
+                            onIssueCommentClick = onOpenIssueComment,
                         )
                         TopLevelTab.EXPLORE -> SearchScreen(
                             onOpenRepo = onOpenRepo,
@@ -1521,12 +1555,18 @@ private fun LitHubAppShell(
                             onUserClick = onOpenUser,
                             onIssueClick = onOpenIssue,
                             onOpenCommit = onOpenCommit,
+                            onOpenCodeViewer = onOpenCodeViewer,
                             onOpenCodeFile = onOpenCodeFile,
                         )
                         TopLevelTab.PROFILE -> ProfileScreen(
                             onOpenUserProfile = onOpenUserProfile,
                             onOpenRepo = onOpenRepo,
                             onOpenPr = onOpenPr,
+                            onOpenPrComment = onOpenPrComment,
+                            onOpenIssue = onOpenIssueComment,
+                            onOpenRelease = onOpenRelease,
+                            onOpenCommit = onOpenCommit,
+                            onOpenDiscussions = onOpenDiscussions,
                             onOpenInbox = onOpenInbox,
                             onOpenUrl = onOpenUrl,
                             onAddAccount = onAddAccount,
@@ -1946,6 +1986,11 @@ private fun LitHubAppShell(
                                 },
                                 onBack = popBack,
                                 onRepoClick = onOpenRepo,
+                                onOpenPr = onOpenPrComment,
+                                onOpenIssue = onOpenIssueComment,
+                                onOpenRelease = onOpenRelease,
+                                onOpenCommit = onOpenCommit,
+                                onOpenDiscussions = onOpenDiscussions,
                                 onUserClick = { username ->
                                     if (username.isNotBlank() && !username.equals(route.username, ignoreCase = true)) {
                                         pushDetail(UserProfileRoute(username))
@@ -1967,6 +2012,7 @@ private fun LitHubAppShell(
                                 onUserClick = onOpenUser,
                                 onIssueClick = onOpenIssue,
                                 onOpenCommit = onOpenCommit,
+                                onOpenCodeViewer = onOpenCodeViewer,
                                 onOpenCodeFile = onOpenCodeFile,
                                 modifier = Modifier
                                     .fillMaxSize()
