@@ -184,6 +184,7 @@ data class RepoIssuesSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
 ) {
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() ||
@@ -214,6 +215,7 @@ data class RepoPullRequestsSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
 ) {
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() ||
@@ -236,6 +238,7 @@ data class RepoCommitsSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
     val returnSubpage: RepoActiveSubpage? = null,
 )
 
@@ -278,6 +281,7 @@ data class RepoForksSheetState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
     val hasLoaded: Boolean = false,
     val page: Int = 1,
     val hasMore: Boolean = false,
@@ -341,7 +345,12 @@ data class RepoUiState(
         get() = (repo?.forksCount ?: 0) + extraForks
 
     val effectiveReadme: String
-        get() = readmeOverride ?: repo?.readmePreview.orEmpty()
+        get() = when {
+            repo?.readmeError != null -> ""
+            readmeOverride != null -> readmeOverride
+            repo != null && activeBranch != repo.defaultBranch.ifBlank { "main" } -> ""
+            else -> repo?.readmePreview.orEmpty()
+        }
 
     val effectiveLicenseName: String?
         get() = repo?.licenseName?.takeIf { it.isNotBlank() && !it.equals("NOASSERTION", ignoreCase = true) }
@@ -402,6 +411,7 @@ class RepoViewModel internal constructor(
     private data class LocalOverrides(
         val activeBranch: String? = null,
         val readmeOverride: String? = null,
+        val branchReadmeError: GitHubError? = null,
         val isLoadingReadme: Boolean = false,
         val loadedRepo: RepoSummary? = null,
         val fetchedMetadata: FetchedRepoMetadata? = null,
@@ -519,12 +529,20 @@ class RepoViewModel internal constructor(
         val resolvedStarsCount = overrides.starsCountOverride ?: repo?.starsCount ?: 0
         val enrichedRepo = repo?.let { r ->
             val meta = overrides.fetchedMetadata
+            val isDefaultBranch = resolvedBranch == defaultBranch
+            val resolvedReadmeError = when {
+                overrides.branchReadmeError != null -> overrides.branchReadmeError
+                overrides.readmeOverride != null -> null
+                !isDefaultBranch -> null
+                meta != null -> meta.readmeError
+                else -> r.readmeError
+            }
             if (meta != null) {
                 r.copy(
                     ownerAvatarUrl = meta.ownerAvatarUrl.ifBlank { r.ownerAvatarUrl },
                     licenseName = meta.licenseName ?: r.licenseName,
                     homepage = meta.homepage ?: r.homepage,
-                    readmeError = meta.readmeError,
+                    readmeError = resolvedReadmeError,
                     viewerCanPush = meta.viewerCanPush ?: r.viewerCanPush,
                     viewerIsAdmin = meta.viewerIsAdmin ?: r.viewerIsAdmin,
                     isArchived = meta.isArchived,
@@ -535,6 +553,7 @@ class RepoViewModel internal constructor(
                 )
             } else {
                 r.copy(
+                    readmeError = resolvedReadmeError,
                     isStarred = resolvedIsStarred,
                     starsCount = resolvedStarsCount,
                     watchState = resolvedWatchState,
@@ -738,6 +757,11 @@ class RepoViewModel internal constructor(
                 current.copy(
                     isRefreshing = false,
                     loadedRepo = loaded ?: current.loadedRepo,
+                    branchReadmeError = if (loaded != null && (activeBranch == null || activeBranch == loaded.defaultBranch)) {
+                        null
+                    } else {
+                        current.branchReadmeError
+                    },
                     fetchedMetadata = if (loaded != null) {
                         FetchedRepoMetadata(
                             ownerAvatarUrl = loaded.ownerAvatarUrl,
@@ -1372,7 +1396,8 @@ class RepoViewModel internal constructor(
         localOverrides.update {
             it.copy(
                 activeBranch = trimmed,
-                readmeOverride = if (trimmed == defaultBranch) null else it.readmeOverride,
+                readmeOverride = null,
+                branchReadmeError = null,
             )
         }
         slotJobs.remove("commits")?.cancel()
@@ -1385,6 +1410,7 @@ class RepoViewModel internal constructor(
                     page = 1,
                     hasMore = false,
                     isLoadingMore = false,
+                    loadMoreError = null,
                 ),
             )
         }
@@ -1512,12 +1538,31 @@ class RepoViewModel internal constructor(
         }
     }
 
+    fun retryBranchReadme() {
+        val key = repoKey.value ?: return
+        val branch = localOverrides.value.activeBranch ?: uiState.value.activeBranch
+        if (localOverrides.value.isLoadingReadme || branch.isBlank()) return
+        launchLatest("readme") {
+            refreshReadmeForBranch(key.owner, key.name, branch)
+        }
+    }
+
     private suspend fun refreshReadmeForBranch(owner: String, repo: String, branch: String) {
         val key = repoKey.value ?: return
-        localOverrides.update { it.copy(isLoadingReadme = true) }
+        localOverrides.update {
+            it.copy(
+                isLoadingReadme = true,
+                branchReadmeError = null,
+                fetchedMetadata = it.fetchedMetadata?.copy(readmeError = null),
+            )
+        }
         val result = repository.getRepoFileContent(owner, repo, "README.md", ref = branch)
-            .recoverCatching {
-                repository.getRepoFileContent(owner, repo, "readme.md", ref = branch).getOrThrow()
+            .recoverCatching { firstError ->
+                if (GitHubErrorFormatter.isNotFoundError(firstError)) {
+                    repository.getRepoFileContent(owner, repo, "readme.md", ref = branch).getOrThrow()
+                } else {
+                    throw firstError
+                }
             }
         val currentBranch = localOverrides.value.activeBranch ?: uiState.value.activeBranch
         if (repoKey.value != key || currentBranch != branch) return
@@ -1525,12 +1570,21 @@ class RepoViewModel internal constructor(
             localOverrides.update {
                 it.copy(
                     readmeOverride = codeFile.lines.joinToString("\n"),
+                    branchReadmeError = null,
                     fetchedMetadata = it.fetchedMetadata?.copy(readmeError = null),
                     isLoadingReadme = false,
                 )
             }
-        }.onFailure {
-            localOverrides.update { it.copy(isLoadingReadme = false) }
+        }.onFailure { error ->
+            val isNotFound = GitHubErrorFormatter.isNotFoundError(error)
+            localOverrides.update {
+                it.copy(
+                    readmeOverride = null,
+                    branchReadmeError = if (isNotFound) null else GitHubErrorFormatter.classify(error),
+                    fetchedMetadata = it.fetchedMetadata?.copy(readmeError = null),
+                    isLoadingReadme = false,
+                )
+            }
         }
     }
 
@@ -2126,34 +2180,34 @@ class RepoViewModel internal constructor(
         ) {
             return
         }
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(filterState = state)) }
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(filterState = state, loadMoreError = null)) }
         loadIssues(state)
     }
 
     fun setIssuesSearchQuery(query: String) {
         val current = sheetStates.value.issuesSheet
         if (current.searchQuery == query) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(searchQuery = query)) }
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(searchQuery = query, loadMoreError = null)) }
         loadIssues(debounceMs = 300L)
     }
 
     fun setIssuesLabelFilter(label: String?) {
         val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.issuesSheet.labelFilter == normalized) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(labelFilter = normalized)) }
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(labelFilter = normalized, loadMoreError = null)) }
         loadIssues()
     }
 
     fun setIssuesAuthorFilter(author: String?) {
         val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.issuesSheet.authorFilter == normalized) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(authorFilter = normalized)) }
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(authorFilter = normalized, loadMoreError = null)) }
         loadIssues()
     }
 
     fun setIssuesSortOption(sort: RepoIssueSort) {
         if (sheetStates.value.issuesSheet.sortOption == sort) return
-        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(sortOption = sort)) }
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(sortOption = sort, loadMoreError = null)) }
         loadIssues()
     }
 
@@ -2167,6 +2221,7 @@ class RepoViewModel internal constructor(
                     labelFilter = null,
                     authorFilter = null,
                     sortOption = RepoIssueSort.UPDATED,
+                    loadMoreError = null,
                 ),
             )
         }
@@ -2196,6 +2251,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
+                        loadMoreError = null,
                         errorMessage = if (isRefresh) it.issuesSheet.errorMessage else null,
                     ),
                 )
@@ -2232,6 +2288,7 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = null,
                         ),
                     )
@@ -2245,6 +2302,7 @@ class RepoViewModel internal constructor(
                             isRefreshing = false,
                             hasMore = if (isRefresh) it.issuesSheet.hasMore else false,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = if (isRefresh && it.issuesSheet.issues.isNotEmpty()) {
                                 it.issuesSheet.errorMessage
                             } else {
@@ -2270,7 +2328,7 @@ class RepoViewModel internal constructor(
         val useSearch = current.hasActiveFilters
         viewModelScope.launch {
             sheetStates.update {
-                it.copy(issuesSheet = it.issuesSheet.copy(isLoadingMore = true))
+                it.copy(issuesSheet = it.issuesSheet.copy(isLoadingMore = true, loadMoreError = null))
             }
             val result = if (useSearch) {
                 repository.searchRepoIssuesPaged(
@@ -2313,10 +2371,11 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                         ),
                     )
                 }
-            }.onFailure {
+            }.onFailure { error ->
                 val latest = sheetStates.value.issuesSheet
                 if (repoKey.value != key ||
                     latest.filterState != state ||
@@ -2328,7 +2387,12 @@ class RepoViewModel internal constructor(
                     return@onFailure
                 }
                 sheetStates.update {
-                    it.copy(issuesSheet = it.issuesSheet.copy(isLoadingMore = false))
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.classify(error),
+                        ),
+                    )
                 }
             }
         }
@@ -2526,34 +2590,34 @@ class RepoViewModel internal constructor(
         ) {
             return
         }
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state)) }
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state, loadMoreError = null)) }
         loadPullRequests(state)
     }
 
     fun setPullRequestsSearchQuery(query: String) {
         val current = sheetStates.value.pullRequestsSheet
         if (current.searchQuery == query) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(searchQuery = query)) }
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(searchQuery = query, loadMoreError = null)) }
         loadPullRequests(debounceMs = 300L)
     }
 
     fun setPullRequestsLabelFilter(label: String?) {
         val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.pullRequestsSheet.labelFilter == normalized) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(labelFilter = normalized)) }
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(labelFilter = normalized, loadMoreError = null)) }
         loadPullRequests()
     }
 
     fun setPullRequestsAuthorFilter(author: String?) {
         val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
         if (sheetStates.value.pullRequestsSheet.authorFilter == normalized) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(authorFilter = normalized)) }
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(authorFilter = normalized, loadMoreError = null)) }
         loadPullRequests()
     }
 
     fun setPullRequestsSortOption(sort: RepoIssueSort) {
         if (sheetStates.value.pullRequestsSheet.sortOption == sort) return
-        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(sortOption = sort)) }
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(sortOption = sort, loadMoreError = null)) }
         loadPullRequests()
     }
 
@@ -2567,6 +2631,7 @@ class RepoViewModel internal constructor(
                     labelFilter = null,
                     authorFilter = null,
                     sortOption = RepoIssueSort.UPDATED,
+                    loadMoreError = null,
                 ),
             )
         }
@@ -2596,6 +2661,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
+                        loadMoreError = null,
                         errorMessage = if (isRefresh) it.pullRequestsSheet.errorMessage else null,
                     ),
                 )
@@ -2625,6 +2691,7 @@ class RepoViewModel internal constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = null,
                             ),
                         )
@@ -2638,6 +2705,7 @@ class RepoViewModel internal constructor(
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
                                     it.pullRequestsSheet.errorMessage
                                 } else {
@@ -2665,6 +2733,7 @@ class RepoViewModel internal constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = null,
                             ),
                         )
@@ -2678,6 +2747,7 @@ class RepoViewModel internal constructor(
                                 isRefreshing = false,
                                 hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
                                     it.pullRequestsSheet.errorMessage
                                 } else {
@@ -2704,7 +2774,7 @@ class RepoViewModel internal constructor(
         val useSearch = current.hasActiveFilters
         viewModelScope.launch {
             sheetStates.update {
-                it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = true))
+                it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = true, loadMoreError = null))
             }
             if (useSearch) {
                 repository.searchRepoIssuesPaged(
@@ -2740,10 +2810,11 @@ class RepoViewModel internal constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                             ),
                         )
                     }
-                }.onFailure {
+                }.onFailure { error ->
                     val latest = sheetStates.value.pullRequestsSheet
                     if (repoKey.value != key ||
                         latest.filterState != state ||
@@ -2755,7 +2826,12 @@ class RepoViewModel internal constructor(
                         return@onFailure
                     }
                     sheetStates.update {
-                        it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
+                        it.copy(
+                            pullRequestsSheet = it.pullRequestsSheet.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.classify(error),
+                            ),
+                        )
                     }
                 }
             } else {
@@ -2781,10 +2857,11 @@ class RepoViewModel internal constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                             ),
                         )
                     }
-                }.onFailure {
+                }.onFailure { error ->
                     val latest = sheetStates.value.pullRequestsSheet
                     if (repoKey.value != key ||
                         latest.filterState != state ||
@@ -2793,7 +2870,12 @@ class RepoViewModel internal constructor(
                         return@onFailure
                     }
                     sheetStates.update {
-                        it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
+                        it.copy(
+                            pullRequestsSheet = it.pullRequestsSheet.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.classify(error),
+                            ),
+                        )
                     }
                 }
             }
@@ -2886,6 +2968,7 @@ class RepoViewModel internal constructor(
                         isLoading = !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
+                        loadMoreError = null,
                         errorMessage = if (isRefresh) it.commitsSheet.errorMessage else null,
                     ),
                 )
@@ -2907,6 +2990,7 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = null,
                         ),
                     )
@@ -2920,6 +3004,7 @@ class RepoViewModel internal constructor(
                             isRefreshing = false,
                             hasMore = if (isRefresh) it.commitsSheet.hasMore else false,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = if (isRefresh && it.commitsSheet.commits.isNotEmpty()) {
                                 it.commitsSheet.errorMessage
                             } else {
@@ -2940,7 +3025,7 @@ class RepoViewModel internal constructor(
         val nextPage = current.page + 1
         viewModelScope.launch {
             sheetStates.update {
-                it.copy(commitsSheet = it.commitsSheet.copy(isLoadingMore = true))
+                it.copy(commitsSheet = it.commitsSheet.copy(isLoadingMore = true, loadMoreError = null))
             }
             repository.getRepoCommitsPaged(
                 owner = key.owner,
@@ -2958,13 +3043,19 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                         ),
                     )
                 }
-            }.onFailure {
+            }.onFailure { error ->
                 if (repoKey.value != key || sheetStates.value.commitsSheet.loadedBranch != branch) return@onFailure
                 sheetStates.update {
-                    it.copy(commitsSheet = it.commitsSheet.copy(isLoadingMore = false))
+                    it.copy(
+                        commitsSheet = it.commitsSheet.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.classify(error),
+                        ),
+                    )
                 }
             }
         }
@@ -4576,6 +4667,7 @@ class RepoViewModel internal constructor(
                         isLoading = !keepExistingItems && !isRefresh,
                         isRefreshing = isRefresh,
                         isLoadingMore = false,
+                        loadMoreError = null,
                         errorMessage = if (isRefresh) it.forksSheet.errorMessage else null,
                     ),
                 )
@@ -4603,6 +4695,7 @@ class RepoViewModel internal constructor(
                             isLoading = false,
                             isRefreshing = false,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             hasLoaded = true,
                             page = paged.page,
                             hasMore = paged.hasNextPage,
@@ -4620,6 +4713,7 @@ class RepoViewModel internal constructor(
                             isLoading = false,
                             isRefreshing = false,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = if ((keepExistingItems || isRefresh) && it.forksSheet.forks.isNotEmpty()) {
                                 it.forksSheet.errorMessage
                             } else {
@@ -4645,7 +4739,7 @@ class RepoViewModel internal constructor(
         )
         launchLatest("forks") {
             sheetStates.update {
-                it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = true))
+                it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = true, loadMoreError = null))
             }
             repository.getRepoForksPaged(
                 owner = key.owner,
@@ -4667,6 +4761,7 @@ class RepoViewModel internal constructor(
                         forksSheet = sheet.forksSheet.copy(
                             forks = updatedItems,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                         ),
@@ -4679,12 +4774,17 @@ class RepoViewModel internal constructor(
                     hasMore = paged.hasNextPage,
                     timestampMs = existingTimestamp,
                 )
-            }.onFailure {
+            }.onFailure { error ->
                 if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
                     return@onFailure
                 }
                 sheetStates.update {
-                    it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = false))
+                    it.copy(
+                        forksSheet = it.forksSheet.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.classify(error),
+                        ),
+                    )
                 }
             }
         }

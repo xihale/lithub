@@ -9,6 +9,7 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -102,6 +103,7 @@ import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -543,6 +545,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
     val action = payload?.action
     val prNumber = payload?.pullRequest?.number
     val issueNumber = payload?.issue?.number
+    val isPrIssueComment = payload?.issue?.pullRequest?.let { it !is JsonNull } == true
     val ref = payload?.ref?.removePrefix("refs/heads/")
 
     val (summary, targetRef) = when (type) {
@@ -559,6 +562,23 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         else -> type.removeSuffix("Event").lowercase() to repo.name
     }
 
+    val targetKind = when (type) {
+        "PullRequestEvent",
+        "PullRequestReviewEvent",
+        "PullRequestReviewCommentEvent",
+        -> ActivityTargetKind.PULL_REQUEST
+
+        "IssuesEvent" -> ActivityTargetKind.ISSUE
+
+        "IssueCommentEvent" -> if (isPrIssueComment) {
+            ActivityTargetKind.PULL_REQUEST
+        } else {
+            ActivityTargetKind.ISSUE
+        }
+
+        else -> ActivityTargetKind.REPOSITORY
+    }
+
     return ActivityEvent(
         id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
         actorLogin = actor.login,
@@ -566,6 +586,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         repoFullName = repo.name,
         targetRef = targetRef,
         timestampRelative = formatRelativeIsoTime(createdAt),
+        targetKind = targetKind,
     )
 }
 
@@ -787,6 +808,7 @@ internal fun ActivityEvent.toEntity(orderIndex: Int) = ActivityEventEntity(
     targetRef = targetRef,
     timestampRelative = timestampRelative,
     orderIndex = orderIndex,
+    targetKind = targetKind.name,
 )
 
 internal fun ActivityEventEntity.toModel() = ActivityEvent(
@@ -796,6 +818,7 @@ internal fun ActivityEventEntity.toModel() = ActivityEvent(
     repoFullName = repoFullName,
     targetRef = targetRef,
     timestampRelative = timestampRelative,
+    targetKind = runCatching { ActivityTargetKind.valueOf(targetKind) }.getOrDefault(ActivityTargetKind.REPOSITORY),
 )
 
 internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) = FollowingEventEntity(
