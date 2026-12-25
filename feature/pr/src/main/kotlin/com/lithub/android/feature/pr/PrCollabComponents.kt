@@ -115,7 +115,6 @@ import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
@@ -402,7 +401,7 @@ internal fun HighlightedCodeSnippetBlock(code: String) {
             SelectionContainer {
                 Text(
                     text = highlighted,
-                    style = LitHubCodeTextStyle,
+                    style = LitHubTheme.codeTextStyle,
                     color = defaultColor,
                     softWrap = false,
                 )

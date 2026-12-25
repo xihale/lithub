@@ -202,17 +202,28 @@ class LitHubDatabaseMigrationAndPrefsTest {
             assertTrue(store.biometricLockEnabled.first())
             assertEquals(0, store.biometricLockTimeoutSeconds.first())
             assertTrue(store.privacyScreenEnabled.first())
-            assertEquals(24, store.codeFontSizeSp.first())
+            assertEquals(18, store.codeFontSizeSp.first())
             assertTrue(store.codeWordWrapDefault.first())
             assertEquals("zh-CN", store.appLanguageTag.first())
             assertEquals("octocat/hello-world", store.getWidgetRepo(42))
 
+            val updatedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(18, updatedSnapshot.codeFontSizeSp)
+            assertTrue(updatedSnapshot.codeWordWrapDefault)
+            assertEquals(updatedSnapshot, store.getCachedRootThemeSnapshot())
+
             store.setCodeFontSizeSp(6)
+            store.setCodeWordWrapDefault(false)
             store.setWidgetRepo(42, null)
             store.setAppLanguageTag("   ")
-            assertEquals(10, store.codeFontSizeSp.first())
+            assertEquals(11, store.codeFontSizeSp.first())
+            assertFalse(store.codeWordWrapDefault.first())
             assertNull(store.getWidgetRepo(42))
             assertEquals("", store.appLanguageTag.first())
+
+            val clampedSnapshot = store.rootThemeSnapshot.first()
+            assertEquals(11, clampedSnapshot.codeFontSizeSp)
+            assertFalse(clampedSnapshot.codeWordWrapDefault)
         } finally {
             scope.cancel()
         }

@@ -153,6 +153,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.RootThemeSnapshot
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -231,6 +232,8 @@ import javax.inject.Inject
 private data class RootThemeState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val codeFontSizeSp: Int = RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
+    val codeWordWrapDefault: Boolean = false,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,
     val hideStatusBar: Boolean = false,
@@ -418,6 +421,8 @@ class MainActivity : AppCompatActivity() {
                     RootThemeState(
                         themeMode = snap.themeMode,
                         codeTheme = snap.codeTheme,
+                        codeFontSizeSp = RootThemeSnapshot.clampCodeFontSizeSp(snap.codeFontSizeSp),
+                        codeWordWrapDefault = snap.codeWordWrapDefault,
                         dynamicColor = snap.dynamicColor,
                         pureBlackDarkMode = snap.pureBlackDarkMode,
                         hideStatusBar = snap.hideStatusBar,
@@ -437,6 +442,8 @@ class MainActivity : AppCompatActivity() {
                     RootThemeState(
                         themeMode = snap.themeMode,
                         codeTheme = snap.codeTheme,
+                        codeFontSizeSp = RootThemeSnapshot.clampCodeFontSizeSp(snap.codeFontSizeSp),
+                        codeWordWrapDefault = snap.codeWordWrapDefault,
                         dynamicColor = snap.dynamicColor,
                         pureBlackDarkMode = snap.pureBlackDarkMode,
                         hideStatusBar = snap.hideStatusBar,
@@ -484,6 +491,8 @@ class MainActivity : AppCompatActivity() {
                 reducedMotion = effectiveReducedMotion,
                 hapticFeedbackEnabled = themeState.hapticFeedbackEnabled,
                 codeTheme = themeState.codeTheme,
+                codeFontSizeSp = themeState.codeFontSizeSp,
+                codeWordWrapDefault = themeState.codeWordWrapDefault,
                 zenMode = themeState.zenMode,
             ) {
                 CompositionLocalProvider(
