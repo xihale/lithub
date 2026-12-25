@@ -32,8 +32,14 @@ val ktlintVersion = libs.versions.ktlint.get()
 val editorConfigFile = rootProject.file(".editorconfig")
 
 spotless {
+    kotlin {
+        target("build-logic/**/*.kt")
+        targetExclude("build-logic/**/build/**/*.kt")
+        ktlint(ktlintVersion).setEditorConfigPath(editorConfigFile)
+    }
     kotlinGradle {
-        target("*.gradle.kts")
+        target("*.gradle.kts", "build-logic/**/*.gradle.kts")
+        targetExclude("build-logic/**/build/**/*.gradle.kts")
         ktlint(ktlintVersion).setEditorConfigPath(editorConfigFile)
     }
 }
@@ -66,7 +72,13 @@ detekt {
     parallel = true
     ignoreFailures = false
     autoCorrect = false
-    source.setFrom(files(subprojects.map { it.file("src") }))
+    source.setFrom(
+        files(subprojects.map { it.file("src") }),
+        fileTree("build-logic") {
+            include("**/*.kt")
+            exclude("**/build/**")
+        },
+    )
 }
 
 tasks.withType<Detekt>().configureEach {
