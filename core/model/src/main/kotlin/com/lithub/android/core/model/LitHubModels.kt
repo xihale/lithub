@@ -127,6 +127,7 @@ data class PrCheckRun(
     val appSlug: String? = null,
     val outputTitle: String? = null,
     val outputSummary: String? = null,
+    val workflowRunId: Long? = null,
 )
 
 @Serializable

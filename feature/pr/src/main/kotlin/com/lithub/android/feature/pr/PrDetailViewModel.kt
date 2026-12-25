@@ -81,7 +81,15 @@ data class PrCheckRunItem(
     val appSlug: String? = null,
     val outputTitle: String? = null,
     val outputSummary: String? = null,
+    val workflowRunId: Long? = null,
 )
+
+internal fun PrCheckRunItem.canRerunWorkflow(): Boolean =
+    appSlug.equals("github-actions", ignoreCase = true) &&
+        workflowRunId != null &&
+        workflowRunId > 0L &&
+        status != CheckStatus.RUNNING &&
+        status != CheckStatus.PENDING
 
 enum class PrDetailInitialSection {
     CONVERSATION,
@@ -121,6 +129,7 @@ data class PrDetailUiState(
     val checkJobLogsTruncated: Boolean = false,
     val isLoadingCheckJobLogs: Boolean = false,
     val checkJobLogsError: GitHubError? = null,
+    val rerunningWorkflowRunId: Long? = null,
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
@@ -289,6 +298,7 @@ private data class PrLocalOverrides(
     val checkJobLogsTruncated: Boolean = false,
     val isLoadingCheckJobLogs: Boolean = false,
     val checkJobLogsError: GitHubError? = null,
+    val rerunningWorkflowRunId: Long? = null,
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
     val descriptionReactions: Map<String, Int> = emptyMap(),
@@ -440,6 +450,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
+    private var rerunWorkflowJob: Job? = null
     private var repoSettingsJob: Job? = null
     private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
@@ -537,6 +548,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             checkJobLogsTruncated = local.checkJobLogsTruncated,
             isLoadingCheckJobLogs = local.isLoadingCheckJobLogs,
             checkJobLogsError = local.checkJobLogsError,
+            rerunningWorkflowRunId = local.rerunningWorkflowRunId,
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
             isTracked = isCurrentTracked,
@@ -615,6 +627,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
+            rerunWorkflowJob?.cancel()
             repoSettingsJob?.cancel()
             val snapshot = prSnapshots[next]
             stateMutationVersion++
@@ -1053,6 +1066,46 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     fun onCheckLogsCopied() {
         localState.update { it.copy(snackbar = plainSnackbar("Job logs copied to clipboard")) }
+    }
+
+    fun rerunCheckWorkflow(runId: Long, failedJobsOnly: Boolean) {
+        val key = prKey.value
+        val ownerAndRepo = repoOwnerAndName()
+        if (runId <= 0L || key == null || ownerAndRepo == null || localState.value.rerunningWorkflowRunId != null) {
+            return
+        }
+        val (owner, repo) = ownerAndRepo
+
+        rerunWorkflowJob?.cancel()
+        rerunWorkflowJob = scope.launch {
+            localState.update { it.copy(rerunningWorkflowRunId = runId) }
+            val result = if (failedJobsOnly) {
+                repository.rerunWorkflowFailedJobs(owner, repo, runId)
+            } else {
+                repository.rerunWorkflowRun(owner, repo, runId)
+            }
+            if (prKey.value != key) return@launch
+            result
+                .onSuccess {
+                    localState.update {
+                        it.copy(
+                            rerunningWorkflowRunId = null,
+                            snackbar = plainSnackbar(if (failedJobsOnly) "Re-running failed jobs" else "Re-run requested"),
+                            snackbarError = null,
+                        )
+                    }
+                    refresh()
+                }
+                .onFailure { error ->
+                    localState.update {
+                        it.copy(
+                            rerunningWorkflowRunId = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
+                }
+        }
     }
 
     fun openLockDialog() {
@@ -2542,5 +2595,6 @@ private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =
             appSlug = run.appSlug,
             outputTitle = run.outputTitle,
             outputSummary = run.outputSummary,
+            workflowRunId = run.workflowRunId,
         )
     }

@@ -85,6 +85,9 @@
     <string name="pr_section_reviews">审阅</string>
     <string name="pr_copy_logs">复制日志</string>
     <string name="pr_open_check_github_cd">在 GitHub 上查看检查</string>
+    <string name="pr_rerun_workflow_cd">重新运行工作流</string>
+    <string name="pr_rerun_failed_jobs">重新运行失败的任务</string>
+    <string name="pr_rerun_all_jobs">重新运行所有任务</string>
     <string name="pr_annotations_count">注解（%1$d）</string>
     <string name="pr_annotations_title">注解</string>
     <string name="pr_loading_annotations">正在加载注解…</string>

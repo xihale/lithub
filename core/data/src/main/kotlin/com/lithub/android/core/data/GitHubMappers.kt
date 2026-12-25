@@ -466,6 +466,14 @@ internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = Timeli
     databaseId = id,
 )
 
+private val WORKFLOW_RUN_ID_REGEX = Regex("/actions/runs/(\\d+)")
+
+internal fun extractWorkflowRunId(detailsUrl: String?, htmlUrl: String?): Long? {
+    val match = detailsUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+        ?: htmlUrl?.let { WORKFLOW_RUN_ID_REGEX.find(it) }
+    return match?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+}
+
 internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
     if (isEmpty()) {
         return PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
@@ -507,6 +515,7 @@ internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
                 appSlug = dto.app?.slug,
                 outputTitle = dto.output?.title,
                 outputSummary = dto.output?.summary,
+                workflowRunId = extractWorkflowRunId(dto.detailsUrl, dto.htmlUrl),
             ),
         )
     }
