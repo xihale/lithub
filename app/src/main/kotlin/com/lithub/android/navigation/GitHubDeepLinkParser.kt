@@ -179,15 +179,11 @@ object GitHubDeepLinkParser {
             return LitHubRoute.Search(query = query)
         }
 
-        // /orgs/{org}
-        if (firstLower == "orgs") {
-            val org = segments.getOrNull(1)?.takeIf(::isValidOwner)
-            return if (segments.size == 2 && org != null) {
-                UserProfileRoute(username = org)
-            } else {
-                null
-            }
-        }
+        // /orgs/{org} and /orgs/{org}/{repositories|people|teams}
+        if (firstLower == "orgs") return DeepLinkSubpaths.parseOrgPath(segments, ::isValidOwner)
+
+        // /topics/{topic}
+        if (firstLower == "topics") return DeepLinkSubpaths.parseTopicPath(segments)
 
         // /explore
         if (firstLower == "explore") {
@@ -273,6 +269,8 @@ object GitHubDeepLinkParser {
                             number = number,
                             initialSection = PrInitialSection.COMMITS,
                         )
+                    segments.size == 6 && segments[4].equals("commits", ignoreCase = true) ->
+                        DeepLinkSubpaths.parsePullRequestCommit(owner, repo, segments[5], ::isValidCommitRef)
                     segments.size == 5 && segments[4].equals("checks", ignoreCase = true) ->
                         LitHubRoute.PrDetail(
                             repoFullName = repoFullName,
@@ -473,6 +471,8 @@ object GitHubDeepLinkParser {
                     null
                 }
             }
+
+            "graphs" -> DeepLinkSubpaths.parseGraphsPath(owner, repo, segments)
 
             else -> null
         }
@@ -700,6 +700,71 @@ object GitHubDeepLinkParser {
 private const val HTTPS_SCHEME_PREFIX = "https://"
 private const val HTTP_SCHEME_PREFIX = "http://"
 private const val DEFAULT_HTTPS_PORT = 443
+
+private object DeepLinkSubpaths {
+    private const val MAX_TOPIC_LENGTH = 50
+    private const val ORG_TAB_SEGMENT_COUNT = 3
+    private const val GRAPHS_CONTRIBUTORS_SEGMENT_COUNT = 4
+    private val TOPIC_SEGMENT_REGEX = Regex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+
+    fun parsePullRequestCommit(
+        owner: String,
+        repo: String,
+        rawSha: String,
+        isValidCommitRef: (String) -> Boolean,
+    ): LitHubRoute? {
+        val sha = rawSha.trim()
+        return if (sha.isNotEmpty() && isValidCommitRef(sha)) {
+            LitHubRoute.CommitDetail(owner = owner, repo = repo, sha = sha)
+        } else {
+            null
+        }
+    }
+
+    fun parseGraphsPath(owner: String, repo: String, segments: List<String>): LitHubRoute? =
+        if (segments.size == GRAPHS_CONTRIBUTORS_SEGMENT_COUNT &&
+            segments[GRAPHS_CONTRIBUTORS_SEGMENT_COUNT - 1].equals("contributors", ignoreCase = true)
+        ) {
+            LitHubRoute.RepoPeople(owner = owner, repo = repo, initialTab = 0)
+        } else {
+            null
+        }
+
+    fun parseOrgPath(segments: List<String>, isValidOwner: (String) -> Boolean): LitHubRoute? {
+        val org = segments.getOrNull(1)?.takeIf(isValidOwner) ?: return null
+        return when (segments.size) {
+            2 -> UserProfileRoute(username = org)
+            ORG_TAB_SEGMENT_COUNT -> when (segments[2].lowercase(Locale.ROOT)) {
+                "repositories" -> UserProfileRoute(
+                    username = org,
+                    initialTab = UserProfileTab.REPOSITORIES.ordinal,
+                )
+                "people" -> UserProfileRoute(
+                    username = org,
+                    initialTab = UserProfileTab.MEMBERS.ordinal,
+                )
+                "teams" -> UserProfileRoute(
+                    username = org,
+                    initialTab = UserProfileTab.TEAMS.ordinal,
+                )
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+    fun parseTopicPath(segments: List<String>): LitHubRoute? {
+        val topic = segments.getOrNull(1)?.trim()?.lowercase(Locale.ROOT)?.takeIf(::isValidTopic)
+        return if (segments.size == 2 && topic != null) {
+            LitHubRoute.Search(query = "topic:$topic")
+        } else {
+            null
+        }
+    }
+
+    private fun isValidTopic(segment: String): Boolean =
+        segment.length in 1..MAX_TOPIC_LENGTH && TOPIC_SEGMENT_REGEX.matches(segment)
+}
 
 private data class AllowedHostPort(val host: String, val port: Int = -1)
 

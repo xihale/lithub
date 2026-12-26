@@ -5,6 +5,7 @@ import com.lithub.android.shareableGitHubUrlFor
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -138,4 +139,78 @@ class LitHubRoutesTest {
             shareableGitHubUrlFor(ownerless),
         )
     }
+
+    @Test
+    fun shareableGitHubUrlForRoundTripsEverySupportedRouteThroughDeepLinkParser() {
+        val routes = shareableRoutesForRoundTrip()
+        for (route in routes) {
+            val url = shareableGitHubUrlFor(route)
+            assertNotNull("Expected non-null shareable URL for $route", url)
+            assertEquals(
+                "Expected $url to parse back to $route",
+                route,
+                GitHubDeepLinkParser.parse(url),
+            )
+        }
+    }
+
+    private fun shareableRoutesForRoundTrip(): List<LitHubRoute> =
+        listOf(
+            LitHubRoute.Repo(owner = "xihale", name = "lithub"),
+            LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 42),
+            LitHubRoute.PrDetail(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                initialSection = PrInitialSection.COMMITS,
+            ),
+            LitHubRoute.PrDetail(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                initialSection = PrInitialSection.CHECKS,
+            ),
+            LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 42),
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                baseSha = "abc1234",
+                headSha = "def5678",
+            ),
+            IssueDetailRoute(owner = "xihale", repo = "lithub", number = 7),
+            GistDetailRoute(gistId = "6cad326836d38bd3a7ae", owner = "octocat"),
+            GistDetailRoute(gistId = "6cad326836d38bd3a7ae"),
+            UserProfileRoute(username = "octocat"),
+            LitHubRoute.CommitDetail(owner = "xihale", repo = "lithub", sha = "deadbeef1234"),
+            LitHubRoute.CodeViewer(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "main",
+                path = "src/App.kt",
+                startLine = 10,
+                endLine = 20,
+            ),
+            LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main"),
+            LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main", path = "core/model"),
+            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L),
+            LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoPullRequests(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", head = "feature/auth"),
+            LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "v1.0.0", head = "feature/auth"),
+            LitHubRoute.RepoCommits(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoCommits(owner = "xihale", repo = "lithub", branch = "feature/auth"),
+            LitHubRoute.RepoDiscussions(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoDiscussions(owner = "xihale", repo = "lithub", discussionNumber = 42),
+            LitHubRoute.RepoReleases(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoReleases(owner = "xihale", repo = "lithub", selectLatest = true),
+            LitHubRoute.RepoReleases(owner = "xihale", repo = "lithub", tag = "v1.2.3"),
+            LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoSettings(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoForks(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 0),
+            LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 1),
+            LitHubRoute.Search(query = null),
+            LitHubRoute.Search(query = "topic:kotlin"),
+            LitHubRoute.Search(query = "compose navigation3 c++"),
+        )
 }
