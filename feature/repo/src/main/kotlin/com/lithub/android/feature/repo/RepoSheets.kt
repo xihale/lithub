@@ -48,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -78,9 +80,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -99,18 +105,22 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFoo
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -138,6 +148,7 @@ import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Composable
 internal fun RepoMicroTag(
@@ -3004,8 +3015,19 @@ internal fun ReleaseDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val publishedRelative = rememberFormattedRelativeTime(release.publishedAt)
     val releaseTitle = release.name.ifBlank { release.tagName }
+    val shareTitle =
+        stringResource(
+            DesignSystemR.string.designsystem_share_chooser_title,
+            releaseTitle,
+        )
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val releaseMarkdownBlocks = rememberParsedMarkdown(
         markdown = release.body,
         baseRawImageUrl = baseRawImageUrl,
@@ -3013,6 +3035,7 @@ internal fun ReleaseDetailSheet(
     )
     val releaseDetailsState = rememberMarkdownDetailsState(release.id, release.tagName)
     var confirmDelete by remember { mutableStateOf(false) }
+    var overflowExpanded by remember(release.id) { mutableStateOf(false) }
 
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -3022,6 +3045,7 @@ internal fun ReleaseDetailSheet(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LitHubTopAppBar(
@@ -3098,17 +3122,70 @@ internal fun ReleaseDetailSheet(
                             }
                             if (release.htmlUrl.isNotBlank()) {
                                 val externalUrlOpener = LocalExternalUrlOpener.current
-                                IconButton(
-                                    onClick = {
-                                        externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.OpenInNew,
-                                        contentDescription = "Open release in browser",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                Box {
+                                    IconButton(onClick = { overflowExpanded = true }) {
+                                        Icon(
+                                            imageVector = LitHubIcons.MoreVert,
+                                            contentDescription = stringResource(
+                                                DesignSystemR.string.designsystem_action_more_options,
+                                            ),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    LitHubDropdownMenu(
+                                        expanded = overflowExpanded,
+                                        onDismissRequest = { overflowExpanded = false },
+                                        offset = DpOffset((-12).dp, 4.dp),
+                                    ) {
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(DesignSystemR.string.designsystem_action_share),
+                                            leadingIcon = LitHubIcons.Share,
+                                            onClick = {
+                                                overflowExpanded = false
+                                                shareTextUrl(
+                                                    context = context,
+                                                    url = release.htmlUrl,
+                                                    title = shareTitle,
+                                                    subject = releaseTitle,
+                                                )
+                                            },
+                                        )
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                                            leadingIcon = LitHubIcons.ContentCopy,
+                                            onClick = {
+                                                overflowExpanded = false
+                                                copyTextWithFeedback(
+                                                    context = context,
+                                                    request = ClipboardCopyRequest(
+                                                        label = "Release URL",
+                                                        text = release.htmlUrl,
+                                                    ),
+                                                    messages =
+                                                    ClipboardFeedbackMessages(
+                                                        copied = String.format(copiedValueFormat, release.htmlUrl),
+                                                        failed = copyFailedMessage,
+                                                    ),
+                                                    feedbackHost = ClipboardFeedbackHost(
+                                                        coroutineScope,
+                                                        snackbarHostState,
+                                                        haptics,
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(
+                                                DesignSystemR.string.designsystem_action_open_in_browser,
+                                            ),
+                                            leadingIcon = LitHubIcons.OpenInNew,
+                                            onClick = {
+                                                overflowExpanded = false
+                                                externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl)
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         },

@@ -2,6 +2,7 @@ package com.lithub.android.core.data
 
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.NotificationFlagProjection
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
@@ -92,6 +93,17 @@ class Phase3WaveAContractTest {
             state.value = repos
         }
         override suspend fun toggleStar(repoId: String) = Unit
+        override suspend fun clearAllPinned() {
+            state.value = state.value.map { if (it.isPinned) it.copy(isPinned = false) else it }
+        }
+        override suspend fun unpinNotIn(pinnedIds: List<String>) {
+            val pinnedSet = pinnedIds.toSet()
+            state.value = state.value.map { if (it.isPinned && it.id !in pinnedSet) it.copy(isPinned = false) else it }
+        }
+        override suspend fun pinIds(pinnedIds: List<String>) {
+            val pinnedSet = pinnedIds.toSet()
+            state.value = state.value.map { if (!it.isPinned && it.id in pinnedSet) it.copy(isPinned = true) else it }
+        }
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() {
             state.value = emptyList()
@@ -104,6 +116,12 @@ class Phase3WaveAContractTest {
         override fun observeUnreadCount(): Flow<Int> =
             kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.count { it.isUnread && !it.isDone }) } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
+        override suspend fun getFlagsByIds(ids: List<String>): List<NotificationFlagProjection> {
+            val idSet = ids.toSet()
+            return state.value
+                .filter { it.id in idSet }
+                .map { NotificationFlagProjection(id = it.id, isSaved = it.isSaved, isDone = it.isDone) }
+        }
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {
             state.value = notifications
         }

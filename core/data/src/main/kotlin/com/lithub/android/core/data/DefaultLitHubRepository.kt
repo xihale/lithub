@@ -11,6 +11,7 @@ import com.lithub.android.core.database.HomeCacheDao
 import com.lithub.android.core.database.MaintainedReposCacheEntry
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.NotificationFlagProjection
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.OfflinePendingActionEntity
 import com.lithub.android.core.database.OfflinePendingActionStatusUpdate
@@ -129,6 +130,7 @@ import com.lithub.android.core.network.GitHubLinkHeaderParser
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubNotificationDto
+import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReplaceTopicsRequestDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
@@ -188,6 +190,7 @@ import okhttp3.Request
 import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
+import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -774,15 +777,7 @@ class DefaultLitHubRepository private constructor(
             .toList()
         preferences.setPinnedRepoIds(normalized)
         withContext(Dispatchers.IO) {
-            val pinnedSet = normalized.toSet()
-            val all = repoDao.getAllOnce()
-            val changed = all.mapNotNull { entity ->
-                val shouldPin = entity.id in pinnedSet
-                if (entity.isPinned != shouldPin) entity.copy(isPinned = shouldPin) else null
-            }
-            if (changed.isNotEmpty()) {
-                repoDao.upsertAll(changed)
-            }
+            repoDao.syncPinnedIds(normalized)
         }
     }
 
@@ -960,7 +955,10 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? {
+    override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? =
+        getRepoOverview(owner = owner, name = name, includeReadme = true)
+
+    override suspend fun getRepoOverview(owner: String, name: String, includeReadme: Boolean): RepoSummary? {
         if (owner.isBlank() || name.isBlank()) return null
         val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
         return memoryCache.getOrFetchNullable(
@@ -969,83 +967,79 @@ class DefaultLitHubRepository private constructor(
             key = cacheKey,
             forceRefresh = httpCacheController.isForceRefreshActive,
         ) {
-            fetchRepoOverviewFromNetwork(owner, name)
+            fetchRepoOverviewFromNetwork(owner, name, includeReadme = includeReadme)
         }
     }
 
-    private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary? {
+    override suspend fun getRepoReadme(owner: String, name: String, ref: String?): Result<String?> =
+        fetchReadmeContent(owner = owner, name = name, ref = ref)
+
+    private suspend fun fetchReadmeContent(owner: String, name: String, ref: String? = null): Result<String?> {
+        val cleanOwner = owner.trim()
+        val cleanName = name.trim()
+        val cleanRef = ref?.trim()?.ifBlank { null }
+        if (cleanOwner.isBlank() || cleanName.isBlank()) {
+            return Result.success(null)
+        }
+        return runCatching {
+            val dto = apiService.getRepoReadme(cleanOwner, cleanName, ref = cleanRef)
+            withContext(Dispatchers.Default) {
+                decodeGitHubBase64(dto.content, dto.encoding)
+            }
+        }.recoverCatching { error ->
+            if (error is CancellationException) throw error
+            if (error is HttpException && error.code() == 404) {
+                Timber.d(error, "No README available")
+                null
+            } else {
+                Timber.w(error, "Failed to fetch README")
+                throw error
+            }
+        }
+    }
+
+    private suspend fun fetchRepoOverviewFromNetwork(
+        owner: String,
+        name: String,
+        includeReadme: Boolean = true,
+    ): RepoSummary? {
         val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
         return coroutineScope {
             val hasTokenDeferred = async { !preferences.getAccessToken().isNullOrBlank() }
-            val existingDeferred = async(Dispatchers.IO) {
-                repoDao.getByFullName(owner, name)
-            }
+            val existingDeferred = async(Dispatchers.IO) { repoDao.getByFullName(owner, name) }
             val repoDeferred = async {
                 runCatchingLogged("Failed to fetch repo overview") { apiService.getRepo(owner, name) }
                     .getOrNull()
             }
-            val readmeDeferred = async {
-                runCatching {
-                    val dto = apiService.getRepoReadme(owner, name)
-                    val decoded = withContext(Dispatchers.Default) {
-                        decodeGitHubBase64(dto.content, dto.encoding)
-                    }
-                    decoded to (null as GitHubError?)
-                }.getOrElse { error ->
-                    if (error is CancellationException) throw error
-                    if (error is HttpException && error.code() == 404) {
-                        Timber.d(error, "No README available")
-                        null to null
-                    } else {
-                        Timber.w(error, "Failed to fetch README")
-                        null to GitHubErrorFormatter.classify(error)
-                    }
+            val readmeDeferred = if (includeReadme) {
+                async {
+                    fetchReadmeContent(owner, name).fold(
+                        onSuccess = { decoded -> decoded to (null as GitHubError?) },
+                        onFailure = { error -> null to GitHubErrorFormatter.classify(error) },
+                    )
                 }
+            } else {
+                null
             }
             val subscriptionDeferred = async {
-                if (!hasTokenDeferred.await()) {
-                    RepoWatchState.NOT_WATCHING
-                } else {
-                    runCatchingCancellable {
-                        val response = apiService.getRepoSubscription(owner, name)
-                        when {
-                            response.code() == 404 -> RepoWatchState.NOT_WATCHING
-                            response.isSuccessful -> response.body()?.toWatchState() ?: RepoWatchState.NOT_WATCHING
-                            else -> RepoWatchState.NOT_WATCHING
-                        }
-                    }.onFailureCancellable { error ->
-                        Timber.d(error, "No subscription info")
-                    }.getOrDefault(RepoWatchState.NOT_WATCHING)
-                }
+                if (hasTokenDeferred.await()) fetchRepoSubscriptionState(owner, name) else RepoWatchState.NOT_WATCHING
             }
             val starredDeferred = async {
-                if (!hasTokenDeferred.await()) {
-                    null
-                } else {
-                    runCatchingCancellable {
-                        when (apiService.isRepoStarred(owner, name).code()) {
-                            204 -> true
-                            404 -> false
-                            else -> null
-                        }
-                    }.onFailureCancellable { error ->
-                        Timber.d(error, "Unable to query star status")
-                    }.getOrNull()
-                }
+                if (hasTokenDeferred.await()) fetchRepoStarredState(owner, name) else null
             }
 
             val remoteRepo = repoDeferred.await()
             val existing = existingDeferred.await()
             if (remoteRepo == null) {
                 hasTokenDeferred.cancel()
-                readmeDeferred.cancel()
+                readmeDeferred?.cancel()
                 subscriptionDeferred.cancel()
                 starredDeferred.cancel()
                 return@coroutineScope existing?.toModel()
             }
             remoteRepo.permissions?.let { repoPermissionsCache[cacheKey] = it }
                 ?: repoPermissionsCache.remove(cacheKey)
-            val (fetchedReadme, fetchedReadmeError) = readmeDeferred.await()
+            val (fetchedReadme, fetchedReadmeError) = readmeDeferred?.await() ?: (null to null)
             val readmeText = fetchedReadme ?: existing?.readmePreview.orEmpty()
             val readmeError = if (readmeText.isBlank()) fetchedReadmeError else null
             val watchState = subscriptionDeferred.await()
@@ -1062,6 +1056,28 @@ class DefaultLitHubRepository private constructor(
             summary
         }
     }
+
+    private suspend fun fetchRepoSubscriptionState(owner: String, name: String): RepoWatchState =
+        runCatchingCancellable {
+            val response = apiService.getRepoSubscription(owner, name)
+            when {
+                response.code() == 404 -> RepoWatchState.NOT_WATCHING
+                response.isSuccessful -> response.body()?.toWatchState() ?: RepoWatchState.NOT_WATCHING
+                else -> RepoWatchState.NOT_WATCHING
+            }
+        }.onFailureCancellable { error ->
+            Timber.d(error, "No subscription info")
+        }.getOrDefault(RepoWatchState.NOT_WATCHING)
+
+    private suspend fun fetchRepoStarredState(owner: String, name: String): Boolean? = runCatchingCancellable {
+        when (apiService.isRepoStarred(owner, name).code()) {
+            204 -> true
+            404 -> false
+            else -> null
+        }
+    }.onFailureCancellable { error ->
+        Timber.d(error, "Unable to query star status")
+    }.getOrNull()
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
         getPullRequestDetailResult(repoFullName, number).getOrElse {
@@ -1091,12 +1107,6 @@ class DefaultLitHubRepository private constructor(
             val prDeferred = async {
                 runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
             }
-            val commentsDeferred = async {
-                runCatchingLogged("Failed to fetch comments") {
-                    apiService.getIssueComments(owner, repo, number, perPage = 50)
-                        .map { it.toTimelineComment() }
-                }.getOrDefault(emptyList())
-            }
             val permissionsDeferred = async {
                 resolveRepoPermissions(owner, repo, forceRefresh = forceRefresh)
             }
@@ -1114,7 +1124,6 @@ class DefaultLitHubRepository private constructor(
             val prResult = prDeferred.await()
             val prDto = prResult.getOrNull()
             if (prDto == null) {
-                commentsDeferred.cancel()
                 permissionsDeferred.cancel()
                 viewerLoginDeferred?.cancel()
                 return@coroutineScope Result.failure(
@@ -1123,7 +1132,6 @@ class DefaultLitHubRepository private constructor(
                 )
             }
 
-            val comments = commentsDeferred.await()
             val repoPermissions = permissionsDeferred.await()
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
@@ -1133,7 +1141,7 @@ class DefaultLitHubRepository private constructor(
 
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
-                comments = comments,
+                comments = emptyList(),
                 checks = initialChecks,
                 repoPermissions = repoPermissions,
                 viewerLogin = viewerLogin,
@@ -2162,8 +2170,8 @@ class DefaultLitHubRepository private constructor(
 
                 val notifsSyncDeferred = if (remoteNotifs != null) {
                     async(Dispatchers.IO) {
-                        val existingNotifs = notificationDao.getAllOnce()
-                        val existingById = existingNotifs.associateBy { it.id }
+                        if (remoteNotifs.isEmpty()) return@async
+                        val existingById = loadNotificationFlagsById(remoteNotifs)
                         val entities = mapNotificationsToEntities(remoteNotifs, existingById)
                         if (entities.isNotEmpty()) {
                             notificationDao.upsertAll(entities)
@@ -2902,12 +2910,6 @@ class DefaultLitHubRepository private constructor(
         ) {
             coroutineScope {
                 val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
-                val commentsDeferred = async {
-                    runCatchingLogged("Failed to fetch comments for issue #%d", number) {
-                        apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
-                            .map { it.toTimelineComment() }
-                    }.getOrDefault(emptyList())
-                }
                 val permissionsDeferred = async {
                     resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = forceRefresh)
                 }
@@ -2916,13 +2918,12 @@ class DefaultLitHubRepository private constructor(
                         .getOrNull()
                 }
                 val issueDto = issueDeferred.await()
-                val comments = commentsDeferred.await()
                 val repoPermissions = permissionsDeferred.await()
                 val viewerLogin = viewerLoginDeferred.await()
                 issueDto.toIssueDetail(
                     owner = owner,
                     repo = repo,
-                    comments = comments,
+                    comments = emptyList(),
                     repoPermissions = repoPermissions,
                     viewerLogin = viewerLogin,
                 )
@@ -2956,17 +2957,16 @@ class DefaultLitHubRepository private constructor(
                 milestone = milestone,
             ),
         )
-        val comments = runCatchingCancellable {
-            apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
-                .map { it.toTimelineComment() }
-        }
-            .getOrDefault(emptyList())
-        updatedDto.toIssueDetail(
+        val cacheKey = "${owner.lowercase()}/${repo.lowercase()}#$number"
+        val cachedComments = memoryCache.issueDetails.getStale(cacheKey)?.comments.orEmpty()
+        val updatedDetail = updatedDto.toIssueDetail(
             owner = owner,
             repo = repo,
-            comments = comments,
+            comments = cachedComments,
             viewerCanEditOverride = true,
         )
+        memoryCache.issueDetails.put(cacheKey, updatedDetail)
+        updatedDetail
     }
 
     override suspend fun postIssueComment(
@@ -3044,41 +3044,24 @@ class DefaultLitHubRepository private constructor(
         val trimmed = content.trim()
         require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
         requireSignedIn("react to issues")
-        val viewerLogin = preferences.cachedUserFlow.first()?.login
-            ?.takeIf { it.isNotBlank() }
-            ?: apiService.getAuthenticatedUser().login
-        val existing = apiService.getIssueReactions(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            perPage = 100,
-        ).firstOrNull { reaction ->
-            reaction.content.equals(trimmed, ignoreCase = true) &&
-                reaction.user.login.equals(viewerLogin, ignoreCase = true)
-        }
-        if (existing != null) {
-            val response = apiService.deleteIssueReaction(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                reactionId = existing.id,
-            )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
-            }
-            false
-        } else {
-            val response = apiService.createIssueReaction(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                request = GitHubCreateReactionRequestDto(content = trimmed),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to add reaction (HTTP ${response.code()})")
-            }
-            true
-        }
+        toggleReactionCreateFirst(
+            createReaction = {
+                apiService.createIssueReaction(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = number,
+                    request = GitHubCreateReactionRequestDto(content = trimmed),
+                )
+            },
+            deleteReaction = { reactionId ->
+                apiService.deleteIssueReaction(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = number,
+                    reactionId = reactionId,
+                )
+            },
+        )
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to toggle reaction on #%d", number)
@@ -3455,37 +3438,46 @@ class DefaultLitHubRepository private constructor(
         val trimmed = content.trim()
         require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
         requireSignedIn("react to comments")
-        val viewerLogin = preferences.cachedUserFlow.first()?.login
-            ?.takeIf { it.isNotBlank() }
-            ?: apiService.getAuthenticatedUser().login
-        val existing = apiService.getIssueCommentReactions(
-            owner = owner,
-            repo = repo,
-            commentId = commentId,
-            perPage = 100,
-        ).firstOrNull { reaction ->
-            reaction.content.equals(trimmed, ignoreCase = true) &&
-                reaction.user.login.equals(viewerLogin, ignoreCase = true)
+        toggleReactionCreateFirst(
+            createReaction = {
+                apiService.createIssueCommentReaction(
+                    owner = owner,
+                    repo = repo,
+                    commentId = commentId,
+                    request = GitHubCreateReactionRequestDto(content = trimmed),
+                )
+            },
+            deleteReaction = { reactionId ->
+                apiService.deleteIssueCommentReaction(
+                    owner = owner,
+                    repo = repo,
+                    commentId = commentId,
+                    reactionId = reactionId,
+                )
+            },
+        )
+    }
+
+    private suspend fun toggleReactionCreateFirst(
+        createReaction: suspend () -> Response<GitHubReactionItemDto>,
+        deleteReaction: suspend (Long) -> Response<Unit>,
+    ): Boolean {
+        val createResponse = createReaction()
+        if (!createResponse.isSuccessful) {
+            error("Failed to add reaction (HTTP ${createResponse.code()})")
         }
-        if (existing != null) {
-            val response = apiService.deleteIssueCommentReaction(
-                owner = owner,
-                repo = repo,
-                commentId = commentId,
-                reactionId = existing.id,
-            )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
+        return when (createResponse.code()) {
+            HttpURLConnection.HTTP_CREATED -> true
+            HttpURLConnection.HTTP_OK -> {
+                val reactionId = createResponse.body()?.id?.takeIf { it > 0L }
+                    ?: error("Missing reaction ID when removing reaction (HTTP ${createResponse.code()})")
+                val deleteResponse = deleteReaction(reactionId)
+                if (!deleteResponse.isSuccessful) {
+                    error("Failed to remove reaction (HTTP ${deleteResponse.code()})")
+                }
+                false
             }
-            false
-        } else {
-            apiService.createIssueCommentReaction(
-                owner = owner,
-                repo = repo,
-                commentId = commentId,
-                request = GitHubCreateReactionRequestDto(content = trimmed),
-            )
-            true
+            else -> error("Unexpected response while toggling reaction (HTTP ${createResponse.code()})")
         }
     }
 
@@ -4394,8 +4386,11 @@ class DefaultLitHubRepository private constructor(
                 return@runCatchingLogged emptyList()
             }
             val remoteUnread = apiService.getNotifications(all = false, perPage = 30)
+            if (remoteUnread.isEmpty()) {
+                return@runCatchingLogged emptyList()
+            }
             val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
+                loadNotificationFlagsById(remoteUnread)
             }
             val entities = mapNotificationsToEntities(remoteUnread, existingById)
             if (entities.isNotEmpty()) {
@@ -4425,8 +4420,15 @@ class DefaultLitHubRepository private constructor(
                 perPage = safePerPage,
                 page = safePage,
             )
+            if (remoteNotifs.isEmpty()) {
+                return@runCatching PagedResult(
+                    items = emptyList(),
+                    page = safePage,
+                    hasNextPage = false,
+                )
+            }
             val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
+                loadNotificationFlagsById(remoteNotifs)
             }
             val entities = mapNotificationsToEntities(remoteNotifs, existingById)
             if (entities.isNotEmpty()) {
@@ -4447,9 +4449,17 @@ class DefaultLitHubRepository private constructor(
             Timber.w(error, "Failed to load notifications page %d", page)
         }
 
+    private suspend fun loadNotificationFlagsById(
+        remoteNotifs: List<GitHubNotificationDto>,
+    ): Map<String, NotificationFlagProjection> {
+        if (remoteNotifs.isEmpty()) return emptyMap()
+        val incomingIds = remoteNotifs.map { it.id }.distinct()
+        return notificationDao.getFlagsByIdsBatch(incomingIds).associateBy { it.id }
+    }
+
     private fun mapNotificationsToEntities(
         remoteNotifs: List<GitHubNotificationDto>,
-        existingById: Map<String, NotificationEntity>,
+        existingById: Map<String, NotificationFlagProjection>,
     ): List<NotificationEntity> = remoteNotifs.map { dto ->
         val prev = existingById[dto.id]
         NotificationEntity(

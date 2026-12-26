@@ -418,6 +418,7 @@ class IssueDetailViewModel internal constructor(
             _uiState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
             repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
                 .onSuccess { pageResult ->
+                    seedParticipantsFromTimeline(pageResult.items)
                     _uiState.update { current ->
                         if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
                             return@update current
@@ -468,6 +469,7 @@ class IssueDetailViewModel internal constructor(
             }
             result
                 .onSuccess { pageResult ->
+                    seedParticipantsFromTimeline(pageResult.items)
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
@@ -505,6 +507,7 @@ class IssueDetailViewModel internal constructor(
         timelineJob = scope.launch {
             fetchTimelineTailPage(repository, owner, repo, issueNumber, targetPage)
                 .onSuccess { pageResult ->
+                    seedParticipantsFromTimeline(pageResult.items)
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
@@ -543,6 +546,19 @@ class IssueDetailViewModel internal constructor(
             }
         }
         autocompleteController.seedParticipants(participants)
+    }
+
+    private fun seedParticipantsFromTimeline(events: List<PrTimelineEvent>) {
+        val participants = events.mapNotNull { event ->
+            if (event.eventType.equals("commented", ignoreCase = true) && event.actorLogin.isNotBlank()) {
+                SimpleUser(login = event.actorLogin, avatarUrl = event.actorAvatarUrl)
+            } else {
+                null
+            }
+        }
+        if (participants.isNotEmpty()) {
+            autocompleteController.seedParticipants(participants)
+        }
     }
 
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
@@ -706,8 +722,17 @@ class IssueDetailViewModel internal constructor(
                                 },
                             )
                         }
+                        val editedIdStr = commentId.toString()
+                        val updatedTimeline = current.timelineEvents.map { event ->
+                            if (event.eventType.equals("commented", ignoreCase = true) && event.id == editedIdStr) {
+                                event.copy(body = updated.body)
+                            } else {
+                                event
+                            }
+                        }.toImmutableList()
                         current.copy(
                             issue = updatedIssue,
+                            timelineEvents = updatedTimeline,
                             editingCommentId = null,
                             editCommentDraft = "",
                             editCommentInitialDraft = "",
@@ -739,9 +764,13 @@ class IssueDetailViewModel internal constructor(
             commentId !in togglingCommentTaskIds
         if (!canToggle) return
 
+        val commentIdStr = commentId.toString()
         val currentBody = state.issue?.comments
             ?.firstOrNull { it.databaseId == commentId }
             ?.body
+            ?: state.timelineEvents
+                .firstOrNull { it.eventType.equals("commented", ignoreCase = true) && it.id == commentIdStr }
+                ?.body
             ?: comment.body
         val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
         if (updatedBody == currentBody) return
@@ -792,6 +821,7 @@ class IssueDetailViewModel internal constructor(
             if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
                 current
             } else {
+                val targetIdStr = commentId.toString()
                 current.copy(
                     issue = current.issue?.let { existing ->
                         existing.copy(
@@ -800,6 +830,13 @@ class IssueDetailViewModel internal constructor(
                             },
                         )
                     },
+                    timelineEvents = current.timelineEvents.map { event ->
+                        if (event.eventType.equals("commented", ignoreCase = true) && event.id == targetIdStr) {
+                            event.copy(body = body)
+                        } else {
+                            event
+                        }
+                    }.toImmutableList(),
                     snackbarError = snackbarError ?: current.snackbarError,
                     snackbar = if (snackbarError != null) null else current.snackbar,
                 )
@@ -832,7 +869,7 @@ class IssueDetailViewModel internal constructor(
         val commentId = state.deletingCommentId ?: return
         if (state.isDeletingComment || state.owner.isBlank() || state.repo.isBlank()) return
 
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isDeletingComment = true) }
             repository.deleteIssueComment(state.owner, state.repo, commentId)
                 .onSuccess {
@@ -889,6 +926,20 @@ class IssueDetailViewModel internal constructor(
             return target.copy(reactions = nextCounts, viewerReactions = nextViewer)
         }
 
+        fun applyTimelineDelta(target: PrTimelineEvent, change: Int, nextReacted: Boolean): PrTimelineEvent {
+            val nextCounts = target.reactions.toMutableMap()
+            val nextVal = (nextCounts[apiContent] ?: 0) + change
+            if (nextVal <= 0) nextCounts.remove(apiContent) else nextCounts[apiContent] = nextVal
+            val nextViewer = if (nextReacted) {
+                target.viewerReactions + apiContent
+            } else {
+                target.viewerReactions - apiContent
+            }
+            return target.copy(reactions = nextCounts, viewerReactions = nextViewer)
+        }
+
+        val targetIdStr = comment.databaseId.toString()
+
         _uiState.update { current ->
             val updatedIssue = current.issue?.let { existing ->
                 existing.copy(
@@ -901,10 +952,19 @@ class IssueDetailViewModel internal constructor(
                     },
                 )
             }
-            current.copy(issue = updatedIssue)
+            val updatedTimeline = current.timelineEvents.map { event ->
+                if (event.eventType.equals("commented", ignoreCase = true) &&
+                    (event.id == targetIdStr || event.id == comment.id)
+                ) {
+                    applyTimelineDelta(event, delta, !wasReacted)
+                } else {
+                    event
+                }
+            }.toImmutableList()
+            current.copy(issue = updatedIssue, timelineEvents = updatedTimeline)
         }
 
-        viewModelScope.launch {
+        scope.launch {
             repository.toggleIssueCommentReaction(state.owner, state.repo, comment.databaseId, apiContent)
                 .onFailure { error ->
                     _uiState.update { current ->
@@ -919,8 +979,18 @@ class IssueDetailViewModel internal constructor(
                                 },
                             )
                         }
+                        val revertedTimeline = current.timelineEvents.map { event ->
+                            if (event.eventType.equals("commented", ignoreCase = true) &&
+                                (event.id == targetIdStr || event.id == comment.id)
+                            ) {
+                                applyTimelineDelta(event, -delta, wasReacted)
+                            } else {
+                                event
+                            }
+                        }.toImmutableList()
                         current.copy(
                             issue = revertedIssue,
+                            timelineEvents = revertedTimeline,
                             snackbarError = GitHubErrorFormatter.classify(error),
                             snackbar = null,
                         )

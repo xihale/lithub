@@ -1,7 +1,5 @@
 package com.lithub.android.profile.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
@@ -12,6 +10,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
@@ -36,9 +35,11 @@ import com.lithub.android.worker.DnsOptimizationScheduler
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -113,6 +114,25 @@ private fun defaultSettingsDisplayState(
     savedRepliesCount = 0,
 )
 
+internal interface DnsPreferencesSource {
+    suspend fun getDnsOnlyMode(): Boolean
+    suspend fun setDnsOnlyMode(enabled: Boolean)
+    suspend fun setDnsOptimizationSnapshotJson(snapshotJson: String)
+}
+
+private class DataStoreDnsPreferencesSource(private val userPreferences: UserPreferencesDataStore) :
+    DnsPreferencesSource {
+    override suspend fun getDnsOnlyMode(): Boolean = userPreferences.getDnsOnlyMode()
+
+    override suspend fun setDnsOnlyMode(enabled: Boolean) {
+        userPreferences.setDnsOnlyMode(enabled)
+    }
+
+    override suspend fun setDnsOptimizationSnapshotJson(snapshotJson: String) {
+        userPreferences.setDnsOptimizationSnapshotJson(snapshotJson)
+    }
+}
+
 private data class SettingsCountsBundle(
     val cachedRepoCount: Int,
     val cachedPrCount: Int,
@@ -185,6 +205,14 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     private val isReplayingPending = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val cacheStorageStats = MutableStateFlow(CacheStorageStats())
+    private var activeDnsJob: Job? = null
+    private val defaultDnsPrefs: DnsPreferencesSource? = userPreferences?.let(::DataStoreDnsPreferencesSource)
+
+    @VisibleForTesting
+    internal var dnsPrefsOverride: DnsPreferencesSource? = null
+
+    private val activeDnsPrefs: DnsPreferencesSource?
+        get() = dnsPrefsOverride ?: defaultDnsPrefs
 
     private val accountCoordinator = ProfileAccountCoordinator(
         repository = repository,
@@ -675,14 +703,16 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     fun refreshDnsNodes() {
         val dns = dohGitHubDns ?: return
         val optimizer = gitHubIpOptimizer ?: return
-        val prefs = userPreferences ?: return
-        if (dns.snapshotFlow.value.isRefreshing) return
-        scope.launch {
+        val prefs = activeDnsPrefs ?: return
+        if (activeDnsJob?.isActive == true) return
+        activeDnsJob = scope.launch {
             val dnsOnly = prefs.getDnsOnlyMode()
             val result = runCatching {
                 val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
                 prefs.setDnsOptimizationSnapshotJson(dns.exportSnapshotJson(snapshot))
                 snapshot
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
             }
             statusMessage.value = result.fold(
                 onSuccess = { snap ->
@@ -703,8 +733,9 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     }
 
     fun setDnsOnlyMode(enabled: Boolean) {
-        scope.launch {
-            val prefs = userPreferences ?: return@launch
+        activeDnsJob?.cancel()
+        activeDnsJob = scope.launch {
+            val prefs = activeDnsPrefs ?: return@launch
             val dns = dohGitHubDns ?: return@launch
             val optimizer = gitHubIpOptimizer ?: return@launch
             prefs.setDnsOnlyMode(enabled)
@@ -713,8 +744,16 @@ class SettingsViewModel @VisibleForTesting internal constructor(
                 dns.clearPreferredNodes()
             }
             networkAccelerationController?.onSettingsChanged()
-            val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = enabled)
-            prefs.setDnsOptimizationSnapshotJson(dns.exportSnapshotJson(snapshot))
+            val result = runCatching {
+                val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = enabled)
+                prefs.setDnsOptimizationSnapshotJson(dns.exportSnapshotJson(snapshot))
+                snapshot
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+            }
+            if (result.isFailure) {
+                statusMessage.value = "DNS optimization failed"
+            }
         }
     }
 
@@ -745,9 +784,14 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     }
 
     fun copyDnsNodeIps(host: String, ipsText: String) {
-        val clipboard = appContext?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(host, ipsText))
-        statusMessage.value = "Copied $host IPs"
+        val context = appContext ?: return
+        val result = copyTextToClipboard(context = context, label = host, text = ipsText)
+        statusMessage.value =
+            if (result.copied) {
+                "Copied $host IPs"
+            } else {
+                "Failed to copy $host IPs"
+            }
     }
 
     fun setPureBlackDarkMode(enabled: Boolean) {

@@ -4,7 +4,12 @@ import com.lithub.android.core.model.DnsHostSnapshot
 import com.lithub.android.core.model.DnsNodeGroup
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +31,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.X509TrustManager
@@ -43,14 +49,40 @@ import javax.net.ssl.X509TrustManager
  *    to detect L7 blackhole nodes that accept TCP/TLS but time out on HTTP.
  */
 @Singleton
-class GitHubIpOptimizer @Inject constructor(
+class GitHubIpOptimizer internal constructor(
     private val dohGitHubDns: DohGitHubDns,
     private val configProvider: NetworkAccelerationConfigProvider,
     private val sniSocketFactory: SniDisguiseSocketFactory,
     private val trustManager: X509TrustManager,
     private val json: Json,
+    private val probePipeline: (suspend (Boolean) -> DnsOptimizationSnapshot)?,
 ) {
-    private val refreshMutex = Mutex()
+    @Inject
+    constructor(
+        dohGitHubDns: DohGitHubDns,
+        configProvider: NetworkAccelerationConfigProvider,
+        sniSocketFactory: SniDisguiseSocketFactory,
+        trustManager: X509TrustManager,
+        json: Json,
+    ) : this(
+        dohGitHubDns = dohGitHubDns,
+        configProvider = configProvider,
+        sniSocketFactory = sniSocketFactory,
+        trustManager = trustManager,
+        json = json,
+        probePipeline = null,
+    )
+
+    private data class InFlightRefresh(
+        val id: Long,
+        val dnsOnlyMode: Boolean,
+        val deferred: Deferred<DnsOptimizationSnapshot>,
+    )
+
+    private val stateMutex = Mutex()
+    private val optimizerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val nextRunId = AtomicLong(0L)
+    private var inFlightRefresh: InFlightRefresh? = null
     private val probeSemaphore = Semaphore(MAX_CONCURRENT_PROBES)
 
     private val auxHttpClient: OkHttpClient by lazy {
@@ -97,178 +129,256 @@ class GitHubIpOptimizer @Inject constructor(
 
     /**
      * Resolves all managed GitHub hosts via DoH and optionally probes candidates for lowest
-     * stable latency. Coalesces concurrent calls via [refreshMutex].
+     * stable latency. Coalesces concurrent same-mode calls via [InFlightRefresh] and cancels
+     * superseded runs on mode changes.
      */
-    suspend fun refreshAndOptimize(dnsOnlyMode: Boolean = configProvider.isDnsOnlyMode): DnsOptimizationSnapshot =
-        withContext(Dispatchers.IO) {
-            refreshMutex.withLock {
+    suspend fun refreshAndOptimize(dnsOnlyMode: Boolean = configProvider.isDnsOnlyMode): DnsOptimizationSnapshot {
+        val deferred = stateMutex.withLock {
+            val existing = inFlightRefresh
+            if (existing != null && existing.deferred.isActive && existing.dnsOnlyMode == dnsOnlyMode) {
+                existing.deferred
+            } else {
+                existing?.deferred?.cancel()
+                val runId = nextRunId.incrementAndGet()
                 dohGitHubDns.setRefreshing(true)
-                val nowMs = System.currentTimeMillis()
-                val currentMeta = dohGitHubDns.snapshotFlow.value
-
-                // 1. Query domestic DoH endpoints for managed hosts with bounded concurrency,
-                // resolving GITHUB_CORE hosts before FASTLY_CDN hosts while preserving
-                // MANAGED_HOSTS snapshot ordering.
-                val dohByHost = coroutineScope {
-                    val hostSemaphore = Semaphore(MAX_CONCURRENT_DOH_HOSTS)
-                    val results = LinkedHashMap<String, List<String>>(MANAGED_HOSTS.size)
-                    val batches =
-                        MANAGED_HOSTS
-                            .filter { it.group == DnsNodeGroup.GITHUB_CORE }
-                            .chunked(MAX_CONCURRENT_DOH_HOSTS) +
-                            MANAGED_HOSTS
-                                .filter { it.group != DnsNodeGroup.GITHUB_CORE }
-                                .chunked(MAX_CONCURRENT_DOH_HOSTS)
-                    for (batch in batches) {
-                        val batchResults = batch.map { spec ->
-                            async {
-                                hostSemaphore.withPermit {
-                                    spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
-                                        .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
-                                }
-                            }
-                        }.awaitAll()
-                        for ((host, ips) in batchResults) {
-                            results[host] = ips
-                        }
-                    }
-                    results
+                val newDeferred = optimizerScope.async {
+                    runManagedRefresh(runId = runId, dnsOnlyMode = dnsOnlyMode)
                 }
-
-                if (dnsOnlyMode) {
-                    val hostSnapshots = MANAGED_HOSTS.map { spec ->
-                        val ips = dohByHost[spec.host].orEmpty().distinct()
-                        DnsHostSnapshot(
-                            host = spec.host,
-                            group = spec.group,
-                            ips = ips,
-                            bestIp = ips.firstOrNull(),
-                            bestRttMs = null,
-                        )
-                    }
-                    val fastlyFirst =
-                        hostSnapshots.firstOrNull {
-                            it.group == DnsNodeGroup.FASTLY_CDN && it.bestIp != null
-                        }
-                    val coreFirst =
-                        hostSnapshots.firstOrNull {
-                            it.group == DnsNodeGroup.GITHUB_CORE && it.bestIp != null
-                        }
-                    val snapshot = DnsOptimizationSnapshot(
-                        lastRefreshedAtMs = nowMs,
-                        isRefreshing = false,
-                        dnsOnlyMode = true,
-                        autoRefreshEnabled = currentMeta.autoRefreshEnabled,
-                        autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
-                        fastlyBestIp = fastlyFirst?.bestIp,
-                        fastlyBestRttMs = null,
-                        coreBestIp = coreFirst?.bestIp,
-                        coreBestRttMs = null,
-                        hosts = hostSnapshots,
-                    )
-                    dohGitHubDns.applyOptimizationSnapshot(snapshot)
-                    return@withLock snapshot
-                }
-
-                // 2. Fetch supplementary candidate lists in parallel (best-effort, non-fatal).
-                val (hosts520, metaCandidates) = coroutineScope {
-                    val g520 = async { runCatching { fetchGitHub520Map() }.getOrDefault(emptyMap()) }
-                    val meta = async { runCatching { fetchGitHubMetaMap() }.getOrDefault(emptyMap()) }
-                    g520.await() to meta.await()
-                }
-
-                // 3. Build deduplicated candidate lists per host (DoH first, then GitHub520, then Meta /32s).
-                val fastlyPool = LinkedHashSet<String>().apply {
-                    MANAGED_HOSTS.filter { it.group == DnsNodeGroup.FASTLY_CDN }.forEach { spec ->
-                        dohByHost[spec.host].orEmpty()
-                            .filterTo(this, GitHubAccelerationPolicy::isPublicIpv4Literal)
-                        hosts520[spec.host]
-                            ?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
-                            ?.let { add(it) }
-                    }
-                    if (isEmpty()) {
-                        addAll(FALLBACK_FASTLY_IPS)
-                    }
-                }.filter(GitHubAccelerationPolicy::isPublicIpv4Literal).take(MAX_FASTLY_CANDIDATES)
-
-                // Probe shared Fastly pool once using avatars.githubusercontent.com for L7 verification.
-                val fastlyResults = probeCandidateSet(
-                    host = FASTLY_PROBE_HOST,
-                    probePath = FASTLY_PROBE_PATH,
-                    candidates = fastlyPool,
-                    httpVerifyTopN = 4,
+                inFlightRefresh = InFlightRefresh(
+                    id = runId,
+                    dnsOnlyMode = dnsOnlyMode,
+                    deferred = newDeferred,
                 )
-                val fastlySnapshotBase = buildHostSnapshotFromResults(
-                    spec = MANAGED_HOSTS.first { it.host == FASTLY_PROBE_HOST },
-                    results = fastlyResults,
-                )
-
-                // 4. Probe GitHub Core hosts in parallel.
-                val coreSnapshots = coroutineScope {
-                    MANAGED_HOSTS.filter { it.group == DnsNodeGroup.GITHUB_CORE }.map { spec ->
-                        async {
-                            val candidates = buildCoreCandidates(
-                                host = spec.host,
-                                dohIps = dohByHost[spec.host].orEmpty(),
-                                hosts520 = hosts520,
-                                metaMap = metaCandidates,
-                            )
-                            if (candidates.isEmpty()) {
-                                DnsHostSnapshot(host = spec.host, group = spec.group)
-                            } else {
-                                val results = probeCandidateSet(
-                                    host = spec.host,
-                                    probePath = spec.probePath,
-                                    candidates = candidates,
-                                    httpVerifyTopN = if (spec.host in L7_PRIORITY_HOSTS) 5 else 3,
-                                )
-                                buildHostSnapshotFromResults(spec, results)
-                            }
-                        }
-                    }.awaitAll()
-                }
-
-                val fastlySnapshots = MANAGED_HOSTS
-                    .filter { it.group == DnsNodeGroup.FASTLY_CDN }
-                    .map { spec ->
-                        val hostSpecificDoh = dohByHost[spec.host].orEmpty()
-                        val orderedIps = if (fastlySnapshotBase.ips.isNotEmpty()) {
-                            fastlySnapshotBase.ips
-                        } else {
-                            hostSpecificDoh
-                        }
-                        DnsHostSnapshot(
-                            host = spec.host,
-                            group = spec.group,
-                            ips = orderedIps,
-                            bestIp = fastlySnapshotBase.bestIp ?: orderedIps.firstOrNull(),
-                            bestRttMs = fastlySnapshotBase.bestRttMs,
-                            failedIps = fastlySnapshotBase.failedIps,
-                            ipRttMs = fastlySnapshotBase.ipRttMs,
-                        )
-                    }
-
-                val allSnapshots = fastlySnapshots + coreSnapshots
-                val bestCore = coreSnapshots
-                    .filter { it.bestIp != null && it.bestRttMs != null }
-                    .minByOrNull { it.bestRttMs ?: Long.MAX_VALUE }
-                    ?: coreSnapshots.firstOrNull { it.bestIp != null }
-
-                val finalSnapshot = DnsOptimizationSnapshot(
-                    lastRefreshedAtMs = nowMs,
-                    isRefreshing = false,
-                    dnsOnlyMode = false,
-                    autoRefreshEnabled = currentMeta.autoRefreshEnabled,
-                    autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
-                    fastlyBestIp = fastlySnapshotBase.bestIp,
-                    fastlyBestRttMs = fastlySnapshotBase.bestRttMs,
-                    coreBestIp = bestCore?.bestIp,
-                    coreBestRttMs = bestCore?.bestRttMs,
-                    hosts = allSnapshots,
-                )
-                dohGitHubDns.applyOptimizationSnapshot(finalSnapshot)
-                finalSnapshot
+                newDeferred
             }
+        }
+        return deferred.await()
+    }
+
+    private suspend fun runManagedRefresh(runId: Long, dnsOnlyMode: Boolean): DnsOptimizationSnapshot = try {
+        val snapshot = probePipeline?.invoke(dnsOnlyMode) ?: executeRefreshPipeline(dnsOnlyMode)
+        stateMutex.withLock {
+            if (inFlightRefresh?.id == runId) {
+                dohGitHubDns.applyOptimizationSnapshot(snapshot)
+            }
+        }
+        snapshot
+    } finally {
+        withContext(NonCancellable) {
+            stateMutex.withLock {
+                if (inFlightRefresh?.id == runId) {
+                    inFlightRefresh = null
+                    dohGitHubDns.setRefreshing(false)
+                }
+            }
+        }
+    }
+
+    private suspend fun executeRefreshPipeline(dnsOnlyMode: Boolean): DnsOptimizationSnapshot {
+        val nowMs = System.currentTimeMillis()
+        val currentMeta = dohGitHubDns.snapshotFlow.value
+
+        // 1. Query domestic DoH endpoints for managed hosts with bounded concurrency,
+        // resolving GITHUB_CORE hosts before FASTLY_CDN hosts while preserving
+        // MANAGED_HOSTS snapshot ordering.
+        val dohByHost = coroutineScope {
+            val hostSemaphore = Semaphore(MAX_CONCURRENT_DOH_HOSTS)
+            val results = LinkedHashMap<String, List<String>>(MANAGED_HOSTS.size)
+            val batches =
+                MANAGED_HOSTS
+                    .filter { it.group == DnsNodeGroup.GITHUB_CORE }
+                    .chunked(MAX_CONCURRENT_DOH_HOSTS) +
+                    MANAGED_HOSTS
+                        .filter { it.group != DnsNodeGroup.GITHUB_CORE }
+                        .chunked(MAX_CONCURRENT_DOH_HOSTS)
+            for (batch in batches) {
+                val batchResults = batch.map { spec ->
+                    async {
+                        hostSemaphore.withPermit {
+                            spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
+                                .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                        }
+                    }
+                }.awaitAll()
+                for ((host, ips) in batchResults) {
+                    results[host] = ips
+                }
+            }
+            results
+        }
+
+        return if (dnsOnlyMode) {
+            buildDnsOnlySnapshot(nowMs = nowMs, currentMeta = currentMeta, dohByHost = dohByHost)
+        } else {
+            buildProbedSnapshot(nowMs = nowMs, currentMeta = currentMeta, dohByHost = dohByHost)
+        }
+    }
+
+    private fun buildDnsOnlySnapshot(
+        nowMs: Long,
+        currentMeta: DnsOptimizationSnapshot,
+        dohByHost: Map<String, List<String>>,
+    ): DnsOptimizationSnapshot {
+        val hostSnapshots = MANAGED_HOSTS.map { spec ->
+            val ips = dohByHost[spec.host].orEmpty().distinct()
+            DnsHostSnapshot(
+                host = spec.host,
+                group = spec.group,
+                ips = ips,
+                bestIp = ips.firstOrNull(),
+                bestRttMs = null,
+            )
+        }
+        val fastlyFirst =
+            hostSnapshots.firstOrNull {
+                it.group == DnsNodeGroup.FASTLY_CDN && it.bestIp != null
+            }
+        val coreFirst =
+            hostSnapshots.firstOrNull {
+                it.group == DnsNodeGroup.GITHUB_CORE && it.bestIp != null
+            }
+        return DnsOptimizationSnapshot(
+            lastRefreshedAtMs = nowMs,
+            isRefreshing = false,
+            dnsOnlyMode = true,
+            autoRefreshEnabled = currentMeta.autoRefreshEnabled,
+            autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
+            fastlyBestIp = fastlyFirst?.bestIp,
+            fastlyBestRttMs = null,
+            coreBestIp = coreFirst?.bestIp,
+            coreBestRttMs = null,
+            hosts = hostSnapshots,
+        )
+    }
+
+    private suspend fun buildProbedSnapshot(
+        nowMs: Long,
+        currentMeta: DnsOptimizationSnapshot,
+        dohByHost: Map<String, List<String>>,
+    ): DnsOptimizationSnapshot {
+        // 2. Fetch supplementary candidate lists in parallel (best-effort, non-fatal).
+        val (hosts520, metaCandidates) = coroutineScope {
+            val g520 = async {
+                runCatching { fetchGitHub520Map() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(emptyMap())
+            }
+            val meta = async {
+                runCatching { fetchGitHubMetaMap() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(emptyMap())
+            }
+            g520.await() to meta.await()
+        }
+
+        // 3. Build deduplicated candidate lists per host (DoH first, then GitHub520, then Meta /32s).
+        val fastlyPool = buildFastlyPool(dohByHost = dohByHost, hosts520 = hosts520)
+
+        // Probe shared Fastly pool once using avatars.githubusercontent.com for L7 verification.
+        val fastlyResults = probeCandidateSet(
+            host = FASTLY_PROBE_HOST,
+            probePath = FASTLY_PROBE_PATH,
+            candidates = fastlyPool,
+            httpVerifyTopN = 4,
+        )
+        val fastlySnapshotBase = buildHostSnapshotFromResults(
+            spec = MANAGED_HOSTS.first { it.host == FASTLY_PROBE_HOST },
+            results = fastlyResults,
+        )
+
+        // 4. Probe GitHub Core hosts in parallel.
+        val coreSnapshots = probeCoreHosts(
+            dohByHost = dohByHost,
+            hosts520 = hosts520,
+            metaCandidates = metaCandidates,
+        )
+        val fastlySnapshots = buildFastlySnapshots(
+            dohByHost = dohByHost,
+            fastlySnapshotBase = fastlySnapshotBase,
+        )
+
+        val bestCore = coreSnapshots
+            .filter { it.bestIp != null && it.bestRttMs != null }
+            .minByOrNull { it.bestRttMs ?: Long.MAX_VALUE }
+            ?: coreSnapshots.firstOrNull { it.bestIp != null }
+
+        return DnsOptimizationSnapshot(
+            lastRefreshedAtMs = nowMs,
+            isRefreshing = false,
+            dnsOnlyMode = false,
+            autoRefreshEnabled = currentMeta.autoRefreshEnabled,
+            autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
+            fastlyBestIp = fastlySnapshotBase.bestIp,
+            fastlyBestRttMs = fastlySnapshotBase.bestRttMs,
+            coreBestIp = bestCore?.bestIp,
+            coreBestRttMs = bestCore?.bestRttMs,
+            hosts = fastlySnapshots + coreSnapshots,
+        )
+    }
+
+    private fun buildFastlyPool(dohByHost: Map<String, List<String>>, hosts520: Map<String, String>): List<String> =
+        LinkedHashSet<String>().apply {
+            MANAGED_HOSTS.filter { it.group == DnsNodeGroup.FASTLY_CDN }.forEach { spec ->
+                dohByHost[spec.host].orEmpty()
+                    .filterTo(this, GitHubAccelerationPolicy::isPublicIpv4Literal)
+                hosts520[spec.host]
+                    ?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                    ?.let { add(it) }
+            }
+            if (isEmpty()) {
+                addAll(FALLBACK_FASTLY_IPS)
+            }
+        }.filter(GitHubAccelerationPolicy::isPublicIpv4Literal).take(MAX_FASTLY_CANDIDATES)
+
+    private suspend fun probeCoreHosts(
+        dohByHost: Map<String, List<String>>,
+        hosts520: Map<String, String>,
+        metaCandidates: Map<String, List<String>>,
+    ): List<DnsHostSnapshot> = coroutineScope {
+        MANAGED_HOSTS.filter { it.group == DnsNodeGroup.GITHUB_CORE }.map { spec ->
+            async {
+                val candidates = buildCoreCandidates(
+                    host = spec.host,
+                    dohIps = dohByHost[spec.host].orEmpty(),
+                    hosts520 = hosts520,
+                    metaMap = metaCandidates,
+                )
+                if (candidates.isEmpty()) {
+                    DnsHostSnapshot(host = spec.host, group = spec.group)
+                } else {
+                    val results = probeCandidateSet(
+                        host = spec.host,
+                        probePath = spec.probePath,
+                        candidates = candidates,
+                        httpVerifyTopN = if (spec.host in L7_PRIORITY_HOSTS) 5 else 3,
+                    )
+                    buildHostSnapshotFromResults(spec, results)
+                }
+            }
+        }.awaitAll()
+    }
+
+    private fun buildFastlySnapshots(
+        dohByHost: Map<String, List<String>>,
+        fastlySnapshotBase: DnsHostSnapshot,
+    ): List<DnsHostSnapshot> = MANAGED_HOSTS
+        .filter { it.group == DnsNodeGroup.FASTLY_CDN }
+        .map { spec ->
+            val hostSpecificDoh = dohByHost[spec.host].orEmpty()
+            val orderedIps = if (fastlySnapshotBase.ips.isNotEmpty()) {
+                fastlySnapshotBase.ips
+            } else {
+                hostSpecificDoh
+            }
+            DnsHostSnapshot(
+                host = spec.host,
+                group = spec.group,
+                ips = orderedIps,
+                bestIp = fastlySnapshotBase.bestIp ?: orderedIps.firstOrNull(),
+                bestRttMs = fastlySnapshotBase.bestRttMs,
+                failedIps = fastlySnapshotBase.failedIps,
+                ipRttMs = fastlySnapshotBase.ipRttMs,
+            )
         }
 
     private fun buildCoreCandidates(
@@ -536,5 +646,26 @@ class GitHubIpOptimizer @Inject constructor(
             HostSpec("uploads.github.com", DnsNodeGroup.GITHUB_CORE, "/"),
             HostSpec("gist.github.com", DnsNodeGroup.GITHUB_CORE, "/"),
         )
+
+        fun createForTest(
+            dohGitHubDns: DohGitHubDns,
+            configProvider: NetworkAccelerationConfigProvider = NetworkAccelerationConfigProvider.Default,
+            json: Json = Json { ignoreUnknownKeys = true },
+            probePipeline: suspend (Boolean) -> DnsOptimizationSnapshot,
+        ): GitHubIpOptimizer {
+            val trustManager = SniDisguiseSocketFactory.createPlatformTrustManager()
+            val sniSocketFactory = SniDisguiseSocketFactory(
+                delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
+                configProvider = configProvider,
+            )
+            return GitHubIpOptimizer(
+                dohGitHubDns = dohGitHubDns,
+                configProvider = configProvider,
+                sniSocketFactory = sniSocketFactory,
+                trustManager = trustManager,
+                json = json,
+                probePipeline = probePipeline,
+            )
+        }
     }
 }

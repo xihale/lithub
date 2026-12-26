@@ -1027,4 +1027,74 @@ class GitHubMappersTest {
         )
         assertEquals(ActivityTargetKind.REPOSITORY, unknownEntity.toModel().targetKind)
     }
+
+    @Test
+    fun `toPrTimelineEvent parses authorRole and reactions on commented items matching toTimelineComment`() {
+        val commented = Json.parseToJsonElement(
+            """
+            {
+              "id": 987654,
+              "event": "commented",
+              "actor": {
+                "login": "xihale",
+                "avatar_url": "https://avatars.example/xihale.png"
+              },
+              "created_at": "2026-04-01T12:00:00Z",
+              "body": "Looks good to me!",
+              "author_association": "OWNER",
+              "reactions": {
+                "url": "https://api.github.com/repos/xihale/lithub/issues/comments/987654/reactions",
+                "total_count": 7,
+                "+1": 3,
+                "-1": 0,
+                "laugh": 1,
+                "hooray": 0,
+                "confused": 0,
+                "heart": 2,
+                "rocket": 1,
+                "eyes": 0
+              }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+
+        val mapped = commented.toPrTimelineEvent(0)!!
+        assertEquals("987654", mapped.id)
+        assertEquals("commented", mapped.eventType)
+        assertEquals("xihale", mapped.actorLogin)
+        assertEquals("https://avatars.example/xihale.png", mapped.actorAvatarUrl)
+        assertEquals("Owner", mapped.authorRole)
+        assertEquals("Looks good to me!", mapped.body)
+        assertEquals(mapOf("+1" to 3, "laugh" to 1, "heart" to 2, "rocket" to 1), mapped.reactions)
+
+        val noneRole = Json.parseToJsonElement(
+            """
+            {
+              "id": 111,
+              "event": "commented",
+              "actor": { "login": "guest" },
+              "body": "Hi",
+              "author_association": "NONE"
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedNone = noneRole.toPrTimelineEvent(1)!!
+        assertEquals("", mappedNone.authorRole)
+        assertEquals(emptyMap<String, Int>(), mappedNone.reactions)
+
+        val nonCommented = Json.parseToJsonElement(
+            """
+            {
+              "id": 222,
+              "event": "labeled",
+              "actor": { "login": "xihale" },
+              "author_association": "OWNER",
+              "reactions": { "+1": 5 }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedNonCommented = nonCommented.toPrTimelineEvent(2)!!
+        assertEquals("", mappedNonCommented.authorRole)
+        assertEquals(emptyMap<String, Int>(), mappedNonCommented.reactions)
+    }
 }

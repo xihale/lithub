@@ -1,5 +1,4 @@
 package com.lithub.android.feature.repo
-
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -69,6 +68,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
@@ -90,7 +92,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
@@ -100,6 +102,7 @@ import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsSta
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.component.toLocalizedErrorMessage
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
@@ -120,6 +123,7 @@ import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private val DefaultOpenUrl: (String) -> Unit = {}
 
@@ -495,6 +499,24 @@ fun RepoOverviewScreen(
     val repoListState = rememberLazyListState()
     SyncZenChromeAtTop(listState = repoListState, chromeState = chromeState)
 
+    val repoShareTitle = stringResource(
+        DesignSystemR.string.designsystem_share_chooser_title,
+        "$resolvedOwner/$resolvedName",
+    )
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val copiedLogsMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copied_logs)
+    val copiedLogsTruncatedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copied_logs_truncated)
+    val copyLogsFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_logs_failed)
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
+
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier
@@ -510,16 +532,17 @@ fun RepoOverviewScreen(
                         actions = {
                             IconButton(
                                 onClick = {
-                                    if (copyTextToClipboard(context, "Repository URL", repoUrl).copied) {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Copied $repoUrl")
-                                        }
-                                    }
+                                    shareTextUrl(
+                                        context = context,
+                                        url = repoUrl,
+                                        title = repoShareTitle,
+                                        subject = "$resolvedOwner/$resolvedName",
+                                    )
                                 },
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Share,
-                                    contentDescription = "Copy repository URL",
+                                    contentDescription = stringResource(DesignSystemR.string.designsystem_action_share),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -527,7 +550,9 @@ fun RepoOverviewScreen(
                                 IconButton(onClick = { showOverflowMenu = true }) {
                                     Icon(
                                         imageVector = LitHubIcons.MoreVert,
-                                        contentDescription = "More options",
+                                        contentDescription = stringResource(
+                                            DesignSystemR.string.designsystem_action_more_options,
+                                        ),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -545,16 +570,41 @@ fun RepoOverviewScreen(
                                         },
                                     )
                                     LitHubDropdownMenuItem(
+                                        text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                                        leadingIcon = LitHubIcons.ContentCopy,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(
+                                                    label = "Repository URL",
+                                                    text = repoUrl,
+                                                ),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = String.format(copiedValueFormat, repoUrl),
+                                                    failed = copyFailedMessage,
+                                                ),
+                                                feedbackHost = clipboardFeedbackHost,
+                                            )
+                                        },
+                                    )
+                                    LitHubDropdownMenuItem(
                                         text = "Copy clone URL",
                                         leadingIcon = LitHubIcons.ContentCopy,
                                         onClick = {
                                             showOverflowMenu = false
                                             val cloneUrl = "$repoUrl.git"
-                                            if (copyTextToClipboard(context, "Clone URL", cloneUrl).copied) {
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Copied $cloneUrl")
-                                                }
-                                            }
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(label = "Clone URL", text = cloneUrl),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = String.format(copiedValueFormat, cloneUrl),
+                                                    failed = copyFailedMessage,
+                                                ),
+                                                feedbackHost = clipboardFeedbackHost,
+                                            )
                                         },
                                     )
                                     if (repo != null) {
@@ -1112,11 +1162,28 @@ fun RepoOverviewScreen(
                                             }
                                         },
                                         onCopySha = { sha ->
-                                            if (copyTextToClipboard(context, "Commit SHA", sha).copied) {
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
-                                                }
-                                            }
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(label = "Commit SHA", text = sha),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = "Copied commit ${sha.take(7)}",
+                                                    failed = copyFailedMessage,
+                                                ),
+                                                feedbackHost = clipboardFeedbackHost,
+                                            )
+                                        },
+                                        onCopyCommitUrl = { commitUrl ->
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(label = "Commit URL", text = commitUrl),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = String.format(copiedValueFormat, commitUrl),
+                                                    failed = copyFailedMessage,
+                                                ),
+                                                feedbackHost = clipboardFeedbackHost,
+                                            )
                                         },
                                         onOpenCommitInBrowser = openExternalUrl,
                                         onOpenSavedReplies = onOpenSavedReplies,
@@ -1222,15 +1289,21 @@ fun RepoOverviewScreen(
                                         onRetryJobs = viewModel::retryJobs,
                                         onRetryJobLogs = viewModel::retryJobLogs,
                                         onCopyLogs = { logs ->
-                                            val result = copySensitiveTextToClipboard(context, "logs", logs)
-                                            coroutineScope.launch {
-                                                val message = when {
-                                                    !result.copied -> "Failed to copy job logs"
-                                                    result.truncated -> "Copied job logs (truncated to 256 KB)"
-                                                    else -> "Copied job logs"
-                                                }
-                                                snackbarHostState.showSnackbar(message)
-                                            }
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(
+                                                    label = "logs",
+                                                    text = logs,
+                                                    sensitive = true,
+                                                ),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = copiedLogsMessage,
+                                                    truncated = copiedLogsTruncatedMessage,
+                                                    failed = copyLogsFailedMessage,
+                                                ),
+                                                feedbackHost = clipboardFeedbackHost,
+                                            )
                                         },
                                         onOpenUrl = openExternalUrl,
                                         onCancelRun = { run ->

@@ -1,5 +1,4 @@
 package com.lithub.android.feature.user
-
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -52,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -74,6 +74,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
@@ -106,10 +109,13 @@ import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -132,6 +138,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // ---------------------------------------------------------------------------
 // Hero Card & Skeleton
@@ -1983,9 +1990,19 @@ internal fun GistDetailScreen(
 ) {
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
+    val haptics = rememberLitHubHaptics()
+    val coroutineScope = rememberCoroutineScope()
+    val effectiveSnackbarHostState = snackbarHostState ?: remember { SnackbarHostState() }
     val extended = LitHubTheme.extendedColors
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
+    val shareGistTitle =
+        stringResource(
+            DesignSystemR.string.designsystem_share_chooser_title,
+            primaryTitle,
+        )
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val isSingleFile = gist.files.size == 1
     val relativeUpdated = rememberFormattedRelativeTime(gist.updatedAt)
     var menuExpanded by remember { mutableStateOf(false) }
@@ -2025,9 +2042,7 @@ internal fun GistDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            if (snackbarHostState != null) {
-                LitHubSnackbarHost(hostState = snackbarHostState)
-            }
+            LitHubSnackbarHost(hostState = effectiveSnackbarHostState)
         },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -2081,6 +2096,7 @@ internal fun GistDetailScreen(
                                     )
                                     if (copyResult.copied) {
                                         singleFileCopied = true
+                                        haptics.confirm()
                                     }
                                 },
                             ) {
@@ -2129,11 +2145,16 @@ internal fun GistDetailScreen(
                             ) {
                                 if (gist.htmlUrl.isNotBlank()) {
                                     LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.user_open_in_browser),
-                                        leadingIcon = LitHubIcons.OpenInNew,
+                                        text = stringResource(DesignSystemR.string.designsystem_action_share),
+                                        leadingIcon = LitHubIcons.Share,
                                         onClick = {
                                             menuExpanded = false
-                                            externalUrlOpener?.invoke(gist.htmlUrl) ?: onOpenUrl(gist.htmlUrl)
+                                            shareTextUrl(
+                                                context = context,
+                                                url = gist.htmlUrl,
+                                                title = shareGistTitle,
+                                                subject = primaryTitle,
+                                            )
                                         },
                                     )
                                     LitHubDropdownMenuItem(
@@ -2141,7 +2162,29 @@ internal fun GistDetailScreen(
                                         leadingIcon = LitHubIcons.ContentCopy,
                                         onClick = {
                                             menuExpanded = false
-                                            copyTextToClipboard(context, "Gist URL", gist.htmlUrl)
+                                            copyTextWithFeedback(
+                                                context = context,
+                                                request = ClipboardCopyRequest(label = "Gist URL", text = gist.htmlUrl),
+                                                messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = String.format(copiedValueFormat, gist.htmlUrl),
+                                                    failed = copyFailedMessage,
+                                                ),
+                                                feedbackHost =
+                                                ClipboardFeedbackHost(
+                                                    coroutineScope,
+                                                    effectiveSnackbarHostState,
+                                                    haptics,
+                                                ),
+                                            )
+                                        },
+                                    )
+                                    LitHubDropdownMenuItem(
+                                        text = stringResource(R.string.user_open_in_browser),
+                                        leadingIcon = LitHubIcons.OpenInNew,
+                                        onClick = {
+                                            menuExpanded = false
+                                            externalUrlOpener?.invoke(gist.htmlUrl) ?: onOpenUrl(gist.htmlUrl)
                                         },
                                     )
                                 }

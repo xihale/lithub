@@ -1,5 +1,4 @@
 package com.lithub.android.feature.pr
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,6 +81,9 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -104,7 +106,7 @@ import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -116,6 +118,7 @@ import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsSta
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -136,7 +139,7 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.SavedReply
-import kotlinx.coroutines.launch
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -172,14 +175,19 @@ fun PrDetailScreen(
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val copyToClipboard: (label: String, text: String, feedback: String) -> Unit = { label, text, feedback ->
-        if (copyTextToClipboard(context = context, label = label, text = text).copied) {
-            haptics.confirm()
-            coroutineScope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(feedback)
-            }
-        }
+        copyTextWithFeedback(
+            context = context,
+            request = ClipboardCopyRequest(label = label, text = text),
+            messages =
+            ClipboardFeedbackMessages(
+                copied = feedback,
+                failed = copyFailedMessage,
+            ),
+            feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+        )
     }
     val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -278,6 +286,12 @@ fun PrDetailScreen(
                         val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
                         val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
                         val isLocked = pr?.locked == true
+                        val prUrl = "https://github.com/$effectiveRepo/pull/$effectiveNumber"
+                        val prShareTitle =
+                            stringResource(
+                                DesignSystemR.string.designsystem_share_chooser_title,
+                                "$effectiveRepo#$effectiveNumber",
+                            )
                         ThreadDetailTopBar(
                             repoFullName = effectiveRepo,
                             number = effectiveNumber,
@@ -297,8 +311,18 @@ fun PrDetailScreen(
                                 val ref = "$effectiveRepo#$effectiveNumber"
                                 copyToClipboard("Pull request reference", ref, "Copied $ref")
                             },
+                            onShare = {
+                                shareTextUrl(
+                                    context = context,
+                                    url = prUrl,
+                                    title = prShareTitle,
+                                    subject = "$effectiveRepo#$effectiveNumber",
+                                )
+                            },
+                            onCopyUrl = {
+                                copyToClipboard("Pull request URL", prUrl, String.format(copiedValueFormat, prUrl))
+                            },
                             onOpenInBrowser = {
-                                val prUrl = "https://github.com/$effectiveRepo/pull/$effectiveNumber"
                                 externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
                             },
                             onToggleTracked = viewModel::toggleTracked,
@@ -750,7 +774,8 @@ fun PrDetailScreen(
                                 }
 
                                 item(key = "pr-comments-header", contentType = "comments-header") {
-                                    val showActivityOnly = loadedPr.comments.isEmpty() && displayEvents.isNotEmpty()
+                                    val commentCount = timelinePartition.totalCommentCount
+                                    val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
                                     LitHubCommentSectionHeader(
                                         title = stringResource(
                                             if (showActivityOnly) {
@@ -759,7 +784,7 @@ fun PrDetailScreen(
                                                 R.string.pr_section_discussion
                                             },
                                         ),
-                                        count = if (showActivityOnly) displayEvents.size else loadedPr.comments.size,
+                                        count = if (showActivityOnly) displayEvents.size else commentCount,
                                         modifier = Modifier.padding(
                                             start = 16.dp,
                                             end = 16.dp,
@@ -833,7 +858,12 @@ fun PrDetailScreen(
                 snackbarHostState = snackbarHostState,
                 onRetry = viewModel::retryCheckRunDetail,
                 onOpenUrl = onOpenUrl,
-                onLogsCopied = viewModel::onCheckLogsCopied,
+                onLogsCopied = { result ->
+                    if (result.copied) {
+                        haptics.confirm()
+                    }
+                    viewModel.onCheckLogsCopied(copied = result.copied, truncated = result.truncated)
+                },
                 onRerunFailedJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true) },
                 onRerunAllJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = false) },
                 onDismiss = viewModel::dismissCheckRunDetail,

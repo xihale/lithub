@@ -1,8 +1,4 @@
 package com.lithub.android.feature.pr
-
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -62,6 +58,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
@@ -78,6 +77,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
@@ -88,6 +88,7 @@ import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsSta
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -97,7 +98,7 @@ import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.SavedReply
-import kotlinx.coroutines.launch
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Composable
 fun IssueDetailScreen(
@@ -137,19 +138,24 @@ fun IssueDetailScreen(
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val shareTitle =
+        stringResource(
+            DesignSystemR.string.designsystem_share_chooser_title,
+            "$owner/$repo#$issueNumber",
+        )
     val copyToClipboard: (label: String, text: String, feedback: String) -> Unit = { label, text, feedback ->
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val copied = clipboard != null &&
-            runCatching {
-                clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            }.isSuccess
-        if (copied) {
-            haptics.confirm()
-            coroutineScope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(feedback)
-            }
-        }
+        copyTextWithFeedback(
+            context = context,
+            request = ClipboardCopyRequest(label = label, text = text),
+            messages =
+            ClipboardFeedbackMessages(
+                copied = feedback,
+                failed = copyFailedMessage,
+            ),
+            feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+        )
     }
     val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -249,6 +255,19 @@ fun IssueDetailScreen(
                             onCopyRef = {
                                 val ref = "$owner/$repo#$issueNumber"
                                 copyToClipboard("Issue reference", ref, "Copied $ref")
+                            },
+                            onShare = {
+                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                                shareTextUrl(
+                                    context = context,
+                                    url = issueUrl,
+                                    title = shareTitle,
+                                    subject = "$owner/$repo#$issueNumber",
+                                )
+                            },
+                            onCopyUrl = {
+                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                                copyToClipboard("Issue URL", issueUrl, String.format(copiedValueFormat, issueUrl))
                             },
                             onOpenInBrowser = {
                                 val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
@@ -539,7 +558,8 @@ fun IssueDetailScreen(
                             }
 
                             item(key = "issue-comments-header") {
-                                val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
+                                val commentCount = timelinePartition.totalCommentCount
+                                val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
                                 LitHubCommentSectionHeader(
                                     title = stringResource(
                                         if (showActivityOnly) {
@@ -548,7 +568,7 @@ fun IssueDetailScreen(
                                             R.string.pr_section_discussion
                                         },
                                     ),
-                                    count = if (showActivityOnly) displayEvents.size else issue.comments.size,
+                                    count = if (showActivityOnly) displayEvents.size else commentCount,
                                     modifier = Modifier.padding(
                                         start = 16.dp,
                                         end = 16.dp,

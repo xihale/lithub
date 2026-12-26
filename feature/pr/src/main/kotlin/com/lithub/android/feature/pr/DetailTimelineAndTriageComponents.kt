@@ -250,14 +250,7 @@ internal fun LazyListScope.detailTimelineItems(
             if (event.eventType.equals("commented", ignoreCase = true)) {
                 val matchedComment = partition.commentsById[event.id]
                     ?: partition.commentsByDbId[event.id]
-                val effectiveComment = matchedComment ?: TimelineComment(
-                    id = event.id,
-                    authorLogin = event.actorLogin,
-                    body = event.body,
-                    createdAtRelative = event.createdAt,
-                    authorAvatarUrl = event.actorAvatarUrl,
-                    databaseId = event.id.toLongOrNull() ?: 0L,
-                )
+                val effectiveComment = matchedComment ?: event.toTimelineComment()
                 CommentRow(comment = effectiveComment, index = eventIndex)
             } else {
                 PrTimelineEventRow(

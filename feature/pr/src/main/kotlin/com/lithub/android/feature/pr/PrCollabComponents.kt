@@ -1,8 +1,4 @@
 package com.lithub.android.feature.pr
-
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -84,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ClipboardCopyResult
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -102,6 +99,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -131,6 +129,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 enum class TriagePickerKind(val title: String) {
     LABELS("Labels"),
@@ -209,6 +208,8 @@ internal fun ThreadDetailTopBar(
     onBack: () -> Unit,
     onRepoClick: () -> Unit,
     onCopyRef: () -> Unit = {},
+    onShare: (() -> Unit)? = null,
+    onCopyUrl: (() -> Unit)? = null,
     onOpenInBrowser: () -> Unit = {},
     onToggleTracked: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -332,6 +333,26 @@ internal fun ThreadDetailTopBar(
                         onDismissRequest = { menuExpanded = false },
                         offset = DpOffset((-12).dp, 4.dp),
                     ) {
+                        if (onShare != null) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(DesignSystemR.string.designsystem_action_share),
+                                leadingIcon = LitHubIcons.Share,
+                                onClick = {
+                                    menuExpanded = false
+                                    onShare()
+                                },
+                            )
+                        }
+                        if (onCopyUrl != null) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                                leadingIcon = LitHubIcons.ContentCopy,
+                                onClick = {
+                                    menuExpanded = false
+                                    onCopyUrl()
+                                },
+                            )
+                        }
                         LitHubDropdownMenuItem(
                             text = stringResource(R.string.pr_open_in_browser),
                             leadingIcon = LitHubIcons.OpenInNew,
@@ -2104,7 +2125,7 @@ internal fun CheckRunDetailSheet(
     jobLogsError: GitHubError?,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onLogsCopied: () -> Unit,
+    onLogsCopied: (ClipboardCopyResult) -> Unit,
     onDismiss: () -> Unit,
     rerunningWorkflowRunId: Long? = null,
     snackbarHostState: SnackbarHostState? = null,
@@ -2246,10 +2267,8 @@ internal fun CheckRunDetailSheet(
                             if (isGitHubActions && !jobLogs.isNullOrBlank()) {
                                 IconButton(
                                     onClick = {
-                                        val clipboard =
-                                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText(check.name, jobLogs))
-                                        onLogsCopied()
+                                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
+                                        onLogsCopied(result)
                                     },
                                 ) {
                                     Icon(
@@ -2441,10 +2460,8 @@ internal fun CheckRunDetailSheet(
                             if (!jobLogs.isNullOrBlank()) {
                                 TextButton(
                                     onClick = {
-                                        val clipboard =
-                                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText(check.name, jobLogs))
-                                        onLogsCopied()
+                                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
+                                        onLogsCopied(result)
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
@@ -2569,6 +2586,21 @@ internal data class DetailTimelinePartition(
     val lowSignalEvents: List<PrTimelineEvent>,
     val commentedEventIds: Set<String>,
     val unmatchedComments: List<TimelineComment>,
+) {
+    val totalCommentCount: Int
+        get() = commentedEventIds.size + unmatchedComments.size
+}
+
+internal fun PrTimelineEvent.toTimelineComment(): TimelineComment = TimelineComment(
+    id = id,
+    authorLogin = actorLogin,
+    authorRole = authorRole,
+    body = body,
+    createdAtRelative = createdAt,
+    reactions = reactions,
+    authorAvatarUrl = actorAvatarUrl,
+    databaseId = id.toLongOrNull() ?: 0L,
+    viewerReactions = viewerReactions,
 )
 
 internal fun partitionDetailTimeline(

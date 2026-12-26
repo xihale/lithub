@@ -2,6 +2,7 @@ package com.lithub.android.core.data
 
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.NotificationFlagProjection
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
@@ -704,6 +705,9 @@ class TrackedItemsTest {
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
         override suspend fun upsertAll(repos: List<RepoEntity>) {}
         override suspend fun toggleStar(repoId: String) {}
+        override suspend fun clearAllPinned() {}
+        override suspend fun unpinNotIn(pinnedIds: List<String>) {}
+        override suspend fun pinIds(pinnedIds: List<String>) {}
         override suspend fun count(): Int = 0
         override suspend fun deleteAll() {}
     }
@@ -712,6 +716,7 @@ class TrackedItemsTest {
         override fun observeAll(): Flow<List<NotificationEntity>> = flowOf(emptyList())
         override fun observeUnreadCount(): Flow<Int> = flowOf(0)
         override suspend fun getAllOnce(): List<NotificationEntity> = emptyList()
+        override suspend fun getFlagsByIds(ids: List<String>): List<NotificationFlagProjection> = emptyList()
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}
         override suspend fun unmarkDone(id: String) {}
