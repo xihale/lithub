@@ -2,7 +2,6 @@ package com.lithub.android
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -1057,7 +1056,7 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? =
             if (key.query.isNullOrBlank()) {
                 "https://github.com/search"
             } else {
-                "https://github.com/search?q=${Uri.encode(key.query)}"
+                "https://github.com/search?q=${GitHubUrlBuilder.encodeSegment(key.query)}"
             }
         else -> null
     }
