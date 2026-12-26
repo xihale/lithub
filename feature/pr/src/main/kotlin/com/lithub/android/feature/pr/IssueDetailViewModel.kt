@@ -692,9 +692,7 @@ class IssueDetailViewModel internal constructor(
             repository.updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo ||
-                            current.issueNumber != state.issueNumber
-                        ) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -839,9 +837,7 @@ class IssueDetailViewModel internal constructor(
             repository.deleteIssueComment(state.owner, state.repo, commentId)
                 .onSuccess {
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo ||
-                            current.issueNumber != state.issueNumber
-                        ) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -1166,9 +1162,7 @@ class IssueDetailViewModel internal constructor(
             repository.postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo ||
-                            current.issueNumber != state.issueNumber
-                        ) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -1247,9 +1241,7 @@ class IssueDetailViewModel internal constructor(
                     if (added != expectedAdded) {
                         val correction = if (added) 2 else -2
                         _uiState.update { current ->
-                            if (current.owner != state.owner || current.repo != state.repo ||
-                                current.issueNumber != state.issueNumber
-                            ) {
+                            if (!current.matchesIssue(state)) {
                                 return@update current
                             }
                             val adjusted = current.reactionCounts.toMutableMap()
@@ -1276,9 +1268,7 @@ class IssueDetailViewModel internal constructor(
                 .onFailure { error ->
                     // Revert optimistic update on failure
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo ||
-                            current.issueNumber != state.issueNumber
-                        ) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val reverted = current.reactionCounts.toMutableMap()
@@ -1704,6 +1694,9 @@ class IssueDetailViewModel internal constructor(
             current.copy(snackbar = nextSnackbar, snackbarError = null)
         }
     }
+
+    private fun IssueDetailUiState.matchesIssue(target: IssueDetailUiState): Boolean =
+        owner == target.owner && repo == target.repo && issueNumber == target.issueNumber
 
     companion object {
         internal fun createForTest(
