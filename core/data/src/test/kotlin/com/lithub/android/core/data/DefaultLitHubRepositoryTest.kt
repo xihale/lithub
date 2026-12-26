@@ -3562,6 +3562,196 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
+    fun `getPullRequestDetail getIssueDetail and updateIssue invoke getIssueComments zero times`() = runBlocking {
+        val getIssueCommentsCalls = AtomicInteger(0)
+        val getIssueTimelineCalls = AtomicInteger(0)
+        val updateIssueCalls = AtomicInteger(0)
+
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 601L,
+                    number = 42,
+                    title = "Timeline single source",
+                    body = "PR body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/timeline", sha = "sha-601"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssue" -> GitHubIssueDto(
+                    id = 701L,
+                    number = 99,
+                    title = "Initial issue title",
+                    body = "Initial body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                )
+                "updateIssue" -> {
+                    updateIssueCalls.incrementAndGet()
+                    GitHubIssueDto(
+                        id = 701L,
+                        number = 99,
+                        title = "Updated issue title",
+                        body = "Updated body",
+                        state = "closed",
+                        user = GitHubOwnerDto(login = "alice"),
+                    )
+                }
+                "getIssueComments" -> {
+                    getIssueCommentsCalls.incrementAndGet()
+                    throw AssertionError("getIssueComments must not be called by detail loaders or updateIssue")
+                }
+                "getIssueTimeline" -> {
+                    getIssueTimelineCalls.incrementAndGet()
+                    Response.success(
+                        listOf(
+                            Json.parseToJsonElement(
+                                """
+                                {
+                                  "id": 9001,
+                                  "event": "commented",
+                                  "actor": { "login": "bob", "avatar_url": "https://avatars.example/bob.png" },
+                                  "created_at": "2026-04-01T12:00:00Z",
+                                  "body": "Timeline comment",
+                                  "author_association": "MEMBER",
+                                  "reactions": { "+1": 2, "heart": 1 }
+                                }
+                                """.trimIndent(),
+                            ) as JsonObject,
+                        ),
+                    )
+                }
+                "getRepo" -> sampleRepoDto(id = 10L, owner = "xihale", name = "lithub")
+                "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(token = "token-123"),
+            apiService = api,
+        )
+
+        // PR detail open + force refresh
+        val prOpen = repository.getPullRequestDetailResult("xihale/lithub", 42).getOrThrow()
+        assertTrue(prOpen.comments.isEmpty())
+        val prRefresh = repository.withForceRefresh {
+            repository.getPullRequestDetailResult("xihale/lithub", 42)
+        }.getOrThrow()
+        assertTrue(prRefresh.comments.isEmpty())
+
+        // Issue detail open + force refresh
+        val issueOpen = repository.getIssueDetail("xihale", "lithub", 99).getOrThrow()
+        assertTrue(issueOpen.comments.isEmpty())
+        val issueRefresh = repository.withForceRefresh {
+            repository.getIssueDetail("xihale", "lithub", 99)
+        }.getOrThrow()
+        assertTrue(issueRefresh.comments.isEmpty())
+
+        // Issue metadata edit (PATCH)
+        val updatedIssue = repository.updateIssue(
+            owner = "xihale",
+            repo = "lithub",
+            number = 99,
+            title = "Updated issue title",
+            body = "Updated body",
+            state = "closed",
+        ).getOrThrow()
+        assertEquals("Updated issue title", updatedIssue.title)
+        assertEquals("CLOSED", updatedIssue.state)
+        assertEquals(1, updateIssueCalls.get())
+
+        // Timeline page 1 supplies comment with role and reactions
+        val timelinePage = repository.getIssueTimelinePaged("xihale", "lithub", 99, page = 1).getOrThrow()
+        assertEquals(1, getIssueTimelineCalls.get())
+        assertEquals(1, timelinePage.items.size)
+        assertEquals("Member", timelinePage.items.single().authorRole)
+        assertEquals(mapOf("+1" to 2, "heart" to 1), timelinePage.items.single().reactions)
+
+        assertEquals(
+            "Expected zero getIssueComments calls across PR open/refresh, issue open/refresh, and updateIssue",
+            0,
+            getIssueCommentsCalls.get(),
+        )
+    }
+
+    @Test
+    fun `50-comment detail load parses timeline once with zero getIssueComments calls`() = runBlocking {
+        val getIssueCommentsCalls = AtomicInteger(0)
+        val getIssueTimelineCalls = AtomicInteger(0)
+        val json = Json { ignoreUnknownKeys = true }
+
+        val timelineJsonPayload = buildString {
+            append('[')
+            for (i in 1..50) {
+                if (i > 1) append(',')
+                append(
+                    """
+                    {
+                      "id": ${10_000 + i},
+                      "event": "commented",
+                      "actor": { "login": "user$i", "avatar_url": "https://avatars.example/u$i.png" },
+                      "created_at": "2026-04-01T12:00:00Z",
+                      "body": "Comment body #$i with markdown details and review feedback.",
+                      "author_association": "${if (i % 2 == 0) "OWNER" else "CONTRIBUTOR"}",
+                      "reactions": { "+1": $i, "heart": ${i % 3}, "rocket": 1 }
+                    }
+                    """.trimIndent(),
+                )
+            }
+            append(']')
+        }
+
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 801L,
+                    number = 50,
+                    title = "50-comment PR",
+                    body = "Body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/50", sha = "sha-50"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssueComments" -> {
+                    getIssueCommentsCalls.incrementAndGet()
+                    throw AssertionError("getIssueComments must not be invoked")
+                }
+                "getIssueTimeline" -> {
+                    getIssueTimelineCalls.incrementAndGet()
+                    val elements = json.decodeFromString<List<JsonObject>>(timelineJsonPayload)
+                    Response.success(elements)
+                }
+                "getRepo" -> sampleRepoDto(id = 10L, owner = "xihale", name = "lithub")
+                "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(token = "token-123"),
+            apiService = api,
+        )
+
+        val detail = repository.getPullRequestDetailResult("xihale/lithub", 50).getOrThrow()
+        val timeline = repository.getIssueTimelinePaged("xihale", "lithub", 50, page = 1).getOrThrow()
+
+        assertEquals(0, getIssueCommentsCalls.get())
+        assertEquals(1, getIssueTimelineCalls.get())
+        assertTrue(detail.comments.isEmpty())
+        assertEquals(50, timeline.items.size)
+        assertEquals("Contributor", timeline.items.first().authorRole)
+        assertEquals("Owner", timeline.items[1].authorRole)
+        assertEquals(mapOf("+1" to 1, "heart" to 1, "rocket" to 1), timeline.items.first().reactions)
+    }
+
+    @Test
     fun `getRepoReadme passes ref decodes Base64 and returns null on HTTP 404`() = runBlocking {
         val capturedRefs = mutableListOf<String?>()
         val encodedReadme = java.util.Base64.getEncoder()

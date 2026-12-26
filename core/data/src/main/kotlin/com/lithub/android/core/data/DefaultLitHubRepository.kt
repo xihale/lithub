@@ -1107,12 +1107,6 @@ class DefaultLitHubRepository private constructor(
             val prDeferred = async {
                 runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
             }
-            val commentsDeferred = async {
-                runCatchingLogged("Failed to fetch comments") {
-                    apiService.getIssueComments(owner, repo, number, perPage = 50)
-                        .map { it.toTimelineComment() }
-                }.getOrDefault(emptyList())
-            }
             val permissionsDeferred = async {
                 resolveRepoPermissions(owner, repo, forceRefresh = forceRefresh)
             }
@@ -1130,7 +1124,6 @@ class DefaultLitHubRepository private constructor(
             val prResult = prDeferred.await()
             val prDto = prResult.getOrNull()
             if (prDto == null) {
-                commentsDeferred.cancel()
                 permissionsDeferred.cancel()
                 viewerLoginDeferred?.cancel()
                 return@coroutineScope Result.failure(
@@ -1139,7 +1132,6 @@ class DefaultLitHubRepository private constructor(
                 )
             }
 
-            val comments = commentsDeferred.await()
             val repoPermissions = permissionsDeferred.await()
             val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
@@ -1149,7 +1141,7 @@ class DefaultLitHubRepository private constructor(
 
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
-                comments = comments,
+                comments = emptyList(),
                 checks = initialChecks,
                 repoPermissions = repoPermissions,
                 viewerLogin = viewerLogin,
@@ -2918,12 +2910,6 @@ class DefaultLitHubRepository private constructor(
         ) {
             coroutineScope {
                 val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
-                val commentsDeferred = async {
-                    runCatchingLogged("Failed to fetch comments for issue #%d", number) {
-                        apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
-                            .map { it.toTimelineComment() }
-                    }.getOrDefault(emptyList())
-                }
                 val permissionsDeferred = async {
                     resolveRepoPermissions(owner = owner, repo = repo, forceRefresh = forceRefresh)
                 }
@@ -2932,13 +2918,12 @@ class DefaultLitHubRepository private constructor(
                         .getOrNull()
                 }
                 val issueDto = issueDeferred.await()
-                val comments = commentsDeferred.await()
                 val repoPermissions = permissionsDeferred.await()
                 val viewerLogin = viewerLoginDeferred.await()
                 issueDto.toIssueDetail(
                     owner = owner,
                     repo = repo,
-                    comments = comments,
+                    comments = emptyList(),
                     repoPermissions = repoPermissions,
                     viewerLogin = viewerLogin,
                 )
@@ -2972,17 +2957,16 @@ class DefaultLitHubRepository private constructor(
                 milestone = milestone,
             ),
         )
-        val comments = runCatchingCancellable {
-            apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
-                .map { it.toTimelineComment() }
-        }
-            .getOrDefault(emptyList())
-        updatedDto.toIssueDetail(
+        val cacheKey = "${owner.lowercase()}/${repo.lowercase()}#$number"
+        val cachedComments = memoryCache.issueDetails.getStale(cacheKey)?.comments.orEmpty()
+        val updatedDetail = updatedDto.toIssueDetail(
             owner = owner,
             repo = repo,
-            comments = comments,
+            comments = cachedComments,
             viewerCanEditOverride = true,
         )
+        memoryCache.issueDetails.put(cacheKey, updatedDetail)
+        updatedDetail
     }
 
     override suspend fun postIssueComment(

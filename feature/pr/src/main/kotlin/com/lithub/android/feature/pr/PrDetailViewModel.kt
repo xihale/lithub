@@ -526,10 +526,29 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
         val effectiveState = local.stateOverride ?: mergedPr?.state ?: PrState.OPEN
         val deduplicatedReviewers = computeLatestReviewerSummaries(local.reviews)
-        val filteredTimeline = local.timelineEvents.filterNot { event ->
-            event.eventType.equals("commented", ignoreCase = true) &&
-                (event.id.toLongOrNull() ?: 0L).let { id -> id > 0L && id in local.deletedCommentIds }
-        }
+        val filteredTimeline = local.timelineEvents
+            .filterNot { event ->
+                event.eventType.equals("commented", ignoreCase = true) &&
+                    (event.id.toLongOrNull() ?: 0L).let { id -> id > 0L && id in local.deletedCommentIds }
+            }
+            .map { event ->
+                if (!event.eventType.equals("commented", ignoreCase = true)) {
+                    event
+                } else {
+                    val dbId = event.id.toLongOrNull() ?: 0L
+                    val editedBody = dbId.takeIf { it > 0L }?.let { local.editedCommentBodies[it] }
+                    val reactionOverride = dbId.takeIf { it > 0L }?.let { local.commentReactionOverrides[it] }
+                    if (editedBody != null || reactionOverride != null) {
+                        event.copy(
+                            body = editedBody ?: event.body,
+                            reactions = reactionOverride?.reactions ?: event.reactions,
+                            viewerReactions = reactionOverride?.viewerReactions ?: event.viewerReactions,
+                        )
+                    } else {
+                        event
+                    }
+                }
+            }
         PrDetailUiState(
             pr = mergedPr,
             effectivePrState = effectiveState,
@@ -663,6 +682,19 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
         }
         autocompleteController.seedParticipants(participants)
+    }
+
+    private fun seedParticipantsFromTimeline(events: List<PrTimelineEvent>) {
+        val participants = events.mapNotNull { event ->
+            if (event.eventType.equals("commented", ignoreCase = true) && event.actorLogin.isNotBlank()) {
+                SimpleUser(login = event.actorLogin, avatarUrl = event.actorAvatarUrl)
+            } else {
+                null
+            }
+        }
+        if (participants.isNotEmpty()) {
+            autocompleteController.seedParticipants(participants)
+        }
     }
 
     fun bind(
@@ -848,6 +880,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             repository.getIssueTimelinePaged(owner, repo, key.prNumber, page = nextPage)
                 .onSuccess { pageResult ->
                     if (prKey.value == key) {
+                        seedParticipantsFromTimeline(pageResult.items)
                         localState.update {
                             it.copy(
                                 timelineEvents = mergeTimelineEvents(it.timelineEvents, pageResult.items),
@@ -899,6 +932,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             result
                 .onSuccess { pageResult ->
                     if (prKey.value == expectedKey) {
+                        seedParticipantsFromTimeline(pageResult.items)
                         localState.update {
                             it.copy(
                                 timelineEvents = pageResult.items,
@@ -999,6 +1033,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             fetchTimelineTailPage(repository, owner, repo, prNumber, targetPage)
                 .onSuccess { pageResult ->
                     if (prKey.value == expectedKey) {
+                        seedParticipantsFromTimeline(pageResult.items)
                         localState.update { state ->
                             val merged = mergeTimelineTailPage(
                                 existingEvents = state.timelineEvents,
@@ -1512,10 +1547,14 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         if (!canToggle) return
 
         val (owner, repo) = ownerRepo
+        val commentIdStr = commentId.toString()
         val currentBody = uiState.value.pr?.comments
             ?.firstOrNull { it.databaseId == commentId }
             ?.body
             ?: localState.value.editedCommentBodies[commentId]
+            ?: uiState.value.timelineEvents
+                .firstOrNull { it.eventType.equals("commented", ignoreCase = true) && it.id == commentIdStr }
+                ?.body
             ?: comment.body
         val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
         if (updatedBody == currentBody) return

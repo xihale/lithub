@@ -148,6 +148,7 @@
     <ID>CyclomaticComplexMethod:IssueDetailScreen.kt$@Composable fun IssueDetailScreen( owner: String, repo: String, issueNumber: Int, onBack: () -&gt; Unit, onUserClick: (String) -&gt; Unit = {}, onRepoClick: (String, String) -&gt; Unit = { _, _ -&gt; }, onOpenUrl: (String) -&gt; Unit = {}, onOpenSyncSettings: () -&gt; Unit = {}, onOpenSavedReplies: (() -&gt; Unit)? = null, onRedirectToPullRequest: ((repoFullName: String, number: Int, targetCommentId: Long?) -&gt; Unit)? = null, targetCommentId: Long? = null, modifier: Modifier = Modifier, viewModel: IssueDetailViewModel = hiltViewModel(), )</ID>
     <ID>CyclomaticComplexMethod:IssueDetailScreen.kt$@Composable private fun IssueHeaderCard( issue: IssueDetail, isOpen: Boolean, onCopyTitle: () -&gt; Unit = {}, onUserClick: (String) -&gt; Unit, onEditTriage: (TriagePickerKind) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun addReaction(content: String)</ID>
+    <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleCommentReaction(comment: TimelineComment, rawContent: String)</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleIssueState(stateReason: String? = null)</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleIssueTaskCheckbox(checkboxIndex: Int, checked: Boolean)</ID>
     <ID>CyclomaticComplexMethod:IssueDetailViewModel.kt$IssueDetailViewModel$private fun loadReactions(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean)</ID>
@@ -407,11 +408,13 @@
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun getRepoStarLists( owner: String, name: String, forceRefresh: Boolean, ): Result&lt;RepoStarListsState&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun replayPendingActions(): Result&lt;Int&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun performRefreshAll(): Result&lt;Unit&gt;</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `50-comment detail load parses timeline once with zero getIssueComments calls`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `comment edit delete and toggle reaction handle add and remove paths`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `concurrent getPullRequestDetail and getRepoSettings share a single getRepo call`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `count and bounded flows delegate to dedicated DAO queries, deduplicate, and preserve fallbacks`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `createPullRequest and workflow write controls forward requests and map responses`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getIssueTemplates discovers directory templates with config and reuses cache`()</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getPullRequestDetail getIssueDetail and updateIssue invoke getIssueComments zero times`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getRepoWorkflowRunsPaged forwards server-side filters and routes workflow-scoped requests`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getUserPublicEvents routes organizations to org events and handles 403 or 404 gracefully`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `graphql review threads and draft mutations parse responses and surface errors`()</ID>
@@ -468,6 +471,7 @@
     <ID>LongMethod:GitHubMappersTest.kt$GitHubMappersTest$@Test fun `deserializes real github actions jobs and steps json with duration calculation and nulls`()</ID>
     <ID>LongMethod:GitHubMappersTest.kt$GitHubMappersTest$@Test fun `deserializes real github actions json with null fields and maps workflow runs cleanly`()</ID>
     <ID>LongMethod:GitHubMappersTest.kt$GitHubMappersTest$@Test fun `maps timeline events with references, issue types, commits, and state reasons`()</ID>
+    <ID>LongMethod:GitHubMappersTest.kt$GitHubMappersTest$@Test fun `toPrTimelineEvent parses authorRole and reactions on commented items matching toTimelineComment`()</ID>
     <ID>LongMethod:InboxScreen.kt$@Composable fun InboxScreen( onOpenPr: (repoFullName: String, number: Int) -&gt; Unit = { _, _ -&gt; }, onOpenPrComment: (repoFullName: String, number: Int, targetCommentId: Long?) -&gt; Unit = { repo, num, _ -&gt; onOpenPr(repo, num) }, onOpenRepo: (owner: String, name: String) -&gt; Unit = { _, _ -&gt; }, onOpenRelease: (owner: String, repo: String, releaseId: Long?) -&gt; Unit = { owner, repo, _ -&gt; onOpenRepo(owner, repo) }, onOpenCommit: (owner: String, repo: String, sha: String) -&gt; Unit = { owner, repo, _ -&gt; onOpenRepo(owner, repo) }, onOpenActions: (owner: String, repo: String) -&gt; Unit = { owner, repo -&gt; onOpenRepo(owner, repo) }, onOpenWorkflowRun: (owner: String, repo: String, runId: Long) -&gt; Unit = { owner, repo, _ -&gt; onOpenActions(owner, repo) }, onOpenDiscussion: (owner: String, repo: String, number: Int) -&gt; Unit = { owner, repo, _ -&gt; onOpenRepo(owner, repo) }, onOpenUrl: (url: String) -&gt; Unit = {}, onIssueClick: (owner: String, repo: String, number: Int) -&gt; Unit = { _, _, _ -&gt; }, onIssueCommentClick: (owner: String, repo: String, number: Int, targetCommentId: Long?) -&gt; Unit = { owner, repo, num, _ -&gt; onIssueClick(owner, repo, num) }, onOpenSyncSettings: () -&gt; Unit = {}, modifier: Modifier = Modifier, viewModel: InboxViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:InboxScreen.kt$@Composable internal fun NotificationRowContent( item: NotificationItem, isMinimalistUi: Boolean = false, isSelectionMode: Boolean, isSelected: Boolean, onClick: () -&gt; Unit, onLongClick: () -&gt; Unit, onMarkRead: () -&gt; Unit, onMarkUnread: () -&gt; Unit, onMarkDone: () -&gt; Unit, onMoveToInbox: () -&gt; Unit, onMute: () -&gt; Unit, onUnsubscribe: () -&gt; Unit, onToggleSaved: () -&gt; Unit, onEnterSelection: () -&gt; Unit, )</ID>
     <ID>LongMethod:InboxScreen.kt$@Composable private fun InboxAllClearState( selectedFilter: InboxFilter, searchQuery: String, hasSecondaryFilters: Boolean, hasActiveFilters: Boolean, hasOtherNotifications: Boolean, hasMorePages: Boolean, isLoadingMore: Boolean, onClearAllFilters: () -&gt; Unit, onLoadMore: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
@@ -489,6 +493,7 @@
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun addReaction(content: String)</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun bind(owner: String, repo: String, issueNumber: Int)</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun saveTriageSelection()</ID>
+    <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleCommentReaction(comment: TimelineComment, rawContent: String)</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleIssueState(stateReason: String? = null)</ID>
     <ID>LongMethod:IssueDetailViewModel.kt$IssueDetailViewModel$fun toggleIssueTaskCheckbox(checkboxIndex: Int, checked: Boolean)</ID>
     <ID>LongMethod:IssueTemplateParser.kt$IssueTemplateParser$fun parseYamlFormTemplate(fileName: String, path: String, raw: String): IssueTemplate</ID>
@@ -609,6 +614,7 @@
     <ID>LongMethod:PrDetailViewModel.kt$PrDetailViewModel$fun bind( repoFullName: String, prNumber: Int, initialSection: PrDetailInitialSection = PrDetailInitialSection.CONVERSATION, )</ID>
     <ID>LongMethod:PrDetailViewModel.kt$PrDetailViewModel$fun openCheckRunDetail(item: PrCheckRunItem)</ID>
     <ID>LongMethod:PrDetailViewModel.kt$PrDetailViewModel$fun saveTriageSelection()</ID>
+    <ID>LongMethod:PrDetailViewModel.kt$PrDetailViewModel$fun toggleCommentTaskCheckbox(comment: TimelineComment, checkboxIndex: Int, checked: Boolean)</ID>
     <ID>LongMethod:PrDetailViewModel.kt$PrDetailViewModel$fun toggleDescriptionReaction(rawContent: String)</ID>
     <ID>LongMethod:PrDetailViewModelMergeAndBranchTest.kt$PrDetailViewModelMergeAndBranchTest$@Test fun `canDeletePullRequestHeadBranch rejects forks, deleteBranchOnMerge, same branch, and read-only viewers`()</ID>
     <ID>LongMethod:PrReviewComposerSheet.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun UnifiedReviewComposerBottomSheet( selectedOption: DiffReviewSubmitOption, summaryDraft: String, pendingReview: PendingPullRequestReview?, pendingCommentCount: Int, isSubmitting: Boolean, isDiscarding: Boolean, viewedProgressText: String? = null, onSelectOption: (DiffReviewSubmitOption) -&gt; Unit, onSummaryChange: (String) -&gt; Unit, onDismiss: () -&gt; Unit, onSubmit: () -&gt; Unit, onDiscardPendingReview: () -&gt; Unit, )</ID>
@@ -775,6 +781,7 @@
     <ID>LongMethod:SignInScreen.kt$@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun SignInScreen( isAddingAccount: Boolean = false, onCancelAddAccount: () -&gt; Unit = {}, modifier: Modifier = Modifier, viewModel: SignInViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:SignInScreen.kt$@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun DeviceApprovalCard( state: AuthState.AwaitingDeviceApproval, onCopyCode: () -&gt; Unit, onOpenGitHub: () -&gt; Unit, onCancel: () -&gt; Unit, )</ID>
     <ID>LongMethod:StringResourceParityTest.kt$StringResourceParityTest$@Test fun allUiModules_haveExactEnAndZhKeyParity_andValidSpecifiers()</ID>
+    <ID>LongMethod:TimelineDetailCommentsViewModelTest.kt$TimelineDetailCommentsViewModelTest$@Test fun issueDetailViewModel_editsDeletesTaskTogglesReactsAndPostsOnTimelineSourcedComments()</ID>
     <ID>LongMethod:TimelinePaginationViewModelTest.kt$TimelinePaginationViewModelTest$@Test fun issueDetailViewModel_loadsSinglePagePaginatesOnDemandRefreshesTailOnMutationsAndResetsOnRefresh()</ID>
     <ID>LongMethod:TimelinePaginationViewModelTest.kt$TimelinePaginationViewModelTest$@Test fun prDetailViewModel_loadsSinglePagePaginatesOnDemandRefreshesTailOnMutationsAndResetsOnRefresh()</ID>
     <ID>LongMethod:TodayDerivedFlowsIsolationTest.kt$TodayDerivedFlowsIsolationTest$@Test fun unrelatedTodayActions_preserveImmutableListReferences_andSkipFollowingFeedProcessing()</ID>

@@ -245,6 +245,9 @@ data class PrTimelineEvent(
     val milestoneTitle: String? = null,
     val stateReason: String? = null,
     val dismissalMessage: String? = null,
+    val authorRole: String = "",
+    val reactions: Map<String, Int> = emptyMap(),
+    val viewerReactions: Set<String> = emptySet(),
 )
 
 @Serializable

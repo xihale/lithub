@@ -539,7 +539,8 @@ fun IssueDetailScreen(
                             }
 
                             item(key = "issue-comments-header") {
-                                val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
+                                val commentCount = timelinePartition.totalCommentCount
+                                val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
                                 LitHubCommentSectionHeader(
                                     title = stringResource(
                                         if (showActivityOnly) {
@@ -548,7 +549,7 @@ fun IssueDetailScreen(
                                             R.string.pr_section_discussion
                                         },
                                     ),
-                                    count = if (showActivityOnly) displayEvents.size else issue.comments.size,
+                                    count = if (showActivityOnly) displayEvents.size else commentCount,
                                     modifier = Modifier.padding(
                                         start = 16.dp,
                                         end = 16.dp,
