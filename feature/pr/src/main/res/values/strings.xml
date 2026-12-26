@@ -33,6 +33,8 @@
     <string name="pr_no_comments">No comments</string>
     <string name="pr_untrack_issue_cd">Untrack issue</string>
     <string name="pr_track_issue_cd">Track issue</string>
+    <string name="pr_subscribe_notifications_cd">Subscribe to GitHub notifications</string>
+    <string name="pr_unsubscribe_notifications_cd">Unsubscribe from GitHub notifications</string>
     <string name="pr_open_in_browser">Open in browser</string>
     <string name="pr_edit_issue">Edit Issue</string>
     <string name="pr_close_completed">Close as completed</string>

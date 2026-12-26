@@ -63,6 +63,8 @@ import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ThreadSubscriptionState
+import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.TrackedFilter
@@ -1379,6 +1381,20 @@ interface LitHubRepository {
     suspend fun discardPendingAction(actionId: Long): Result<Unit> = Result.success(Unit)
 
     suspend fun discardAllFailedActions(): Result<Int> = Result.success(0)
+
+    suspend fun getThreadSubscription(
+        owner: String,
+        repo: String,
+        number: Int,
+        isPullRequest: Boolean,
+    ): Result<ThreadSubscriptionStatus> =
+        Result.failure(UnsupportedOperationException("Thread subscription not supported"))
+
+    suspend fun updateThreadSubscription(
+        subscribableId: String,
+        state: ThreadSubscriptionState,
+    ): Result<ThreadSubscriptionState> =
+        Result.failure(UnsupportedOperationException("Thread subscription update not supported"))
 }
 
 private fun unsupportedNotificationBatch(
