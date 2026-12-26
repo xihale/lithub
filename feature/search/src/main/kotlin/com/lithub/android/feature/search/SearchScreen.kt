@@ -35,8 +35,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,8 +55,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,14 +81,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -263,7 +263,7 @@ fun SearchCodeScreen(
     LaunchedEffect(autoFocusSearch) {
         if (autoFocusSearch) {
             withFrameNanos { }
-            runCatching { searchFocusRequester.requestFocus() }
+            runCatching { searchFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
             keyboardController?.show()
         }
     }
@@ -590,6 +590,7 @@ fun SearchCodeScreen(
                                 if (isStandaloneSearch) {
                                     viewModel.clearQuery()
                                     runCatching { searchFocusRequester.requestFocus() }
+                                        .fold(onSuccess = {}, onFailure = {})
                                     keyboardController?.show()
                                 } else {
                                     exitSearchMode()
@@ -717,30 +718,25 @@ private fun rememberQualifierHighlightTransformation(
     parsedQuery: ParsedSearchQuery,
     qualifierColor: Color,
     qualifierBackground: Color,
-): VisualTransformation = remember(parsedQuery, qualifierColor, qualifierBackground) {
-    VisualTransformation { text ->
-        if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
-            TransformedText(text, OffsetMapping.Identity)
-        } else {
-            val styled = buildAnnotatedString {
-                append(text.text)
-                for (q in parsedQuery.qualifiers) {
-                    val start = q.startIndex.coerceIn(0, text.text.length)
-                    val end = q.endIndex.coerceIn(start, text.text.length)
-                    if (end > start) {
-                        addStyle(
-                            style = SpanStyle(
-                                color = qualifierColor,
-                                background = qualifierBackground,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            start = start,
-                            end = end,
-                        )
-                    }
+): OutputTransformation = remember(parsedQuery, qualifierColor, qualifierBackground) {
+    OutputTransformation {
+        val text = asCharSequence().toString()
+        if (parsedQuery.qualifiers.isNotEmpty() && text == parsedQuery.rawQuery) {
+            for (q in parsedQuery.qualifiers) {
+                val start = q.startIndex.coerceIn(0, length)
+                val end = q.endIndex.coerceIn(start, length)
+                if (end > start) {
+                    addStyle(
+                        spanStyle = SpanStyle(
+                            color = qualifierColor,
+                            background = qualifierBackground,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        start = start,
+                        end = end,
+                    )
                 }
             }
-            TransformedText(styled, OffsetMapping.Identity)
         }
     }
 }
@@ -761,13 +757,22 @@ private fun SearchInputBar(
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
-    var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
     }
-    if (query != textFieldValue.text) {
-        textFieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { updated ->
+            if (updated != currentQuery) {
+                currentOnQueryChange(updated)
+            }
+        }
     }
-    val visualTransformation = rememberQualifierHighlightTransformation(
+    val outputTransformation = rememberQualifierHighlightTransformation(
         parsedQuery = parsedQuery,
         qualifierColor = MaterialTheme.colorScheme.primary,
         qualifierBackground = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -829,21 +834,15 @@ private fun SearchInputBar(
                     )
                 }
                 BasicTextField(
-                    value = textFieldValue,
-                    onValueChange = { updated ->
-                        textFieldValue = updated
-                        if (updated.text != query) {
-                            onQueryChange(updated.text)
-                        }
-                    },
-                    singleLine = true,
+                    state = textFieldState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
-                    visualTransformation = visualTransformation,
+                    outputTransformation = outputTransformation,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+                    onKeyboardAction = KeyboardActionHandler { onSearchSubmit() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -1882,10 +1881,24 @@ internal fun ExploreTopicPickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            val topicSearchState = rememberTextFieldState(initialText = searchQuery)
+                            val currentSearchQuery by rememberUpdatedState(searchQuery)
+                            val currentOnSearchQueryChange by rememberUpdatedState(onSearchQueryChange)
+                            LaunchedEffect(searchQuery) {
+                                if (topicSearchState.text.toString() != searchQuery) {
+                                    topicSearchState.setTextAndPlaceCursorAtEnd(searchQuery)
+                                }
+                            }
+                            LaunchedEffect(topicSearchState) {
+                                snapshotFlow { topicSearchState.text.toString() }.collect { updated ->
+                                    if (updated != currentSearchQuery) {
+                                        currentOnSearchQueryChange(updated)
+                                    }
+                                }
+                            }
                             BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
+                                state = topicSearchState,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),

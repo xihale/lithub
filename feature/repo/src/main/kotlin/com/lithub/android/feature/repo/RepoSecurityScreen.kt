@@ -221,7 +221,7 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
             if (externalUrlOpener != null) {
                 externalUrlOpener(url)
             } else {
-                runCatching { uriHandler.openUri(url) }
+                runCatching { uriHandler.openUri(url) }.getOrElse {}
             }
         }
     }

@@ -478,7 +478,7 @@ fun rememberMarkdownAnchorNavigator(
                         }
                         runCatching {
                             listState.animateScrollToItem(targetIndex)
-                        }
+                        }.getOrElse { }
                     }
                     true
                 }
@@ -3515,7 +3515,7 @@ internal fun createMarkdownUriHandler(
             if (slug.isEmpty()) return
             if (onAnchorClick?.invoke(slug) == true) return
             val fallbackUrl = resolveAnchorFallbackUrl(trimmed, baseWebUrl) ?: return
-            onLinkClick?.invoke(fallbackUrl) ?: runCatching { fallbackUriHandler.openUri(fallbackUrl) }
+            onLinkClick?.invoke(fallbackUrl) ?: runCatching { fallbackUriHandler.openUri(fallbackUrl) }.getOrElse { }
         } else if (trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)) {
             val username = trimmed.substring(USER_MENTION_SCHEME.length)
             if (!SAFE_GITHUB_USERNAME_REGEX.matches(username)) return
@@ -3523,7 +3523,7 @@ internal fun createMarkdownUriHandler(
                 onUserClick(username)
             } else {
                 val profileUrl = "https://github.com/$username"
-                onLinkClick?.invoke(profileUrl) ?: runCatching { fallbackUriHandler.openUri(profileUrl) }
+                onLinkClick?.invoke(profileUrl) ?: runCatching { fallbackUriHandler.openUri(profileUrl) }.getOrElse { }
             }
         } else if (isAllowedMarkdownUri(trimmed)) {
             if (onImagePreview != null) {
@@ -3549,7 +3549,7 @@ internal fun createMarkdownUriHandler(
                     return
                 }
             }
-            onLinkClick?.invoke(trimmed) ?: runCatching { fallbackUriHandler.openUri(trimmed) }
+            onLinkClick?.invoke(trimmed) ?: runCatching { fallbackUriHandler.openUri(trimmed) }.getOrElse { }
         }
     }
 }

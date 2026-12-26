@@ -97,9 +97,12 @@ internal constructor(
         scope.launch {
             uiError.value = null
             errorMessage.value = null
-            authRepository.startDeviceFlow(clientIdOverride).onFailure { error ->
-                uiError.value = GitHubErrorFormatter.classify(error)
-            }
+            authRepository.startDeviceFlow(clientIdOverride).fold(
+                onSuccess = {},
+                onFailure = { error ->
+                    uiError.value = GitHubErrorFormatter.classify(error)
+                },
+            )
         }
     }
 
@@ -135,9 +138,12 @@ internal constructor(
             errorMessage.value = null
             isSubmitting.value = true
             try {
-                authRepository.signInWithPersonalAccessToken(token).onFailure { error ->
-                    uiError.value = GitHubErrorFormatter.classify(error)
-                }
+                authRepository.signInWithPersonalAccessToken(token).fold(
+                    onSuccess = {},
+                    onFailure = { error ->
+                        uiError.value = GitHubErrorFormatter.classify(error)
+                    },
+                )
             } finally {
                 isSubmitting.value = false
             }
@@ -150,9 +156,12 @@ internal constructor(
             errorMessage.value = null
             isSubmitting.value = true
             try {
-                authRepository.signInWithEnterprisePat(host = host, token = token).onFailure { error ->
-                    uiError.value = GitHubErrorFormatter.classify(error)
-                }
+                authRepository.signInWithEnterprisePat(host = host, token = token).fold(
+                    onSuccess = {},
+                    onFailure = { error ->
+                        uiError.value = GitHubErrorFormatter.classify(error)
+                    },
+                )
             } finally {
                 isSubmitting.value = false
             }

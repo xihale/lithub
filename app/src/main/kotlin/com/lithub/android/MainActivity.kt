@@ -286,14 +286,14 @@ class MainActivity : AppCompatActivity() {
                 screenshotEventsState.tryEmit(Unit)
             }
             screenCaptureCallback = callback
-            runCatching { registerScreenCaptureCallback(mainExecutor, callback) }
+            runCatching { registerScreenCaptureCallback(mainExecutor, callback) }.getOrElse { }
         }
     }
 
     override fun onStop() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             (screenCaptureCallback as? Activity.ScreenCaptureCallback)?.let { callback ->
-                runCatching { unregisterScreenCaptureCallback(callback) }
+                runCatching { unregisterScreenCaptureCallback(callback) }.getOrElse { }
             }
             screenCaptureCallback = null
         }
@@ -773,7 +773,7 @@ private fun LitHubApp(
                         } else {
                             syncScheduler.get().cancelPeriodicSync()
                         }
-                    }
+                    }.getOrElse { }
                 }
             }
         }
@@ -1417,7 +1417,9 @@ private fun LitHubAppShell(
     val keyShortcutCallbacks = remember(pushDetail, onSelectPrimaryTab, popBack) {
         ShellKeyShortcutCallbacks(
             onOpenSearch = { pushDetail(LitHubRoute.Search()) },
-            onSelectTab = { tab -> onSelectPrimaryTab(tab) },
+            onSelectTab = { tab ->
+                if (onSelectPrimaryTab(tab)) Unit
+            },
             onPopBack = popBack,
         )
     }

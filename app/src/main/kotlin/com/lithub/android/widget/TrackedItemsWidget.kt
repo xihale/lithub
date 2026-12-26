@@ -91,8 +91,8 @@ class RefreshTrackedWidgetAction : ActionCallback {
                     }
                 }
             }
-        }
-        runCatching { TrackedItemsWidget().update(appContext, glanceId) }
+        }.getOrElse { }
+        runCatching { TrackedItemsWidget().update(appContext, glanceId) }.getOrElse { }
     }
 }
 
@@ -124,7 +124,7 @@ class TrackedItemsWidget : GlanceAppWidget() {
                     LitHubWidgetEntryPoint::class.java,
                 )
             entryPoint.preferences().clearWidgetTrackedConfig(appWidgetId)
-        }
+        }.getOrElse { }
     }
 
     private suspend fun loadSnapshot(context: Context, glanceId: GlanceId): TrackedWidgetSnapshot {
@@ -212,6 +212,7 @@ class TrackedItemsWidget : GlanceAppWidget() {
                 val liveItems = fetchedResult.getOrNull()
                 if (liveItems != null && appWidgetId >= 0) {
                     runCatching { preferences.saveWidgetTrackedCache(appWidgetId, accountKey, liveItems) }
+                        .getOrElse { }
                 }
                 items = liveItems ?: cachedEntry?.items.orEmpty()
             }

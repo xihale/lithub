@@ -499,7 +499,7 @@ constructor(
         clearLiveProgress(taskId)
         val entity = downloadDao.getTask(taskId)
         if (entity != null) {
-            runCatching { File(entity.partFilePath).delete() }
+            runCatching { File(entity.partFilePath).delete() }.fold(onSuccess = {}, onFailure = {})
             downloadDao.deleteTask(taskId)
             val cancelledModel = entity.copy(status = DownloadStatus.CANCELLED.name).toModel(null)
             dispatchNotificationUpdate(cancelledModel)
@@ -541,11 +541,14 @@ constructor(
                 fileName = task.fileName,
                 notificationId = task.notificationId,
             )
-        }.onFailure { error ->
-            Timber.e(error, "Could not start FileDownloadService; running in-process fallback")
-            notificationManager.notifyTask(task)
-            startExecutionFromService(task.id)
-        }
+        }.fold(
+            onSuccess = {},
+            onFailure = { error ->
+                Timber.e(error, "Could not start FileDownloadService; running in-process fallback")
+                notificationManager.notifyTask(task)
+                startExecutionFromService(task.id)
+            },
+        )
     }
 
     private fun dispatchNotificationUpdate(task: DownloadTask) {

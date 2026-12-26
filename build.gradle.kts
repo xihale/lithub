@@ -28,6 +28,7 @@ plugins {
 }
 
 val ktlintVersion = libs.versions.ktlint.get()
+val kotlinVersion = libs.versions.kotlin.get()
 val editorConfigFile = rootProject.file(".editorconfig")
 
 spotless {
@@ -45,6 +46,14 @@ spotless {
 
 subprojects {
     apply(plugin = "com.diffplug.spotless")
+
+    // Keep kotlin-metadata-jvm in Hilt/KSP annotation processor classpaths aligned with Kotlin
+    // until Hilt ships a release bundling metadata reader support for the upgraded Kotlin version.
+    configurations.configureEach {
+        if (name.startsWith("hiltAnnotationProcessor") || name.startsWith("ksp")) {
+            resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:$kotlinVersion")
+        }
+    }
 
     extensions.configure<SpotlessExtension> {
         kotlin {

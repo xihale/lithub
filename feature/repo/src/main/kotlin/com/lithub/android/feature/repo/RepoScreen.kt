@@ -303,7 +303,7 @@ fun RepoOverviewScreen(
                         if (onOpenUrl === DefaultOpenUrl) {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_SENDTO, trimmed.toUri()))
-                            }
+                            }.getOrElse {}
                         } else {
                             onOpenUrl(trimmed)
                         }
@@ -311,7 +311,7 @@ fun RepoOverviewScreen(
                     trimmed.startsWith("http://", ignoreCase = true) ||
                         trimmed.startsWith("https://", ignoreCase = true) -> {
                         if (onOpenUrl === DefaultOpenUrl) {
-                            runCatching { uriHandler.openUri(trimmed) }
+                            runCatching { uriHandler.openUri(trimmed) }.getOrElse {}
                         } else {
                             onOpenUrl(trimmed)
                         }
@@ -319,7 +319,7 @@ fun RepoOverviewScreen(
                     !trimmed.contains("://") && !trimmed.contains(":") -> {
                         val normalized = "https://$trimmed"
                         if (onOpenUrl === DefaultOpenUrl) {
-                            runCatching { uriHandler.openUri(normalized) }
+                            runCatching { uriHandler.openUri(normalized) }.getOrElse {}
                         } else {
                             onOpenUrl(normalized)
                         }

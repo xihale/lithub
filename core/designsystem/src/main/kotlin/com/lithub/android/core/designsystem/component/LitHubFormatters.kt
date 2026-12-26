@@ -70,7 +70,7 @@ private fun formatOneDecimal(value: Double): String {
  */
 @Composable
 fun rememberFormattedRelativeTime(raw: String, style: RelativeTimeStyle = RelativeTimeStyle.DEFAULT): String {
-    val locale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     return remember(raw, style, locale) {
         formatRelativeTime(raw = raw, locale = locale, style = style)
     }

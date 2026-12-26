@@ -200,10 +200,10 @@ constructor(@param:ApplicationContext private val context: Context) :
             resolver.update(uri, publishValues, null, null)
             return uri.toString()
         } catch (e: DownloadStorageException) {
-            runCatching { resolver.delete(uri, null, null) }
+            runCatching { resolver.delete(uri, null, null) }.fold(onSuccess = {}, onFailure = {})
             throw e
         } catch (e: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
+            runCatching { resolver.delete(uri, null, null) }.fold(onSuccess = {}, onFailure = {})
             throw DownloadStorageException("Failed to export $fileName via MediaStore", e)
         }
     }

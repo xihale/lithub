@@ -32,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,8 +53,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +68,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -2029,25 +2034,40 @@ private fun WorkflowJobLogsViewer(logs: String, wrapLines: Boolean, modifier: Mo
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    val searchFieldState = rememberTextFieldState(initialText = searchQuery)
+                    val currentSearchQuery by rememberUpdatedState(searchQuery)
+                    LaunchedEffect(searchQuery) {
+                        if (searchFieldState.text.toString() != searchQuery) {
+                            searchFieldState.edit {
+                                replace(0, length, searchQuery)
+                                selection = TextRange(searchQuery.length)
+                            }
+                        }
+                    }
+                    LaunchedEffect(searchFieldState) {
+                        snapshotFlow { searchFieldState.text.toString() }
+                            .collect { updated ->
+                                if (updated != currentSearchQuery) {
+                                    searchQuery = updated
+                                }
+                            }
+                    }
                     BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
+                        state = searchFieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodySmall.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                if (searchMatches.isNotEmpty()) {
-                                    val next = (activeMatchIndex + 1) % searchMatches.size
-                                    activeMatchIndex = next
-                                    activeErrorIndex = -1
-                                    jumpToOriginalLine(searchMatches[next])
-                                }
-                            },
-                        ),
+                        onKeyboardAction = {
+                            if (searchMatches.isNotEmpty()) {
+                                val next = (activeMatchIndex + 1) % searchMatches.size
+                                activeMatchIndex = next
+                                activeErrorIndex = -1
+                                jumpToOriginalLine(searchMatches[next])
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

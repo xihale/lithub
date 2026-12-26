@@ -2224,7 +2224,6 @@ class DefaultLitHubRepository private constructor(
                         dao.upsertMetadata(CacheMetadataEntity(key = META_REFRESH_ALL, updatedAtMs = syncedAt))
                     }
                 }
-                Unit
             }
         }
 
@@ -3251,7 +3250,6 @@ class DefaultLitHubRepository private constructor(
             pullNumber = pullNumber,
             request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
         )
-        Unit
     }
 
     override suspend fun removePullRequestReviewers(
@@ -3269,7 +3267,6 @@ class DefaultLitHubRepository private constructor(
             pullNumber = pullNumber,
             request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
         )
-        Unit
     }
 
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> =
@@ -3280,7 +3277,6 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_MARK_PR_READY_FOR_REVIEW,
                 variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
             )
-            Unit
         }
 
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> =
@@ -3291,7 +3287,6 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_CONVERT_PR_TO_DRAFT,
                 variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
             )
-            Unit
         }
 
     override suspend fun getPullRequestReviewThreads(
@@ -3352,7 +3347,6 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_RESOLVE_REVIEW_THREAD,
                 variables = buildJsonObject { put("threadId", threadId) },
             )
-            Unit
         }
 
     override suspend fun unresolveReviewThread(threadId: String): Result<Unit> =
@@ -3363,7 +3357,6 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_UNRESOLVE_REVIEW_THREAD,
                 variables = buildJsonObject { put("threadId", threadId) },
             )
-            Unit
         }
 
     // --- Comment Edit, Delete & Per-Comment Reactions ---
@@ -4820,7 +4813,6 @@ class DefaultLitHubRepository private constructor(
                     if (file.path == cleanPath) file.copy(isViewed = viewed) else file
                 }
             }
-            Unit
         }
 
     override suspend fun getCheckRunAnnotations(
@@ -4851,7 +4843,6 @@ class DefaultLitHubRepository private constructor(
                 throw HttpException(response)
             }
             invalidateIssueAndPrCache(owner, repo, number)
-            Unit
         }
 
     override suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> =
@@ -4866,7 +4857,6 @@ class DefaultLitHubRepository private constructor(
                 throw HttpException(response)
             }
             invalidateIssueAndPrCache(owner, repo, number)
-            Unit
         }
 
     override suspend fun searchRepoIssuesPaged(
@@ -5073,7 +5063,6 @@ class DefaultLitHubRepository private constructor(
                     put("id", commentId.trim())
                 },
             )
-            Unit
         }
 
     // --- Phase 3: File Tree, File CRUD & Branch Management (B2 & B3) ---
@@ -5196,7 +5185,6 @@ class DefaultLitHubRepository private constructor(
             throw HttpException(response)
         }
         invalidateRepoCaches(owner.trim(), repo.trim())
-        Unit
     }
 
     override suspend fun createBranch(
@@ -5227,7 +5215,6 @@ class DefaultLitHubRepository private constructor(
                 ),
             )
             invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
         }
 
     override suspend fun deleteBranch(owner: String, repo: String, branchName: String): Result<Unit> =
@@ -5244,7 +5231,6 @@ class DefaultLitHubRepository private constructor(
                 throw HttpException(response)
             }
             invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
         }
 
     // --- Phase 3: File Commit History & Commit Comments (B4) ---
@@ -5348,7 +5334,6 @@ class DefaultLitHubRepository private constructor(
             if (!response.isSuccessful) {
                 throw HttpException(response)
             }
-            Unit
         }
 
     override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
@@ -5395,7 +5380,6 @@ class DefaultLitHubRepository private constructor(
                 memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
                 persistViewerStarLists(updated)
             }
-            Unit
         }
 
     override suspend fun updateRepoStarLists(
@@ -5595,7 +5579,6 @@ class DefaultLitHubRepository private constructor(
                 throw HttpException(response)
             }
             invalidateRepoCaches(owner.trim(), repo.trim())
-            Unit
         }
 
     override suspend fun generateReleaseNotes(owner: String, repo: String, tagName: String): Result<String> =

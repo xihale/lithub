@@ -57,7 +57,7 @@ internal fun rememberSystemAnimatorScaleZero(): Boolean {
         if (uri != null) {
             runCatching {
                 contentResolver.registerContentObserver(uri, false, contentObserver)
-            }
+            }.getOrElse { }
         }
         val lifecycleObserver =
             LifecycleEventObserver { _, event ->
@@ -72,7 +72,7 @@ internal fun rememberSystemAnimatorScaleZero(): Boolean {
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             runCatching {
                 contentResolver.unregisterContentObserver(contentObserver)
-            }
+            }.getOrElse { }
         }
     }
 
