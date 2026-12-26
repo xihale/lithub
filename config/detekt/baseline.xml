@@ -99,7 +99,6 @@
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun fetchMaintainedRepos(forceRefresh: Boolean): Result&lt;List&lt;RepoSummary&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun fetchTrackedItems( filter: TrackedFilter, kind: TrackedItemKind, perPage: Int, persistCache: Boolean, watchedReposOverride: List&lt;String&gt;?, forceRefresh: Boolean, ): Result&lt;List&lt;TrackedItemSummary&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result&lt;PullRequestDetail&gt;</ID>
-    <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary?</ID>
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun performRefreshAll(): Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun replaySinglePendingAction(action: OfflinePendingActionEntity)</ID>
     <ID>CyclomaticComplexMethod:DefaultLitHubRepository.kt$internal fun parsePinnedTrackedItemsGraphQlData( data: JsonObject, filteredKeys: List&lt;TrackedItemKey&gt;, ): List&lt;TrackedItemSummary&gt;</ID>
@@ -131,7 +130,6 @@
     <ID>CyclomaticComplexMethod:GitHubErrorFormatter.kt$GitHubErrorFormatter$private fun looksLikeRawTechnicalMessage(message: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:GitHubErrorUi.kt$@Composable fun GitHubError.asString(): String</ID>
     <ID>CyclomaticComplexMethod:GitHubErrorUi.kt$fun GitHubError.resolve(context: Context): String</ID>
-    <ID>CyclomaticComplexMethod:GitHubIpOptimizer.kt$GitHubIpOptimizer$suspend fun refreshAndOptimize(dnsOnlyMode: Boolean = configProvider.isDnsOnlyMode): DnsOptimizationSnapshot</ID>
     <ID>CyclomaticComplexMethod:GitHubMappers.kt$internal fun GitHubEventDto.toActivityEvent(): ActivityEvent</ID>
     <ID>CyclomaticComplexMethod:GitHubMappers.kt$internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem</ID>
     <ID>CyclomaticComplexMethod:GitHubMappers.kt$internal fun GitHubPullRequestDto.toPullRequestDetail( repoFullName: String, comments: List&lt;TimelineComment&gt;, checks: PrCheckSummary, repoPermissions: RepoPermissionsDto? = null, viewerLogin: String? = null, ): PullRequestDetail</ID>
@@ -408,7 +406,6 @@
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun getPullRequestTemplates( owner: String, repo: String, ref: String?, ): Result&lt;List&lt;PullRequestTemplate&gt;&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun getRepoStarLists( owner: String, name: String, forceRefresh: Boolean, ): Result&lt;RepoStarListsState&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun replayPendingActions(): Result&lt;Int&gt;</ID>
-    <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary?</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun performRefreshAll(): Result&lt;Unit&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `comment edit delete and toggle reaction handle add and remove paths`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `concurrent getPullRequestDetail and getRepoSettings share a single getRepo call`()</ID>
@@ -462,7 +459,6 @@
     <ID>LongMethod:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?): LitHubRoute?</ID>
     <ID>LongMethod:GitHubDeepLinkParserTest.kt$GitHubDeepLinkParserTest$@Test fun `parses blob code viewer with nested and encoded paths`()</ID>
     <ID>LongMethod:GitHubDeepLinkParserTest.kt$GitHubDeepLinkParserTest$@Test fun `parses pull request detail, comment anchors, and diff review`()</ID>
-    <ID>LongMethod:GitHubIpOptimizer.kt$GitHubIpOptimizer$suspend fun refreshAndOptimize(dnsOnlyMode: Boolean = configProvider.isDnsOnlyMode): DnsOptimizationSnapshot</ID>
     <ID>LongMethod:GitHubMappers.kt$internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem</ID>
     <ID>LongMethod:GitHubMappers.kt$internal fun GitHubPullRequestDto.toPullRequestDetail( repoFullName: String, comments: List&lt;TimelineComment&gt;, checks: PrCheckSummary, repoPermissions: RepoPermissionsDto? = null, viewerLogin: String? = null, ): PullRequestDetail</ID>
     <ID>LongMethod:GitHubMappers.kt$internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent?</ID>
@@ -773,6 +769,8 @@
     <ID>LongMethod:SettingsPreviews.kt$@Composable fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier)</ID>
     <ID>LongMethod:SettingsRouteScreen.kt$@Composable fun SettingsRouteScreen( onBack: () -&gt; Unit, onOpenSavedReplies: () -&gt; Unit, onOpenUrl: (String) -&gt; Unit, onAddAccount: () -&gt; Unit, modifier: Modifier = Modifier, initialCategory: SettingsCategory? = null, viewModel: SettingsViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:SettingsViewModelTest.kt$SettingsViewModelTest$@Test fun `offline queue exposes separate pending and failed counts and supports retry and discard recovery`()</ID>
+    <ID>LongMethod:SettingsViewModelTest.kt$SettingsViewModelTest$@Test fun `refreshDnsNodes joins active same-mode run instead of returning early on isRefreshing`()</ID>
+    <ID>LongMethod:SettingsViewModelTest.kt$SettingsViewModelTest$@Test fun `setDnsOnlyMode cancels superseded job and handles network errors without crashing`()</ID>
     <ID>LongMethod:SignInScreen.kt$@Composable private fun ClientIdDialog( initialClientId: String, onDismiss: () -&gt; Unit, onUsePersonalAccessToken: () -&gt; Unit, onSaveAndContinue: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:SignInScreen.kt$@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun SignInScreen( isAddingAccount: Boolean = false, onCancelAddAccount: () -&gt; Unit = {}, modifier: Modifier = Modifier, viewModel: SignInViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:SignInScreen.kt$@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun DeviceApprovalCard( state: AuthState.AwaitingDeviceApproval, onCopyCode: () -&gt; Unit, onOpenGitHub: () -&gt; Unit, onCancel: () -&gt; Unit, )</ID>
@@ -936,6 +934,7 @@
     <ID>LongParameterList:SearchViewModel.kt$SearchViewModel$( scope: SearchScope, incoming: List&lt;T&gt;, page: Int, hasNextPage: Boolean, append: Boolean, existingItems: (SearchUiState) -&gt; List&lt;T&gt;, keySelector: (T) -&gt; K, updateItems: (SearchUiState, ImmutableList&lt;T&gt;) -&gt; SearchUiState, )</ID>
     <ID>LongParameterList:SettingsViewModel.kt$SettingsViewModel$( @ApplicationContext appContext: Context, repository: LitHubRepository, authRepository: AuthRepository, userPreferences: UserPreferencesDataStore, liveUpdateManager: LitHubLiveUpdateManager, syncScheduler: LitHubSyncScheduler, dnsOptimizationScheduler: DnsOptimizationScheduler, dohGitHubDns: DohGitHubDns, gitHubIpOptimizer: GitHubIpOptimizer, networkAccelerationController: NetworkAccelerationController, )</ID>
     <ID>LongParameterList:SettingsViewModel.kt$SettingsViewModel$( private val appContext: Context?, private val repository: LitHubRepository, private val authRepository: AuthRepository, private val userPreferences: UserPreferencesDataStore?, private val accountPrefs: AccountPreferencesSource, private val profilePrefsSnapshotFlow: Flow&lt;ProfilePrefsSnapshot&gt;, private val liveUpdateManager: LitHubLiveUpdateManager?, private val syncScheduler: LitHubSyncScheduler?, private val dnsOptimizationScheduler: DnsOptimizationScheduler?, private val dohGitHubDns: DohGitHubDns?, private val gitHubIpOptimizer: GitHubIpOptimizer?, private val networkAccelerationController: NetworkAccelerationController?, private val dnsSnapshotFlow: StateFlow&lt;DnsOptimizationSnapshot&gt;, private val customScope: CoroutineScope?, private val computeDispatcher: CoroutineDispatcher, )</ID>
+    <ID>LongParameterList:SettingsViewModelTest.kt$SettingsViewModelTest$( scope: CoroutineScope, authRepository: AuthRepository, repository: LitHubRepository, accountPrefs: AccountPreferencesSource, profilePrefsSnapshotFlow: Flow&lt;ProfilePrefsSnapshot&gt; = MutableStateFlow(ProfilePrefsSnapshot()), dohGitHubDns: DohGitHubDns? = null, gitHubIpOptimizer: GitHubIpOptimizer? = null, dnsPrefs: DnsPreferencesSource? = null, )</ID>
     <ID>LongParameterList:TimelineMerge.kt$( existingEvents: List&lt;PrTimelineEvent&gt;, currentPage: Int, lastPage: Int?, hasMore: Boolean, targetPage: Int, pageResult: PagedResult&lt;PrTimelineEvent&gt;, )</ID>
     <ID>LongParameterList:TodayDerivedFlowsIsolationTest.kt$TodayDerivedFlowsIsolationTest.FakeIsolationRepository$( initialPrs: List&lt;PullRequestDetail&gt;, initialRepos: List&lt;RepoSummary&gt;, initialPinnedIds: List&lt;String&gt;, initialActivity: List&lt;ActivityEvent&gt;, initialFollowing: List&lt;GitHubEventItem&gt;, initialTracked: List&lt;TrackedItemSummary&gt;, initialWatchedRepos: List&lt;String&gt;, )</ID>
     <ID>LongParameterList:TodayViewModel.kt$TodayViewModel$( private val repository: LitHubRepository, private val customScope: CoroutineScope? = null, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, computeDispatcher: CoroutineDispatcher = Dispatchers.Default, private val initialTrackedDelayMs: Long = 350L, private val initialFollowingDelayMs: Long = 450L, private val followingFeedProcessor: ( List&lt;GitHubEventItem&gt;, FollowingFeedPreferences, ) -&gt; List&lt;FollowingEventDisplayItem&gt; = FollowingFeedProcessor::process, )</ID>
@@ -1115,7 +1114,6 @@
     <ID>MagicNumber:HttpCacheController.kt$HttpCachePolicyInterceptor$64</ID>
     <ID>MagicNumber:InboxScreen.kt$4</ID>
     <ID>MagicNumber:InboxViewModel.kt$InboxViewModel$1_000_000L</ID>
-    <ID>MagicNumber:InboxViewModel.kt$InboxViewModel$3</ID>
     <ID>MagicNumber:IssueDetailViewModel.kt$IssueDetailViewModel$2</ID>
     <ID>MagicNumber:LitHubActivityHeatmap.kt$3</ID>
     <ID>MagicNumber:LitHubActivityHeatmap.kt$4</ID>
@@ -1894,6 +1892,7 @@
     <ID>TooManyFunctions:GitHubApiService.kt$GitHubApiService</ID>
     <ID>TooManyFunctions:GitHubDeepLinkParser.kt$GitHubDeepLinkParser</ID>
     <ID>TooManyFunctions:GitHubErrorFormatter.kt$GitHubErrorFormatter</ID>
+    <ID>TooManyFunctions:GitHubIpOptimizer.kt$GitHubIpOptimizer</ID>
     <ID>TooManyFunctions:GitHubMappers.kt$com.lithub.android.core.data.GitHubMappers.kt</ID>
     <ID>TooManyFunctions:GitHubUrlBuilder.kt$GitHubUrlBuilder</ID>
     <ID>TooManyFunctions:InboxScreen.kt$com.lithub.android.feature.inbox.InboxScreen.kt</ID>
