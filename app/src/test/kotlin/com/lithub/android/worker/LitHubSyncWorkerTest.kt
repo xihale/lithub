@@ -14,8 +14,6 @@ import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
-import java.time.Instant
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -26,8 +24,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
 
 class LitHubSyncWorkerTest {
     private fun notification(
@@ -96,9 +96,8 @@ class LitHubSyncWorkerTest {
         }
     }
 
-    private class FakeSyncRepository(
-        var notifications: List<NotificationItem> = emptyList(),
-    ) : LitHubRepository by unimplementedRepo {
+    private class FakeSyncRepository(var notifications: List<NotificationItem> = emptyList()) :
+        LitHubRepository by unimplementedRepo {
         var replayCalls = 0
         var backgroundSyncCalls = 0
 
@@ -126,8 +125,7 @@ class LitHubSyncWorkerTest {
         override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult =
             TokenRefreshResult.NoRefreshToken
 
-        override suspend fun refreshIfExpiringSoon(): TokenRefreshResult =
-            TokenRefreshResult.NoRefreshToken
+        override suspend fun refreshIfExpiringSoon(): TokenRefreshResult = TokenRefreshResult.NoRefreshToken
     }
 
     private fun notification(
@@ -152,6 +150,7 @@ class LitHubSyncWorkerTest {
 
     private fun utcMs(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         LocalDateTime.of(year, month, day, hour, minute).toInstant(ZoneOffset.UTC).toEpochMilli()
+
     @Test
     fun `isHighPriorityReason includes urgent reasons and excludes passive and fallback reasons`() {
         assertTrue(LitHubSyncWorker.isHighPriorityReason(NotificationReason.MENTION))
@@ -353,7 +352,7 @@ class LitHubSyncWorkerTest {
     }
 
     @Test
-    fun `off-hours sync suppresses alerts, holds lastNotifiedTimestampMs, updates widgets, and delivers catch-up digest when working hours resume`() =
+    fun `off-hours sync suppresses alerts, holds watermark, updates widgets, and sends catch-up digest`() =
         runBlocking {
             // Friday 17:30 UTC was the last active sync watermark
             val fridayWatermark = utcMs(2026, 6, 5, 17, 30)
@@ -517,7 +516,7 @@ class LitHubSyncWorkerTest {
     }
 
     @Test
-    fun `worker filters notifications using persisted user alert reasons instead of hardcoded defaults`() = runBlocking {
+    fun `worker filters notifications using persisted alert reasons instead of hardcoded defaults`() = runBlocking {
         val prefs = FakeUserPreferencesStore(
             lastNotifiedMsValue = utcMs(2026, 6, 8, 9, 0),
             alertReasonsValue = setOf(NotificationReason.REVIEW_REQUESTED, NotificationReason.COMMENT),

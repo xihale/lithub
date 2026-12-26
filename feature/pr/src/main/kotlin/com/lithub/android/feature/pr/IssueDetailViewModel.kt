@@ -1,6 +1,5 @@
 package com.lithub.android.feature.pr
 
-import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -424,7 +423,10 @@ class IssueDetailViewModel internal constructor(
                             return@update current
                         }
                         current.copy(
-                            timelineEvents = mergeTimelineEvents(current.timelineEvents, pageResult.items).toImmutableList(),
+                            timelineEvents = mergeTimelineEvents(
+                                current.timelineEvents,
+                                pageResult.items,
+                            ).toImmutableList(),
                             timelineCurrentPage = pageResult.page,
                             timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
                             timelineHasMore = pageResult.hasNextPage,
@@ -690,7 +692,7 @@ class IssueDetailViewModel internal constructor(
             repository.updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -719,7 +721,8 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -834,7 +837,7 @@ class IssueDetailViewModel internal constructor(
             repository.deleteIssueComment(state.owner, state.repo, commentId)
                 .onSuccess {
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -859,7 +862,8 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -873,11 +877,7 @@ class IssueDetailViewModel internal constructor(
         val wasReacted = apiContent in comment.viewerReactions
         val delta = if (wasReacted) -1 else 1
 
-        fun applyDelta(
-            target: TimelineComment,
-            change: Int,
-            nextReacted: Boolean,
-        ): TimelineComment {
+        fun applyDelta(target: TimelineComment, change: Int, nextReacted: Boolean): TimelineComment {
             val nextCounts = target.reactions.toMutableMap()
             val nextVal = (nextCounts[apiContent] ?: 0) + change
             if (nextVal <= 0) nextCounts.remove(apiContent) else nextCounts[apiContent] = nextVal
@@ -921,7 +921,8 @@ class IssueDetailViewModel internal constructor(
                         }
                         current.copy(
                             issue = revertedIssue,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1059,7 +1060,8 @@ class IssueDetailViewModel internal constructor(
                                 current.copy(
                                     issue = current.issue?.copy(labels = previousLabels),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1093,7 +1095,8 @@ class IssueDetailViewModel internal constructor(
                                 current.copy(
                                     issue = current.issue?.copy(assignees = previousAssignees),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1139,7 +1142,8 @@ class IssueDetailViewModel internal constructor(
                                         milestoneNumber = previousMilestoneNumber,
                                     ),
                                     isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1158,7 +1162,7 @@ class IssueDetailViewModel internal constructor(
             repository.postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val updatedIssue = current.issue?.let { existing ->
@@ -1237,12 +1241,18 @@ class IssueDetailViewModel internal constructor(
                     if (added != expectedAdded) {
                         val correction = if (added) 2 else -2
                         _uiState.update { current ->
-                            if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                            if (!current.matchesIssue(state)) {
                                 return@update current
                             }
                             val adjusted = current.reactionCounts.toMutableMap()
                             val correctedCount = (adjusted[apiContent] ?: 0) + correction
-                            if (correctedCount <= 0) adjusted.remove(apiContent) else adjusted[apiContent] = correctedCount
+                            if (correctedCount <=
+                                0
+                            ) {
+                                adjusted.remove(apiContent)
+                            } else {
+                                adjusted[apiContent] = correctedCount
+                            }
                             val nextViewer = if (added) {
                                 current.userReactedContents + apiContent
                             } else {
@@ -1258,7 +1268,7 @@ class IssueDetailViewModel internal constructor(
                 .onFailure { error ->
                     // Revert optimistic update on failure
                     _uiState.update { current ->
-                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                        if (!current.matchesIssue(state)) {
                             return@update current
                         }
                         val reverted = current.reactionCounts.toMutableMap()
@@ -1272,7 +1282,8 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             reactionCounts = reverted.toImmutableMap(),
                             userReactedContents = nextViewer.toImmutableSet(),
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1369,7 +1380,8 @@ class IssueDetailViewModel internal constructor(
                 _uiState.update {
                     it.copy(
                         isSavingEdit = false,
-                        snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
                     )
                 }
             }
@@ -1629,7 +1641,8 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1663,7 +1676,8 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarError = GitHubErrorFormatter.classify(error), snackbar = null,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
                         )
                     }
                 }
@@ -1680,6 +1694,9 @@ class IssueDetailViewModel internal constructor(
             current.copy(snackbar = nextSnackbar, snackbarError = null)
         }
     }
+
+    private fun IssueDetailUiState.matchesIssue(target: IssueDetailUiState): Boolean =
+        owner == target.owner && repo == target.repo && issueNumber == target.issueNumber
 
     companion object {
         internal fun createForTest(

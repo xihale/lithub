@@ -194,7 +194,16 @@ class GitHubErrorFormatterTest {
 
         assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(401)))
         assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(403)))
-        assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(403, mapOf("X-RateLimit-Remaining" to "0"))))
+        assertFalse(
+            GitHubErrorFormatter.isTransientNetworkFailure(
+                httpException(
+                    403,
+                    mapOf(
+                        "X-RateLimit-Remaining" to "0",
+                    ),
+                ),
+            ),
+        )
         assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(404)))
         assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(422)))
         assertFalse(GitHubErrorFormatter.isTransientNetworkFailure(httpException(429)))
@@ -251,7 +260,10 @@ class GitHubErrorFormatterTest {
         assertEquals(
             GitHubError.ServerUnavailable,
             GitHubErrorFormatter.classify(
-                RuntimeException("wrapper", GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")),
+                RuntimeException(
+                    "wrapper",
+                    GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data"),
+                ),
             ),
         )
     }

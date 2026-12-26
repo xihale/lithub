@@ -1,9 +1,9 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrReviewThread
@@ -405,10 +405,8 @@ class DiffReviewViewModelTest {
 
         override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = fallbackFiles
 
-        override suspend fun getPullRequestCommits(
-            repoFullName: String,
-            prNumber: Int,
-        ): Result<List<CommitSummary>> = Result.success(emptyList())
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
+            Result.success(emptyList())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -450,10 +448,7 @@ class DiffReviewViewModelTest {
             )
         }
 
-        override suspend fun replyToReviewThread(
-            threadId: String,
-            body: String,
-        ): Result<PrReviewThreadComment> {
+        override suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> {
             lastReplyBody = body
             return Result.success(
                 PrReviewThreadComment(

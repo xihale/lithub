@@ -35,10 +35,7 @@ import kotlin.math.roundToInt
  * thumb with zero 2x velocity jump or slip.
  */
 @Stable
-class ZenScrollChromeState internal constructor(
-    initialEnabled: Boolean,
-    initialReducedMotion: Boolean = false,
-) {
+class ZenScrollChromeState internal constructor(initialEnabled: Boolean, initialReducedMotion: Boolean = false) {
     var enabled: Boolean by mutableStateOf(initialEnabled)
         private set
 
@@ -98,10 +95,7 @@ class ZenScrollChromeState internal constructor(
     }
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
-        override fun onPreScroll(
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (!enabled || !canScroll || heightLimitPx <= 0f) {
                 return Offset.Zero
             }
@@ -121,10 +115,7 @@ class ZenScrollChromeState internal constructor(
             return Offset.Zero
         }
 
-        override suspend fun onPostFling(
-            consumed: Velocity,
-            available: Velocity,
-        ): Velocity {
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
             if (enabled && heightLimitPx > 0f && heightOffsetPx < 0f && heightOffsetPx > -heightLimitPx) {
                 val target = if (collapsedFraction < 0.5f) 0f else -heightLimitPx
                 if (reducedMotion) {
@@ -144,9 +135,7 @@ class ZenScrollChromeState internal constructor(
 }
 
 @Composable
-fun rememberZenScrollChromeState(
-    enabled: Boolean,
-): ZenScrollChromeState {
+fun rememberZenScrollChromeState(enabled: Boolean): ZenScrollChromeState {
     val reducedMotion = LitHubTheme.reducedMotion
     val state = remember {
         ZenScrollChromeState(
@@ -160,10 +149,7 @@ fun rememberZenScrollChromeState(
 }
 
 @Composable
-fun SyncZenChromeAtTop(
-    listState: LazyListState,
-    chromeState: ZenScrollChromeState,
-) {
+fun SyncZenChromeAtTop(listState: LazyListState, chromeState: ZenScrollChromeState) {
     LaunchedEffect(listState, chromeState) {
         snapshotFlow {
             val canScroll = listState.canScrollForward || listState.canScrollBackward
@@ -181,10 +167,7 @@ fun SyncZenChromeAtTop(
 }
 
 @Composable
-fun SyncZenChromeAtTop(
-    scrollState: ScrollState,
-    chromeState: ZenScrollChromeState,
-) {
+fun SyncZenChromeAtTop(scrollState: ScrollState, chromeState: ZenScrollChromeState) {
     LaunchedEffect(scrollState, chromeState) {
         snapshotFlow {
             val canScroll = scrollState.maxValue > 0

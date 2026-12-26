@@ -6,7 +6,6 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubUser
-import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +21,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.UnknownHostException
 
 class SignInViewModelTest {
     private class FakeAuthRepository(

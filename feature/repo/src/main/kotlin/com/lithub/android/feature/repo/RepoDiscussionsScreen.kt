@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -29,7 +29,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,29 +61,29 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -1263,6 +1262,15 @@ private fun DiscussionDetailBody(
                 baseWebUrl = baseWebUrl,
             )
             val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, uiState.activeDiscussionNumber)
+            val detailListState = rememberLazyListState()
+            val discussionKeyPrefix = "discussion_body_${uiState.activeDiscussionNumber}"
+            val onDiscussionAnchorClick = rememberMarkdownAnchorNavigator(
+                listState = detailListState,
+                blocks = bodyBlocks,
+                keyPrefix = discussionKeyPrefix,
+                headerItemCount = { 1 },
+                detailsState = bodyDetailsState,
+            )
             Column(modifier = modifier) {
                 val detailError = uiState.detailError
                 if (detailError != null) {
@@ -1273,6 +1281,7 @@ private fun DiscussionDetailBody(
                     )
                 }
                 LazyColumn(
+                    state = detailListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -1288,9 +1297,11 @@ private fun DiscussionDetailBody(
                     if (bodyBlocks.isNotEmpty()) {
                         litHubMarkdownItems(
                             blocks = bodyBlocks,
-                            keyPrefix = "discussion_body_${uiState.activeDiscussionNumber}",
+                            keyPrefix = discussionKeyPrefix,
                             baseWebUrl = baseWebUrl,
                             onLinkClick = onLinkClick,
+                            onUserClick = onUserClick,
+                            onAnchorClick = onDiscussionAnchorClick,
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             detailsState = bodyDetailsState,
                         )
@@ -1409,10 +1420,7 @@ private fun CollapsibleDiscussionMarkdown(
 }
 
 @Composable
-internal fun DiscussionDetailHeader(
-    detail: DiscussionDetail,
-    onUserClick: (String) -> Unit = {},
-) {
+internal fun DiscussionDetailHeader(detail: DiscussionDetail, onUserClick: (String) -> Unit = {}) {
     val extended = LitHubTheme.extendedColors
     val summary = detail.summary
     val clickableAuthor = clickableDiscussionAuthorLogin(summary.authorLogin)
@@ -1960,7 +1968,10 @@ private fun CreateDiscussionComposerContent(
 @Composable
 internal fun formatDiscussionBannerMessage(error: GitHubError, isScopeError: Boolean): String {
     val resolved = error.asString()
-    return if (isScopeError && !resolved.contains("permission", ignoreCase = true) && !resolved.contains("scope", ignoreCase = true)) {
+    return if (isScopeError &&
+        !resolved.contains("permission", ignoreCase = true) &&
+        !resolved.contains("scope", ignoreCase = true)
+    ) {
         "Missing permission: $resolved"
     } else {
         resolved

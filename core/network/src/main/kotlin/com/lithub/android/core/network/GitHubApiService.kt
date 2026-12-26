@@ -312,16 +312,10 @@ data class GitHubEventNumberRefDto(
 data class GitHubEventCommentRefDto(val id: Long? = null)
 
 @Serializable
-data class GitHubEventReleaseRefDto(
-    val id: Long? = null,
-    @SerialName("tag_name") val tagName: String? = null,
-)
+data class GitHubEventReleaseRefDto(val id: Long? = null, @SerialName("tag_name") val tagName: String? = null)
 
 @Serializable
-data class GitHubEventDiscussionRefDto(
-    val number: Int? = null,
-    val title: String? = null,
-)
+data class GitHubEventDiscussionRefDto(val number: Int? = null, val title: String? = null)
 
 @Serializable
 data class GitHubEventPayloadDto(

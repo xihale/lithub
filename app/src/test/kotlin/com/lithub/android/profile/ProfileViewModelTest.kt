@@ -138,8 +138,7 @@ class ProfileViewModelTest {
         override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> =
             calendarProvider()
 
-        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> =
-            pinnedReposProvider()
+        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = pinnedReposProvider()
 
         override suspend fun getUserPublicEvents(
             username: String,
@@ -215,25 +214,39 @@ class ProfileViewModelTest {
         var shouldFail = true
         val fakeRepo = FakeProfileRepository(
             userProfileProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
+                if (shouldFail) {
+                    Result.failure(IOException("HTTP 503 Service Unavailable"))
+                } else {
+                    Result.success(
+                        UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"),
+                    )
+                }
             },
             calendarProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(
-                    ContributionCalendar(
-                        totalContributions = 12,
-                        weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 3, level = 2))),
-                    ),
-                )
+                if (shouldFail) {
+                    Result.failure(IOException("HTTP 503 Service Unavailable"))
+                } else {
+                    Result.success(
+                        ContributionCalendar(
+                            totalContributions = 12,
+                            weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 3, level = 2))),
+                        ),
+                    )
+                }
             },
             pinnedReposProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(emptyList())
+                if (shouldFail) {
+                    Result.failure(IOException("HTTP 503 Service Unavailable"))
+                } else {
+                    Result.success(emptyList())
+                }
             },
             eventsProvider = {
-                if (shouldFail) Result.failure(IOException("HTTP 503 Service Unavailable"))
-                else Result.success(emptyList())
+                if (shouldFail) {
+                    Result.failure(IOException("HTTP 503 Service Unavailable"))
+                } else {
+                    Result.success(emptyList())
+                }
             },
         )
         try {
@@ -246,7 +259,10 @@ class ProfileViewModelTest {
             assertFalse("Error message should not expose raw HTTP code", calendarError!!.message.contains("503"))
             assertTrue(vm.uiState.value.recentEventsLoadState is LoadState.Error)
             assertTrue(vm.uiState.value.profileDetailLoadState is LoadState.Error)
-            assertNull("Should not duplicate section LoadState.Error into statusMessage", vm.uiState.value.statusMessage)
+            assertNull(
+                "Should not duplicate section LoadState.Error into statusMessage",
+                vm.uiState.value.statusMessage,
+            )
             assertEquals(1, fakeRepo.fetchCount.get())
 
             shouldFail = false
@@ -382,7 +398,9 @@ class ProfileViewModelTest {
                     delay(250L)
                     order += "profile"
                 }
-                Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
+                Result.success(
+                    UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"),
+                )
             },
             calendarProvider = {
                 if (initialLoadComplete) delay(200L)
@@ -454,7 +472,9 @@ class ProfileViewModelTest {
             userProfileProvider = {
                 delay(100L)
                 order += "profile"
-                Result.success(UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"))
+                Result.success(
+                    UserProfileDetail(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png"),
+                )
             },
         )
         val vm = createViewModel(
@@ -477,8 +497,14 @@ class ProfileViewModelTest {
 
             assertFalse(vm.uiState.value.isSyncing)
             assertEquals("Synced", vm.uiState.value.statusMessage)
-            assertTrue("Expected profile fetch to run after refreshAll", order.indexOf("refreshAll") < order.indexOf("profile"))
-            assertTrue("Expected widgets to update after profile fetch", order.lastIndexOf("profile") < order.indexOf("widgets"))
+            assertTrue(
+                "Expected profile fetch to run after refreshAll",
+                order.indexOf("refreshAll") < order.indexOf("profile"),
+            )
+            assertTrue(
+                "Expected widgets to update after profile fetch",
+                order.lastIndexOf("profile") < order.indexOf("widgets"),
+            )
         } finally {
             collector.cancel()
             vmScope.cancel()

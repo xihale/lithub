@@ -75,7 +75,9 @@ fun LitHubComposerScaffold(
                                 )
                             }
                         },
-                        title = { ComposerTopBarTitle(title = title, subtitle = subtitle, subtitleStyle = subtitleStyle) },
+                        title = {
+                            ComposerTopBarTitle(title = title, subtitle = subtitle, subtitleStyle = subtitleStyle)
+                        },
                         actions = actions,
                     )
                     if (showTopDivider) {
@@ -89,11 +91,7 @@ fun LitHubComposerScaffold(
 }
 
 @Composable
-private fun ComposerTopBarTitle(
-    title: String,
-    subtitle: String?,
-    subtitleStyle: TextStyle,
-) {
+private fun ComposerTopBarTitle(title: String, subtitle: String?, subtitleStyle: TextStyle) {
     if (subtitle.isNullOrBlank()) {
         Text(
             text = title,

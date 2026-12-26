@@ -18,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class LitHubSyncScheduler
 @Inject
-constructor(@param:ApplicationContext private val context: Context) : OfflineSyncTrigger {
+constructor(@param:ApplicationContext private val context: Context) :
+    OfflineSyncTrigger {
     fun schedulePeriodicSync(intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES, replaceExisting: Boolean = false) {
         val clampedMinutes = intervalMinutes.toLong().coerceAtLeast(MIN_INTERVAL_MINUTES)
         val constraints =

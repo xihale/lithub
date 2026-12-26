@@ -268,8 +268,14 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         assignees: List<String>,
         milestone: Int?,
     ): Result<CreatedIssue> = TODO()
-    override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
-    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
+    override suspend fun getRepoDirectoryContents(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String?,
+    ): Result<List<RepoContentItem>> = TODO()
+    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> =
+        TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
     override suspend fun clearLocalData() {}
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
@@ -278,7 +284,8 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
     override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
     override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
-    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> = TODO()
+    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> =
+        TODO()
     override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> = TODO()
     override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = TODO()
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> = TODO()
@@ -288,52 +295,176 @@ private class FakeTriageAndTailRepository : LitHubRepository {
     override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = TODO()
     override suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
     override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
-    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> = TODO()
+    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> =
+        TODO()
     override suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail> = TODO()
     override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> = TODO()
     override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> = TODO()
-    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> = TODO()
+    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> =
+        TODO()
     override suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String> = TODO()
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = TODO()
     override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> = TODO()
-    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
+    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> =
+        TODO()
     override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
-    override suspend fun getRepoForksPaged(owner: String, repo: String, sort: String, page: Int, perPage: Int): Result<PagedResult<RepoSummary>> = TODO()
-    override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
+    override suspend fun getRepoForksPaged(
+        owner: String,
+        repo: String,
+        sort: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<RepoSummary>> = TODO()
+    override suspend fun getRepoIssues(
+        owner: String,
+        repo: String,
+        state: String,
+        includePullRequests: Boolean,
+    ): Result<List<IssueSummary>> = TODO()
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
-    override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
-    override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
-    override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> = TODO()
-    override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> = TODO()
-    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String, commitTitle: String?, commitMessage: String?): Result<Unit> = TODO()
-    override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
-    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
-    override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int): Result<List<PrReviewSummary>> = TODO()
-    override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int): Result<List<PrTimelineEvent>> = TODO()
-    override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> = TODO()
-    override suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail> = TODO()
-    override suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail> = TODO()
-    override suspend fun requestPullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
-    override suspend fun removePullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
+    override suspend fun postIssueComment(
+        owner: String,
+        repo: String,
+        number: Int,
+        body: String,
+    ): Result<TimelineComment> = TODO()
+    override suspend fun updateIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        title: String?,
+        body: String?,
+        state: String?,
+        stateReason: String?,
+        assignees: List<String>?,
+        milestone: Int?,
+    ): Result<IssueDetail> = TODO()
+    override suspend fun postPullRequestComment(
+        repoFullName: String,
+        prNumber: Int,
+        body: String,
+    ): Result<TimelineComment> = TODO()
+    override suspend fun submitPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+        event: String,
+        body: String,
+    ): Result<Unit> = TODO()
+    override suspend fun mergePullRequest(
+        repoFullName: String,
+        prNumber: Int,
+        mergeMethod: String,
+        commitTitle: String?,
+        commitMessage: String?,
+    ): Result<Unit> = TODO()
+    override suspend fun updatePullRequest(
+        repoFullName: String,
+        prNumber: Int,
+        title: String?,
+        body: String?,
+        state: String?,
+    ): Result<PullRequestDetail> = TODO()
+    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
+        TODO()
+    override suspend fun getPullRequestReviews(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<List<PrReviewSummary>> = TODO()
+    override suspend fun getIssueTimeline(
+        owner: String,
+        repo: String,
+        number: Int,
+        page: Int,
+    ): Result<List<PrTimelineEvent>> = TODO()
+    override suspend fun setIssueLabels(
+        owner: String,
+        repo: String,
+        number: Int,
+        labels: List<String>,
+    ): Result<List<RepoLabel>> = TODO()
+    override suspend fun setIssueAssignees(
+        owner: String,
+        repo: String,
+        number: Int,
+        assignees: List<String>,
+    ): Result<IssueDetail> = TODO()
+    override suspend fun setIssueMilestone(
+        owner: String,
+        repo: String,
+        number: Int,
+        milestoneNumber: Int?,
+    ): Result<IssueDetail> = TODO()
+    override suspend fun requestPullRequestReviewers(
+        owner: String,
+        repo: String,
+        pullNumber: Int,
+        reviewers: List<String>,
+    ): Result<Unit> = TODO()
+    override suspend fun removePullRequestReviewers(
+        owner: String,
+        repo: String,
+        pullNumber: Int,
+        reviewers: List<String>,
+    ): Result<Unit> = TODO()
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String?): Result<Unit> = TODO()
     override suspend fun unlockIssue(owner: String, repo: String, number: Int): Result<Unit> = TODO()
-    override suspend fun getPullRequestReviewThreads(owner: String, repo: String, number: Int): Result<List<PullRequestReviewThread>> = TODO()
+    override suspend fun getPullRequestReviewThreads(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<List<PullRequestReviewThread>> = TODO()
     override suspend fun resolveReviewThread(threadId: String): Result<Unit> = TODO()
     override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = TODO()
-    override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
+    override suspend fun updateIssueComment(
+        owner: String,
+        repo: String,
+        commentId: Long,
+        body: String,
+    ): Result<TimelineComment> = TODO()
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
-    override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
-    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> = TODO()
-    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> = TODO()
-    override suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean> = TODO()
-    override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
-    override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
-    override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()
+    override suspend fun getIssueCommentReactions(
+        owner: String,
+        repo: String,
+        commentId: Long,
+    ): Result<List<CommentReaction>> = TODO()
+    override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
+        TODO()
+    override suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit> =
+        TODO()
+    override suspend fun toggleIssueReaction(
+        owner: String,
+        repo: String,
+        number: Int,
+        content: String,
+    ): Result<Boolean> = TODO()
+    override suspend fun deleteIssueCommentReaction(
+        owner: String,
+        repo: String,
+        commentId: Long,
+        reactionId: Long,
+    ): Result<Unit> = TODO()
+    override suspend fun toggleIssueCommentReaction(
+        owner: String,
+        repo: String,
+        commentId: Long,
+        content: String,
+    ): Result<Boolean> = TODO()
+    override suspend fun createPullRequest(
+        owner: String,
+        repo: String,
+        title: String,
+        body: String?,
+        head: String,
+        base: String,
+        draft: Boolean,
+    ): Result<PullRequestDetail> = TODO()
     override suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> = TODO()
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> = TODO()
+    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
+        TODO()
 }

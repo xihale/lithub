@@ -1,10 +1,10 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.dsl.Lint
-import java.io.File
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
+import java.io.File
 
 class AndroidLintConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -29,10 +29,7 @@ class AndroidLintConventionPlugin : Plugin<Project> {
     }
 }
 
-private fun Lint.configureSharedLint(
-    rootLintConfig: File,
-    moduleLintBaseline: File,
-) {
+private fun Lint.configureSharedLint(rootLintConfig: File, moduleLintBaseline: File) {
     lintConfig = rootLintConfig
     baseline = moduleLintBaseline
     abortOnError = true

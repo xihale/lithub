@@ -178,11 +178,10 @@ interface LitHubRepository {
     fun searchUsers(query: String, sort: String? = null): Flow<List<UserSummary>>
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
-    suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> =
-        runCatching {
-            getPullRequestDetail(repoFullName, number)
-                ?: error("Unable to load pull request $repoFullName#$number")
-        }
+    suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> = runCatching {
+        getPullRequestDetail(repoFullName, number)
+            ?: error("Unable to load pull request $repoFullName#$number")
+    }
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>
@@ -546,11 +545,7 @@ interface LitHubRepository {
         headSha: String,
     ): Result<List<DiffFile>> = Result.failure(UnsupportedOperationException("Commit range diff not supported"))
 
-    suspend fun compareRefs(
-        repoFullName: String,
-        base: String,
-        head: String,
-    ): Result<RepoComparison> =
+    suspend fun compareRefs(repoFullName: String, base: String, head: String): Result<RepoComparison> =
         Result.failure(UnsupportedOperationException("Ref comparison not supported"))
 
     // --- Paged User Lists ---
@@ -758,8 +753,7 @@ interface LitHubRepository {
         repo: String,
         path: String,
         ref: String? = null,
-    ): Result<RawRepoFile> =
-        Result.failure(UnsupportedOperationException("Raw repo file content not supported"))
+    ): Result<RawRepoFile> = Result.failure(UnsupportedOperationException("Raw repo file content not supported"))
 
     suspend fun upsertRepoFile(
         owner: String,

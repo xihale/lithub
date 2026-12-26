@@ -185,7 +185,7 @@ class FollowingFeedFilterTest {
     }
 
     @Test
-    fun `filterAndSort preserves exact tie-breaking for numeric ids, non-numeric ids, invalid timestamps, and duplicates`() {
+    fun `filterAndSort preserves tie-breaking for numeric ids, non-numeric ids, bad timestamps, and duplicates`() {
         val events = listOf(
             event("alpha", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
             event("zeta", "PushEvent", "a", "org/repo", "pushed to main in org/repo", "2026-12-18T12:00:00Z"),
@@ -270,8 +270,11 @@ class FollowingFeedFilterTest {
             .sortedWith(
                 compareByDescending<GitHubEventItem> { item ->
                     val trimmed = item.createdAt.trim()
-                    if (trimmed.isEmpty()) Long.MIN_VALUE
-                    else runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
+                    if (trimmed.isEmpty()) {
+                        Long.MIN_VALUE
+                    } else {
+                        runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
+                    }
                 }
                     .thenByDescending { it.id.toLongOrNull() ?: Long.MIN_VALUE }
                     .thenByDescending { it.id },

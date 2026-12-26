@@ -3,15 +3,15 @@ package com.lithub.android.feature.today
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.TrackedItemsCacheSnapshot
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.FollowingFeedPreferences
-import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
-import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -25,8 +25,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -537,8 +537,7 @@ class TodayViewModelLoadStateTest {
             forceRefresh: Boolean,
         ): Result<List<TrackedItemSummary>> = trackedFetchResult
 
-        override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> =
-            receivedEventsResult
+        override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = receivedEventsResult
 
         override suspend fun createIssue(
             owner: String,
@@ -550,8 +549,7 @@ class TodayViewModelLoadStateTest {
             milestone: Int?,
         ): Result<CreatedIssue> = createIssueResult
 
-        override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> =
-            createRepositoryResult
+        override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = createRepositoryResult
 
         override suspend fun getReceivedEventsPaged(
             username: String?,

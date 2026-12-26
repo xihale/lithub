@@ -25,10 +25,6 @@ sealed interface PrSnackbarUndoAction {
 @Immutable
 sealed interface IssueSnackbarUndoAction {
     @Immutable
-    data class ReopenIssue(
-        val owner: String,
-        val repo: String,
-        val issueNumber: Int,
-        val mutationVersion: Long,
-    ) : IssueSnackbarUndoAction
+    data class ReopenIssue(val owner: String, val repo: String, val issueNumber: Int, val mutationVersion: Long) :
+        IssueSnackbarUndoAction
 }

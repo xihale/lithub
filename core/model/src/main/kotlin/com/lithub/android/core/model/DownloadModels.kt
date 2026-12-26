@@ -89,10 +89,8 @@ sealed interface DownloadEnqueueResult {
 
     data class Conflict(val conflict: ExistingDownloadConflict) : DownloadEnqueueResult
 
-    data class Failed(
-        val message: String,
-        val reason: DownloadErrorReason = DownloadErrorReason.UNKNOWN,
-    ) : DownloadEnqueueResult
+    data class Failed(val message: String, val reason: DownloadErrorReason = DownloadErrorReason.UNKNOWN) :
+        DownloadEnqueueResult
 }
 
 object DownloadDigestParser {

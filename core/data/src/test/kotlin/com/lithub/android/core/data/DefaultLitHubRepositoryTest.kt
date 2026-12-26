@@ -29,14 +29,16 @@ import com.lithub.android.core.network.GitHubCheckRunDto
 import com.lithub.android.core.network.GitHubCheckRunsResponseDto
 import com.lithub.android.core.network.GitHubContentItemDto
 import com.lithub.android.core.network.GitHubCreateIssueRequestDto
-import com.lithub.android.core.network.GitHubCreatedIssueDto
 import com.lithub.android.core.network.GitHubCreatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubCreateReactionRequestDto
+import com.lithub.android.core.network.GitHubCreatedIssueDto
 import com.lithub.android.core.network.GitHubEventDto
 import com.lithub.android.core.network.GitHubEventRepoDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
 import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubLabelDto
+import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
+import com.lithub.android.core.network.GitHubMergePullRequestResponseDto
 import com.lithub.android.core.network.GitHubMilestoneDto
 import com.lithub.android.core.network.GitHubNotificationDto
 import com.lithub.android.core.network.GitHubNotificationSubjectDto
@@ -58,25 +60,29 @@ import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubUpdateCommentRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueAssigneesRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueMilestoneRequestDto
+import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.GitHubWorkflowDispatchRequestDto
 import com.lithub.android.core.network.GitHubWorkflowDto
+import com.lithub.android.core.network.GitHubWorkflowRunDto
+import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowsResponseDto
 import com.lithub.android.core.network.GraphQlRequestDto
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.lithub.android.core.network.RepoPermissionsDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -94,12 +100,6 @@ import retrofit2.Response
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
-import com.lithub.android.core.network.GitHubWorkflowRunDto
-import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
-import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
-import com.lithub.android.core.network.GitHubMergePullRequestResponseDto
-import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
-import com.lithub.android.core.network.RepoPermissionsDto
 
 class DefaultLitHubRepositoryTest {
 
@@ -110,12 +110,11 @@ class DefaultLitHubRepositoryTest {
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             state.map { list -> list.map { it.toSummaryProjection() } }
         override fun observeCount(): Flow<Int> = state.map { it.size }
-        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
-            state.map { list ->
-                list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
-                    .take(limit)
-                    .map { it.toSummaryProjection() }
-            }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> = state.map { list ->
+            list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
+                .take(limit)
+                .map { it.toSummaryProjection() }
+        }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner == owner && it.name == name } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -156,8 +155,7 @@ class DefaultLitHubRepositoryTest {
         val batchChunkSizes = mutableListOf<Int>()
 
         override fun observeAll(): Flow<List<NotificationEntity>> = state
-        override fun observeUnreadCount(): Flow<Int> =
-            state.map { list -> list.count { it.isUnread && !it.isDone } }
+        override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
 
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {
@@ -248,19 +246,35 @@ class DefaultLitHubRepositoryTest {
         override fun observeCodeTheme(): Flow<CodeTheme> = codeThemeState
         override fun observeDynamicColor(): Flow<Boolean> = dynamicColorState
         override fun observePinnedRepoIds(): Flow<List<String>> = pinnedRepoIdsState
-        override suspend fun setPinnedRepoIds(ids: List<String>) { pinnedRepoIdsState.value = ids }
-        override suspend fun setThemeMode(mode: ThemeMode) { themeState.value = mode }
-        override suspend fun setCodeTheme(theme: CodeTheme) { codeThemeState.value = theme }
-        override suspend fun setDynamicColor(enabled: Boolean) { dynamicColorState.value = enabled }
+        override suspend fun setPinnedRepoIds(ids: List<String>) {
+            pinnedRepoIdsState.value = ids
+        }
+        override suspend fun setThemeMode(mode: ThemeMode) {
+            themeState.value = mode
+        }
+        override suspend fun setCodeTheme(theme: CodeTheme) {
+            codeThemeState.value = theme
+        }
+        override suspend fun setDynamicColor(enabled: Boolean) {
+            dynamicColorState.value = enabled
+        }
         override suspend fun getAccessToken(): String? {
             accessTokenReads++
             return token
         }
-        override suspend fun setAccessToken(token: String?) { this.token = token }
-        override suspend fun setOAuthClientId(clientId: String?) { clientIdState.value = clientId }
-        override suspend fun setCachedUser(user: GitHubUser?) { cachedUserState.value = user }
+        override suspend fun setAccessToken(token: String?) {
+            this.token = token
+        }
+        override suspend fun setOAuthClientId(clientId: String?) {
+            clientIdState.value = clientId
+        }
+        override suspend fun setCachedUser(user: GitHubUser?) {
+            cachedUserState.value = user
+        }
         override suspend fun getPendingPkceSession(): PendingPkceSession? = pendingPkce
-        override suspend fun setPendingPkceSession(session: PendingPkceSession?) { pendingPkce = session }
+        override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
+            pendingPkce = session
+        }
         override suspend fun clearAuthSession() {
             token = null
             cachedUserState.value = null
@@ -705,69 +719,70 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `getUserPublicEvents falls back to org events on non-rate-limit 403 but propagates rate-limit 403`() = runBlocking {
-        val repoDao = InMemoryRepoDao()
-        val notificationDao = InMemoryNotificationDao()
-        val calledMethods = mutableListOf<String>()
-        var rateLimited = false
+    fun `getUserPublicEvents falls back to org events on non-rate-limit 403 but propagates rate-limit 403`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            val notificationDao = InMemoryNotificationDao()
+            val calledMethods = mutableListOf<String>()
+            var rateLimited = false
 
-        val api = fakeApi { methodName, _ ->
-            calledMethods += methodName
-            when (methodName) {
-                "getUserPublicEvents" -> {
-                    val rawResponse = okhttp3.Response.Builder()
-                        .request(Request.Builder().url("https://api.github.com/users/zigcc/events/public").build())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(403)
-                        .message("Forbidden")
-                        .headers(
-                            if (rateLimited) {
-                                Headers.headersOf("X-RateLimit-Remaining", "0")
-                            } else {
-                                Headers.headersOf("X-RateLimit-Remaining", "59")
-                            },
+            val api = fakeApi { methodName, _ ->
+                calledMethods += methodName
+                when (methodName) {
+                    "getUserPublicEvents" -> {
+                        val rawResponse = okhttp3.Response.Builder()
+                            .request(Request.Builder().url("https://api.github.com/users/zigcc/events/public").build())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(403)
+                            .message("Forbidden")
+                            .headers(
+                                if (rateLimited) {
+                                    Headers.headersOf("X-RateLimit-Remaining", "0")
+                                } else {
+                                    Headers.headersOf("X-RateLimit-Remaining", "59")
+                                },
+                            )
+                            .build()
+                        throw HttpException(
+                            Response.error<List<GitHubEventDto>>(
+                                """{"message":"Forbidden"}""".toResponseBody("application/json".toMediaType()),
+                                rawResponse,
+                            ),
                         )
-                        .build()
-                    throw HttpException(
-                        Response.error<List<GitHubEventDto>>(
-                            """{"message":"Forbidden"}""".toResponseBody("application/json".toMediaType()),
-                            rawResponse,
+                    }
+                    "getOrgPublicEvents" -> listOf(
+                        GitHubEventDto(
+                            id = "evt-2",
+                            type = "WatchEvent",
+                            actor = GitHubOwnerDto(login = "bob"),
+                            repo = GitHubEventRepoDto(name = "zigcc/zig-cookbook"),
+                            createdAt = "2026-04-02T00:00:00Z",
                         ),
                     )
+                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                 }
-                "getOrgPublicEvents" -> listOf(
-                    GitHubEventDto(
-                        id = "evt-2",
-                        type = "WatchEvent",
-                        actor = GitHubOwnerDto(login = "bob"),
-                        repo = GitHubEventRepoDto(name = "zigcc/zig-cookbook"),
-                        createdAt = "2026-04-02T00:00:00Z",
-                    ),
-                )
-                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
+
+            val repository = DefaultLitHubRepository(
+                repoDao = repoDao,
+                notificationDao = notificationDao,
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+            )
+
+            val fallbackResult = repository.getUserPublicEvents("zigcc", isOrganization = false)
+            assertTrue(fallbackResult.isSuccess)
+            assertEquals("zigcc/zig-cookbook", fallbackResult.getOrNull()?.firstOrNull()?.repoFullName)
+            assertEquals(listOf("getUserPublicEvents", "getOrgPublicEvents"), calledMethods)
+
+            calledMethods.clear()
+            rateLimited = true
+            val rateLimitResult = repository.withForceRefresh {
+                repository.getUserPublicEvents("zigcc", isOrganization = false)
+            }
+            assertTrue(rateLimitResult.isFailure)
+            assertEquals(listOf("getUserPublicEvents"), calledMethods)
         }
-
-        val repository = DefaultLitHubRepository(
-            repoDao = repoDao,
-            notificationDao = notificationDao,
-            preferences = FakeUserPreferencesStore(),
-            apiService = api,
-        )
-
-        val fallbackResult = repository.getUserPublicEvents("zigcc", isOrganization = false)
-        assertTrue(fallbackResult.isSuccess)
-        assertEquals("zigcc/zig-cookbook", fallbackResult.getOrNull()?.firstOrNull()?.repoFullName)
-        assertEquals(listOf("getUserPublicEvents", "getOrgPublicEvents"), calledMethods)
-
-        calledMethods.clear()
-        rateLimited = true
-        val rateLimitResult = repository.withForceRefresh {
-            repository.getUserPublicEvents("zigcc", isOrganization = false)
-        }
-        assertTrue(rateLimitResult.isFailure)
-        assertEquals(listOf("getUserPublicEvents"), calledMethods)
-    }
 
     @Test
     fun `getUserProfile checks isFollowing for organizations`() = runBlocking {
@@ -1056,7 +1071,11 @@ class DefaultLitHubRepositoryTest {
                 }
                 "createIssueCommentReaction" -> {
                     createdReactionContent = (args?.get(3) as GitHubCreateReactionRequestDto).content
-                    GitHubReactionItemDto(id = 88L, content = createdReactionContent, user = GitHubOwnerDto(login = "octocat"))
+                    GitHubReactionItemDto(
+                        id = 88L,
+                        content = createdReactionContent,
+                        user = GitHubOwnerDto(login = "octocat"),
+                    )
                 }
                 else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
@@ -1282,30 +1301,32 @@ class DefaultLitHubRepositoryTest {
         assertTrue(ftpResult.isFailure)
     }
 
-    private fun sampleNotificationEntities(count: Int): List<NotificationEntity> =
-        (1..count).map { index ->
-            NotificationEntity(
-                id = "notif-$index",
-                repoFullName = "octocat/hello-world",
-                title = "Notification #$index",
-                subjectType = "Issue",
-                subjectNumber = index,
-                reason = "MENTION",
-                authorLogin = "octocat",
-                updatedAtRelative = "5m ago",
-                isUnread = true,
-                isSaved = false,
-                isDone = false,
-                groupSection = "TODAY",
-            )
-        }
+    private fun sampleNotificationEntities(count: Int): List<NotificationEntity> = (1..count).map { index ->
+        NotificationEntity(
+            id = "notif-$index",
+            repoFullName = "octocat/hello-world",
+            title = "Notification #$index",
+            subjectType = "Issue",
+            subjectNumber = index,
+            reason = "MENTION",
+            authorLogin = "octocat",
+            updatedAtRelative = "5m ago",
+            isUnread = true,
+            isSaved = false,
+            isDone = false,
+            groupSection = "TODAY",
+        )
+    }
 
     private fun suspendingNotificationApi(
         delayMs: Long = 30L,
         onDone: suspend (String) -> Response<Unit> = { Response.success(Unit) },
         onRead: suspend (String) -> Unit = { },
         onUnsubscribe: suspend (String) -> Response<Unit> = { Response.success(Unit) },
-        onMute: suspend (String, GitHubThreadSubscriptionRequestDto) -> Response<Unit> = { _, _ -> Response.success(Unit) },
+        onMute: suspend (
+            String,
+            GitHubThreadSubscriptionRequestDto,
+        ) -> Response<Unit> = { _, _ -> Response.success(Unit) },
     ): Pair<GitHubApiService, AtomicInteger> {
         val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
@@ -1344,77 +1365,78 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `remote batch notification methods cap concurrency at 6 and execute one batch DAO write`() = runBlocking(Dispatchers.Default) {
-        val ids = (1..12).map { "notif-$it" }
+    fun `remote batch notification methods cap concurrency at 6 with one batch write`() =
+        runBlocking(Dispatchers.Default) {
+            val ids = (1..12).map { "notif-$it" }
 
-        suspend fun verifyRemoteBatch(
-            label: String,
-            action: suspend (DefaultLitHubRepository, List<String>) -> NotificationBatchResult,
-            verifyEntity: (NotificationEntity) -> Boolean,
-        ) {
-            val notificationDao = InMemoryNotificationDao().apply {
-                state.value = sampleNotificationEntities(12)
+            suspend fun verifyRemoteBatch(
+                label: String,
+                action: suspend (DefaultLitHubRepository, List<String>) -> NotificationBatchResult,
+                verifyEntity: (NotificationEntity) -> Boolean,
+            ) {
+                val notificationDao = InMemoryNotificationDao().apply {
+                    state.value = sampleNotificationEntities(12)
+                }
+                val preferences = FakeUserPreferencesStore()
+                val (api, maxInFlight) = suspendingNotificationApi(delayMs = 30L)
+                val repository = DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = notificationDao,
+                    preferences = preferences,
+                    apiService = api,
+                )
+
+                val emissions = AtomicInteger(0)
+                val collector = launch(Dispatchers.Unconfined) {
+                    repository.observeNotifications().collect { emissions.incrementAndGet() }
+                }
+                val emissionsBefore = emissions.get()
+
+                val result = action(repository, ids)
+                collector.cancel()
+
+                assertEquals("$label succeededCount", 12, result.succeededCount)
+                assertEquals("$label failedCount", 0, result.failedCount)
+                assertNull("$label lastError", result.lastError)
+                assertTrue(
+                    "$label expected concurrent execution (> 1) but maxInFlight was ${maxInFlight.get()}",
+                    maxInFlight.get() > 1,
+                )
+                assertTrue(
+                    "$label expected maxInFlight <= $MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS but was ${maxInFlight.get()}",
+                    maxInFlight.get() <= MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS,
+                )
+                assertEquals("$label must not perform single-row DAO writes", 0, notificationDao.singleRowWriteCount)
+                assertEquals("$label must perform exactly 1 batch DAO write", 1, notificationDao.batchWriteCount)
+                assertEquals("$label must check access token once per batch", 1, preferences.accessTokenReads)
+                assertEquals("$label must emit 1 observeNotifications update", 1, emissions.get() - emissionsBefore)
+                assertTrue("$label persisted entities", notificationDao.state.value.all(verifyEntity))
             }
-            val preferences = FakeUserPreferencesStore()
-            val (api, maxInFlight) = suspendingNotificationApi(delayMs = 30L)
-            val repository = DefaultLitHubRepository(
-                repoDao = InMemoryRepoDao(),
-                notificationDao = notificationDao,
-                preferences = preferences,
-                apiService = api,
-            )
 
-            val emissions = AtomicInteger(0)
-            val collector = launch(Dispatchers.Unconfined) {
-                repository.observeNotifications().collect { emissions.incrementAndGet() }
-            }
-            val emissionsBefore = emissions.get()
-
-            val result = action(repository, ids)
-            collector.cancel()
-
-            assertEquals("$label succeededCount", 12, result.succeededCount)
-            assertEquals("$label failedCount", 0, result.failedCount)
-            assertNull("$label lastError", result.lastError)
-            assertTrue(
-                "$label expected concurrent execution (> 1) but maxInFlight was ${maxInFlight.get()}",
-                maxInFlight.get() > 1,
+            verifyRemoteBatch(
+                label = "markNotificationsDoneRemote",
+                action = { repo, batchIds -> repo.markNotificationsDoneRemote(batchIds) },
+                verifyEntity = { it.isDone && !it.isUnread },
             )
-            assertTrue(
-                "$label expected maxInFlight <= $MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS but was ${maxInFlight.get()}",
-                maxInFlight.get() <= MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS,
+            verifyRemoteBatch(
+                label = "markNotificationsReadResult",
+                action = { repo, batchIds -> repo.markNotificationsReadResult(batchIds) },
+                verifyEntity = { !it.isUnread },
             )
-            assertEquals("$label must not perform single-row DAO writes", 0, notificationDao.singleRowWriteCount)
-            assertEquals("$label must perform exactly 1 batch DAO write", 1, notificationDao.batchWriteCount)
-            assertEquals("$label must check access token once per batch", 1, preferences.accessTokenReads)
-            assertEquals("$label must emit 1 observeNotifications update", 1, emissions.get() - emissionsBefore)
-            assertTrue("$label persisted entities", notificationDao.state.value.all(verifyEntity))
+            verifyRemoteBatch(
+                label = "unsubscribeNotificationThreads",
+                action = { repo, batchIds -> repo.unsubscribeNotificationThreads(batchIds) },
+                verifyEntity = { it.isDone && !it.isUnread },
+            )
+            verifyRemoteBatch(
+                label = "muteNotificationThreads",
+                action = { repo, batchIds -> repo.muteNotificationThreads(batchIds) },
+                verifyEntity = { it.isDone && !it.isUnread },
+            )
         }
 
-        verifyRemoteBatch(
-            label = "markNotificationsDoneRemote",
-            action = { repo, batchIds -> repo.markNotificationsDoneRemote(batchIds) },
-            verifyEntity = { it.isDone && !it.isUnread },
-        )
-        verifyRemoteBatch(
-            label = "markNotificationsReadResult",
-            action = { repo, batchIds -> repo.markNotificationsReadResult(batchIds) },
-            verifyEntity = { !it.isUnread },
-        )
-        verifyRemoteBatch(
-            label = "unsubscribeNotificationThreads",
-            action = { repo, batchIds -> repo.unsubscribeNotificationThreads(batchIds) },
-            verifyEntity = { it.isDone && !it.isUnread },
-        )
-        verifyRemoteBatch(
-            label = "muteNotificationThreads",
-            action = { repo, batchIds -> repo.muteNotificationThreads(batchIds) },
-            verifyEntity = { it.isDone && !it.isUnread },
-        )
-    }
-
     @Test
-    fun `markNotificationsDoneRemote preserves HTTP 404 and 405 fallback to markRead`() = runBlocking(Dispatchers.Default) {
+    fun `markNotificationsDoneRemote preserves 404 and 405 fallback to markRead`() = runBlocking(Dispatchers.Default) {
         val fallbackIds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val notificationDao = InMemoryNotificationDao().apply {
             state.value = sampleNotificationEntities(3)
@@ -1448,7 +1470,7 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `markNotificationsDoneRemote with 2 of 5 failures persists 3 succeeded IDs and leaves 2 unchanged`() = runBlocking(Dispatchers.Default) {
+    fun `markNotificationsDoneRemote partial failure keeps failed IDs`() = runBlocking(Dispatchers.Default) {
         val notificationDao = InMemoryNotificationDao().apply {
             state.value = sampleNotificationEntities(5)
         }
@@ -1537,45 +1559,46 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `benchmark batch remote fan-out reduces wall-clock latency by at least 3x vs sequential`() = runBlocking(Dispatchers.Default) {
-        val ids = (1..20).map { "notif-$it" }
+    fun `benchmark batch remote fan-out reduces latency by at least 3x vs sequential`() =
+        runBlocking(Dispatchers.Default) {
+            val ids = (1..20).map { "notif-$it" }
 
-        val (seqApi, _) = suspendingNotificationApi(delayMs = 50L)
-        val seqRepo = DefaultLitHubRepository(
-            repoDao = InMemoryRepoDao(),
-            notificationDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) },
-            preferences = FakeUserPreferencesStore(),
-            apiService = seqApi,
-        )
-        val seqStartNs = System.nanoTime()
-        ids.forEach { id -> seqRepo.markNotificationsDoneRemote(listOf(id)) }
-        val sequentialMs = (System.nanoTime() - seqStartNs) / 1_000_000.0
+            val (seqApi, _) = suspendingNotificationApi(delayMs = 50L)
+            val seqRepo = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) },
+                preferences = FakeUserPreferencesStore(),
+                apiService = seqApi,
+            )
+            val seqStartNs = System.nanoTime()
+            ids.forEach { id -> seqRepo.markNotificationsDoneRemote(listOf(id)) }
+            val sequentialMs = (System.nanoTime() - seqStartNs) / 1_000_000.0
 
-        val batchDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) }
-        val (batchApi, maxInFlight) = suspendingNotificationApi(delayMs = 50L)
-        val batchRepo = DefaultLitHubRepository(
-            repoDao = InMemoryRepoDao(),
-            notificationDao = batchDao,
-            preferences = FakeUserPreferencesStore(),
-            apiService = batchApi,
-        )
-        val batchStartNs = System.nanoTime()
-        val result = batchRepo.markNotificationsDoneRemote(ids)
-        val batchMs = (System.nanoTime() - batchStartNs) / 1_000_000.0
+            val batchDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) }
+            val (batchApi, maxInFlight) = suspendingNotificationApi(delayMs = 50L)
+            val batchRepo = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = batchDao,
+                preferences = FakeUserPreferencesStore(),
+                apiService = batchApi,
+            )
+            val batchStartNs = System.nanoTime()
+            val result = batchRepo.markNotificationsDoneRemote(ids)
+            val batchMs = (System.nanoTime() - batchStartNs) / 1_000_000.0
 
-        assertEquals(20, result.succeededCount)
-        assertEquals(0, result.failedCount)
-        assertEquals(0, batchDao.singleRowWriteCount)
-        assertEquals(1, batchDao.batchWriteCount)
-        assertTrue("Expected concurrent execution <= 6, got ${maxInFlight.get()}", maxInFlight.get() in 2..6)
-        assertTrue(
-            "Expected >= 3x speedup (sequential=${sequentialMs}ms, batch=${batchMs}ms)",
-            sequentialMs >= batchMs * 3.0,
-        )
-    }
+            assertEquals(20, result.succeededCount)
+            assertEquals(0, result.failedCount)
+            assertEquals(0, batchDao.singleRowWriteCount)
+            assertEquals(1, batchDao.batchWriteCount)
+            assertTrue("Expected concurrent execution <= 6, got ${maxInFlight.get()}", maxInFlight.get() in 2..6)
+            assertTrue(
+                "Expected >= 3x speedup (sequential=${sequentialMs}ms, batch=${batchMs}ms)",
+                sequentialMs >= batchMs * 3.0,
+            )
+        }
 
     @Test
-    fun `list observers use lightweight projections while detail observers preserve readme and pr body`() = runBlocking {
+    fun `list observers use lightweight projections while detail observers preserve full content`() = runBlocking {
         val fullReadme = "# Full README\n" + "X".repeat(20_000)
         val fullPrBody = "## Detailed PR body\n" + "Y".repeat(10_000)
 
@@ -1615,21 +1638,23 @@ class DefaultLitHubRepositoryTest {
             override fun observeCount(): Flow<Int> = repoState.map { it.size }
             override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
                 repoState.map { list -> list.take(limit).map { it.toSummaryProjection() } }
-            override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
-                repoState.map { list ->
-                    list.firstOrNull {
-                        it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
-                    }
-                }
-            override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
-            override suspend fun getByFullName(owner: String, name: String): RepoEntity? =
-                repoState.value.firstOrNull {
+            override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = repoState.map { list ->
+                list.firstOrNull {
                     it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
                 }
-            override suspend fun upsertAll(repos: List<RepoEntity>) { repoState.value = repos }
+            }
+            override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
+            override suspend fun getByFullName(owner: String, name: String): RepoEntity? = repoState.value.firstOrNull {
+                it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
+            }
+            override suspend fun upsertAll(repos: List<RepoEntity>) {
+                repoState.value = repos
+            }
             override suspend fun toggleStar(repoId: String) = Unit
             override suspend fun count(): Int = repoState.value.size
-            override suspend fun deleteAll() { repoState.value = emptyList() }
+            override suspend fun deleteAll() {
+                repoState.value = emptyList()
+            }
         }
 
         var observeActivePrSummariesCalls = 0
@@ -1677,8 +1702,12 @@ class DefaultLitHubRepositoryTest {
                 }
             }
             override suspend fun getActivePrsOnce(): List<ActivePrEntity> = prState.value
-            override suspend fun upsertActivePrs(items: List<ActivePrEntity>) { prState.value = items }
-            override suspend fun deleteAllActivePrs() { prState.value = emptyList() }
+            override suspend fun upsertActivePrs(items: List<ActivePrEntity>) {
+                prState.value = items
+            }
+            override suspend fun deleteAllActivePrs() {
+                prState.value = emptyList()
+            }
             override fun observeActivityEvents(): Flow<List<ActivityEventEntity>> = MutableStateFlow(emptyList())
             override suspend fun getActivityEventsOnce(): List<ActivityEventEntity> = emptyList()
             override suspend fun upsertActivityEvents(items: List<ActivityEventEntity>) = Unit
@@ -1778,7 +1807,8 @@ class DefaultLitHubRepositoryTest {
     fun `paged list endpoints clamp page below 1 and compute hasNextPage from Link header`() = runBlocking {
         val requestedPages = mutableListOf<Int>()
         var nextLinkHeader: String? =
-            """<https://api.github.com/users/octocat/followers?page=2>; rel="next", <https://api.github.com/users/octocat/followers?page=3>; rel="last""""
+            """<https://api.github.com/users/octocat/followers?page=2>; rel="next", """ +
+                """<https://api.github.com/users/octocat/followers?page=3>; rel="last""""
 
         val api = fakeApi { methodName, args ->
             when (methodName) {
@@ -1786,7 +1816,9 @@ class DefaultLitHubRepositoryTest {
                     val page = args?.get(2) as Int
                     requestedPages += page
                     val rawResponse = okhttp3.Response.Builder()
-                        .request(Request.Builder().url("https://api.github.com/users/octocat/followers?page=$page").build())
+                        .request(
+                            Request.Builder().url("https://api.github.com/users/octocat/followers?page=$page").build(),
+                        )
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
@@ -1828,11 +1860,14 @@ class DefaultLitHubRepositoryTest {
         ).getOrThrow()
         assertEquals(1, lastPage.page)
         assertEquals(listOf(1, 1), requestedPages)
-        assertFalse("Expected hasNextPage=false when Link header is absent and itemCount < perPage", lastPage.hasNextPage)
+        assertFalse(
+            "Expected hasNextPage=false when Link header is absent and itemCount < perPage",
+            lastPage.hasNextPage,
+        )
     }
 
     @Test
-    fun `paged search returns empty PagedResult without network call for blank queries and respects Link header`() = runBlocking {
+    fun `paged search returns empty result for blank queries and respects Link header`() = runBlocking {
         var apiCalls = 0
         var capturedQuery: String? = null
         var capturedPage: Int? = null
@@ -1900,7 +1935,7 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `loadMoreNotifications upserts pages, preserves local flags, clamps perPage to 50, and stops on short page`() = runBlocking {
+    fun `loadMoreNotifications upserts pages, preserves flags, clamps perPage, and stops`() = runBlocking {
         val repoDao = InMemoryRepoDao()
         val notificationDao = InMemoryNotificationDao()
         notificationDao.upsertAll(
@@ -2131,7 +2166,6 @@ class DefaultLitHubRepositoryTest {
         assertTrue(stored["older-p2"]?.isSaved == true)
     }
 
-
     @Test
     fun `getRepoWorkflowRunsPaged forwards server-side filters and routes workflow-scoped requests`() = runBlocking {
         val capturedCalls = mutableListOf<Pair<String, List<Any?>>>()
@@ -2308,295 +2342,316 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `count and bounded repository flows delegate to dedicated DAO queries, deduplicate emissions, and preserve fallbacks`() = runBlocking {
-        val repoState = MutableStateFlow(
-            List(8) { idx ->
-                RepoEntity(
-                    id = "r-$idx",
-                    owner = "xihale",
-                    name = "repo-$idx",
-                    description = "Repo $idx",
-                    primaryLanguage = "Kotlin",
-                    languageColorHex = 0xFFA97BFFL,
-                    starsCount = 100 - idx,
-                    forksCount = 1,
-                    openIssuesCount = 0,
-                    openPrsCount = 0,
-                    defaultBranch = "main",
-                    isStarred = true,
-                    isPinned = idx == 0,
-                    isPrivate = false,
-                    updatedAtRelative = "1h ago",
-                    readmePreview = "LARGE_README",
-                )
-            },
-        )
-        val prState = MutableStateFlow(
-            List(6) { idx ->
-                ActivePrEntity(
-                    id = "pr-$idx",
-                    repoFullName = "xihale/repo-$idx",
-                    number = idx + 1,
-                    title = "PR #$idx",
-                    body = "LARGE_BODY",
-                    authorLogin = "octocat",
-                    authorAvatarUrl = "https://example.com/a.png",
-                    state = "OPEN",
-                    sourceBranch = "feat/$idx",
-                    targetBranch = "main",
-                    createdAtRelative = "1h ago",
-                    additions = 10,
-                    deletions = 2,
-                    changedFilesCount = 1,
-                    checksPassed = 1,
-                    checksTotal = 1,
-                    checksStatus = "SUCCESS",
-                    labelsJoined = "",
-                    isDraft = false,
-                    orderIndex = idx,
-                )
-            },
-        )
-        val notificationState = MutableStateFlow(
-            listOf(
-                NotificationEntity(
-                    id = "n1",
-                    repoFullName = "xihale/lithub",
-                    title = "Unread open",
-                    subjectType = "PullRequest",
-                    subjectNumber = 1,
-                    reason = "mention",
-                    authorLogin = "octocat",
-                    updatedAtRelative = "1m ago",
-                    isUnread = true,
-                    isSaved = false,
-                    isDone = false,
-                    groupSection = "TODAY",
+    fun `count and bounded flows delegate to dedicated DAO queries, deduplicate, and preserve fallbacks`() =
+        runBlocking {
+            val repoState = MutableStateFlow(
+                List(8) { idx ->
+                    RepoEntity(
+                        id = "r-$idx",
+                        owner = "xihale",
+                        name = "repo-$idx",
+                        description = "Repo $idx",
+                        primaryLanguage = "Kotlin",
+                        languageColorHex = 0xFFA97BFFL,
+                        starsCount = 100 - idx,
+                        forksCount = 1,
+                        openIssuesCount = 0,
+                        openPrsCount = 0,
+                        defaultBranch = "main",
+                        isStarred = true,
+                        isPinned = idx == 0,
+                        isPrivate = false,
+                        updatedAtRelative = "1h ago",
+                        readmePreview = "LARGE_README",
+                    )
+                },
+            )
+            val prState = MutableStateFlow(
+                List(6) { idx ->
+                    ActivePrEntity(
+                        id = "pr-$idx",
+                        repoFullName = "xihale/repo-$idx",
+                        number = idx + 1,
+                        title = "PR #$idx",
+                        body = "LARGE_BODY",
+                        authorLogin = "octocat",
+                        authorAvatarUrl = "https://example.com/a.png",
+                        state = "OPEN",
+                        sourceBranch = "feat/$idx",
+                        targetBranch = "main",
+                        createdAtRelative = "1h ago",
+                        additions = 10,
+                        deletions = 2,
+                        changedFilesCount = 1,
+                        checksPassed = 1,
+                        checksTotal = 1,
+                        checksStatus = "SUCCESS",
+                        labelsJoined = "",
+                        isDraft = false,
+                        orderIndex = idx,
+                    )
+                },
+            )
+            val notificationState = MutableStateFlow(
+                listOf(
+                    NotificationEntity(
+                        id = "n1",
+                        repoFullName = "xihale/lithub",
+                        title = "Unread open",
+                        subjectType = "PullRequest",
+                        subjectNumber = 1,
+                        reason = "mention",
+                        authorLogin = "octocat",
+                        updatedAtRelative = "1m ago",
+                        isUnread = true,
+                        isSaved = false,
+                        isDone = false,
+                        groupSection = "TODAY",
+                    ),
+                    NotificationEntity(
+                        id = "n2",
+                        repoFullName = "xihale/lithub",
+                        title = "Read open",
+                        subjectType = "Issue",
+                        subjectNumber = 2,
+                        reason = "comment",
+                        authorLogin = "octocat",
+                        updatedAtRelative = "2m ago",
+                        isUnread = false,
+                        isSaved = false,
+                        isDone = false,
+                        groupSection = "TODAY",
+                    ),
                 ),
-                NotificationEntity(
-                    id = "n2",
-                    repoFullName = "xihale/lithub",
-                    title = "Read open",
-                    subjectType = "Issue",
-                    subjectNumber = 2,
-                    reason = "comment",
-                    authorLogin = "octocat",
-                    updatedAtRelative = "2m ago",
-                    isUnread = false,
-                    isSaved = false,
-                    isDone = false,
-                    groupSection = "TODAY",
+            )
+            val savedReplyState = MutableStateFlow(
+                listOf(SavedReplyEntity(id = 1L, title = "LGTM", body = "Looks good", updatedAtMs = 1L)),
+            )
+            val pendingActionState = MutableStateFlow(
+                listOf(
+                    OfflinePendingActionEntity(
+                        id = 1L,
+                        accountLogin = "octocat",
+                        actionType = "STAR",
+                        targetKey = "xihale/lithub",
+                        payloadJson = "{}",
+                        status = "PENDING",
+                        retryCount = 0,
+                        createdAtMs = 1L,
+                    ),
                 ),
-            ),
-        )
-        val savedReplyState = MutableStateFlow(
-            listOf(SavedReplyEntity(id = 1L, title = "LGTM", body = "Looks good", updatedAtMs = 1L)),
-        )
-        val pendingActionState = MutableStateFlow(
-            listOf(
-                OfflinePendingActionEntity(
-                    id = 1L,
-                    accountLogin = "octocat",
-                    actionType = "STAR",
-                    targetKey = "xihale/lithub",
-                    payloadJson = "{}",
-                    status = "PENDING",
-                    retryCount = 0,
-                    createdAtMs = 1L,
-                ),
-            ),
-        )
+            )
 
-        var repoCountCalls = 0
-        var repoTopCalls = 0
-        var prCountCalls = 0
-        var prTopCalls = 0
-        var notifUnreadCountCalls = 0
-        var savedReplyCountCalls = 0
-        var pendingActionCountCalls = 0
+            var repoCountCalls = 0
+            var repoTopCalls = 0
+            var prCountCalls = 0
+            var prTopCalls = 0
+            var notifUnreadCountCalls = 0
+            var savedReplyCountCalls = 0
+            var pendingActionCountCalls = 0
 
-        val strictRepoDao = object : RepoDao {
-            override fun observeAll(): Flow<List<RepoEntity>> = throw AssertionError("Must not call RepoDao.observeAll()")
-            override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
-                throw AssertionError("Must not call RepoDao.observeAllSummaries()")
-            override fun observeCount(): Flow<Int> {
-                repoCountCalls += 1
-                return repoState.map { it.size }
-            }
-            override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> {
-                repoTopCalls += 1
-                return repoState.map { list ->
-                    list.sortedWith(compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount })
-                        .take(limit)
-                        .map { it.toSummaryProjection() }
+            val strictRepoDao = object : RepoDao {
+                override fun observeAll(): Flow<List<RepoEntity>> =
+                    throw AssertionError("Must not call RepoDao.observeAll()")
+                override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+                    throw AssertionError("Must not call RepoDao.observeAllSummaries()")
+                override fun observeCount(): Flow<Int> {
+                    repoCountCalls += 1
+                    return repoState.map { it.size }
+                }
+                override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> {
+                    repoTopCalls += 1
+                    return repoState.map { list ->
+                        list.sortedWith(
+                            compareByDescending<RepoEntity> { it.isPinned }.thenByDescending { it.starsCount },
+                        )
+                            .take(limit)
+                            .map { it.toSummaryProjection() }
+                    }
+                }
+                override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
+                override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
+                override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
+                override suspend fun upsertAll(repos: List<RepoEntity>) {
+                    repoState.value = repos
+                }
+                override suspend fun toggleStar(repoId: String) = Unit
+                override suspend fun count(): Int = repoState.value.size
+                override suspend fun deleteAll() {
+                    repoState.value = emptyList()
                 }
             }
-            override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
-            override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
-            override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
-            override suspend fun upsertAll(repos: List<RepoEntity>) { repoState.value = repos }
-            override suspend fun toggleStar(repoId: String) = Unit
-            override suspend fun count(): Int = repoState.value.size
-            override suspend fun deleteAll() { repoState.value = emptyList() }
-        }
 
-        val strictHomeCacheDao = object : HomeCacheDao {
-            override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> =
-                throw AssertionError("Must not call HomeCacheDao.observeActivePrSummaries()")
-            override fun observeActivePrCount(): Flow<Int> {
-                prCountCalls += 1
-                return prState.map { it.size }
+            val strictHomeCacheDao = object : HomeCacheDao {
+                override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> =
+                    throw AssertionError("Must not call HomeCacheDao.observeActivePrSummaries()")
+                override fun observeActivePrCount(): Flow<Int> {
+                    prCountCalls += 1
+                    return prState.map { it.size }
+                }
+                override fun observeTopActivePrSummaries(limit: Int): Flow<List<ActivePrSummaryProjection>> {
+                    prTopCalls += 1
+                    return prState.map { list ->
+                        list.sortedBy { it.orderIndex }.take(limit).map { it.toSummaryProjection() }
+                    }
+                }
+                override fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?> =
+                    MutableStateFlow(null)
+                override suspend fun getActivePrsOnce(): List<ActivePrEntity> = prState.value
+                override suspend fun upsertActivePrs(items: List<ActivePrEntity>) {
+                    prState.value = items
+                }
+                override suspend fun deleteAllActivePrs() {
+                    prState.value = emptyList()
+                }
+                override fun observeActivityEvents(): Flow<List<ActivityEventEntity>> = MutableStateFlow(emptyList())
+                override suspend fun getActivityEventsOnce(): List<ActivityEventEntity> = emptyList()
+                override suspend fun upsertActivityEvents(items: List<ActivityEventEntity>) = Unit
+                override suspend fun deleteAllActivityEvents() = Unit
+                override fun observeFollowingEvents(): Flow<List<FollowingEventEntity>> = MutableStateFlow(emptyList())
+                override suspend fun getFollowingEventsOnce(): List<FollowingEventEntity> = emptyList()
+                override suspend fun upsertFollowingEvents(items: List<FollowingEventEntity>) = Unit
+                override suspend fun deleteAllFollowingEvents() = Unit
+                override suspend fun getMetadata(key: String): CacheMetadataEntity? = null
+                override suspend fun upsertMetadata(entity: CacheMetadataEntity) = Unit
+                override suspend fun deleteAllMetadata() = Unit
             }
-            override fun observeTopActivePrSummaries(limit: Int): Flow<List<ActivePrSummaryProjection>> {
-                prTopCalls += 1
-                return prState.map { list ->
-                    list.sortedBy { it.orderIndex }.take(limit).map { it.toSummaryProjection() }
+
+            val strictNotificationDao = object : NotificationDao {
+                override fun observeAll(): Flow<List<NotificationEntity>> =
+                    throw AssertionError("Must not call NotificationDao.observeAll()")
+                override fun observeUnreadCount(): Flow<Int> {
+                    notifUnreadCountCalls += 1
+                    return notificationState.map { list -> list.count { it.isUnread && !it.isDone } }
+                }
+                override suspend fun getAllOnce(): List<NotificationEntity> = notificationState.value
+                override suspend fun upsertAll(notifications: List<NotificationEntity>) {
+                    notificationState.value = notifications
+                }
+                override suspend fun markDone(id: String) = Unit
+                override suspend fun unmarkDone(id: String) = Unit
+                override suspend fun toggleSaved(id: String) = Unit
+                override suspend fun markRead(id: String) = Unit
+                override suspend fun markUnread(id: String) = Unit
+                override suspend fun markDoneIds(ids: List<String>) = Unit
+                override suspend fun markReadIds(ids: List<String>) = Unit
+                override suspend fun markUnreadIds(ids: List<String>) = Unit
+                override suspend fun toggleSavedIds(ids: List<String>) = Unit
+                override suspend fun markAllRead() = Unit
+                override suspend fun count(): Int = notificationState.value.size
+                override suspend fun deleteAll() {
+                    notificationState.value = emptyList()
                 }
             }
-            override fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?> = MutableStateFlow(null)
-            override suspend fun getActivePrsOnce(): List<ActivePrEntity> = prState.value
-            override suspend fun upsertActivePrs(items: List<ActivePrEntity>) { prState.value = items }
-            override suspend fun deleteAllActivePrs() { prState.value = emptyList() }
-            override fun observeActivityEvents(): Flow<List<ActivityEventEntity>> = MutableStateFlow(emptyList())
-            override suspend fun getActivityEventsOnce(): List<ActivityEventEntity> = emptyList()
-            override suspend fun upsertActivityEvents(items: List<ActivityEventEntity>) = Unit
-            override suspend fun deleteAllActivityEvents() = Unit
-            override fun observeFollowingEvents(): Flow<List<FollowingEventEntity>> = MutableStateFlow(emptyList())
-            override suspend fun getFollowingEventsOnce(): List<FollowingEventEntity> = emptyList()
-            override suspend fun upsertFollowingEvents(items: List<FollowingEventEntity>) = Unit
-            override suspend fun deleteAllFollowingEvents() = Unit
-            override suspend fun getMetadata(key: String): CacheMetadataEntity? = null
-            override suspend fun upsertMetadata(entity: CacheMetadataEntity) = Unit
-            override suspend fun deleteAllMetadata() = Unit
-        }
 
-        val strictNotificationDao = object : NotificationDao {
-            override fun observeAll(): Flow<List<NotificationEntity>> =
-                throw AssertionError("Must not call NotificationDao.observeAll()")
-            override fun observeUnreadCount(): Flow<Int> {
-                notifUnreadCountCalls += 1
-                return notificationState.map { list -> list.count { it.isUnread && !it.isDone } }
+            val strictSavedReplyDao = object : SavedReplyDao {
+                override fun observeAll(): Flow<List<SavedReplyEntity>> =
+                    throw AssertionError("Must not call SavedReplyDao.observeAll()")
+                override fun observeCount(): Flow<Int> {
+                    savedReplyCountCalls += 1
+                    return savedReplyState.map { it.size }
+                }
+                override suspend fun upsert(entity: SavedReplyEntity): Long = 1L
+                override suspend fun deleteById(id: Long) = Unit
+                override suspend fun deleteAll() {
+                    savedReplyState.value = emptyList()
+                }
             }
-            override suspend fun getAllOnce(): List<NotificationEntity> = notificationState.value
-            override suspend fun upsertAll(notifications: List<NotificationEntity>) { notificationState.value = notifications }
-            override suspend fun markDone(id: String) = Unit
-            override suspend fun unmarkDone(id: String) = Unit
-            override suspend fun toggleSaved(id: String) = Unit
-            override suspend fun markRead(id: String) = Unit
-            override suspend fun markUnread(id: String) = Unit
-            override suspend fun markDoneIds(ids: List<String>) = Unit
-            override suspend fun markReadIds(ids: List<String>) = Unit
-            override suspend fun markUnreadIds(ids: List<String>) = Unit
-            override suspend fun toggleSavedIds(ids: List<String>) = Unit
-            override suspend fun markAllRead() = Unit
-            override suspend fun count(): Int = notificationState.value.size
-            override suspend fun deleteAll() { notificationState.value = emptyList() }
-        }
 
-        val strictSavedReplyDao = object : SavedReplyDao {
-            override fun observeAll(): Flow<List<SavedReplyEntity>> =
-                throw AssertionError("Must not call SavedReplyDao.observeAll()")
-            override fun observeCount(): Flow<Int> {
-                savedReplyCountCalls += 1
-                return savedReplyState.map { it.size }
+            val strictPendingActionDao = object : OfflinePendingActionDao {
+                override fun observeAll(): Flow<List<OfflinePendingActionEntity>> =
+                    throw AssertionError("Must not call OfflinePendingActionDao.observeAll()")
+                override fun observeCount(): Flow<Int> {
+                    pendingActionCountCalls += 1
+                    return pendingActionState.map { it.size }
+                }
+                override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = emptyList()
+                override suspend fun getByAccountLoginsAndStatus(
+                    accountLogins: List<String>,
+                    status: String,
+                ): List<OfflinePendingActionEntity> = emptyList()
+                override suspend fun insert(entity: OfflinePendingActionEntity): Long = 1L
+                override suspend fun updateStatus(id: Long, status: String, retryCount: Int) = Unit
+                override suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int) = Unit
+                override suspend fun deleteById(id: Long) = Unit
+                override suspend fun deleteByIds(ids: List<Long>) = Unit
+                override suspend fun deleteAll() {
+                    pendingActionState.value = emptyList()
+                }
             }
-            override suspend fun upsert(entity: SavedReplyEntity): Long = 1L
-            override suspend fun deleteById(id: Long) = Unit
-            override suspend fun deleteAll() { savedReplyState.value = emptyList() }
-        }
 
-        val strictPendingActionDao = object : OfflinePendingActionDao {
-            override fun observeAll(): Flow<List<OfflinePendingActionEntity>> =
-                throw AssertionError("Must not call OfflinePendingActionDao.observeAll()")
-            override fun observeCount(): Flow<Int> {
-                pendingActionCountCalls += 1
-                return pendingActionState.map { it.size }
+            val prefs = FakeUserPreferencesStore()
+            prefs.setPinnedRepoIds(listOf("r-0", "r-2"))
+            val api = fakeApi { methodName, _ ->
+                throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
-            override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = emptyList()
-            override suspend fun getByAccountLoginsAndStatus(
-                accountLogins: List<String>,
-                status: String,
-            ): List<OfflinePendingActionEntity> = emptyList()
-            override suspend fun insert(entity: OfflinePendingActionEntity): Long = 1L
-            override suspend fun updateStatus(id: Long, status: String, retryCount: Int) = Unit
-            override suspend fun updateStatusByIds(ids: List<Long>, status: String, retryCount: Int) = Unit
-            override suspend fun deleteById(id: Long) = Unit
-            override suspend fun deleteByIds(ids: List<Long>) = Unit
-            override suspend fun deleteAll() { pendingActionState.value = emptyList() }
+
+            val repository = DefaultLitHubRepository(
+                repoDao = strictRepoDao,
+                notificationDao = strictNotificationDao,
+                preferences = prefs,
+                apiService = api,
+                homeCacheDao = strictHomeCacheDao,
+                savedReplyDao = strictSavedReplyDao,
+                offlinePendingActionDao = strictPendingActionDao,
+            )
+
+            assertEquals(8, repository.observeRepoCount().first())
+            assertEquals(6, repository.observeActivePullRequestCount().first())
+            assertEquals(1, repository.observeUnreadNotificationCount().first())
+            assertEquals(1, repository.observeSavedReplyCount().first())
+            assertEquals(1, repository.observePendingActionCount().first())
+
+            val topRepos = repository.observeTopRepos(5).first()
+            assertEquals(5, topRepos.size)
+            assertTrue(topRepos.first { it.id == "r-0" }.isPinned)
+            assertTrue(topRepos.first { it.id == "r-2" }.isPinned)
+            assertFalse(topRepos.first { it.id == "r-1" }.isPinned)
+            assertEquals(emptyList<Any>(), repository.observeTopRepos(0).first())
+
+            val topPrs = repository.observeTopActivePullRequests(3).first()
+            assertEquals(listOf("pr-0", "pr-1", "pr-2"), topPrs.map { it.id })
+            assertEquals(emptyList<Any>(), repository.observeTopActivePullRequests(-1).first())
+
+            assertEquals(1, repoCountCalls)
+            assertEquals(1, repoTopCalls)
+            assertEquals(1, prCountCalls)
+            assertEquals(1, prTopCalls)
+            assertEquals(1, notifUnreadCountCalls)
+            assertEquals(1, savedReplyCountCalls)
+            assertEquals(1, pendingActionCountCalls)
+
+            // Verify distinctUntilChanged() suppresses redundant emissions when count does not change
+            val emittedUnreadCounts = mutableListOf<Int>()
+            val collectJob = launch(Dispatchers.Unconfined) {
+                repository.observeUnreadNotificationCount().collect { emittedUnreadCounts += it }
+            }
+            // Mutating an already-read notification leaves unread count at 1 -> no new emission
+            notificationState.value = notificationState.value.map {
+                if (it.id == "n2") it.copy(isSaved = true) else it
+            }
+            // Marking unread notification as done drops unread count to 0 -> emits 0
+            notificationState.value = notificationState.value.map {
+                if (it.id == "n1") it.copy(isDone = true) else it
+            }
+            collectJob.cancel()
+            assertEquals(listOf(1, 0), emittedUnreadCounts)
+
+            // Verify nullable-DAO fallbacks when optional DAOs are absent
+            val fallbackRepository = DefaultLitHubRepository(
+                repoDao = strictRepoDao,
+                notificationDao = strictNotificationDao,
+                preferences = prefs,
+                apiService = api,
+                homeCacheDao = null,
+                savedReplyDao = null,
+                offlinePendingActionDao = null,
+            )
+            assertEquals(0, fallbackRepository.observeActivePullRequestCount().first())
+            assertEquals(emptyList<Any>(), fallbackRepository.observeTopActivePullRequests(3).first())
+            assertEquals(0, fallbackRepository.observeSavedReplyCount().first())
+            assertEquals(0, fallbackRepository.observePendingActionCount().first())
         }
-
-        val prefs = FakeUserPreferencesStore()
-        prefs.setPinnedRepoIds(listOf("r-0", "r-2"))
-        val api = fakeApi { methodName, _ ->
-            throw UnsupportedOperationException("Unexpected API call: $methodName")
-        }
-
-        val repository = DefaultLitHubRepository(
-            repoDao = strictRepoDao,
-            notificationDao = strictNotificationDao,
-            preferences = prefs,
-            apiService = api,
-            homeCacheDao = strictHomeCacheDao,
-            savedReplyDao = strictSavedReplyDao,
-            offlinePendingActionDao = strictPendingActionDao,
-        )
-
-        assertEquals(8, repository.observeRepoCount().first())
-        assertEquals(6, repository.observeActivePullRequestCount().first())
-        assertEquals(1, repository.observeUnreadNotificationCount().first())
-        assertEquals(1, repository.observeSavedReplyCount().first())
-        assertEquals(1, repository.observePendingActionCount().first())
-
-        val topRepos = repository.observeTopRepos(5).first()
-        assertEquals(5, topRepos.size)
-        assertTrue(topRepos.first { it.id == "r-0" }.isPinned)
-        assertTrue(topRepos.first { it.id == "r-2" }.isPinned)
-        assertFalse(topRepos.first { it.id == "r-1" }.isPinned)
-        assertEquals(emptyList<Any>(), repository.observeTopRepos(0).first())
-
-        val topPrs = repository.observeTopActivePullRequests(3).first()
-        assertEquals(listOf("pr-0", "pr-1", "pr-2"), topPrs.map { it.id })
-        assertEquals(emptyList<Any>(), repository.observeTopActivePullRequests(-1).first())
-
-        assertEquals(1, repoCountCalls)
-        assertEquals(1, repoTopCalls)
-        assertEquals(1, prCountCalls)
-        assertEquals(1, prTopCalls)
-        assertEquals(1, notifUnreadCountCalls)
-        assertEquals(1, savedReplyCountCalls)
-        assertEquals(1, pendingActionCountCalls)
-
-        // Verify distinctUntilChanged() suppresses redundant emissions when count does not change
-        val emittedUnreadCounts = mutableListOf<Int>()
-        val collectJob = launch(Dispatchers.Unconfined) {
-            repository.observeUnreadNotificationCount().collect { emittedUnreadCounts += it }
-        }
-        // Mutating an already-read notification leaves unread count at 1 -> no new emission
-        notificationState.value = notificationState.value.map {
-            if (it.id == "n2") it.copy(isSaved = true) else it
-        }
-        // Marking unread notification as done drops unread count to 0 -> emits 0
-        notificationState.value = notificationState.value.map {
-            if (it.id == "n1") it.copy(isDone = true) else it
-        }
-        collectJob.cancel()
-        assertEquals(listOf(1, 0), emittedUnreadCounts)
-
-        // Verify nullable-DAO fallbacks when optional DAOs are absent
-        val fallbackRepository = DefaultLitHubRepository(
-            repoDao = strictRepoDao,
-            notificationDao = strictNotificationDao,
-            preferences = prefs,
-            apiService = api,
-            homeCacheDao = null,
-            savedReplyDao = null,
-            offlinePendingActionDao = null,
-        )
-        assertEquals(0, fallbackRepository.observeActivePullRequestCount().first())
-        assertEquals(emptyList<Any>(), fallbackRepository.observeTopActivePullRequests(3).first())
-        assertEquals(0, fallbackRepository.observeSavedReplyCount().first())
-        assertEquals(0, fallbackRepository.observePendingActionCount().first())
-    }
 
     @Test
     fun `concurrent getPullRequestDetail and getRepoSettings share a single getRepo call`() = runBlocking {
@@ -2661,7 +2716,8 @@ class DefaultLitHubRepositoryTest {
         assertFalse(settings.allowRebaseMerge)
         assertEquals("Concurrent PR load + repo settings should share 1 GET /repos call", 1, getRepoCalls.get())
 
-        // Subsequent merge-sheet settings read within TTL reuses cached repo metadata (still 1 GET /repos call total, down from 3)
+        // Subsequent merge-sheet settings read within TTL reuses cached repo metadata
+        // (still 1 GET /repos call total, down from 3)
         val cachedSettings = repository.getRepoSettings("xihale", "lithub").getOrThrow()
         assertEquals(settings, cachedSettings)
         assertEquals(1, getRepoCalls.get())
@@ -2705,74 +2761,76 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `getPullRequestDetail returns before delayed check runs complete and observePullRequest emits updated summary`() =
-        runBlocking {
-            val checkRunsStarted = CompletableDeferred<Unit>()
-            val releaseCheckRuns = CompletableDeferred<Unit>()
-            val checkRunsCompleted = CompletableDeferred<Unit>()
+    fun `getPullRequestDetail returns before check runs finish and observePullRequest emits summary`() = runBlocking {
+        val checkRunsStarted = CompletableDeferred<Unit>()
+        val releaseCheckRuns = CompletableDeferred<Unit>()
+        val checkRunsCompleted = CompletableDeferred<Unit>()
 
-            val baseApi = fakeApi { methodName, _ ->
-                when (methodName) {
-                    "getPullRequest" -> GitHubPullRequestDto(
-                        id = 600L,
-                        number = 7,
-                        title = "Decoupled checks",
-                        body = "Body",
-                        state = "open",
-                        user = GitHubOwnerDto(login = "alice"),
-                        head = GitHubPullRequestBranchDto(ref = "feat/checks", sha = "sha-checks-1"),
-                        base = GitHubPullRequestBranchDto(ref = "main"),
-                    )
-                    "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
-                    "getRepo" -> sampleRepoDto(id = 20L, owner = "xihale", name = "lithub")
-                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
-                }
+        val baseApi = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getPullRequest" -> GitHubPullRequestDto(
+                    id = 600L,
+                    number = 7,
+                    title = "Decoupled checks",
+                    body = "Body",
+                    state = "open",
+                    user = GitHubOwnerDto(login = "alice"),
+                    head = GitHubPullRequestBranchDto(ref = "feat/checks", sha = "sha-checks-1"),
+                    base = GitHubPullRequestBranchDto(ref = "main"),
+                )
+                "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
+                "getRepo" -> sampleRepoDto(id = 20L, owner = "xihale", name = "lithub")
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
-            val api = object : GitHubApiService by baseApi {
-                override suspend fun getCheckRuns(
-                    owner: String,
-                    repo: String,
-                    ref: String,
-                    perPage: Int,
-                ): GitHubCheckRunsResponseDto {
-                    checkRunsStarted.complete(Unit)
-                    releaseCheckRuns.await()
-                    checkRunsCompleted.complete(Unit)
-                    return GitHubCheckRunsResponseDto(
-                        totalCount = 2,
-                        checkRuns = listOf(
-                            GitHubCheckRunDto(id = 1L, name = "build", status = "completed", conclusion = "success"),
-                            GitHubCheckRunDto(id = 2L, name = "test", status = "completed", conclusion = "success"),
-                        ),
-                    )
-                }
-            }
-
-            val repository = DefaultLitHubRepository(
-                repoDao = InMemoryRepoDao(),
-                notificationDao = InMemoryNotificationDao(),
-                preferences = FakeUserPreferencesStore(),
-                apiService = api,
-            )
-
-            // Initial PR detail returns after 1 blocking round trip while getCheckRuns is still suspended
-            val initialDetail = repository.getPullRequestDetail("xihale/lithub", 7)
-            assertNotNull(initialDetail)
-            assertFalse("getPullRequestDetail must return before delayed getCheckRuns finishes", checkRunsCompleted.isCompleted)
-            assertEquals(CheckStatus.PENDING, initialDetail!!.checks.status)
-            assertEquals(0, initialDetail.checks.total)
-
-            checkRunsStarted.await()
-            releaseCheckRuns.complete(Unit)
-
-            // observePullRequest emits the updated PrCheckSummary once background check runs complete
-            val updated = repository.observePullRequest("xihale/lithub", 7)
-                .first { it?.checks?.total == 2 }
-            assertNotNull(updated)
-            assertEquals(2, updated!!.checks.passed)
-            assertEquals(2, updated.checks.total)
-            assertEquals(CheckStatus.PASSING, updated.checks.status)
         }
+        val api = object : GitHubApiService by baseApi {
+            override suspend fun getCheckRuns(
+                owner: String,
+                repo: String,
+                ref: String,
+                perPage: Int,
+            ): GitHubCheckRunsResponseDto {
+                checkRunsStarted.complete(Unit)
+                releaseCheckRuns.await()
+                checkRunsCompleted.complete(Unit)
+                return GitHubCheckRunsResponseDto(
+                    totalCount = 2,
+                    checkRuns = listOf(
+                        GitHubCheckRunDto(id = 1L, name = "build", status = "completed", conclusion = "success"),
+                        GitHubCheckRunDto(id = 2L, name = "test", status = "completed", conclusion = "success"),
+                    ),
+                )
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        // Initial PR detail returns after 1 blocking round trip while getCheckRuns is still suspended
+        val initialDetail = repository.getPullRequestDetail("xihale/lithub", 7)
+        assertNotNull(initialDetail)
+        assertFalse(
+            "getPullRequestDetail must return before delayed getCheckRuns finishes",
+            checkRunsCompleted.isCompleted,
+        )
+        assertEquals(CheckStatus.PENDING, initialDetail!!.checks.status)
+        assertEquals(0, initialDetail.checks.total)
+
+        checkRunsStarted.await()
+        releaseCheckRuns.complete(Unit)
+
+        // observePullRequest emits the updated PrCheckSummary once background check runs complete
+        val updated = repository.observePullRequest("xihale/lithub", 7)
+            .first { it?.checks?.total == 2 }
+        assertNotNull(updated)
+        assertEquals(2, updated!!.checks.passed)
+        assertEquals(2, updated.checks.total)
+        assertEquals(CheckStatus.PASSING, updated.checks.status)
+    }
 
     @Test
     fun `force refresh preserves cached check summary until new check runs arrive and ignores stale check runs`() =
@@ -2923,7 +2981,7 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
-    fun `updateRepoSettings invalidates cached repoMetadata so subsequent reads fetch updated settings`() = runBlocking {
+    fun `updateRepoSettings invalidates cached repoMetadata so reads fetch updated settings`() = runBlocking {
         val getRepoCalls = AtomicInteger(0)
         var allowMergeCommit = true
 
@@ -3023,10 +3081,22 @@ class DefaultLitHubRepositoryTest {
                     val path = args?.get(2) as String
                     assertEquals(".github/ISSUE_TEMPLATE", path)
                     listOf(
-                        GitHubContentItemDto(name = "config.yml", path = ".github/ISSUE_TEMPLATE/config.yml", type = "file"),
+                        GitHubContentItemDto(
+                            name = "config.yml",
+                            path = ".github/ISSUE_TEMPLATE/config.yml",
+                            type = "file",
+                        ),
                         GitHubContentItemDto(name = "bug.yml", path = ".github/ISSUE_TEMPLATE/bug.yml", type = "file"),
-                        GitHubContentItemDto(name = "feature.md", path = ".github/ISSUE_TEMPLATE/feature.md", type = "file"),
-                        GitHubContentItemDto(name = "README.txt", path = ".github/ISSUE_TEMPLATE/README.txt", type = "file"),
+                        GitHubContentItemDto(
+                            name = "feature.md",
+                            path = ".github/ISSUE_TEMPLATE/feature.md",
+                            type = "file",
+                        ),
+                        GitHubContentItemDto(
+                            name = "README.txt",
+                            path = ".github/ISSUE_TEMPLATE/README.txt",
+                            type = "file",
+                        ),
                     )
                 }
 

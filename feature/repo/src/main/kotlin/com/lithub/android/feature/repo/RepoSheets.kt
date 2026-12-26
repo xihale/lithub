@@ -1,13 +1,5 @@
 package com.lithub.android.feature.repo
 
-import com.lithub.android.core.model.ComposerSuggestion
-import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.model.SavedReply
-
-import com.lithub.android.core.designsystem.component.asString
-
-import androidx.compose.ui.res.stringResource
-
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,11 +34,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,10 +70,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -90,38 +80,38 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
-import com.lithub.android.core.designsystem.component.LitHubIconButton
-import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
-import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
-import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.litHubMarkdownItems
-import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
-import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
-import com.lithub.android.core.designsystem.component.LocalImagePreviewer
-import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.isImageFilePath
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -129,8 +119,10 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -140,7 +132,7 @@ import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoWatchState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
@@ -630,7 +622,8 @@ internal fun ForkRepoSheet(
                     }
                 }
                 Text(
-                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment freely or open pull requests.",
+                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment " +
+                        "freely or open pull requests.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1297,11 +1290,7 @@ internal fun RepoIssuesScreen(
 }
 
 @Composable
-private fun RepoIssueRow(
-    issue: IssueSummary,
-    labelColors: Map<String, String> = emptyMap(),
-    onClick: () -> Unit,
-) {
+private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> = emptyMap(), onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val isClosed = issue.state.equals("closed", ignoreCase = true)
     val normalizedReason = issue.stateReason?.lowercase()
@@ -2340,7 +2329,6 @@ private fun RepoPullRequestRow(
     }
 }
 
-
 // --- 7. Releases Screen ---
 
 @Composable
@@ -2368,7 +2356,14 @@ internal fun RepoReleasesScreen(
     onOpenEditRelease: (ReleaseItem) -> Unit = {},
     onDismissReleaseComposer: () -> Unit = {},
     onGenerateReleaseNotes: (tagName: String, onGenerated: (String) -> Unit) -> Unit = { _, _ -> },
-    onSaveRelease: (editing: ReleaseItem?, tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onSaveRelease: (
+        editing: ReleaseItem?,
+        tagName: String,
+        name: String,
+        body: String,
+        draft: Boolean,
+        prerelease: Boolean,
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteRelease: (ReleaseItem) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -2622,106 +2617,106 @@ internal fun ReleaseCard(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReleaseTagBadgesRow(
-                    release = release,
-                    isLatest = isLatest,
-                    horizontalSpacing = 8.dp,
-                    onTagClick = onTagClick,
-                    modifier = Modifier.weight(1f),
-                )
-                if (release.htmlUrl.isNotBlank()) {
-                    val externalUrlOpener = LocalExternalUrlOpener.current
-                    IconButton(
-                        onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.OpenInNew,
-                            contentDescription = "Open release in browser",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            if (release.name.isNotBlank() && release.name != release.tagName) {
-                Text(
-                    text = release.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            ReleaseAuthorMetaRow(
-                authorLogin = release.authorLogin,
-                publishedRelative = publishedRelative,
-                onUserClick = onUserClick,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReleaseTagBadgesRow(
+                release = release,
+                isLatest = isLatest,
+                horizontalSpacing = 8.dp,
+                onTagClick = onTagClick,
+                modifier = Modifier.weight(1f),
             )
-
-            if (release.body.isNotBlank()) {
-                val (previewMarkdown, isTruncated) = remember(release.body) {
-                    val lines = release.body.lines()
-                    val exceedsLines = lines.size > 12
-                    val exceedsChars = release.body.length > 600
-                    if (!exceedsLines && !exceedsChars) {
-                        release.body to false
-                    } else {
-                        val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
-                        val charCapped = if (lineCapped.length > 600) {
-                            lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
-                        } else {
-                            lineCapped
-                        }
-                        charCapped.trimEnd() + "\n…" to true
-                    }
-                }
-                LitHubMarkdown(
-                    markdown = previewMarkdown,
-                    baseRawImageUrl = baseRawImageUrl,
-                    baseWebUrl = baseWebUrl,
-                    onLinkClick = onOpenUrl,
-                    onUserClick = onUserClick,
-                )
-                if (isTruncated) {
-                    Text(
-                        text = "Tap to read full release notes",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+            if (release.htmlUrl.isNotBlank()) {
+                val externalUrlOpener = LocalExternalUrlOpener.current
+                IconButton(
+                    onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.OpenInNew,
+                        contentDescription = "Open release in browser",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
+        }
 
-            if (release.assets.isNotEmpty()) {
-                Text(
-                    text = "ASSETS (${release.assets.size})",
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .background(extended.surfaceInset),
-                ) {
-                    release.assets.forEachIndexed { index, asset ->
-                        ReleaseAssetRow(
-                            asset = asset,
-                            downloadTask = downloadsByUrl[asset.downloadUrl],
-                            onDownloadAsset = onDownloadAsset,
-                            onPauseDownload = onPauseDownload,
-                            onResumeDownload = onResumeDownload,
-                            onRetryDownload = onRetryDownload,
-                            onCancelDownload = onCancelDownload,
-                            onOpenUrl = onOpenUrl,
-                        )
+        if (release.name.isNotBlank() && release.name != release.tagName) {
+            Text(
+                text = release.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        ReleaseAuthorMetaRow(
+            authorLogin = release.authorLogin,
+            publishedRelative = publishedRelative,
+            onUserClick = onUserClick,
+        )
+
+        if (release.body.isNotBlank()) {
+            val (previewMarkdown, isTruncated) = remember(release.body) {
+                val lines = release.body.lines()
+                val exceedsLines = lines.size > 12
+                val exceedsChars = release.body.length > 600
+                if (!exceedsLines && !exceedsChars) {
+                    release.body to false
+                } else {
+                    val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
+                    val charCapped = if (lineCapped.length > 600) {
+                        lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
+                    } else {
+                        lineCapped
                     }
+                    charCapped.trimEnd() + "\n…" to true
                 }
             }
+            LitHubMarkdown(
+                markdown = previewMarkdown,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
+            if (isTruncated) {
+                Text(
+                    text = "Tap to read full release notes",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        if (release.assets.isNotEmpty()) {
+            Text(
+                text = "ASSETS (${release.assets.size})",
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(LitHubControlShape)
+                    .background(extended.surfaceInset),
+            ) {
+                release.assets.forEachIndexed { index, asset ->
+                    ReleaseAssetRow(
+                        asset = asset,
+                        downloadTask = downloadsByUrl[asset.downloadUrl],
+                        onDownloadAsset = onDownloadAsset,
+                        onPauseDownload = onPauseDownload,
+                        onResumeDownload = onResumeDownload,
+                        onRetryDownload = onRetryDownload,
+                        onCancelDownload = onCancelDownload,
+                        onOpenUrl = onOpenUrl,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2791,19 +2786,28 @@ private fun ReleaseAssetRow(
                 val subtitle = when (activeTask?.status) {
                     DownloadStatus.QUEUED -> "Preparing download…"
                     DownloadStatus.RUNNING -> {
-                        val downloaded = Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
-                        val total = activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+                        val downloaded = Formatter.formatShortFileSize(
+                            context,
+                            activeTask.downloadedBytes.coerceAtLeast(0L),
+                        )
+                        val total = activeTask.totalBytes.takeIf { it > 0L }
+                            ?.let { Formatter.formatShortFileSize(context, it) }
                         val sizePart = if (total != null) "$downloaded / $total" else downloaded
                         listOfNotNull(
                             if (!activeTask.isIndeterminate) "${activeTask.progressPercent}%" else null,
                             sizePart,
-                            activeTask.speedBytesPerSec.takeIf { it > 0L }?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
+                            activeTask.speedBytesPerSec.takeIf { it > 0L }
+                                ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
                             activeTask.threadCount.takeIf { it > 1 }?.let { "${it}T" },
                         ).joinToString(" · ")
                     }
                     DownloadStatus.PAUSED -> {
-                        val downloaded = Formatter.formatShortFileSize(context, activeTask.downloadedBytes.coerceAtLeast(0L))
-                        val total = activeTask.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+                        val downloaded = Formatter.formatShortFileSize(
+                            context,
+                            activeTask.downloadedBytes.coerceAtLeast(0L),
+                        )
+                        val total = activeTask.totalBytes.takeIf { it > 0L }
+                            ?.let { Formatter.formatShortFileSize(context, it) }
                         val sizePart = if (total != null) "$downloaded / $total" else downloaded
                         "Paused · ${activeTask.progressPercent}% · $sizePart"
                     }
@@ -2954,9 +2958,11 @@ private fun ReleaseAssetRow(
             }
         }
         if (activeTask != null &&
-            (activeTask.status == DownloadStatus.QUEUED ||
-                activeTask.status == DownloadStatus.RUNNING ||
-                activeTask.status == DownloadStatus.PAUSED)
+            (
+                activeTask.status == DownloadStatus.QUEUED ||
+                    activeTask.status == DownloadStatus.RUNNING ||
+                    activeTask.status == DownloadStatus.PAUSED
+                )
         ) {
             if (activeTask.isIndeterminate && activeTask.status != DownloadStatus.PAUSED) {
                 LinearProgressIndicator(
@@ -3044,7 +3050,10 @@ internal fun ReleaseDetailSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (release.name.isNotBlank() && release.tagName.isNotBlank() && release.name != release.tagName) {
+                                val showReleaseTag = release.name.isNotBlank() &&
+                                    release.tagName.isNotBlank() &&
+                                    release.name != release.tagName
+                                if (showReleaseTag) {
                                     Text(
                                         text = release.tagName,
                                         style = MaterialTheme.typography.bodySmall,
@@ -3090,7 +3099,9 @@ internal fun ReleaseDetailSheet(
                             if (release.htmlUrl.isNotBlank()) {
                                 val externalUrlOpener = LocalExternalUrlOpener.current
                                 IconButton(
-                                    onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
+                                    onClick = {
+                                        externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl)
+                                    },
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.OpenInNew,
@@ -3105,7 +3116,17 @@ internal fun ReleaseDetailSheet(
                 }
             },
         ) { innerPadding ->
+            val releaseListState = rememberLazyListState()
+            val releaseKeyPrefix = "release_md_${release.id}"
+            val onReleaseAnchorClick = rememberMarkdownAnchorNavigator(
+                listState = releaseListState,
+                blocks = releaseMarkdownBlocks,
+                keyPrefix = releaseKeyPrefix,
+                headerItemCount = { 1 },
+                detailsState = releaseDetailsState,
+            )
             LazyColumn(
+                state = releaseListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -3138,9 +3159,10 @@ internal fun ReleaseDetailSheet(
                 if (release.body.isNotBlank()) {
                     litHubMarkdownItems(
                         blocks = releaseMarkdownBlocks,
-                        keyPrefix = "release_md_${release.id}",
+                        keyPrefix = releaseKeyPrefix,
                         onLinkClick = onOpenUrl,
                         onUserClick = onUserClick,
+                        onAnchorClick = onReleaseAnchorClick,
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -3218,7 +3240,10 @@ internal fun ReleaseDetailSheet(
         LitHubAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete release?") },
-            text = { Text("Delete release \"${release.name.ifBlank { release.tagName }}\"? This action cannot be undone.") },
+            text = {
+                val label = release.name.ifBlank { release.tagName }
+                Text("Delete release \"$label\"? This action cannot be undone.")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -3436,7 +3461,15 @@ private fun ReleaseComposerSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(if (isEditing) "Save changes" else if (isDraft) "Save draft" else "Publish release")
+                        Text(
+                            if (isEditing) {
+                                "Save changes"
+                            } else if (isDraft) {
+                                "Save draft"
+                            } else {
+                                "Publish release"
+                            },
+                        )
                     }
                 }
             }
@@ -3549,10 +3582,7 @@ internal fun RepoPeopleScreen(
 }
 
 @Composable
-private fun RepoUserRow(
-    user: UserSummary,
-    onClick: () -> Unit,
-) {
+private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3600,10 +3630,7 @@ private fun RepoUserRow(
 }
 
 @Composable
-private fun RepoContributorRow(
-    contributor: RepoContributor,
-    onClick: () -> Unit,
-) {
+private fun RepoContributorRow(contributor: RepoContributor, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3629,8 +3656,9 @@ private fun RepoContributorRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (contributor.contributions > 0) {
+                val commitUnit = if (contributor.contributions == 1) "commit" else "commits"
                 Text(
-                    text = "${formatCompactCount(contributor.contributions)} ${if (contributor.contributions == 1) "commit" else "commits"}",
+                    text = "${formatCompactCount(contributor.contributions)} $commitUnit",
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -3773,11 +3801,7 @@ internal fun RepoForksScreen(
 }
 
 @Composable
-private fun ReleaseAuthorMetaRow(
-    authorLogin: String,
-    publishedRelative: String,
-    onUserClick: (String) -> Unit,
-) {
+private fun ReleaseAuthorMetaRow(authorLogin: String, publishedRelative: String, onUserClick: (String) -> Unit) {
     val rawAuthor = authorLogin.trim()
     val clickableAuthor = rawAuthor.takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
     val hasPublished = publishedRelative.isNotBlank()
@@ -3869,4 +3893,3 @@ internal fun ReleaseTagBadgesRow(
         }
     }
 }
-

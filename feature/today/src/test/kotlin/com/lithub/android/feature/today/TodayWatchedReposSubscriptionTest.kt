@@ -64,6 +64,7 @@ class TodayWatchedReposSubscriptionTest {
                 "saveTrackedWatchedRepos" -> {
                     @Suppress("UNCHECKED_CAST")
                     val repos = args[0] as List<String>
+
                     @Suppress("UNCHECKED_CAST")
                     val continuation = args[1] as kotlin.coroutines.Continuation<Unit>
                     val block: suspend () -> Unit = {

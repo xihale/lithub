@@ -399,15 +399,14 @@ class InFlightImageCoalescerInterceptorTest {
         assertEquals(0, interceptor.inFlightCount())
     }
 
-    private fun okImageResponse(request: Request, bytes: ByteArray): Response =
-        Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .header("Content-Type", "image/png")
-            .body(bytes.toResponseBody("image/png".toMediaType()))
-            .build()
+    private fun okImageResponse(request: Request, bytes: ByteArray): Response = Response.Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .header("Content-Type", "image/png")
+        .body(bytes.toResponseBody("image/png".toMediaType()))
+        .build()
 
     private fun fakeChain(
         request: Request,

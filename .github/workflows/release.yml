@@ -97,6 +97,7 @@ jobs:
     name: Build signed release artifacts
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: release
     permissions:
       contents: read
@@ -133,11 +134,54 @@ jobs:
             echo "version_code=${RUN_NUMBER}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Validate required release secrets
+        env:
+          LITHUB_RELEASE_KEYSTORE_BASE64: ${{ secrets.LITHUB_RELEASE_KEYSTORE_BASE64 }}
+          LITHUB_RELEASE_STORE_PASSWORD: ${{ secrets.LITHUB_RELEASE_STORE_PASSWORD }}
+          LITHUB_RELEASE_KEY_ALIAS: ${{ secrets.LITHUB_RELEASE_KEY_ALIAS }}
+          LITHUB_RELEASE_KEY_PASSWORD: ${{ secrets.LITHUB_RELEASE_KEY_PASSWORD }}
+          LITHUB_GITHUB_CLIENT_ID: ${{ secrets.LITHUB_GITHUB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+
+          REQUIRED_SECRETS=(
+            LITHUB_RELEASE_KEYSTORE_BASE64
+            LITHUB_RELEASE_STORE_PASSWORD
+            LITHUB_RELEASE_KEY_ALIAS
+            LITHUB_RELEASE_KEY_PASSWORD
+            LITHUB_GITHUB_CLIENT_ID
+          )
+
+          missing=0
+          for secret_name in "${REQUIRED_SECRETS[@]}"; do
+            secret_value="${!secret_name-}"
+            trimmed_value="${secret_value//[[:space:]]/}"
+            if [[ -z "${trimmed_value}" ]]; then
+              echo "::error::Required secret '${secret_name}' is missing or blank in the 'release' environment."
+              missing=1
+            fi
+          done
+
+          if [[ "${missing}" -ne 0 ]]; then
+            exit 1
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Ensure Android SDK platform 36 and licenses
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -238,6 +282,7 @@ jobs:
     name: Attest and publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: release
     permissions:
       contents: write

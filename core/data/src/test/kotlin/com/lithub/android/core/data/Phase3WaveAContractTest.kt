@@ -81,10 +81,10 @@ class Phase3WaveAContractTest {
         override fun observeAll(): Flow<List<RepoEntity>> = state
         override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
             kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.map { it.toSummaryProjection() }) } }
-        override fun observeCount(): Flow<Int> =
-            kotlinx.coroutines.flow.flow { state.collect { emit(it.size) } }
-        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> =
-            kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.take(limit).map { it.toSummaryProjection() }) } }
+        override fun observeCount(): Flow<Int> = kotlinx.coroutines.flow.flow { state.collect { emit(it.size) } }
+        override fun observeTopSummaries(limit: Int): Flow<List<RepoSummaryProjection>> = kotlinx.coroutines.flow.flow {
+            state.collect { list -> emit(list.take(limit).map { it.toSummaryProjection() }) }
+        }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
@@ -378,7 +378,9 @@ class Phase3WaveAContractTest {
                     sha = "raw_blob_sha_1",
                     size = 16L,
                     encoding = "base64",
-                    content = Base64.getEncoder().encodeToString("line1\r\nline2\r\n".toByteArray(StandardCharsets.UTF_8)),
+                    content = Base64.getEncoder().encodeToString(
+                        "line1\r\nline2\r\n".toByteArray(StandardCharsets.UTF_8),
+                    ),
                 )
                 "upsertRepoFile" -> {
                     capturedUpsert = args!![3] as GitHubUpsertFileRequestDto

@@ -229,20 +229,19 @@ class MainActivityDeepLinkSecurityTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun createFakeAuthRepository(): AuthRepository =
-        Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "getAuthState" -> authStateFlow
-                "getSignInCompletions" -> signInCompletionsFlow
-                "toString" -> "FakeAuthRepository"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> throw UnsupportedOperationException("Unexpected AuthRepository call: ${method.name}")
-            }
-        } as AuthRepository
+    private fun createFakeAuthRepository(): AuthRepository = Proxy.newProxyInstance(
+        AuthRepository::class.java.classLoader,
+        arrayOf(AuthRepository::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "getAuthState" -> authStateFlow
+            "getSignInCompletions" -> signInCompletionsFlow
+            "toString" -> "FakeAuthRepository"
+            "hashCode" -> 0
+            "equals" -> false
+            else -> throw UnsupportedOperationException("Unexpected AuthRepository call: ${method.name}")
+        }
+    } as AuthRepository
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> createNoOpProxy(clazz: Class<T>): T =

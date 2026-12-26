@@ -257,13 +257,13 @@ class RepoCodePowerViewModelTest {
         val indexed = indexFilePaths(paths)
 
         val expected = listOf(
-            "foo.kt",      // score 0, len 6
-            "a/foo.kt",    // score 0, len 8, "a/..."
-            "b/foo.kt",    // score 0, len 8, "b/..."
-            "c/foo.kt",    // score 0, len 8, "c/..."
-            "aa/foo.kt",   // score 0, len 9, "aa/..."
-            "ab/foo.kt",   // score 0, len 9, "ab/..."
-            "a/b/foo.kt",  // score 0, len 10
+            "foo.kt", // score 0, len 6
+            "a/foo.kt", // score 0, len 8, "a/..."
+            "b/foo.kt", // score 0, len 8, "b/..."
+            "c/foo.kt", // score 0, len 8, "c/..."
+            "aa/foo.kt", // score 0, len 9, "aa/..."
+            "ab/foo.kt", // score 0, len 9, "ab/..."
+            "a/b/foo.kt", // score 0, len 10
         )
 
         assertEquals(expected, filterAndRankFilePaths(indexed, "foo.kt", limit = 10))
@@ -430,11 +430,8 @@ class RepoCodePowerViewModelTest {
         private val upsertDeferred: CompletableDeferred<Result<String>>? = null,
         private val fileTreePaths: List<String> = emptyList(),
     ) : LitHubRepository by unimplementedRepo {
-        override suspend fun getRepoFileTree(
-            owner: String,
-            repo: String,
-            ref: String,
-        ): Result<List<String>> = Result.success(fileTreePaths)
+        override suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> =
+            Result.success(fileTreePaths)
 
         override suspend fun upsertRepoFile(
             owner: String,
