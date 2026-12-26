@@ -156,13 +156,15 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.0"
 
       - name: Set up Gradle
+        id: setup_gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Run touch-target Detekt guardrail and Android Lint
-        run: ./gradlew detektTouchTargets :app:lintDebug
+      - name: Run Compose touch-target and hardcoded-string guardrails
+        run: ./gradlew detektTouchTargets checkHardcodedComposeStrings --continue
 
-      - name: Check for new hardcoded Compose UI strings
-        run: ./gradlew checkHardcodedComposeStrings
+      - name: Run Android Lint
+        if: ${{ !cancelled() && steps.setup_gradle.outcome == 'success' }}
+        run: ./gradlew :app:lintDebug
 
       - name: Upload Android Lint reports on failure
         if: failure()
