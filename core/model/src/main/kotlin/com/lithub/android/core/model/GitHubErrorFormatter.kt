@@ -40,7 +40,9 @@ sealed interface GitHubError {
     data object ServerUnavailable : GitHubError
 
     @Serializable
-    data class OAuthOrgRestricted(val orgName: String? = null) : GitHubError
+    data class OAuthOrgRestricted(
+        val orgName: String? = null,
+    ) : GitHubError
 
     @Serializable
     data object MissingOAuthClientId : GitHubError
@@ -49,14 +51,19 @@ sealed interface GitHubError {
     data object OAuthStateMismatch : GitHubError
 
     @Serializable
-    data class CustomMessage(val message: String) : GitHubError
+    data class CustomMessage(
+        val message: String,
+    ) : GitHubError
 
     @Serializable
     data object Unknown : GitHubError
 }
 
-class GitHubErrorException(val githubError: GitHubError, message: String? = null, cause: Throwable? = null) :
-    IllegalStateException(
+class GitHubErrorException(
+    val githubError: GitHubError,
+    message: String? = null,
+    cause: Throwable? = null,
+) : IllegalStateException(
         message ?: GitHubErrorFormatter.run { githubError.defaultEnglish() },
         cause,
     )
@@ -145,14 +152,15 @@ object GitHubErrorFormatter {
      * (offline, timeout, generic I/O failure, or HTTP 5xx) that is safe to queue for
      * background offline replay. Permanent errors (401, 403, 404, 422, etc.) return false.
      */
-    fun isTransientNetworkFailure(error: Throwable?): Boolean = when (classify(error)) {
-        GitHubError.NoInternet,
-        GitHubError.Timeout,
-        GitHubError.NetworkError,
-        GitHubError.ServerUnavailable,
-        -> true
-        else -> false
-    }
+    fun isTransientNetworkFailure(error: Throwable?): Boolean =
+        when (classify(error)) {
+            GitHubError.NoInternet,
+            GitHubError.Timeout,
+            GitHubError.NetworkError,
+            GitHubError.ServerUnavailable,
+            -> true
+            else -> false
+        }
 
     fun isTimeoutFailure(error: Throwable?): Boolean = classify(error) == GitHubError.Timeout
 
@@ -192,28 +200,32 @@ object GitHubErrorFormatter {
         return GitHubError.OAuthOrgRestricted(orgName = orgName)
     }
 
-    private fun classifyHttpCode(info: HttpErrorInfo, message: String?): GitHubError = when (info.code) {
-        401 -> GitHubError.SessionExpired
-        403 -> {
-            val isRateLimit =
-                info.rateLimitRemaining == "0" ||
-                    !info.retryAfter.isNullOrBlank() ||
-                    message.orEmpty().contains("rate limit", ignoreCase = true) ||
-                    message.orEmpty().contains("abuse", ignoreCase = true)
-            if (isRateLimit) {
-                GitHubError.RateLimited
-            } else {
-                GitHubError.Forbidden
+    private fun classifyHttpCode(
+        info: HttpErrorInfo,
+        message: String?,
+    ): GitHubError =
+        when (info.code) {
+            401 -> GitHubError.SessionExpired
+            403 -> {
+                val isRateLimit =
+                    info.rateLimitRemaining == "0" ||
+                        !info.retryAfter.isNullOrBlank() ||
+                        message.orEmpty().contains("rate limit", ignoreCase = true) ||
+                        message.orEmpty().contains("abuse", ignoreCase = true)
+                if (isRateLimit) {
+                    GitHubError.RateLimited
+                } else {
+                    GitHubError.Forbidden
+                }
             }
+            404 -> GitHubError.NotFound
+            405 -> GitHubError.Forbidden
+            409 -> GitHubError.ValidationFailed
+            422 -> GitHubError.ValidationFailed
+            429 -> GitHubError.RateLimited
+            in 500..599 -> GitHubError.ServerUnavailable
+            else -> GitHubError.Unknown
         }
-        404 -> GitHubError.NotFound
-        405 -> GitHubError.Forbidden
-        409 -> GitHubError.ValidationFailed
-        422 -> GitHubError.ValidationFailed
-        429 -> GitHubError.RateLimited
-        in 500..599 -> GitHubError.ServerUnavailable
-        else -> GitHubError.Unknown
-    }
 
     /**
      * Canonical English fallback for non-Compose / legacy call sites.
@@ -221,30 +233,31 @@ object GitHubErrorFormatter {
      */
     fun format(error: Throwable?): String = classify(error).defaultEnglish()
 
-    fun GitHubError.defaultEnglish(): String = when (this) {
-        GitHubError.NoInternet -> "No internet connection."
-        GitHubError.Timeout -> "Request timed out. Try again."
-        GitHubError.SslError -> "Unable to establish a secure connection to GitHub."
-        GitHubError.NetworkError -> "Network error. Please check your connection and try again."
-        GitHubError.SessionExpired -> "Your GitHub session expired. Please sign in again."
-        GitHubError.RateLimited -> "GitHub rate limit reached. Try again shortly."
-        GitHubError.Forbidden -> "You don't have permission to access this resource."
-        GitHubError.NotFound -> "Not found on GitHub."
-        GitHubError.ValidationFailed -> "GitHub rejected this request. Please check your input."
-        GitHubError.ServerUnavailable -> "GitHub is temporarily unavailable. Try again shortly."
-        is GitHubError.OAuthOrgRestricted ->
-            if (!orgName.isNullOrBlank()) {
-                "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
-            } else {
-                "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
-            }
-        GitHubError.MissingOAuthClientId ->
-            "GitHub OAuth Client ID is not configured. Enter a Client ID in the sign-in dialog or sign in with a " +
-                "Personal Access Token."
-        GitHubError.OAuthStateMismatch -> "Sign-in verification failed. Please try signing in again."
-        is GitHubError.CustomMessage -> message
-        GitHubError.Unknown -> "Something went wrong. Please try again."
-    }
+    fun GitHubError.defaultEnglish(): String =
+        when (this) {
+            GitHubError.NoInternet -> "No internet connection."
+            GitHubError.Timeout -> "Request timed out. Try again."
+            GitHubError.SslError -> "Unable to establish a secure connection to GitHub."
+            GitHubError.NetworkError -> "Network error. Please check your connection and try again."
+            GitHubError.SessionExpired -> "Your GitHub session expired. Please sign in again."
+            GitHubError.RateLimited -> "GitHub rate limit reached. Try again shortly."
+            GitHubError.Forbidden -> "You don't have permission to access this resource."
+            GitHubError.NotFound -> "Not found on GitHub."
+            GitHubError.ValidationFailed -> "GitHub rejected this request. Please check your input."
+            GitHubError.ServerUnavailable -> "GitHub is temporarily unavailable. Try again shortly."
+            is GitHubError.OAuthOrgRestricted ->
+                if (!orgName.isNullOrBlank()) {
+                    "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
+                } else {
+                    "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
+                }
+            GitHubError.MissingOAuthClientId ->
+                "GitHub OAuth Client ID is not configured. Enter a Client ID in the sign-in dialog or sign in with a " +
+                    "Personal Access Token."
+            GitHubError.OAuthStateMismatch -> "Sign-in verification failed. Please try signing in again."
+            is GitHubError.CustomMessage -> message
+            GitHubError.Unknown -> "Something went wrong. Please try again."
+        }
 
     fun httpStatusCode(error: Throwable): Int? = extractHttpInfo(error)?.code
 
@@ -297,7 +310,10 @@ object GitHubErrorFormatter {
         return null
     }
 
-    private fun extractRetrofitErrorBody(httpException: Throwable, existingResponse: Any? = null): String? {
+    private fun extractRetrofitErrorBody(
+        httpException: Throwable,
+        existingResponse: Any? = null,
+    ): String? {
         val response =
             existingResponse ?: runCatching {
                 httpException.javaClass.getMethod("response").invoke(httpException)

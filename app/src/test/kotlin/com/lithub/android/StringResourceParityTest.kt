@@ -8,7 +8,10 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class StringResourceParityTest {
-    private data class ModuleResourceSpec(val modulePath: String, val requiredPrefix: String?)
+    private data class ModuleResourceSpec(
+        val modulePath: String,
+        val requiredPrefix: String?,
+    )
 
     private val uiModules =
         listOf(
@@ -56,11 +59,12 @@ class StringResourceParityTest {
         return result to duplicates
     }
 
-    private fun extractFormatSpecifiers(value: String): List<String> = formatSpecifierRegex
-        .findAll(value)
-        .map { it.value }
-        .sorted()
-        .toList()
+    private fun extractFormatSpecifiers(value: String): List<String> =
+        formatSpecifierRegex
+            .findAll(value)
+            .map { it.value }
+            .sorted()
+            .toList()
 
     @Test
     fun allUiModules_haveExactEnAndZhKeyParity_andValidSpecifiers() {

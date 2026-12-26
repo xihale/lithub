@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedInboxFilterTest {
-
     @Test
     fun `hasActiveCriteria rejects default ALL with no secondary filters or search query`() {
         assertFalse(

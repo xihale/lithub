@@ -3,7 +3,11 @@ package com.lithub.android.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class IssueContactLink(val name: String, val url: String, val about: String = "")
+data class IssueContactLink(
+    val name: String,
+    val url: String,
+    val about: String = "",
+)
 
 @Serializable
 data class IssueTemplateConfig(
@@ -12,14 +16,20 @@ data class IssueTemplateConfig(
 )
 
 @Serializable
-data class IssueFormCheckboxOption(val label: String, val required: Boolean = false)
+data class IssueFormCheckboxOption(
+    val label: String,
+    val required: Boolean = false,
+)
 
 @Serializable
 sealed interface IssueFormElement {
     val fieldKey: String
 
     @Serializable
-    data class MarkdownText(override val fieldKey: String, val value: String) : IssueFormElement
+    data class MarkdownText(
+        override val fieldKey: String,
+        val value: String,
+    ) : IssueFormElement
 
     @Serializable
     data class Input(
@@ -118,7 +128,11 @@ data class IssueTemplateDiscoveryResult(
 }
 
 @Serializable
-data class PullRequestTemplate(val name: String, val path: String, val body: String)
+data class PullRequestTemplate(
+    val name: String,
+    val path: String,
+    val body: String,
+)
 
 data class IssueFormValues(
     val textValues: Map<String, String> = emptyMap(),

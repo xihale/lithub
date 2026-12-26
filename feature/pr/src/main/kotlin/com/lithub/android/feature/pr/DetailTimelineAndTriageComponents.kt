@@ -44,23 +44,24 @@ internal fun DetailTimelineEffects(
 ) {
     val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelineLoadMoreError != null) 1 else 0
     val useTimelineBranch = timelinePartition.displayEvents.isNotEmpty()
-    val targetOffsetFromEnd = remember(
-        targetCommentId,
-        timelinePartition,
-        comments,
-        useTimelineBranch,
-        timelineEventsExpanded,
-        loadingMoreTrailingCount,
-    ) {
-        calculateTargetCommentOffsetFromEnd(
-            targetCommentId = targetCommentId,
-            partition = timelinePartition,
-            comments = comments,
-            useTimelineBranch = useTimelineBranch,
-            timelineEventsExpanded = timelineEventsExpanded,
-            loadingMoreTrailingCount = loadingMoreTrailingCount,
-        )
-    }
+    val targetOffsetFromEnd =
+        remember(
+            targetCommentId,
+            timelinePartition,
+            comments,
+            useTimelineBranch,
+            timelineEventsExpanded,
+            loadingMoreTrailingCount,
+        ) {
+            calculateTargetCommentOffsetFromEnd(
+                targetCommentId = targetCommentId,
+                partition = timelinePartition,
+                comments = comments,
+                useTimelineBranch = useTimelineBranch,
+                timelineEventsExpanded = timelineEventsExpanded,
+                loadingMoreTrailingCount = loadingMoreTrailingCount,
+            )
+        }
     DetailCommentDeepLinkEffect(
         targetCommentId = targetCommentId,
         targetOffsetFromEnd = targetOffsetFromEnd,
@@ -73,12 +74,13 @@ internal fun DetailTimelineEffects(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = if (useTimelineBranch) timelinePartition.displayEvents.size else comments.size,
-        state = LitHubPaginationState(
-            hasMore = timelineHasMore,
-            isLoading = isLoadingTimeline,
-            isLoadingMore = isLoadingMoreTimeline,
-            loadMoreError = timelineLoadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = timelineHasMore,
+                isLoading = isLoadingTimeline,
+                isLoadingMore = isLoadingMoreTimeline,
+                loadMoreError = timelineLoadMoreError,
+            ),
         onLoadMore = onLoadNextTimelinePage,
         prefetchDistance = 5,
     )
@@ -102,41 +104,43 @@ internal data class DetailTimelineKeys(
     val commentHighlightLabel: String,
 )
 
-internal val IssueDetailTimelineKeys = DetailTimelineKeys(
-    primaryEventPrefix = "issue-timeline",
-    lowSignalToggleKey = "issue-low-signal-events-toggle",
-    lowSignalEventPrefix = "issue-timeline-low",
-    extraCommentPrefix = "issue-extra-comment",
-    loadingMoreKey = "issue-timeline-loading-more",
-    timelineErrorKey = "issue-timeline-error",
-    loadMoreErrorKey = "issue-timeline-load-more-error",
-    emptyCommentsKey = "issue-no-comments",
-    commentContentType = "issue_comment",
-    eventContentType = "issue_timeline_event",
-    loadingContentType = "issue_timeline_loading",
-    errorContentType = "issue_timeline_error",
-    emptyCommentsContentType = null,
-    commentStateKeyPrefix = "issue-comment",
-    commentHighlightLabel = "issueCommentHighlight",
-)
+internal val IssueDetailTimelineKeys =
+    DetailTimelineKeys(
+        primaryEventPrefix = "issue-timeline",
+        lowSignalToggleKey = "issue-low-signal-events-toggle",
+        lowSignalEventPrefix = "issue-timeline-low",
+        extraCommentPrefix = "issue-extra-comment",
+        loadingMoreKey = "issue-timeline-loading-more",
+        timelineErrorKey = "issue-timeline-error",
+        loadMoreErrorKey = "issue-timeline-load-more-error",
+        emptyCommentsKey = "issue-no-comments",
+        commentContentType = "issue_comment",
+        eventContentType = "issue_timeline_event",
+        loadingContentType = "issue_timeline_loading",
+        errorContentType = "issue_timeline_error",
+        emptyCommentsContentType = null,
+        commentStateKeyPrefix = "issue-comment",
+        commentHighlightLabel = "issueCommentHighlight",
+    )
 
-internal val PrDetailTimelineKeys = DetailTimelineKeys(
-    primaryEventPrefix = "timeline",
-    lowSignalToggleKey = "pr-low-signal-events-toggle",
-    lowSignalEventPrefix = "timeline-low",
-    extraCommentPrefix = "extra-comment",
-    loadingMoreKey = "pr-timeline-loading-more",
-    timelineErrorKey = "pr-timeline-error",
-    loadMoreErrorKey = "pr-timeline-load-more-error",
-    emptyCommentsKey = "pr-no-comments",
-    commentContentType = "timeline-comment",
-    eventContentType = "timeline-event",
-    loadingContentType = "timeline-loading",
-    errorContentType = "timeline-error",
-    emptyCommentsContentType = "comments-empty",
-    commentStateKeyPrefix = "pr-comment",
-    commentHighlightLabel = "prCommentHighlight",
-)
+internal val PrDetailTimelineKeys =
+    DetailTimelineKeys(
+        primaryEventPrefix = "timeline",
+        lowSignalToggleKey = "pr-low-signal-events-toggle",
+        lowSignalEventPrefix = "timeline-low",
+        extraCommentPrefix = "extra-comment",
+        loadingMoreKey = "pr-timeline-loading-more",
+        timelineErrorKey = "pr-timeline-error",
+        loadMoreErrorKey = "pr-timeline-load-more-error",
+        emptyCommentsKey = "pr-no-comments",
+        commentContentType = "timeline-comment",
+        eventContentType = "timeline-event",
+        loadingContentType = "timeline-loading",
+        errorContentType = "timeline-error",
+        emptyCommentsContentType = "comments-empty",
+        commentStateKeyPrefix = "pr-comment",
+        commentHighlightLabel = "prCommentHighlight",
+    )
 
 internal fun LazyListScope.detailTimelineItems(
     partition: DetailTimelinePartition,
@@ -173,14 +177,19 @@ internal fun LazyListScope.detailTimelineItems(
     val displayEvents = partition.displayEvents
 
     @Composable
-    fun CommentRow(comment: TimelineComment, index: Int) {
-        val canEditOrDelete = comment.databaseId > 0L &&
-            comment.authorLogin.equals(currentUserLogin, ignoreCase = true)
-        val slabColor = if (index % 2 == 0) {
-            LitHubTheme.extendedColors.codeWell
-        } else {
-            MaterialTheme.colorScheme.background
-        }
+    fun CommentRow(
+        comment: TimelineComment,
+        index: Int,
+    ) {
+        val canEditOrDelete =
+            comment.databaseId > 0L &&
+                comment.authorLogin.equals(currentUserLogin, ignoreCase = true)
+        val slabColor =
+            if (index % 2 == 0) {
+                LitHubTheme.extendedColors.codeWell
+            } else {
+                MaterialTheme.colorScheme.background
+            }
         DetailCommentCard(
             comment = comment,
             threadAuthor = threadAuthor,
@@ -190,10 +199,11 @@ internal fun LazyListScope.detailTimelineItems(
             stateKeyPrefix = keys.commentStateKeyPrefix,
             highlightLabel = keys.commentHighlightLabel,
             surfaceColor = slabColor,
-            isHighlighted = highlightedCommentId != null &&
-                (
-                    comment.databaseId == highlightedCommentId ||
-                        comment.id == highlightedCommentId.toString()
+            isHighlighted =
+                highlightedCommentId != null &&
+                    (
+                        comment.databaseId == highlightedCommentId ||
+                            comment.id == highlightedCommentId.toString()
                     ),
             showPendingSyncBadge = showPendingSyncBadge,
             onUserClick = onUserClick,
@@ -203,20 +213,22 @@ internal fun LazyListScope.detailTimelineItems(
             onEditClick = { onEditCommentClick(comment) },
             onDeleteClick = { onDeleteCommentClick(comment) },
             onToggleReaction = { apiContent -> onToggleCommentReaction(comment, apiContent) },
-            onTaskCheckboxToggle = if (canEditOrDelete && onToggleCommentTaskCheckbox != null) {
-                { checkboxIndex, checked -> onToggleCommentTaskCheckbox(comment, checkboxIndex, checked) }
-            } else {
-                null
-            },
+            onTaskCheckboxToggle =
+                if (canEditOrDelete && onToggleCommentTaskCheckbox != null) {
+                    { checkboxIndex, checked -> onToggleCommentTaskCheckbox(comment, checkboxIndex, checked) }
+                } else {
+                    null
+                },
             codeSnippetContent = codeSnippetContent,
         )
     }
     if (displayEvents.isNotEmpty()) {
-        val latestClosedEventId = if (fallbackCloseReason != null) {
-            displayEvents.lastOrNull { it.eventType.equals("closed", ignoreCase = true) }?.id
-        } else {
-            null
-        }
+        val latestClosedEventId =
+            if (fallbackCloseReason != null) {
+                displayEvents.lastOrNull { it.eventType.equals("closed", ignoreCase = true) }?.id
+            } else {
+                null
+            }
         itemsIndexed(
             items = partition.primaryEvents,
             key = { index, event -> "${keys.primaryEventPrefix}-${event.id.ifBlank { "event" }}-$index" },
@@ -229,8 +241,9 @@ internal fun LazyListScope.detailTimelineItems(
             },
         ) { eventIndex, event ->
             if (event.eventType.equals("commented", ignoreCase = true)) {
-                val matchedComment = partition.commentsById[event.id]
-                    ?: partition.commentsByDbId[event.id]
+                val matchedComment =
+                    partition.commentsById[event.id]
+                        ?: partition.commentsByDbId[event.id]
                 val effectiveComment = matchedComment ?: event.toTimelineComment()
                 CommentRow(comment = effectiveComment, index = eventIndex)
             } else {
@@ -252,10 +265,11 @@ internal fun LazyListScope.detailTimelineItems(
             item(key = keys.lowSignalToggleKey) {
                 val count = partition.lowSignalEvents.size
                 LitHubZenDisclosureRow(
-                    label = stringResource(
-                        if (count == 1) R.string.pr_timeline_event_one else R.string.pr_timeline_event_many,
-                        count,
-                    ),
+                    label =
+                        stringResource(
+                            if (count == 1) R.string.pr_timeline_event_one else R.string.pr_timeline_event_many,
+                            count,
+                        ),
                     expanded = timelineEventsExpanded,
                     onToggle = {
                         val nextExpanded = !timelineEventsExpanded
@@ -301,11 +315,12 @@ internal fun LazyListScope.detailTimelineItems(
         }
 
         litHubPaginationFooter(
-            state = LitHubPaginationState(
-                hasMore = timelineHasMore,
-                isLoadingMore = isLoadingMoreTimeline,
-                loadMoreError = timelineLoadMoreError,
-            ),
+            state =
+                LitHubPaginationState(
+                    hasMore = timelineHasMore,
+                    isLoadingMore = isLoadingMoreTimeline,
+                    loadMoreError = timelineLoadMoreError,
+                ),
             onRetry = onLoadNextTimelinePage,
             key = keys.loadingMoreKey,
             contentType = if (isLoadingMoreTimeline) keys.loadingContentType else keys.errorContentType,

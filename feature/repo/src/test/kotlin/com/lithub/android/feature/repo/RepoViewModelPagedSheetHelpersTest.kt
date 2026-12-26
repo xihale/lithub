@@ -80,27 +80,29 @@ class RepoViewModelPagedSheetHelpersTest {
             Result.success(PagedResult(items = listOf(sampleRelease(page)), page = page, hasNextPage = page == 1))
         }
 
-        val sampleRepo = RepoSummary(
-            id = "1",
-            owner = "xihale",
-            name = "lithub",
-            description = "LitHub Android client",
-            primaryLanguage = "Kotlin",
-            languageColorHex = 0xFFA97BFF,
-            starsCount = 10,
-            forksCount = 2,
-            openIssuesCount = 1,
-            openPrsCount = 1,
-            defaultBranch = "main",
-            readmePreview = "# Main README",
-            viewerCanPush = true,
-        )
+        val sampleRepo =
+            RepoSummary(
+                id = "1",
+                owner = "xihale",
+                name = "lithub",
+                description = "LitHub Android client",
+                primaryLanguage = "Kotlin",
+                languageColorHex = 0xFFA97BFF,
+                starsCount = 10,
+                forksCount = 2,
+                openIssuesCount = 1,
+                openPrsCount = 1,
+                defaultBranch = "main",
+                readmePreview = "# Main README",
+                viewerCanPush = true,
+            )
 
         private val repoFlow = MutableStateFlow<RepoSummary?>(sampleRepo)
         private val prsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
-        private val authFlow = MutableStateFlow<AuthState>(
-            AuthState.SignedIn(user = GitHubUser(login = "viewer", name = "Viewer", avatarUrl = "")),
-        )
+        private val authFlow =
+            MutableStateFlow<AuthState>(
+                AuthState.SignedIn(user = GitHubUser(login = "viewer", name = "Viewer", avatarUrl = "")),
+            )
         private val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
 
         private fun unboxResult(result: Result<*>): Any? {
@@ -109,85 +111,90 @@ class RepoViewModelPagedSheetHelpersTest {
             return valueField.get(result)
         }
 
-        val repository: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, args ->
-            val name = method.name
-            when {
-                name == "observeRepo" -> repoFlow
-                name == "observeActivePullRequests" -> prsFlow
-                name == "getRepoOverview" -> sampleRepo
-                name.startsWith("getRepoIssuesPaged") -> {
-                    val state = args[2] as String
-                    val page = args[4] as Int
-                    unboxResult(issuesPagedHandler(state, page))
+        val repository: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, args ->
+                val name = method.name
+                when {
+                    name == "observeRepo" -> repoFlow
+                    name == "observeActivePullRequests" -> prsFlow
+                    name == "getRepoOverview" -> sampleRepo
+                    name.startsWith("getRepoIssuesPaged") -> {
+                        val state = args[2] as String
+                        val page = args[4] as Int
+                        unboxResult(issuesPagedHandler(state, page))
+                    }
+                    name.startsWith("searchRepoIssuesPaged") -> {
+                        val isPr = args[2] as Boolean
+                        val page = args[8] as Int
+                        unboxResult(searchIssuesPagedHandler(isPr, page))
+                    }
+                    name.startsWith("getRepoPullRequestsPaged") -> {
+                        val state = args[2] as String
+                        val page = args[3] as Int
+                        unboxResult(prsPagedHandler(state, page))
+                    }
+                    name.startsWith("getRepoCommitsPaged") -> {
+                        val branch = args[2] as String?
+                        val page = args[3] as Int
+                        unboxResult(commitsPagedHandler(branch, page))
+                    }
+                    name.startsWith("getRepoWorkflowRunsPaged") -> {
+                        val page = args[2] as Int
+                        val workflowId = args[4] as Long?
+                        val branch = args[5] as String?
+                        val status = args[6] as String?
+                        val event = args[7] as String?
+                        val actor = args[8] as String?
+                        unboxResult(workflowRunsPagedHandler(page, workflowId, branch, status, event, actor))
+                    }
+                    name.startsWith("getRepoReleasesPaged") -> {
+                        val page = args[2] as Int
+                        unboxResult(releasesPagedHandler(page))
+                    }
+                    else ->
+                        when (method.returnType) {
+                            Flow::class.java -> flowOf<Any>()
+                            Result::class.java -> unboxResult(Result.success(emptyList<Any>()))
+                            Boolean::class.javaPrimitiveType -> false
+                            Int::class.javaPrimitiveType -> 0
+                            else -> null
+                        }
                 }
-                name.startsWith("searchRepoIssuesPaged") -> {
-                    val isPr = args[2] as Boolean
-                    val page = args[8] as Int
-                    unboxResult(searchIssuesPagedHandler(isPr, page))
-                }
-                name.startsWith("getRepoPullRequestsPaged") -> {
-                    val state = args[2] as String
-                    val page = args[3] as Int
-                    unboxResult(prsPagedHandler(state, page))
-                }
-                name.startsWith("getRepoCommitsPaged") -> {
-                    val branch = args[2] as String?
-                    val page = args[3] as Int
-                    unboxResult(commitsPagedHandler(branch, page))
-                }
-                name.startsWith("getRepoWorkflowRunsPaged") -> {
-                    val page = args[2] as Int
-                    val workflowId = args[4] as Long?
-                    val branch = args[5] as String?
-                    val status = args[6] as String?
-                    val event = args[7] as String?
-                    val actor = args[8] as String?
-                    unboxResult(workflowRunsPagedHandler(page, workflowId, branch, status, event, actor))
-                }
-                name.startsWith("getRepoReleasesPaged") -> {
-                    val page = args[2] as Int
-                    unboxResult(releasesPagedHandler(page))
-                }
-                else -> when (method.returnType) {
-                    Flow::class.java -> flowOf<Any>()
-                    Result::class.java -> unboxResult(Result.success(emptyList<Any>()))
-                    Boolean::class.javaPrimitiveType -> false
-                    Int::class.javaPrimitiveType -> 0
+            } as LitHubRepository
+
+        val authRepository: AuthRepository =
+            Proxy.newProxyInstance(
+                AuthRepository::class.java.classLoader,
+                arrayOf(AuthRepository::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getAuthState" -> authFlow
                     else -> null
                 }
-            }
-        } as LitHubRepository
+            } as AuthRepository
 
-        val authRepository: AuthRepository = Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "getAuthState" -> authFlow
-                else -> null
-            }
-        } as AuthRepository
-
-        val downloadController: FileDownloadController = Proxy.newProxyInstance(
-            FileDownloadController::class.java.classLoader,
-            arrayOf(FileDownloadController::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "observeDownloads" -> downloadsFlow
-                else -> null
-            }
-        } as FileDownloadController
+        val downloadController: FileDownloadController =
+            Proxy.newProxyInstance(
+                FileDownloadController::class.java.classLoader,
+                arrayOf(FileDownloadController::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "observeDownloads" -> downloadsFlow
+                    else -> null
+                }
+            } as FileDownloadController
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val viewModel = RepoViewModel(
-            repository = repository,
-            authRepository = authRepository,
-            downloadController = downloadController,
-            viewModelScope = scope,
-        )
+        val viewModel =
+            RepoViewModel(
+                repository = repository,
+                authRepository = authRepository,
+                downloadController = downloadController,
+                viewModelScope = scope,
+            )
         private val collector = scope.launch { viewModel.uiState.collect {} }
 
         suspend fun awaitState(predicate: (RepoUiState) -> Boolean) {
@@ -206,20 +213,22 @@ class RepoViewModelPagedSheetHelpersTest {
 
     @Test
     fun `RepoActionsSheetState matchesFilters compares all five filter fields and ignores non-filter state`() {
-        val base = RepoActionsSheetState(
-            workflowIdFilter = 42L,
-            branchFilter = "main",
-            statusFilter = "completed",
-            eventFilter = "push",
-            actorFilter = "octocat",
-        )
-        val sameFiltersDifferentState = base.copy(
-            runs = persistentListOf(sampleWorkflowRun("1")),
-            isLoading = true,
-            isLoadingMore = true,
-            hasLoaded = true,
-            page = 3,
-        )
+        val base =
+            RepoActionsSheetState(
+                workflowIdFilter = 42L,
+                branchFilter = "main",
+                statusFilter = "completed",
+                eventFilter = "push",
+                actorFilter = "octocat",
+            )
+        val sameFiltersDifferentState =
+            base.copy(
+                runs = persistentListOf(sampleWorkflowRun("1")),
+                isLoading = true,
+                isLoadingMore = true,
+                hasLoaded = true,
+                page = 3,
+            )
 
         assertTrue(base.matchesFilters(sameFiltersDifferentState))
         assertTrue(RepoActionsSheetState().matchesFilters(RepoActionsSheetState()))
@@ -231,46 +240,49 @@ class RepoViewModelPagedSheetHelpersTest {
     }
 
     @Test
-    fun `loadPullRequests handles unfiltered and filtered success and failure via shared path`() = runBlocking {
-        val harness = TestHarness()
-        try {
-            harness.viewModel.loadRepo("xihale", "lithub")
-            harness.awaitState { it.repo != null }
+    fun `loadPullRequests handles unfiltered and filtered success and failure via shared path`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
 
-            // Unfiltered fetch clears commentCounts and populates pullRequests
-            harness.viewModel.loadPullRequests()
-            harness.awaitState {
-                !it.pullRequestsSheet.isLoading && it.pullRequestsSheet.pullRequests.size == 1
-            }
-            val unfiltered = harness.viewModel.uiState.value.pullRequestsSheet
-            assertEquals(1, unfiltered.pullRequests.first().number)
-            assertTrue(unfiltered.commentCounts.isEmpty())
-            assertTrue(unfiltered.hasMore)
-            assertNull(unfiltered.errorMessage)
+                // Unfiltered fetch clears commentCounts and populates pullRequests
+                harness.viewModel.loadPullRequests()
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading && it.pullRequestsSheet.pullRequests.size == 1
+                }
+                val unfiltered = harness.viewModel.uiState.value.pullRequestsSheet
+                assertEquals(1, unfiltered.pullRequests.first().number)
+                assertTrue(unfiltered.commentCounts.isEmpty())
+                assertTrue(unfiltered.hasMore)
+                assertNull(unfiltered.errorMessage)
 
-            // Filtered fetch uses searchRepoIssuesPaged and populates commentCounts
-            harness.viewModel.setPullRequestsLabelFilter("bug")
-            harness.awaitState {
-                !it.pullRequestsSheet.isLoading &&
-                    it.pullRequestsSheet.labelFilter == "bug" &&
-                    it.pullRequestsSheet.pullRequests.firstOrNull()?.number == 101
-            }
-            val filtered = harness.viewModel.uiState.value.pullRequestsSheet
-            assertEquals(mapOf(101 to 7), filtered.commentCounts)
-            assertTrue(filtered.hasMore)
-            assertNull(filtered.errorMessage)
+                // Filtered fetch uses searchRepoIssuesPaged and populates commentCounts
+                harness.viewModel.setPullRequestsLabelFilter("bug")
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading &&
+                        it.pullRequestsSheet.labelFilter == "bug" &&
+                        it.pullRequestsSheet.pullRequests
+                            .firstOrNull()
+                            ?.number == 101
+                }
+                val filtered = harness.viewModel.uiState.value.pullRequestsSheet
+                assertEquals(mapOf(101 to 7), filtered.commentCounts)
+                assertTrue(filtered.hasMore)
+                assertNull(filtered.errorMessage)
 
-            // Non-refresh filtered failure clears hasMore and sets errorMessage
-            harness.searchIssuesPagedHandler = { _, _ -> Result.failure(IOException("search failed")) }
-            harness.viewModel.loadPullRequests(isRefresh = false)
-            harness.awaitState {
-                !it.pullRequestsSheet.isLoading && it.pullRequestsSheet.errorMessage == GitHubError.NetworkError
+                // Non-refresh filtered failure clears hasMore and sets errorMessage
+                harness.searchIssuesPagedHandler = { _, _ -> Result.failure(IOException("search failed")) }
+                harness.viewModel.loadPullRequests(isRefresh = false)
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading && it.pullRequestsSheet.errorMessage == GitHubError.NetworkError
+                }
+                assertFalse(harness.viewModel.uiState.value.pullRequestsSheet.hasMore)
+            } finally {
+                harness.close()
             }
-            assertFalse(harness.viewModel.uiState.value.pullRequestsSheet.hasMore)
-        } finally {
-            harness.close()
         }
-    }
 
     @Test
     fun `refresh failures retain existing error and hasMore for non-empty sheets and set error when empty`() =
@@ -332,140 +344,155 @@ class RepoViewModelPagedSheetHelpersTest {
         }
 
     @Test
-    fun `refresh failure on empty sheet classifies errorMessage`() = runBlocking {
-        val harness = TestHarness()
-        try {
-            harness.viewModel.loadRepo("xihale", "lithub")
-            harness.awaitState { it.repo != null }
+    fun `refresh failure on empty sheet classifies errorMessage`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
 
-            harness.issuesPagedHandler = { _, _ -> Result.failure(IOException("offline")) }
-            harness.viewModel.refreshIssues()
-            harness.awaitState { !it.issuesSheet.isRefreshing && it.issuesSheet.errorMessage != null }
-            assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.issuesSheet.errorMessage)
-            assertFalse(harness.viewModel.uiState.value.issuesSheet.hasMore)
+                harness.issuesPagedHandler = { _, _ -> Result.failure(IOException("offline")) }
+                harness.viewModel.refreshIssues()
+                harness.awaitState { !it.issuesSheet.isRefreshing && it.issuesSheet.errorMessage != null }
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.issuesSheet.errorMessage)
+                assertFalse(harness.viewModel.uiState.value.issuesSheet.hasMore)
 
-            harness.releasesPagedHandler = { _ -> Result.failure(IOException("offline")) }
-            harness.viewModel.refreshReleases()
-            harness.awaitState { !it.releasesSheet.isRefreshing && it.releasesSheet.errorMessage != null }
-            assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.releasesSheet.errorMessage)
-            assertFalse(harness.viewModel.uiState.value.releasesSheet.hasMore)
-        } finally {
-            harness.close()
+                harness.releasesPagedHandler = { _ -> Result.failure(IOException("offline")) }
+                harness.viewModel.refreshReleases()
+                harness.awaitState { !it.releasesSheet.isRefreshing && it.releasesSheet.errorMessage != null }
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.releasesSheet.errorMessage)
+                assertFalse(harness.viewModel.uiState.value.releasesSheet.hasMore)
+            } finally {
+                harness.close()
+            }
         }
-    }
 
     @Test
-    fun `loadMoreWorkflowRuns discards stale failure after filter changes`() = runBlocking {
-        val harness = TestHarness()
-        try {
-            harness.viewModel.loadRepo("xihale", "lithub")
-            harness.awaitState { it.repo != null }
+    fun `loadMoreWorkflowRuns discards stale failure after filter changes`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
 
-            harness.viewModel.loadWorkflowRuns()
-            harness.awaitState {
-                !it.actionsSheet.isLoading && it.actionsSheet.runs.size == 1 && it.actionsSheet.hasMore
-            }
-
-            val page2Started = CountDownLatch(1)
-            val releasePage2 = CountDownLatch(1)
-            val page2Returned = CountDownLatch(1)
-            harness.workflowRunsPagedHandler = { page, _, _, _, _, actor ->
-                if (page == 2 && actor == null) {
-                    page2Started.countDown()
-                    releasePage2.await(5, TimeUnit.SECONDS)
-                    page2Returned.countDown()
-                    Result.failure(IOException("stale page 2 failed"))
-                } else {
-                    Result.success(
-                        PagedResult(
-                            items = listOf(sampleWorkflowRun(id = "${actor ?: "all"}-$page")),
-                            page = page,
-                            hasNextPage = page == 1,
-                        ),
-                    )
+                harness.viewModel.loadWorkflowRuns()
+                harness.awaitState {
+                    !it.actionsSheet.isLoading && it.actionsSheet.runs.size == 1 && it.actionsSheet.hasMore
                 }
+
+                val page2Started = CountDownLatch(1)
+                val releasePage2 = CountDownLatch(1)
+                val page2Returned = CountDownLatch(1)
+                harness.workflowRunsPagedHandler = { page, _, _, _, _, actor ->
+                    if (page == 2 && actor == null) {
+                        page2Started.countDown()
+                        releasePage2.await(5, TimeUnit.SECONDS)
+                        page2Returned.countDown()
+                        Result.failure(IOException("stale page 2 failed"))
+                    } else {
+                        Result.success(
+                            PagedResult(
+                                items = listOf(sampleWorkflowRun(id = "${actor ?: "all"}-$page")),
+                                page = page,
+                                hasNextPage = page == 1,
+                            ),
+                        )
+                    }
+                }
+
+                harness.viewModel.loadMoreWorkflowRuns()
+                assertTrue(page2Started.await(5, TimeUnit.SECONDS))
+
+                // Switch filter while page 2 is still in flight
+                harness.viewModel.updateActionsActorFilter("octocat")
+                harness.awaitState {
+                    !it.actionsSheet.isLoading &&
+                        it.actionsSheet.actorFilter == "octocat" &&
+                        it.actionsSheet.runs
+                            .firstOrNull()
+                            ?.id == "octocat-1"
+                }
+
+                // Release the stale page 2 failure and verify state remains intact
+                releasePage2.countDown()
+                assertTrue(page2Returned.await(5, TimeUnit.SECONDS))
+                delay(50)
+
+                val actions = harness.viewModel.uiState.value.actionsSheet
+                assertEquals("octocat", actions.actorFilter)
+                assertEquals(listOf("octocat-1"), actions.runs.map { it.id })
+                assertNull(actions.errorMessage)
+                assertFalse(actions.isLoadingMore)
+            } finally {
+                harness.close()
             }
-
-            harness.viewModel.loadMoreWorkflowRuns()
-            assertTrue(page2Started.await(5, TimeUnit.SECONDS))
-
-            // Switch filter while page 2 is still in flight
-            harness.viewModel.updateActionsActorFilter("octocat")
-            harness.awaitState {
-                !it.actionsSheet.isLoading &&
-                    it.actionsSheet.actorFilter == "octocat" &&
-                    it.actionsSheet.runs.firstOrNull()?.id == "octocat-1"
-            }
-
-            // Release the stale page 2 failure and verify state remains intact
-            releasePage2.countDown()
-            assertTrue(page2Returned.await(5, TimeUnit.SECONDS))
-            delay(50)
-
-            val actions = harness.viewModel.uiState.value.actionsSheet
-            assertEquals("octocat", actions.actorFilter)
-            assertEquals(listOf("octocat-1"), actions.runs.map { it.id })
-            assertNull(actions.errorMessage)
-            assertFalse(actions.isLoadingMore)
-        } finally {
-            harness.close()
         }
-    }
 
     private companion object {
-        fun sampleIssue(number: Int, commentsCount: Int = 0): IssueSummary = IssueSummary(
-            id = "issue-$number",
-            owner = "xihale",
-            repo = "lithub",
-            number = number,
-            title = "Issue #$number",
-            state = "open",
-            author = "alice",
-            updatedAt = "1d ago",
-            commentsCount = commentsCount,
-        )
+        fun sampleIssue(
+            number: Int,
+            commentsCount: Int = 0,
+        ): IssueSummary =
+            IssueSummary(
+                id = "issue-$number",
+                owner = "xihale",
+                repo = "lithub",
+                number = number,
+                title = "Issue #$number",
+                state = "open",
+                author = "alice",
+                updatedAt = "1d ago",
+                commentsCount = commentsCount,
+            )
 
-        fun samplePr(number: Int): PullRequestDetail = PullRequestDetail(
-            id = "pr-$number",
-            repoFullName = "xihale/lithub",
-            number = number,
-            title = "PR #$number",
-            authorLogin = "alice",
-            state = PrState.OPEN,
-            sourceBranch = "feat-$number",
-            targetBranch = "main",
-            body = "",
-            additions = 1,
-            deletions = 0,
-            changedFilesCount = 1,
-            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-            createdAtRelative = "1d ago",
-        )
+        fun samplePr(number: Int): PullRequestDetail =
+            PullRequestDetail(
+                id = "pr-$number",
+                repoFullName = "xihale/lithub",
+                number = number,
+                title = "PR #$number",
+                authorLogin = "alice",
+                state = PrState.OPEN,
+                sourceBranch = "feat-$number",
+                targetBranch = "main",
+                body = "",
+                additions = 1,
+                deletions = 0,
+                changedFilesCount = 1,
+                checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+                createdAtRelative = "1d ago",
+            )
 
-        fun sampleCommit(branch: String?, page: Int): CommitSummary = CommitSummary(
-            sha = "sha_${branch.orEmpty()}_$page",
-            shortSha = "sha$page",
-            messageHeadline = "Commit $page on ${branch.orEmpty()}",
-            authorName = "Alice",
-            authorLogin = "alice",
-            authoredAt = "2026-01-01T00:00:00Z",
-        )
+        fun sampleCommit(
+            branch: String?,
+            page: Int,
+        ): CommitSummary =
+            CommitSummary(
+                sha = "sha_${branch.orEmpty()}_$page",
+                shortSha = "sha$page",
+                messageHeadline = "Commit $page on ${branch.orEmpty()}",
+                authorName = "Alice",
+                authorLogin = "alice",
+                authoredAt = "2026-01-01T00:00:00Z",
+            )
 
-        fun sampleWorkflowRun(id: String): WorkflowRunItem = WorkflowRunItem(
-            id = id,
-            name = "CI",
-            displayTitle = "Run $id",
-            runNumber = 1,
-            branch = "main",
-            event = "push",
-            status = CheckStatus.PASSING,
-            actorLogin = "octocat",
-        )
+        fun sampleWorkflowRun(id: String): WorkflowRunItem =
+            WorkflowRunItem(
+                id = id,
+                name = "CI",
+                displayTitle = "Run $id",
+                runNumber = 1,
+                branch = "main",
+                event = "push",
+                status = CheckStatus.PASSING,
+                actorLogin = "octocat",
+            )
 
-        fun sampleRelease(page: Int): ReleaseItem = ReleaseItem(
-            id = "release-$page",
-            tagName = "v1.0.$page",
-            name = "Release 1.0.$page",
-        )
+        fun sampleRelease(page: Int): ReleaseItem =
+            ReleaseItem(
+                id = "release-$page",
+                tagName = "v1.0.$page",
+                name = "Release 1.0.$page",
+            )
     }
 }

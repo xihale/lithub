@@ -52,12 +52,13 @@ class DetailCommentDraftBackGuardTest {
     @Test
     fun prDetailScreen_guardsCommentDraftOnBack_andPrioritizesExplicitImmersiveExit() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = PrDetailViewModel(
-            repository = FakeDetailRepository(prDetail = samplePr()),
-            authRepository = FakeAuthRepository("alice"),
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            PrDetailViewModel(
+                repository = FakeDetailRepository(prDetail = samplePr()),
+                authRepository = FakeAuthRepository("alice"),
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         var backCount = 0
 
         try {
@@ -110,21 +111,23 @@ class DetailCommentDraftBackGuardTest {
     @Test
     fun issueDetailScreen_guardsCommentDraftOnBack_andPrioritizesExplicitImmersiveExit() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val issue = IssueDetail(
-            owner = "octocat",
-            repo = "hello",
-            number = 7,
-            title = "Guard Issue comment drafts",
-            body = "Issue body",
-            state = "OPEN",
-            author = "alice",
-            viewerCanEdit = true,
-        )
-        val vm = IssueDetailViewModel(
-            repository = FakeDetailRepository(issueDetail = issue),
-            authRepository = FakeAuthRepository("alice"),
-            externalScope = scope,
-        )
+        val issue =
+            IssueDetail(
+                owner = "octocat",
+                repo = "hello",
+                number = 7,
+                title = "Guard Issue comment drafts",
+                body = "Issue body",
+                state = "OPEN",
+                author = "alice",
+                viewerCanEdit = true,
+            )
+        val vm =
+            IssueDetailViewModel(
+                repository = FakeDetailRepository(issueDetail = issue),
+                authRepository = FakeAuthRepository("alice"),
+                externalScope = scope,
+            )
         var backCount = 0
 
         try {
@@ -174,36 +177,46 @@ class DetailCommentDraftBackGuardTest {
         }
     }
 
-    private fun samplePr(): PullRequestDetail = PullRequestDetail(
-        id = "pr-42",
-        repoFullName = "octocat/hello",
-        number = 42,
-        title = "Guard PR comment drafts",
-        body = "Description",
-        authorLogin = "alice",
-        state = PrState.OPEN,
-        sourceBranch = "feat",
-        targetBranch = "main",
-        createdAtRelative = "5m ago",
-        additions = 10,
-        deletions = 2,
-        changedFilesCount = 1,
-        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-    )
-
-    private class FakeAuthRepository(login: String) : AuthRepository by unimplementedAuthRepo {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+    private fun samplePr(): PullRequestDetail =
+        PullRequestDetail(
+            id = "pr-42",
+            repoFullName = "octocat/hello",
+            number = 42,
+            title = "Guard PR comment drafts",
+            body = "Description",
+            authorLogin = "alice",
+            state = PrState.OPEN,
+            sourceBranch = "feat",
+            targetBranch = "main",
+            createdAtRelative = "5m ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 1,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
         )
+
+    private class FakeAuthRepository(
+        login: String,
+    ) : AuthRepository by unimplementedAuthRepo {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+            )
     }
 
     private class FakeDetailRepository(
         private val prDetail: PullRequestDetail? = null,
         private val issueDetail: IssueDetail? = null,
     ) : LitHubRepository by unimplementedRepo {
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail? = prDetail
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
@@ -212,8 +225,10 @@ class DetailCommentDraftBackGuardTest {
             perPage: Int,
         ): Result<PagedResult<DiffFile>> = Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
 
-        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-            Result.success(emptyList())
+        override suspend fun getPullRequestCommits(
+            repoFullName: String,
+            prNumber: Int,
+        ): Result<List<CommitSummary>> = Result.success(emptyList())
 
         override suspend fun getPullRequestReviews(
             owner: String,
@@ -227,7 +242,11 @@ class DetailCommentDraftBackGuardTest {
             number: Int,
         ): Result<List<PullRequestReviewThread>> = Result.success(emptyList())
 
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
 
         override suspend fun getIssueTimeline(
@@ -265,25 +284,29 @@ class DetailCommentDraftBackGuardTest {
             number: Int,
         ): Result<PendingPullRequestReview?> = Result.success(null)
 
-        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-            Result.failure(UnsupportedOperationException("Not needed"))
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.failure(UnsupportedOperationException("Not needed"))
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
 
-        private val unimplementedAuthRepo: AuthRepository = Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to AuthRepository.${method.name}")
-        } as AuthRepository
+        private val unimplementedAuthRepo: AuthRepository =
+            Proxy.newProxyInstance(
+                AuthRepository::class.java.classLoader,
+                arrayOf(AuthRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to AuthRepository.${method.name}")
+            } as AuthRepository
     }
 }

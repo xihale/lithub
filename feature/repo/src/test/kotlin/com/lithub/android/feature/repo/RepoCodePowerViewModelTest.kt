@@ -21,7 +21,6 @@ import java.lang.reflect.Proxy
 import kotlin.system.measureNanoTime
 
 class RepoCodePowerViewModelTest {
-
     @Test
     fun editFileSheet_cleanDismissClosesImmediately_andRevertRestoresCleanState() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -143,13 +142,14 @@ class RepoCodePowerViewModelTest {
 
     @Test
     fun indexFilePaths_precomputesLowercaseAndHandlesPathsWithoutSlash() {
-        val indexed = indexFilePaths(
-            listOf(
-                "README.md",
-                "Feature/Repo/RepoCodeScreen.kt",
-                "Makefile",
-            ),
-        )
+        val indexed =
+            indexFilePaths(
+                listOf(
+                    "README.md",
+                    "Feature/Repo/RepoCodeScreen.kt",
+                    "Makefile",
+                ),
+            )
 
         assertEquals(3, indexed.size)
         assertEquals(
@@ -179,57 +179,63 @@ class RepoCodePowerViewModelTest {
     }
 
     @Test
-    fun ensureFileTreeLoaded_populatesIndexedFilePaths() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val repoPaths = listOf(
-                "README.md",
-                "feature/repo/src/main/kotlin/RepoCodeScreen.kt",
-            )
-            val vm = RepoCodePowerViewModel(
-                FakeRepoPowerRepository(fileTreePaths = repoPaths),
-                customScope = scope,
-            )
+    fun ensureFileTreeLoaded_populatesIndexedFilePaths() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val repoPaths =
+                    listOf(
+                        "README.md",
+                        "feature/repo/src/main/kotlin/RepoCodeScreen.kt",
+                    )
+                val vm =
+                    RepoCodePowerViewModel(
+                        FakeRepoPowerRepository(fileTreePaths = repoPaths),
+                        customScope = scope,
+                    )
 
-            vm.ensureFileTreeLoaded(owner = "octocat", repo = "hello", ref = "main")
-            val loadedState = vm.uiState.first { !it.isLoadingTree && it.treeLoadedKey != null }
+                vm.ensureFileTreeLoaded(owner = "octocat", repo = "hello", ref = "main")
+                val loadedState = vm.uiState.first { !it.isLoadingTree && it.treeLoadedKey != null }
 
-            assertEquals("octocat/hello@main", loadedState.treeLoadedKey)
-            assertEquals(repoPaths, loadedState.allFilePaths)
-            assertEquals(indexFilePaths(repoPaths), loadedState.indexedFilePaths)
-        } finally {
-            scope.cancel()
+                assertEquals("octocat/hello@main", loadedState.treeLoadedKey)
+                assertEquals(repoPaths, loadedState.allFilePaths)
+                assertEquals(indexFilePaths(repoPaths), loadedState.indexedFilePaths)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
     fun loadMoreFileHistory_failurePreservesCommitsAndSetsLoadMoreError_retryRecovers() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val commit1 = CommitSummary(
-                sha = "sha1",
-                shortSha = "sha1",
-                messageHeadline = "Initial commit",
-                authorName = "Alice",
-                authorLogin = "alice",
-                authoredAt = "2026-01-01T00:00:00Z",
-            )
-            val commit2 = CommitSummary(
-                sha = "sha2",
-                shortSha = "sha2",
-                messageHeadline = "Follow-up commit",
-                authorName = "Bob",
-                authorLogin = "bob",
-                authoredAt = "2026-01-02T00:00:00Z",
-            )
-            val repo = FakeRepoPowerRepository(
-                fileCommitsHandler = { page ->
-                    when (page) {
-                        1 -> Result.success(PagedResult(listOf(commit1), page = 1, hasNextPage = true))
-                        else -> Result.failure(IOException("page 2 network drop"))
-                    }
-                },
-            )
+            val commit1 =
+                CommitSummary(
+                    sha = "sha1",
+                    shortSha = "sha1",
+                    messageHeadline = "Initial commit",
+                    authorName = "Alice",
+                    authorLogin = "alice",
+                    authoredAt = "2026-01-01T00:00:00Z",
+                )
+            val commit2 =
+                CommitSummary(
+                    sha = "sha2",
+                    shortSha = "sha2",
+                    messageHeadline = "Follow-up commit",
+                    authorName = "Bob",
+                    authorLogin = "bob",
+                    authoredAt = "2026-01-02T00:00:00Z",
+                )
+            val repo =
+                FakeRepoPowerRepository(
+                    fileCommitsHandler = { page ->
+                        when (page) {
+                            1 -> Result.success(PagedResult(listOf(commit1), page = 1, hasNextPage = true))
+                            else -> Result.failure(IOException("page 2 network drop"))
+                        }
+                    },
+                )
             val vm = RepoCodePowerViewModel(repo, customScope = scope)
 
             vm.openFileHistory(owner = "octocat", repo = "hello", path = "README.md", ref = "main")
@@ -264,36 +270,38 @@ class RepoCodePowerViewModelTest {
 
     @Test
     fun filterAndRankFilePaths_matchesReferenceFullSortAcrossRankingTiersAndMixedCase() {
-        val paths = listOf(
-            "README.md",
-            "docs/readme.md",
-            "app/src/MainActivity.kt",
-            "feature/repo/RepoCodeScreen.kt",
-            "feature/repo/RepoCodePowerViewModel.kt",
-            "feature/repo/RepoCodePowerViewModelTest.kt",
-            "feature/repo/MyRepoCodeHelper.kt",
-            "core/data/RepoMetadata.kt",
-            "core/network/RepositoryApi.kt",
-            "scripts/rc_power_vm.py",
-            "a/b/c/CodeScreen.kt",
-            "z/y/x/CodeScreen.kt",
-            "CodeScreen.kt",
-            "UPPER/CASE/Path/FileName.KT",
-            "nested/dir/sub/other.txt",
-        )
+        val paths =
+            listOf(
+                "README.md",
+                "docs/readme.md",
+                "app/src/MainActivity.kt",
+                "feature/repo/RepoCodeScreen.kt",
+                "feature/repo/RepoCodePowerViewModel.kt",
+                "feature/repo/RepoCodePowerViewModelTest.kt",
+                "feature/repo/MyRepoCodeHelper.kt",
+                "core/data/RepoMetadata.kt",
+                "core/network/RepositoryApi.kt",
+                "scripts/rc_power_vm.py",
+                "a/b/c/CodeScreen.kt",
+                "z/y/x/CodeScreen.kt",
+                "CodeScreen.kt",
+                "UPPER/CASE/Path/FileName.KT",
+                "nested/dir/sub/other.txt",
+            )
         val indexed = indexFilePaths(paths)
 
-        val queries = listOf(
-            "codescreen.kt",
-            "CodeScreen",
-            "  REPO  ",
-            "repocode",
-            "rcvm",
-            "filename.kt",
-            "readme.md",
-            "UPPER/CASE",
-            "nonexistent_xyz_123",
-        )
+        val queries =
+            listOf(
+                "codescreen.kt",
+                "CodeScreen",
+                "  REPO  ",
+                "repocode",
+                "rcvm",
+                "filename.kt",
+                "readme.md",
+                "UPPER/CASE",
+                "nonexistent_xyz_123",
+            )
 
         for (query in queries) {
             for (limit in listOf(1, 3, 5, 10, 100)) {
@@ -310,26 +318,28 @@ class RepoCodePowerViewModelTest {
 
     @Test
     fun filterAndRankFilePaths_tieBreakingByScoreThenLengthThenLexicographicalPath() {
-        val paths = listOf(
-            "b/foo.kt",
-            "a/foo.kt",
-            "aa/foo.kt",
-            "c/foo.kt",
-            "foo.kt",
-            "ab/foo.kt",
-            "a/b/foo.kt",
-        )
+        val paths =
+            listOf(
+                "b/foo.kt",
+                "a/foo.kt",
+                "aa/foo.kt",
+                "c/foo.kt",
+                "foo.kt",
+                "ab/foo.kt",
+                "a/b/foo.kt",
+            )
         val indexed = indexFilePaths(paths)
 
-        val expected = listOf(
-            "foo.kt", // score 0, len 6
-            "a/foo.kt", // score 0, len 8, "a/..."
-            "b/foo.kt", // score 0, len 8, "b/..."
-            "c/foo.kt", // score 0, len 8, "c/..."
-            "aa/foo.kt", // score 0, len 9, "aa/..."
-            "ab/foo.kt", // score 0, len 9, "ab/..."
-            "a/b/foo.kt", // score 0, len 10
-        )
+        val expected =
+            listOf(
+                "foo.kt", // score 0, len 6
+                "a/foo.kt", // score 0, len 8, "a/..."
+                "b/foo.kt", // score 0, len 8, "b/..."
+                "c/foo.kt", // score 0, len 8, "c/..."
+                "aa/foo.kt", // score 0, len 9, "aa/..."
+                "ab/foo.kt", // score 0, len 9, "ab/..."
+                "a/b/foo.kt", // score 0, len 10
+            )
 
         assertEquals(expected, filterAndRankFilePaths(indexed, "foo.kt", limit = 10))
         assertEquals(expected.take(3), filterAndRankFilePaths(indexed, "foo.kt", limit = 3))
@@ -365,14 +375,15 @@ class RepoCodePowerViewModelTest {
     fun filterAndRankFilePaths_benchmark50kPathsShowsSpeedupWithExactParity() {
         val syntheticPaths = buildSyntheticPaths(50_000)
         val indexedPaths = indexFilePaths(syntheticPaths)
-        val queries = listOf(
-            "RepoCodePowerViewModel.kt",
-            "viewmodel",
-            "screen",
-            "feature/module_12",
-            "rcpvm",
-            "kt",
-        )
+        val queries =
+            listOf(
+                "RepoCodePowerViewModel.kt",
+                "viewmodel",
+                "screen",
+                "feature/module_12",
+                "rcpvm",
+                "kt",
+            )
 
         // Warmup both implementations
         for (query in queries) {
@@ -386,16 +397,18 @@ class RepoCodePowerViewModelTest {
         var optimizedNs = 0L
 
         repeat(iterations) {
-            baselineNs += measureNanoTime {
-                for (query in queries) {
-                    referenceFilterAndRankFilePaths(syntheticPaths, query, limit = 100)
+            baselineNs +=
+                measureNanoTime {
+                    for (query in queries) {
+                        referenceFilterAndRankFilePaths(syntheticPaths, query, limit = 100)
+                    }
                 }
-            }
-            optimizedNs += measureNanoTime {
-                for (query in queries) {
-                    filterAndRankFilePaths(indexedPaths, query, limit = 100)
+            optimizedNs +=
+                measureNanoTime {
+                    for (query in queries) {
+                        filterAndRankFilePaths(indexedPaths, query, limit = 100)
+                    }
                 }
-            }
         }
 
         val baselineMs = baselineNs / 1_000_000.0
@@ -416,25 +429,27 @@ class RepoCodePowerViewModelTest {
 
     private fun buildSyntheticPaths(count: Int): List<String> {
         val prefixes = arrayOf("feature", "core", "app", "shared", "internal")
-        val components = arrayOf(
-            "RepoCodeScreen.kt",
-            "RepoCodePowerViewModel.kt",
-            "MainViewModel.kt",
-            "RepositoryImpl.kt",
-            "NetworkClient.kt",
-            "UiState.kt",
-            "README.md",
-            "Config.json",
-        )
+        val components =
+            arrayOf(
+                "RepoCodeScreen.kt",
+                "RepoCodePowerViewModel.kt",
+                "MainViewModel.kt",
+                "RepositoryImpl.kt",
+                "NetworkClient.kt",
+                "UiState.kt",
+                "README.md",
+                "Config.json",
+            )
         return List(count) { i ->
             val prefix = prefixes[i % prefixes.size]
             val module = "module_${i % 40}"
             val pkg = "pkg_${(i / 40) % 25}"
-            val file = if (i % 17 == 0) {
-                components[i % components.size]
-            } else {
-                "File_${i}_${components[i % components.size]}"
-            }
+            val file =
+                if (i % 17 == 0) {
+                    components[i % components.size]
+                } else {
+                    "File_${i}_${components[i % components.size]}"
+                }
             "$prefix/$module/src/main/kotlin/$pkg/$file"
         }
     }
@@ -462,7 +477,10 @@ class RepoCodePowerViewModelTest {
         return scored.take(limit).map { it.second }
     }
 
-    private fun referenceFuzzyPathScore(path: String, queryLower: String): Int {
+    private fun referenceFuzzyPathScore(
+        path: String,
+        queryLower: String,
+    ): Int {
         val pathLower = path.lowercase()
         val fileNameLower = pathLower.substringAfterLast('/')
         return when {
@@ -498,8 +516,11 @@ class RepoCodePowerViewModelTest {
             Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
         },
     ) : LitHubRepository by unimplementedRepo {
-        override suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> =
-            Result.success(fileTreePaths)
+        override suspend fun getRepoFileTree(
+            owner: String,
+            repo: String,
+            ref: String,
+        ): Result<List<String>> = Result.success(fileTreePaths)
 
         override suspend fun getRepoFileCommitsPaged(
             owner: String,
@@ -521,11 +542,12 @@ class RepoCodePowerViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

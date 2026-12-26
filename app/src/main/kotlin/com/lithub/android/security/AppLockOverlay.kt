@@ -49,20 +49,25 @@ internal const val DEVICE_CREDENTIAL_AUTHENTICATOR =
     BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
 @Composable
-fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier: Modifier = Modifier) {
+fun AppLockOverlay(
+    activity: FragmentActivity,
+    onUnlocked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val promptUnlock = remember(activity, onUnlocked) {
-        {
-            errorMessage = null
-            launchBiometricPrompt(
-                activity = activity,
-                onSuccess = onUnlocked,
-                onError = { message -> errorMessage = message },
-            )
+    val promptUnlock =
+        remember(activity, onUnlocked) {
+            {
+                errorMessage = null
+                launchBiometricPrompt(
+                    activity = activity,
+                    onSuccess = onUnlocked,
+                    onError = { message -> errorMessage = message },
+                )
+            }
         }
-    }
 
     // Prevent back button from bypassing the lock screen
     LitHubBackHandler(enabled = true) {}
@@ -72,16 +77,18 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
     }
 
     Surface(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
         color = MaterialTheme.colorScheme.background,
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -108,10 +115,11 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
 
                 Text(
                     text = stringResource(R.string.applock_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
+                    style =
+                        MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
@@ -121,11 +129,12 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
                 Text(
                     text = errorMessage ?: stringResource(R.string.applock_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (errorMessage != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color =
+                        if (errorMessage != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     textAlign = TextAlign.Center,
                 )
 
@@ -133,20 +142,23 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
 
                 Button(
                     onClick = promptUnlock,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                     shape = RoundedCornerShape(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                 ) {
                     Text(
                         text = stringResource(R.string.applock_unlock),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
+                        style =
+                            MaterialTheme.typography.titleSmall.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                     )
                 }
             }
@@ -155,8 +167,14 @@ fun AppLockOverlay(activity: FragmentActivity, onUnlocked: () -> Unit, modifier:
 }
 
 internal sealed interface BiometricAuthAction {
-    data class Authenticate(val allowedAuthenticators: Int) : BiometricAuthAction
-    data class FailClosed(val message: String) : BiometricAuthAction
+    data class Authenticate(
+        val allowedAuthenticators: Int,
+    ) : BiometricAuthAction
+
+    data class FailClosed(
+        val message: String,
+    ) : BiometricAuthAction
+
     data object BypassNoCredentialsEnrolled : BiometricAuthAction
 }
 
@@ -240,11 +258,12 @@ internal fun resolveBiometricAuthAction(canAuthenticate: (Int) -> Int): Biometri
 private fun fallbackToDeviceCredentialOrFailClosed(
     canAuthenticate: (Int) -> Int,
     errorMessage: String,
-): BiometricAuthAction = if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
-    BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
-} else {
-    BiometricAuthAction.FailClosed(errorMessage)
-}
+): BiometricAuthAction =
+    if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
+        BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
+    } else {
+        BiometricAuthAction.FailClosed(errorMessage)
+    }
 
 internal fun launchBiometricPrompt(
     canAuthenticate: (Int) -> Int,
@@ -259,41 +278,57 @@ internal fun launchBiometricPrompt(
     }
 }
 
-fun launchBiometricPrompt(activity: FragmentActivity, onSuccess: () -> Unit, onError: (String) -> Unit) {
+fun launchBiometricPrompt(
+    activity: FragmentActivity,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+) {
     val biometricManager = BiometricManager.from(activity)
     launchBiometricPrompt(
         canAuthenticate = biometricManager::canAuthenticate,
         authenticate = { allowedAuthenticators ->
             val executor = ContextCompat.getMainExecutor(activity)
-            val prompt = BiometricPrompt(
-                activity,
-                executor,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        onSuccess()
-                    }
-
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        val message = when (errorCode) {
-                            BiometricPrompt.ERROR_USER_CANCELED,
-                            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-                            BiometricPrompt.ERROR_CANCELED,
-                            -> activity.getString(R.string.applock_error_canceled)
-                            else -> errString.toString().ifBlank { activity.getString(R.string.applock_error_failed) }
+            val prompt =
+                BiometricPrompt(
+                    activity,
+                    executor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                            onSuccess()
                         }
-                        onError(message)
-                    }
 
-                    override fun onAuthenticationFailed() {
-                        onError(activity.getString(R.string.applock_error_not_recognized))
-                    }
-                },
-            )
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle(activity.getString(R.string.applock_prompt_title))
-                .setSubtitle(activity.getString(R.string.applock_prompt_subtitle))
-                .setAllowedAuthenticators(allowedAuthenticators)
-                .build()
+                        override fun onAuthenticationError(
+                            errorCode: Int,
+                            errString: CharSequence,
+                        ) {
+                            val message =
+                                when (errorCode) {
+                                    BiometricPrompt.ERROR_USER_CANCELED,
+                                    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                                    BiometricPrompt.ERROR_CANCELED,
+                                    -> activity.getString(R.string.applock_error_canceled)
+                                    else ->
+                                        errString.toString().ifBlank {
+                                            activity.getString(
+                                                R.string.applock_error_failed,
+                                            )
+                                        }
+                                }
+                            onError(message)
+                        }
+
+                        override fun onAuthenticationFailed() {
+                            onError(activity.getString(R.string.applock_error_not_recognized))
+                        }
+                    },
+                )
+            val promptInfo =
+                BiometricPrompt.PromptInfo
+                    .Builder()
+                    .setTitle(activity.getString(R.string.applock_prompt_title))
+                    .setSubtitle(activity.getString(R.string.applock_prompt_subtitle))
+                    .setAllowedAuthenticators(allowedAuthenticators)
+                    .build()
             prompt.authenticate(promptInfo)
         },
         onSuccess = onSuccess,

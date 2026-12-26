@@ -212,7 +212,10 @@ class MainActivityDeepLinkSecurityTest {
         assertEquals(AppLockState.Locked, appLockManager.lockState.value)
     }
 
-    private fun awaitStartedActivity(activity: MainActivity, timeoutMs: Long = 3_000L): Intent? {
+    private fun awaitStartedActivity(
+        activity: MainActivity,
+        timeoutMs: Long = 3_000L,
+    ): Intent? {
         val shadowActivity = Shadows.shadowOf(activity)
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
@@ -229,19 +232,20 @@ class MainActivityDeepLinkSecurityTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun createFakeAuthRepository(): AuthRepository = Proxy.newProxyInstance(
-        AuthRepository::class.java.classLoader,
-        arrayOf(AuthRepository::class.java),
-    ) { _, method, _ ->
-        when (method.name) {
-            "getAuthState" -> authStateFlow
-            "getSignInCompletions" -> signInCompletionsFlow
-            "toString" -> "FakeAuthRepository"
-            "hashCode" -> 0
-            "equals" -> false
-            else -> throw UnsupportedOperationException("Unexpected AuthRepository call: ${method.name}")
-        }
-    } as AuthRepository
+    private fun createFakeAuthRepository(): AuthRepository =
+        Proxy.newProxyInstance(
+            AuthRepository::class.java.classLoader,
+            arrayOf(AuthRepository::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "getAuthState" -> authStateFlow
+                "getSignInCompletions" -> signInCompletionsFlow
+                "toString" -> "FakeAuthRepository"
+                "hashCode" -> 0
+                "equals" -> false
+                else -> throw UnsupportedOperationException("Unexpected AuthRepository call: ${method.name}")
+            }
+        } as AuthRepository
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> createNoOpProxy(clazz: Class<T>): T =

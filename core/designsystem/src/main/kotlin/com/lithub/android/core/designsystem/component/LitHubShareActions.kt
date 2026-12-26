@@ -6,7 +6,11 @@ import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-internal data class ShareTextUrlSpec(val url: String, val title: String?, val subject: String?)
+internal data class ShareTextUrlSpec(
+    val url: String,
+    val title: String?,
+    val subject: String?,
+)
 
 data class ClipboardCopyRequest(
     val label: String,
@@ -15,7 +19,11 @@ data class ClipboardCopyRequest(
     val maxChars: Int = MAX_CLIPBOARD_CHARS,
 )
 
-data class ClipboardFeedbackMessages(val copied: String, val failed: String, val truncated: String = copied)
+data class ClipboardFeedbackMessages(
+    val copied: String,
+    val failed: String,
+    val truncated: String = copied,
+)
 
 class ClipboardFeedbackHost(
     val coroutineScope: CoroutineScope,
@@ -23,7 +31,11 @@ class ClipboardFeedbackHost(
     val haptics: LitHubHaptics? = null,
 )
 
-internal fun buildShareTextUrlSpec(url: String, title: String? = null, subject: String? = null): ShareTextUrlSpec? {
+internal fun buildShareTextUrlSpec(
+    url: String,
+    title: String? = null,
+    subject: String? = null,
+): ShareTextUrlSpec? {
     val trimmedUrl = url.trim()
     if (trimmedUrl.isEmpty()) return null
     return ShareTextUrlSpec(
@@ -45,7 +57,12 @@ internal fun shareTextUrlInternal(
     }.isSuccess
 }
 
-fun shareTextUrl(context: Context, url: String, title: String? = null, subject: String? = null): Boolean =
+fun shareTextUrl(
+    context: Context,
+    url: String,
+    title: String? = null,
+    subject: String? = null,
+): Boolean =
     shareTextUrlInternal(
         url = url,
         title = title,
@@ -65,11 +82,12 @@ fun shareTextUrl(context: Context, url: String, title: String? = null, subject: 
 internal fun resolveClipboardFeedbackMessage(
     result: ClipboardCopyResult,
     messages: ClipboardFeedbackMessages,
-): String = when {
-    !result.copied -> messages.failed
-    result.truncated -> messages.truncated
-    else -> messages.copied
-}
+): String =
+    when {
+        !result.copied -> messages.failed
+        result.truncated -> messages.truncated
+        else -> messages.copied
+    }
 
 internal fun deliverClipboardFeedback(
     result: ClipboardCopyResult,

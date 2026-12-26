@@ -163,19 +163,21 @@ internal fun <T> RepoWorkItemListScaffold(
                         Icon(
                             imageVector = LitHubIcons.Search,
                             contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
-                            tint = if (isFilterTinted) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint =
+                                if (isFilterTinted) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                         if (hasActiveFilters) {
                             Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
                             )
                         }
                     }
@@ -216,11 +218,12 @@ internal fun <T> RepoWorkItemListScaffold(
                 }
 
                 val errorText = errorMessage?.asString()
-                val sectionState = resolveLoadableSectionState(
-                    isLoading = isLoading,
-                    isEmpty = items.isEmpty(),
-                    errorMessage = errorText,
-                )
+                val sectionState =
+                    resolveLoadableSectionState(
+                        isLoading = isLoading,
+                        isEmpty = items.isEmpty(),
+                        errorMessage = errorText,
+                    )
 
                 if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
                     LitHubInlineStatusPill(
@@ -232,35 +235,38 @@ internal fun <T> RepoWorkItemListScaffold(
 
                 when (sectionState) {
                     LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
-                    LitHubLoadableSectionState.ERROR_EMPTY -> Box(
-                        modifier = if (centerErrorState) {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(horizontal = 24.dp)
-                        } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        },
-                        contentAlignment = if (centerErrorState) Alignment.Center else Alignment.TopStart,
-                    ) {
-                        LitHubErrorState(
-                            error = errorMessage ?: GitHubError.Unknown,
-                            onRetry = onRetry,
-                        )
-                    }
+                    LitHubLoadableSectionState.ERROR_EMPTY ->
+                        Box(
+                            modifier =
+                                if (centerErrorState) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .padding(horizontal = 24.dp)
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                },
+                            contentAlignment = if (centerErrorState) Alignment.Center else Alignment.TopStart,
+                        ) {
+                            LitHubErrorState(
+                                error = errorMessage ?: GitHubError.Unknown,
+                                onRetry = onRetry,
+                            )
+                        }
                     LitHubLoadableSectionState.EMPTY -> emptyContent()
                     LitHubLoadableSectionState.CONTENT,
                     LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                     -> {
                         val listState = rememberLazyListState()
-                        val paginationState = LitHubPaginationState(
-                            hasMore = hasMore,
-                            isLoading = isLoading,
-                            isLoadingMore = isLoadingMore,
-                            loadMoreError = loadMoreError,
-                        )
+                        val paginationState =
+                            LitHubPaginationState(
+                                hasMore = hasMore,
+                                isLoading = isLoading,
+                                isLoadingMore = isLoadingMore,
+                                loadMoreError = loadMoreError,
+                            )
                         LitHubPaginationEffect(
                             listState = listState,
                             itemCount = items.size,
@@ -269,9 +275,10 @@ internal fun <T> RepoWorkItemListScaffold(
                         )
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
                             contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                         ) {
                             itemsIndexed(
@@ -330,9 +337,10 @@ private fun RepoListFilterBar(
     ) {
         // Full-width flat search row directly on canvas (zero box margins, zero background fill)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -374,9 +382,10 @@ private fun RepoListFilterBar(
                 BasicTextField(
                     state = searchFieldState,
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     onKeyboardAction = { onSearchSubmit() },
@@ -401,10 +410,11 @@ private fun RepoListFilterBar(
 
         // Inline flat filter actions directly on the canvas
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -435,18 +445,19 @@ private fun RepoListFilterBar(
                     RepoIssueSort.entries.forEach { option ->
                         LitHubDropdownMenuItem(
                             text = option.label,
-                            trailingIcon = if (option == sortOption) {
-                                {
-                                    Icon(
-                                        imageVector = LitHubIcons.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            trailingIcon =
+                                if (option == sortOption) {
+                                    {
+                                        Icon(
+                                            imageVector = LitHubIcons.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                             onClick = {
                                 showSortMenu = false
                                 onSortOptionChange(option)
@@ -458,9 +469,10 @@ private fun RepoListFilterBar(
 
             if (hasActiveFilters) {
                 Row(
-                    modifier = Modifier
-                        .clickable(onClick = onClearFilters)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    modifier =
+                        Modifier
+                            .clickable(onClick = onClearFilters)
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -484,10 +496,11 @@ private fun RepoListFilterBar(
     }
 
     if (showLabelSheet) {
-        val labelSheetState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val labelSheetState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = { showLabelSheet = false },
             sheetState = labelSheetState,
@@ -523,23 +536,29 @@ private fun RepoListFilterBar(
 }
 
 @Composable
-private fun RepoFilterChip(text: String, active: Boolean, onClick: () -> Unit, leadingIcon: ImageVector? = null) {
-    val contentColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+private fun RepoFilterChip(
+    text: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null,
+) {
+    val contentColor =
+        if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
     Row(
-        modifier = Modifier
-            .background(
-                if (active) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                } else {
-                    Color.Transparent
-                },
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+        modifier =
+            Modifier
+                .background(
+                    if (active) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    } else {
+                        Color.Transparent
+                    },
+                ).clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -553,9 +572,10 @@ private fun RepoFilterChip(text: String, active: Boolean, onClick: () -> Unit, l
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            ),
+            style =
+                MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                ),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -572,21 +592,23 @@ private fun RepoLabelFilterPickerContent(
     onDismiss: () -> Unit,
 ) {
     var customInput by remember(selectedLabel) { mutableStateOf(selectedLabel.orEmpty()) }
-    val filteredLabels = remember(availableLabels, customInput) {
-        val q = customInput.trim()
-        if (q.isEmpty()) {
-            availableLabels
-        } else {
-            availableLabels.filter { it.name.contains(q, ignoreCase = true) }
+    val filteredLabels =
+        remember(availableLabels, customInput) {
+            val q = customInput.trim()
+            if (q.isEmpty()) {
+                availableLabels
+            } else {
+                availableLabels.filter { it.name.contains(q, ignoreCase = true) }
+            }
         }
-    }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 20.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
@@ -618,11 +640,12 @@ private fun RepoLabelFilterPickerContent(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() })
-                    },
-                ),
+                keyboardActions =
+                    KeyboardActions(
+                        onDone = {
+                            onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() })
+                        },
+                    ),
             )
             FilledTonalButton(
                 onClick = { onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() }) },
@@ -635,9 +658,10 @@ private fun RepoLabelFilterPickerContent(
         when {
             isLoading && availableLabels.isEmpty() -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 20.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -645,9 +669,10 @@ private fun RepoLabelFilterPickerContent(
             }
             filteredLabels.isNotEmpty() -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
                 ) {
                     items(
                         items = filteredLabels,
@@ -656,10 +681,11 @@ private fun RepoLabelFilterPickerContent(
                     ) { label ->
                         val isSelected = label.name.equals(selectedLabel, ignoreCase = true)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectLabel(label.name) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectLabel(label.name) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -693,11 +719,12 @@ private fun RepoLabelFilterPickerContent(
             }
             else -> {
                 Text(
-                    text = if (availableLabels.isEmpty()) {
-                        "Enter any label name above and tap Apply."
-                    } else {
-                        "No matching repository labels."
-                    },
+                    text =
+                        if (availableLabels.isEmpty()) {
+                            "Enter any label name above and tap Apply."
+                        } else {
+                            "No matching repository labels."
+                        },
                     style = LitHubMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -735,11 +762,12 @@ private fun RepoAuthorFilterDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onConfirm(authorInput.trim().removePrefix("@").takeIf { it.isNotEmpty() })
-                    },
-                ),
+                keyboardActions =
+                    KeyboardActions(
+                        onDone = {
+                            onConfirm(authorInput.trim().removePrefix("@").takeIf { it.isNotEmpty() })
+                        },
+                    ),
             )
         },
         confirmButton = {

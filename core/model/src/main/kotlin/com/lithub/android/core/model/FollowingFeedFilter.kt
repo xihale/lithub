@@ -12,11 +12,12 @@ data class FollowingFeedPreferences(
     val activeMuteCount: Int
         get() = mutedOrgs.size + mutedRepos.size + mutedActors.size
 
-    fun normalized(): FollowingFeedPreferences = copy(
-        mutedOrgs = mutedOrgs.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
-        mutedRepos = mutedRepos.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
-        mutedActors = mutedActors.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
-    )
+    fun normalized(): FollowingFeedPreferences =
+        copy(
+            mutedOrgs = mutedOrgs.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+            mutedRepos = mutedRepos.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+            mutedActors = mutedActors.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+        )
 }
 
 data class FollowingEventDisplayItem(
@@ -30,15 +31,20 @@ object FollowingFeedProcessor {
     private val TARGET_NUMBER_REGEX = Regex("""#(\d+)""")
     private val PUSH_BRANCH_REGEX = Regex("""pushed to\s+(\S+)\s+in\s+""", RegexOption.IGNORE_CASE)
 
-    private class SortableEvent(val event: GitHubEventItem, val createdAtEpochMillis: Long, val numericId: Long)
+    private class SortableEvent(
+        val event: GitHubEventItem,
+        val createdAtEpochMillis: Long,
+        val numericId: Long,
+    )
 
-    private val SORTABLE_EVENT_COMPARATOR = Comparator<SortableEvent> { a, b ->
-        val timeComparison = b.createdAtEpochMillis.compareTo(a.createdAtEpochMillis)
-        if (timeComparison != 0) return@Comparator timeComparison
-        val numericIdComparison = b.numericId.compareTo(a.numericId)
-        if (numericIdComparison != 0) return@Comparator numericIdComparison
-        b.event.id.compareTo(a.event.id)
-    }
+    private val SORTABLE_EVENT_COMPARATOR =
+        Comparator<SortableEvent> { a, b ->
+            val timeComparison = b.createdAtEpochMillis.compareTo(a.createdAtEpochMillis)
+            if (timeComparison != 0) return@Comparator timeComparison
+            val numericIdComparison = b.numericId.compareTo(a.numericId)
+            if (numericIdComparison != 0) return@Comparator numericIdComparison
+            b.event.id.compareTo(a.event.id)
+        }
 
     fun process(
         events: List<GitHubEventItem>,
@@ -48,7 +54,10 @@ object FollowingFeedProcessor {
         return collapse(filtered, enabled = preferences.collapseRepeatedEvents)
     }
 
-    fun filterAndSort(events: List<GitHubEventItem>, preferences: FollowingFeedPreferences): List<GitHubEventItem> {
+    fun filterAndSort(
+        events: List<GitHubEventItem>,
+        preferences: FollowingFeedPreferences,
+    ): List<GitHubEventItem> {
         val mutedOrgs =
             preferences.mutedOrgs
                 .map { it.trim().lowercase() }
@@ -106,7 +115,10 @@ object FollowingFeedProcessor {
         return List(sortable.size) { index -> sortable[index].event }
     }
 
-    fun collapse(sortedEvents: List<GitHubEventItem>, enabled: Boolean): List<FollowingEventDisplayItem> {
+    fun collapse(
+        sortedEvents: List<GitHubEventItem>,
+        enabled: Boolean,
+    ): List<FollowingEventDisplayItem> {
         if (!enabled) {
             return sortedEvents.map { FollowingEventDisplayItem(event = it, count = 1, summaryText = it.summary) }
         }
@@ -164,7 +176,10 @@ object FollowingFeedProcessor {
         }
     }
 
-    private fun formatCollapsedSummary(summary: String, count: Int): String {
+    private fun formatCollapsedSummary(
+        summary: String,
+        count: Int,
+    ): String {
         val trimmed = summary.trim()
         return when {
             trimmed.startsWith("commented on ", ignoreCase = true) ->

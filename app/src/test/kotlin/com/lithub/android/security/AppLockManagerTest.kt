@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppLockManagerTest {
-
     @Test
     fun `freshly constructed manager starts in Loading rather than Unlocked before initial config loads`() {
         val manager = AppLockManager(elapsedRealtimeProvider = { 1_000L })

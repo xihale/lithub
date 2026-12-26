@@ -63,21 +63,23 @@ class BackAndObscuredLayerTest {
         }
         composeRule.waitForIdle()
 
-        val callbacks = ShellKeyShortcutCallbacks(
-            onOpenSearch = {},
-            onSelectTab = {},
-            onPopBack = { popBackCalls++ },
-        )
+        val callbacks =
+            ShellKeyShortcutCallbacks(
+                onOpenSearch = {},
+                onSelectTab = {},
+                onPopBack = { popBackCalls++ },
+            )
 
         var handled = false
         composeRule.runOnIdle {
-            handled = handleShellPreviewKeyEvent(
-                keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
-                isAppLocked = false,
-                isShowingDetail = true,
-                backDispatcher = dispatcher,
-                callbacks = callbacks,
-            )
+            handled =
+                handleShellPreviewKeyEvent(
+                    keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
+                    isAppLocked = false,
+                    isShowingDetail = true,
+                    backDispatcher = dispatcher,
+                    callbacks = callbacks,
+                )
         }
         composeRule.waitForIdle()
 
@@ -108,17 +110,19 @@ class BackAndObscuredLayerTest {
 
         var handled = false
         composeRule.runOnIdle {
-            handled = handleShellPreviewKeyEvent(
-                keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
-                isAppLocked = false,
-                isShowingDetail = true,
-                backDispatcher = dispatcher,
-                callbacks = ShellKeyShortcutCallbacks(
-                    onOpenSearch = {},
-                    onSelectTab = {},
-                    onPopBack = { popBackCalls++ },
-                ),
-            )
+            handled =
+                handleShellPreviewKeyEvent(
+                    keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
+                    isAppLocked = false,
+                    isShowingDetail = true,
+                    backDispatcher = dispatcher,
+                    callbacks =
+                        ShellKeyShortcutCallbacks(
+                            onOpenSearch = {},
+                            onSelectTab = {},
+                            onPopBack = { popBackCalls++ },
+                        ),
+                )
         }
         composeRule.waitForIdle()
 
@@ -141,32 +145,35 @@ class BackAndObscuredLayerTest {
         var searchCalls = 0
         val selectedTabs = mutableListOf<TopLevelTab>()
         var popBackCalls = 0
-        val callbacks = ShellKeyShortcutCallbacks(
-            onOpenSearch = { searchCalls++ },
-            onSelectTab = { selectedTabs.add(it) },
-            onPopBack = { popBackCalls++ },
-        )
+        val callbacks =
+            ShellKeyShortcutCallbacks(
+                onOpenSearch = { searchCalls++ },
+                onSelectTab = { selectedTabs.add(it) },
+                onPopBack = { popBackCalls++ },
+            )
 
-        val ctrlK = KeyEvent(
-            AndroidKeyEvent(
-                0L,
-                0L,
-                AndroidKeyEvent.ACTION_DOWN,
-                AndroidKeyEvent.KEYCODE_K,
-                0,
-                AndroidKeyEvent.META_CTRL_ON,
-            ),
-        )
-        val ctrlOne = KeyEvent(
-            AndroidKeyEvent(
-                0L,
-                0L,
-                AndroidKeyEvent.ACTION_DOWN,
-                AndroidKeyEvent.KEYCODE_1,
-                0,
-                AndroidKeyEvent.META_CTRL_ON,
-            ),
-        )
+        val ctrlK =
+            KeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_K,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            )
+        val ctrlOne =
+            KeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_1,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            )
         val escape = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
 
         assertFalse(
@@ -227,17 +234,19 @@ class BackAndObscuredLayerTest {
     fun escapeKey_notConsumedWhenNoBackCallbackAndNotShowingDetail() {
         val dispatcher = OnBackPressedDispatcher()
         var popBackCalls = 0
-        val handled = handleShellPreviewKeyEvent(
-            keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
-            isAppLocked = false,
-            isShowingDetail = false,
-            backDispatcher = dispatcher,
-            callbacks = ShellKeyShortcutCallbacks(
-                onOpenSearch = {},
-                onSelectTab = {},
-                onPopBack = { popBackCalls++ },
-            ),
-        )
+        val handled =
+            handleShellPreviewKeyEvent(
+                keyEvent = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)),
+                isAppLocked = false,
+                isShowingDetail = false,
+                backDispatcher = dispatcher,
+                callbacks =
+                    ShellKeyShortcutCallbacks(
+                        onOpenSearch = {},
+                        onSelectTab = {},
+                        onPopBack = { popBackCalls++ },
+                    ),
+            )
 
         assertFalse(handled)
         assertEquals(0, popBackCalls)
@@ -255,17 +264,19 @@ class BackAndObscuredLayerTest {
             LitHubTheme {
                 ObscuredContentGate(
                     isObscured = isLocked,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("app_lock_gate"),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("app_lock_gate"),
                 ) {
                     observedLifecycle = LocalLifecycleOwner.current.lifecycle
                     Button(
                         onClick = { clicks++ },
-                        modifier = Modifier
-                            .testTag("underlying_button")
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { hasFocus = it.isFocused },
+                        modifier =
+                            Modifier
+                                .testTag("underlying_button")
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { hasFocus = it.isFocused },
                     ) {
                         Text("Underlying action")
                     }
@@ -275,7 +286,8 @@ class BackAndObscuredLayerTest {
         composeRule.waitForIdle()
 
         assertEquals(Lifecycle.State.CREATED, observedLifecycle?.currentState)
-        composeRule.onNodeWithTag("app_lock_gate")
+        composeRule
+            .onNodeWithTag("app_lock_gate")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
         composeRule.runOnIdle {
             focusRequester.requestFocus()
@@ -289,7 +301,8 @@ class BackAndObscuredLayerTest {
         composeRule.waitForIdle()
 
         assertEquals(Lifecycle.State.RESUMED, observedLifecycle?.currentState)
-        composeRule.onNodeWithTag("app_lock_gate")
+        composeRule
+            .onNodeWithTag("app_lock_gate")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
         composeRule.runOnIdle {
             focusRequester.requestFocus()
@@ -320,13 +333,14 @@ class BackAndObscuredLayerTest {
                     if (tab == TopLevelTab.TODAY) {
                         observedLifecycle = LocalLifecycleOwner.current.lifecycle
                         Box(
-                            modifier = Modifier
-                                .size(120.dp)
-                                .testTag("today_tab_action")
-                                .focusRequester(focusRequester)
-                                .onFocusChanged { hasFocus = it.isFocused }
-                                .focusable()
-                                .clickable { tabClicks++ },
+                            modifier =
+                                Modifier
+                                    .size(120.dp)
+                                    .testTag("today_tab_action")
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { hasFocus = it.isFocused }
+                                    .focusable()
+                                    .clickable { tabClicks++ },
                         )
                     }
                 }
@@ -335,9 +349,10 @@ class BackAndObscuredLayerTest {
         composeRule.waitForIdle()
 
         assertEquals(Lifecycle.State.CREATED, observedLifecycle?.currentState)
-        val hiddenNodes = composeRule
-            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
-            .fetchSemanticsNodes()
+        val hiddenNodes =
+            composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+                .fetchSemanticsNodes()
         assertTrue(
             "Expected obscured tab container to be hidden from accessibility",
             hiddenNodes.isNotEmpty(),

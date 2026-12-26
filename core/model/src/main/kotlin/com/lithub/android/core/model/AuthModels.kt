@@ -27,14 +27,22 @@ sealed interface AuthState {
 
     data object RequestingCode : AuthState
 
-    data class AwaitingDeviceApproval(val userCode: String, val verificationUri: String, val expiresInSec: Int) :
-        AuthState
+    data class AwaitingDeviceApproval(
+        val userCode: String,
+        val verificationUri: String,
+        val expiresInSec: Int,
+    ) : AuthState
 
     data object SigningIn : AuthState
 
-    data class SignedIn(val user: GitHubUser) : AuthState
+    data class SignedIn(
+        val user: GitHubUser,
+    ) : AuthState
 
-    data class Error(val message: String = "", val error: GitHubError? = null) : AuthState {
+    data class Error(
+        val message: String = "",
+        val error: GitHubError? = null,
+    ) : AuthState {
         constructor(error: GitHubError) : this(message = "", error = error)
     }
 }

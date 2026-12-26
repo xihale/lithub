@@ -121,20 +121,22 @@ fun litHubOverlayContainerColor(): Color = MaterialTheme.colorScheme.surfaceCont
  * - Light / Dynamic Light: `surfaceContainerLowest` (`#FFFFFF` crisp paper)
  */
 @Composable
-fun litHubFloatingBarContainerColor(): Color = when {
-    LitHubTheme.extendedColors.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
-    else -> MaterialTheme.colorScheme.surfaceContainerLowest
-}
+fun litHubFloatingBarContainerColor(): Color =
+    when {
+        LitHubTheme.extendedColors.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+    }
 
 /**
  * Lightweight pull-to-refresh container using LitHub's overlay container color and primary accent
  * spinner without initializing Material 3's heavy `LoadingIndicatorDefaults` / `RoundedPolygon`
  * tables on the startup critical path.
  */
-private val PullToRefreshSettleSpec = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
-)
+private val PullToRefreshSettleSpec =
+    spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium,
+    )
 
 @Stable
 internal class LitHubPullToRefreshState(
@@ -160,7 +162,10 @@ internal class LitHubPullToRefreshState(
         return consumed
     }
 
-    fun onPullDelta(availableY: Float, onThresholdCrossed: () -> Unit = {}): Float {
+    fun onPullDelta(
+        availableY: Float,
+        onThresholdCrossed: () -> Unit = {},
+    ): Float {
         if (availableY <= 0f) return 0f
         cancelSettle()
         offsetPx = (offsetPx + availableY * 0.5f).coerceAtMost(maxPullPx)
@@ -189,7 +194,11 @@ internal class LitHubPullToRefreshState(
         return availableVelocityY.coerceAtLeast(0f)
     }
 
-    fun animateTo(targetPx: Float, scope: CoroutineScope, reducedMotion: Boolean = false) {
+    fun animateTo(
+        targetPx: Float,
+        scope: CoroutineScope,
+        reducedMotion: Boolean = false,
+    ) {
         if (reducedMotion) {
             cancelSettle()
             offsetPx = targetPx
@@ -201,22 +210,23 @@ internal class LitHubPullToRefreshState(
         } else if (activeTargetPx != targetPx || settleJob?.isActive != true) {
             settleJob?.cancel()
             activeTargetPx = targetPx
-            settleJob = scope.launch {
-                try {
-                    animate(
-                        initialValue = offsetPx,
-                        targetValue = targetPx,
-                        animationSpec = PullToRefreshSettleSpec,
-                    ) { value, _ ->
-                        offsetPx = value
-                    }
-                } finally {
-                    if (activeTargetPx == targetPx) {
-                        activeTargetPx = null
-                        settleJob = null
+            settleJob =
+                scope.launch {
+                    try {
+                        animate(
+                            initialValue = offsetPx,
+                            targetValue = targetPx,
+                            animationSpec = PullToRefreshSettleSpec,
+                        ) { value, _ ->
+                            offsetPx = value
+                        }
+                    } finally {
+                        if (activeTargetPx == targetPx) {
+                            activeTargetPx = null
+                            settleJob = null
+                        }
                     }
                 }
-            }
         }
     }
 
@@ -243,13 +253,14 @@ fun LitHubPullToRefreshBox(
     val indicatorStartOffsetPx = with(density) { (-48).dp.toPx() }
 
     val scope = rememberCoroutineScope()
-    val state = remember(thresholdPx, maxPullPx, refreshingOffsetPx) {
-        LitHubPullToRefreshState(
-            thresholdPx = thresholdPx,
-            maxPullPx = maxPullPx,
-            refreshingOffsetPx = refreshingOffsetPx,
-        )
-    }
+    val state =
+        remember(thresholdPx, maxPullPx, refreshingOffsetPx) {
+            LitHubPullToRefreshState(
+                thresholdPx = thresholdPx,
+                maxPullPx = maxPullPx,
+                refreshingOffsetPx = refreshingOffsetPx,
+            )
+        }
     val reducedMotion = LocalReducedMotion.current
     val haptics = rememberLitHubHaptics()
     val currentRefreshing by rememberUpdatedState(isRefreshing)
@@ -265,42 +276,52 @@ fun LitHubPullToRefreshBox(
         }
     }
 
-    val nestedScrollConnection = remember(state, scope) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y >= 0f || currentRefreshing) {
-                    return Offset.Zero
+    val nestedScrollConnection =
+        remember(state, scope) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y >= 0f || currentRefreshing) {
+                        return Offset.Zero
+                    }
+                    val consumed = state.onDragUp(available.y)
+                    return if (consumed == 0f) Offset.Zero else Offset(0f, consumed)
                 }
-                val consumed = state.onDragUp(available.y)
-                return if (consumed == 0f) Offset.Zero else Offset(0f, consumed)
-            }
 
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
-                    return Offset.Zero
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
+                        return Offset.Zero
+                    }
+                    val consumedY =
+                        state.onPullDelta(
+                            availableY = available.y,
+                            onThresholdCrossed = { currentHaptics.gestureActivate() },
+                        )
+                    return if (consumedY == 0f) Offset.Zero else Offset(0f, consumedY)
                 }
-                val consumedY = state.onPullDelta(
-                    availableY = available.y,
-                    onThresholdCrossed = { currentHaptics.gestureActivate() },
-                )
-                return if (consumedY == 0f) Offset.Zero else Offset(0f, consumedY)
-            }
 
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (currentRefreshing) return Velocity.Zero
-                // Settle asynchronously so onPreFling never stalls the nested scroll fling chain
-                // (which otherwise releases stale velocity into LazyColumn overscroll after a delay).
-                val consumedVelocityY = state.resolveRelease(
-                    availableVelocityY = available.y,
-                    onRefresh = { currentOnRefresh() },
-                    onSettleTo = { target ->
-                        state.animateTo(target, scope, reducedMotion = currentReducedMotion)
-                    },
-                )
-                return if (consumedVelocityY == 0f) Velocity.Zero else Velocity(0f, consumedVelocityY)
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (currentRefreshing) return Velocity.Zero
+                    // Settle asynchronously so onPreFling never stalls the nested scroll fling chain
+                    // (which otherwise releases stale velocity into LazyColumn overscroll after a delay).
+                    val consumedVelocityY =
+                        state.resolveRelease(
+                            availableVelocityY = available.y,
+                            onRefresh = { currentOnRefresh() },
+                            onSettleTo = { target ->
+                                state.animateTo(target, scope, reducedMotion = currentReducedMotion)
+                            },
+                        )
+                    return if (consumedVelocityY == 0f) Velocity.Zero else Velocity(0f, consumedVelocityY)
+                }
             }
         }
-    }
 
     Box(
         modifier = modifier.nestedScroll(nestedScrollConnection),
@@ -315,13 +336,14 @@ fun LitHubPullToRefreshBox(
                 color = litHubOverlayContainerColor(),
                 shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 3.dp,
                 border = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .size(indicatorSize)
-                    .graphicsLayer {
-                        translationY = indicatorStartOffsetPx + offsetPx
-                        alpha = if (isRefreshing) 1f else progress.coerceIn(0f, 1f)
-                    },
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .size(indicatorSize)
+                        .graphicsLayer {
+                            translationY = indicatorStartOffsetPx + offsetPx
+                            alpha = if (isRefreshing) 1f else progress.coerceIn(0f, 1f)
+                        },
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (isRefreshing) {
@@ -414,25 +436,27 @@ fun LitHubDropdownMenuItem(
         },
         onClick = onClick,
         modifier = modifier,
-        leadingIcon = leadingIcon?.let { icon ->
-            {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        },
+        leadingIcon =
+            leadingIcon?.let { icon ->
+                {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
         trailingIcon = trailingIcon,
         enabled = enabled,
-        colors = MenuDefaults.itemColors(
-            textColor = textColor,
-            leadingIconColor = resolvedLeadingIconColor,
-            trailingIconColor = iconColor,
-            disabledTextColor = textColor.copy(alpha = 0.38f),
-            disabledLeadingIconColor = resolvedLeadingIconColor.copy(alpha = 0.38f),
-            disabledTrailingIconColor = iconColor.copy(alpha = 0.38f),
-        ),
+        colors =
+            MenuDefaults.itemColors(
+                textColor = textColor,
+                leadingIconColor = resolvedLeadingIconColor,
+                trailingIconColor = iconColor,
+                disabledTextColor = textColor.copy(alpha = 0.38f),
+                disabledLeadingIconColor = resolvedLeadingIconColor.copy(alpha = 0.38f),
+                disabledTrailingIconColor = iconColor.copy(alpha = 0.38f),
+            ),
         contentPadding = contentPadding,
     )
 }
@@ -443,16 +467,18 @@ fun LitHubDropdownMenuItem(
 @Composable
 fun LitHubSheetDragHandle(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 6.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 4.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            modifier =
+                Modifier
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         )
     }
 }
@@ -472,11 +498,12 @@ fun LitHubModalBottomSheet(
     containerColor: Color = litHubOverlayContainerColor(),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     tonalElevation: Dp = 0.dp,
-    scrimColor: Color = if (LitHubTheme.extendedColors.isDark) {
-        Color.Black.copy(alpha = 0.52f)
-    } else {
-        Color.Black.copy(alpha = 0.30f)
-    },
+    scrimColor: Color =
+        if (LitHubTheme.extendedColors.isDark) {
+            Color.Black.copy(alpha = 0.52f)
+        } else {
+            Color.Black.copy(alpha = 0.30f)
+        },
     dragHandle: (@Composable () -> Unit)? = { LitHubSheetDragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
@@ -490,22 +517,24 @@ fun LitHubModalBottomSheet(
     // stretch + bounce back after finger lift. Disabling ModalBottomSheet's internal gesture
     // connection and handling downward-only drag-to-dismiss here preserves native LazyColumn
     // scroll/overscroll physics while keeping drag-to-dismiss smooth.
-    val dragController = rememberModalSheetDragController(
-        sheetState = sheetState,
-        onDismissRequest = onDismissRequest,
-        dismissEnabled = dismissEnabled,
-    )
+    val dragController =
+        rememberModalSheetDragController(
+            sheetState = sheetState,
+            onDismissRequest = onDismissRequest,
+            dismissEnabled = dismissEnabled,
+        )
 
     ModalBottomSheet(
         onDismissRequest = { if (dismissEnabled) dragController.onDismiss() },
-        modifier = modifier
-            .graphicsLayer { translationY = dragController.offsetY }
-            .draggable(
-                state = dragController.draggableState,
-                orientation = Orientation.Vertical,
-                enabled = dismissEnabled,
-                onDragStopped = { velocity -> dragController.settle(velocity) },
-            ),
+        modifier =
+            modifier
+                .graphicsLayer { translationY = dragController.offsetY }
+                .draggable(
+                    state = dragController.draggableState,
+                    orientation = Orientation.Vertical,
+                    enabled = dismissEnabled,
+                    onDragStopped = { velocity -> dragController.settle(velocity) },
+                ),
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = false,
@@ -516,27 +545,28 @@ fun LitHubModalBottomSheet(
         scrimColor = scrimColor,
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
-        properties = if (dismissEnabled) {
-            properties
-        } else {
-            ModalBottomSheetProperties(shouldDismissOnBackPress = false)
-        },
+        properties =
+            if (dismissEnabled) {
+                properties
+            } else {
+                ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+            },
     ) {
         SyncOverlayZenStatusBar()
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .then(
-                    if (LocalZenStatusBarHidden.current) {
-                        Modifier.consumeWindowInsets(
-                            WindowInsets.statusBars.only(WindowInsetsSides.Top),
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
-                .nestedScroll(dragController.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .then(
+                        if (LocalZenStatusBarHidden.current) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ).nestedScroll(dragController.nestedScrollConnection),
             content = content,
         )
     }
@@ -566,19 +596,23 @@ private fun rememberModalSheetDragController(
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val currentSheetState by rememberUpdatedState(sheetState)
     val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
-    val springResetSpec = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-    )
+    val springResetSpec =
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        )
 
     val handleRelease: (Float, Boolean) -> Unit = { velocityY, forceDismiss ->
         if (!isDismissing) {
-            val shouldDismiss = forceDismiss || (
-                currentDismissEnabled && (
-                    dragOffsetY.value > dismissDistancePx ||
-                        (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+            val shouldDismiss =
+                forceDismiss ||
+                    (
+                        currentDismissEnabled &&
+                            (
+                                dragOffsetY.value > dismissDistancePx ||
+                                    (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+                            )
                     )
-                )
             coroutineScope.launch {
                 if (shouldDismiss) {
                     isDismissing = true
@@ -592,23 +626,25 @@ private fun rememberModalSheetDragController(
         }
     }
 
-    val sheetDraggableState = rememberDraggableState { delta ->
-        if (isDismissing || !currentDismissEnabled) return@rememberDraggableState
-        val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
-        if (target != dragOffsetY.value) {
-            coroutineScope.launch { dragOffsetY.snapTo(target) }
+    val sheetDraggableState =
+        rememberDraggableState { delta ->
+            if (isDismissing || !currentDismissEnabled) return@rememberDraggableState
+            val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
+            if (target != dragOffsetY.value) {
+                coroutineScope.launch { dragOffsetY.snapTo(target) }
+            }
         }
-    }
 
-    val downwardDismissNestedScroll = remember(dismissDistancePx, dismissVelocityPx) {
-        createDownwardDismissNestedScroll(
-            dismissVelocityPx = dismissVelocityPx,
-            dragOffsetY = dragOffsetY,
-            coroutineScope = coroutineScope,
-            isActive = { !isDismissing && currentDismissEnabled },
-            onFlingRelease = handleRelease,
-        )
-    }
+    val downwardDismissNestedScroll =
+        remember(dismissDistancePx, dismissVelocityPx) {
+            createDownwardDismissNestedScroll(
+                dismissVelocityPx = dismissVelocityPx,
+                dragOffsetY = dragOffsetY,
+                coroutineScope = coroutineScope,
+                isActive = { !isDismissing && currentDismissEnabled },
+                onFlingRelease = handleRelease,
+            )
+        }
 
     return ModalSheetDragController(
         offsetY = dragOffsetY.value,
@@ -625,49 +661,60 @@ private fun createDownwardDismissNestedScroll(
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     isActive: () -> Boolean,
     onFlingRelease: (velocityY: Float, forceDismiss: Boolean) -> Unit,
-): NestedScrollConnection = object : NestedScrollConnection {
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
-        val current = dragOffsetY.value
-        if (current > 0f && available.y < 0f) {
-            val newOffset = (current + available.y).coerceAtLeast(0f)
-            coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
-            return Offset(x = 0f, y = newOffset - current)
+): NestedScrollConnection =
+    object : NestedScrollConnection {
+        override fun onPreScroll(
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
+            val current = dragOffsetY.value
+            if (current > 0f && available.y < 0f) {
+                val newOffset = (current + available.y).coerceAtLeast(0f)
+                coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+                return Offset(x = 0f, y = newOffset - current)
+            }
+            return Offset.Zero
         }
-        return Offset.Zero
-    }
 
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
-        if (available.y > 0f) {
-            val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
-            val consumedY = newOffset - dragOffsetY.value
-            coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
-            return Offset(x = 0f, y = consumedY)
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
+            if (available.y > 0f) {
+                val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
+                val consumedY = newOffset - dragOffsetY.value
+                coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+                return Offset(x = 0f, y = consumedY)
+            }
+            return Offset.Zero
         }
-        return Offset.Zero
-    }
 
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (dragOffsetY.value > 0f) {
-            onFlingRelease(available.y, false)
-            return available
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (dragOffsetY.value > 0f) {
+                onFlingRelease(available.y, false)
+                return available
+            }
+            return Velocity.Zero
         }
-        return Velocity.Zero
-    }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        if (dragOffsetY.value > 0f) {
-            onFlingRelease(available.y, false)
-            return available
+        override suspend fun onPostFling(
+            consumed: Velocity,
+            available: Velocity,
+        ): Velocity {
+            if (dragOffsetY.value > 0f) {
+                onFlingRelease(available.y, false)
+                return available
+            }
+            if (available.y > dismissVelocityPx && isActive()) {
+                onFlingRelease(available.y, true)
+                return available
+            }
+            return Velocity.Zero
         }
-        if (available.y > dismissVelocityPx && isActive()) {
-            onFlingRelease(available.y, true)
-            return available
-        }
-        return Velocity.Zero
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 private suspend fun runSheetHideAndReset(
@@ -724,15 +771,17 @@ fun LitHubAlertDialog(
             border = border,
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
             ) {
                 if (icon != null) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CompositionLocalProvider(LocalContentColor provides iconContentColor) {
@@ -759,9 +808,10 @@ fun LitHubAlertDialog(
                     CompositionLocalProvider(LocalContentColor provides textContentColor) {
                         ProvideTextStyle(value = MaterialTheme.typography.bodyMedium) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f, fill = false),
                             ) {
                                 text()
                             }
@@ -824,10 +874,11 @@ fun LitHubUnsavedChangesDialog(
             Button(
                 onClick = onDiscard,
                 shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
             ) {
                 Text(discardLabel)
             }
@@ -910,18 +961,20 @@ fun SyncOverlayZenStatusBar(hideStatusBar: Boolean = LocalZenStatusBarHidden.cur
         }
         applyNow()
 
-        val attachListener = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                applyNow()
-            }
+        val attachListener =
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    applyNow()
+                }
 
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        }
-        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
-            if (hasFocus) {
-                applyNow()
+                override fun onViewDetachedFromWindow(v: View) = Unit
             }
-        }
+        val focusListener =
+            ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    applyNow()
+                }
+            }
         view.addOnAttachStateChangeListener(attachListener)
         val observer = view.viewTreeObserver
         if (observer.isAlive) {
@@ -947,7 +1000,10 @@ private fun findDialogWindow(view: View): Window? {
     return null
 }
 
-private fun applyZenStatusBarToView(view: View, hideStatusBar: Boolean) {
+private fun applyZenStatusBarToView(
+    view: View,
+    hideStatusBar: Boolean,
+) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         val controller = view.windowInsetsController ?: view.rootView?.windowInsetsController ?: return
         controller.systemBarsBehavior =
@@ -960,28 +1016,35 @@ private fun applyZenStatusBarToView(view: View, hideStatusBar: Boolean) {
     }
 }
 
-private fun applyZenStatusBarToWindow(window: Window, hideStatusBar: Boolean) {
+private fun applyZenStatusBarToWindow(
+    window: Window,
+    hideStatusBar: Boolean,
+) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val targetMode = if (hideStatusBar) {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        } else {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-        }
-        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = targetMode
+        val targetMode =
+            if (hideStatusBar) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
             }
+        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = targetMode
+                }
         }
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        val targetMode = if (hideStatusBar) {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        } else {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-        }
-        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = targetMode
+        val targetMode =
+            if (hideStatusBar) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
             }
+        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = targetMode
+                }
         }
     }
     val controller = WindowCompat.getInsetsController(window, window.decorView)

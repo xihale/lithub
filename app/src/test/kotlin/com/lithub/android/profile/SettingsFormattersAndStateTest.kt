@@ -25,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsFormattersAndStateTest {
-
     @Test
     fun allCategoriesBelongToPrimaryGroupsOrAdvancedDisclosure() {
         val primary = SettingsGroup.entries.flatMap { it.categories }

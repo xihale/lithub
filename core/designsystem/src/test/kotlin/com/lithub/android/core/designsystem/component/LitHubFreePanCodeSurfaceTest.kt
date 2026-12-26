@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LitHubFreePanCodeSurfaceTest {
-
     @Test
     fun calculateCodeGutterDigits_enforcesMinimumTwoDigits() {
         assertEquals(2, calculateCodeGutterDigits(lineCount = 0))

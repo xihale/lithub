@@ -3,7 +3,10 @@ package com.lithub.android.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class SearchScope(val label: String, val placeholder: String) {
+enum class SearchScope(
+    val label: String,
+    val placeholder: String,
+) {
     REPOSITORIES("Repos", "Search GitHub repositories…"),
     USERS("Users", "Search GitHub users & orgs…"),
     ISSUES("Issues", "Search GitHub issues…"),
@@ -13,14 +16,20 @@ enum class SearchScope(val label: String, val placeholder: String) {
 }
 
 @Serializable
-enum class IssuePrStateFilter(val label: String, val qualifier: String?) {
+enum class IssuePrStateFilter(
+    val label: String,
+    val qualifier: String?,
+) {
     ALL("All", null),
     OPEN("Open", "is:open"),
     CLOSED("Closed", "is:closed"),
 }
 
 @Serializable
-enum class IssuePrSortOption(val label: String, val apiValue: String?) {
+enum class IssuePrSortOption(
+    val label: String,
+    val apiValue: String?,
+) {
     BEST_MATCH("Best match", null),
     NEWEST("Newest", "created"),
     MOST_COMMENTED("Most commented", "comments"),
@@ -42,7 +51,10 @@ data class SavedSearch(
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
 ) {
-    fun isCountFresh(nowMs: Long, ttlMs: Long = COUNT_REFRESH_TTL_MS): Boolean {
+    fun isCountFresh(
+        nowMs: Long,
+        ttlMs: Long = COUNT_REFRESH_TTL_MS,
+    ): Boolean {
         val updatedAt = lastCountUpdatedAtMs
         return updatedAt != null &&
             lastMatchCount != null &&
@@ -58,8 +70,7 @@ data class SavedSearch(
 
         fun normalizeQuery(raw: String): String = raw.trim()
 
-        fun defaultNameForQuery(rawQuery: String): String =
-            normalizeQuery(rawQuery).take(MAX_NAME_LENGTH).trim()
+        fun defaultNameForQuery(rawQuery: String): String = normalizeQuery(rawQuery).take(MAX_NAME_LENGTH).trim()
 
         fun supportsIssuePrFilters(scope: SearchScope): Boolean =
             scope == SearchScope.ISSUES || scope == SearchScope.PULL_REQUESTS

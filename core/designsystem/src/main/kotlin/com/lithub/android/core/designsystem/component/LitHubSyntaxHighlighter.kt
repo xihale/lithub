@@ -38,21 +38,23 @@ fun rememberHighlightedCodeLines(
 ): List<AnnotatedString> {
     val isEmpty = lines.isEmpty()
     val joinedCode = remember(lines) { lines.joinToString("\n") }
-    val inferredLanguage = remember(languageOrFileName) {
-        LitHubSyntaxHighlighter.inferLanguage(languageOrFileName)
-    }
-    val cachedHighlightedLines = remember(isEmpty, joinedCode, inferredLanguage, isDark, codeTheme) {
-        if (isEmpty) {
-            emptyList()
-        } else {
-            LitHubSyntaxHighlighter.getCachedHighlightedLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
+    val inferredLanguage =
+        remember(languageOrFileName) {
+            LitHubSyntaxHighlighter.inferLanguage(languageOrFileName)
         }
-    }
+    val cachedHighlightedLines =
+        remember(isEmpty, joinedCode, inferredLanguage, isDark, codeTheme) {
+            if (isEmpty) {
+                emptyList()
+            } else {
+                LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                    code = joinedCode,
+                    language = inferredLanguage,
+                    isDark = isDark,
+                    codeTheme = codeTheme,
+                )
+            }
+        }
     val plainLines = remember(lines) { lines.map(::AnnotatedString) }
     val highlightedLines by produceState(
         initialValue = cachedHighlightedLines ?: plainLines,
@@ -68,14 +70,15 @@ fun rememberHighlightedCodeLines(
         }
         value = plainLines
         if (isEmpty) return@produceState
-        value = withContext(Dispatchers.Default) {
-            LitHubSyntaxHighlighter.highlightLines(
-                code = joinedCode,
-                language = inferredLanguage,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
+        value =
+            withContext(Dispatchers.Default) {
+                LitHubSyntaxHighlighter.highlightLines(
+                    code = joinedCode,
+                    language = inferredLanguage,
+                    isDark = isDark,
+                    codeTheme = codeTheme,
+                )
+            }
     }
     return cachedHighlightedLines ?: highlightedLines
 }
@@ -89,7 +92,6 @@ fun rememberHighlightedCodeLines(
  * for [LitHubFreePanCodeSurface].
  */
 object LitHubSyntaxHighlighter {
-
     private const val ALPHA_MASK: Int = 0xFF000000.toInt()
     private const val MAX_CACHE_ENTRIES: Int = 64
     private const val MAX_CACHED_CODE_CHARS: Int = 24_000
@@ -102,25 +104,28 @@ object LitHubSyntaxHighlighter {
     )
 
     private val linesCacheLock = Any()
-    private val linesCache = object : LinkedHashMap<HighlightCacheKey, List<AnnotatedString>>(
-        MAX_CACHE_ENTRIES,
-        0.75f,
-        true,
-    ) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<HighlightCacheKey, List<AnnotatedString>>?,
-        ): Boolean = size > MAX_CACHE_ENTRIES
-    }
+    private val linesCache =
+        object : LinkedHashMap<HighlightCacheKey, List<AnnotatedString>>(
+            MAX_CACHE_ENTRIES,
+            0.75f,
+            true,
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<HighlightCacheKey, List<AnnotatedString>>?,
+            ): Boolean = size > MAX_CACHE_ENTRIES
+        }
 
     private val codeCacheLock = Any()
-    private val codeCache = object : LinkedHashMap<HighlightCacheKey, AnnotatedString>(
-        MAX_CACHE_ENTRIES,
-        0.75f,
-        true,
-    ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?): Boolean =
-            size > MAX_CACHE_ENTRIES
-    }
+    private val codeCache =
+        object : LinkedHashMap<HighlightCacheKey, AnnotatedString>(
+            MAX_CACHE_ENTRIES,
+            0.75f,
+            true,
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?,
+            ): Boolean = size > MAX_CACHE_ENTRIES
+        }
 
     /**
      * Fast, non-blocking cache lookup for [highlightLines] so scrolling composables can
@@ -151,92 +156,105 @@ object LitHubSyntaxHighlighter {
         return synchronized(codeCacheLock) { codeCache[key] }
     }
 
-    internal val VitesseDarkTheme = SyntaxTheme(
-        key = "vitesse_dark",
-        code = 0xDBD7CA,
-        keyword = 0x4D9375,
-        string = 0xC98A7D,
-        literal = 0x4C9A91,
-        comment = 0x758575,
-        metadata = 0x5DA994,
-        multilineComment = 0x758575,
-        punctuation = 0xDBD7CA,
-        mark = 0x80A665,
-    )
+    internal val VitesseDarkTheme =
+        SyntaxTheme(
+            key = "vitesse_dark",
+            code = 0xDBD7CA,
+            keyword = 0x4D9375,
+            string = 0xC98A7D,
+            literal = 0x4C9A91,
+            comment = 0x758575,
+            metadata = 0x5DA994,
+            multilineComment = 0x758575,
+            punctuation = 0xDBD7CA,
+            mark = 0x80A665,
+        )
 
-    internal val VitesseLightTheme = SyntaxTheme(
-        key = "vitesse_light",
-        code = 0x393A34,
-        keyword = 0x1E754F,
-        string = 0xB56959,
-        literal = 0x2F798A,
-        comment = 0xA0ADA0,
-        metadata = 0x2E8F82,
-        multilineComment = 0xA0ADA0,
-        punctuation = 0x393A34,
-        mark = 0x59873A,
-    )
+    internal val VitesseLightTheme =
+        SyntaxTheme(
+            key = "vitesse_light",
+            code = 0x393A34,
+            keyword = 0x1E754F,
+            string = 0xB56959,
+            literal = 0x2F798A,
+            comment = 0xA0ADA0,
+            metadata = 0x2E8F82,
+            multilineComment = 0xA0ADA0,
+            punctuation = 0x393A34,
+            mark = 0x59873A,
+        )
 
-    internal val TokyoNightDarkTheme = SyntaxTheme(
-        key = "tokyo_night_dark",
-        code = 0xC0CAF5,
-        keyword = 0xBB9AF7,
-        string = 0x9ECE6A,
-        literal = 0xFF9E64,
-        comment = 0x565F89,
-        metadata = 0x2AC3DE,
-        multilineComment = 0x565F89,
-        punctuation = 0xC0CAF5,
-        mark = 0x7AA2F7,
-    )
+    internal val TokyoNightDarkTheme =
+        SyntaxTheme(
+            key = "tokyo_night_dark",
+            code = 0xC0CAF5,
+            keyword = 0xBB9AF7,
+            string = 0x9ECE6A,
+            literal = 0xFF9E64,
+            comment = 0x565F89,
+            metadata = 0x2AC3DE,
+            multilineComment = 0x565F89,
+            punctuation = 0xC0CAF5,
+            mark = 0x7AA2F7,
+        )
 
-    internal val TokyoNightDayTheme = SyntaxTheme(
-        key = "tokyo_night_day",
-        code = 0x3760BF,
-        keyword = 0x9854F1,
-        string = 0x587539,
-        literal = 0xB15C00,
-        comment = 0x848CB5,
-        metadata = 0x007197,
-        multilineComment = 0x848CB5,
-        punctuation = 0x3760BF,
-        mark = 0x2E7DE9,
-    )
+    internal val TokyoNightDayTheme =
+        SyntaxTheme(
+            key = "tokyo_night_day",
+            code = 0x3760BF,
+            keyword = 0x9854F1,
+            string = 0x587539,
+            literal = 0xB15C00,
+            comment = 0x848CB5,
+            metadata = 0x007197,
+            multilineComment = 0x848CB5,
+            punctuation = 0x3760BF,
+            mark = 0x2E7DE9,
+        )
 
-    internal val FlexokiDarkTheme = SyntaxTheme(
-        key = "flexoki_dark",
-        code = 0xCECDC3,
-        keyword = 0xDA702C,
-        string = 0x3AA99F,
-        literal = 0x8B7EC8,
-        comment = 0x6F6E69,
-        metadata = 0x879A39,
-        multilineComment = 0x6F6E69,
-        punctuation = 0xCECDC3,
-        mark = 0xD0A215,
-    )
+    internal val FlexokiDarkTheme =
+        SyntaxTheme(
+            key = "flexoki_dark",
+            code = 0xCECDC3,
+            keyword = 0xDA702C,
+            string = 0x3AA99F,
+            literal = 0x8B7EC8,
+            comment = 0x6F6E69,
+            metadata = 0x879A39,
+            multilineComment = 0x6F6E69,
+            punctuation = 0xCECDC3,
+            mark = 0xD0A215,
+        )
 
-    internal val FlexokiLightTheme = SyntaxTheme(
-        key = "flexoki_light",
-        code = 0x100F0F,
-        keyword = 0xBC5215,
-        string = 0x24837B,
-        literal = 0x5E409D,
-        comment = 0x878580,
-        metadata = 0x66800B,
-        multilineComment = 0x878580,
-        punctuation = 0x100F0F,
-        mark = 0xAD8301,
-    )
+    internal val FlexokiLightTheme =
+        SyntaxTheme(
+            key = "flexoki_light",
+            code = 0x100F0F,
+            keyword = 0xBC5215,
+            string = 0x24837B,
+            literal = 0x5E409D,
+            comment = 0x878580,
+            metadata = 0x66800B,
+            multilineComment = 0x878580,
+            punctuation = 0x100F0F,
+            mark = 0xAD8301,
+        )
 
-    internal fun resolveTheme(codeTheme: CodeTheme, isDark: Boolean): SyntaxTheme = when (codeTheme) {
-        CodeTheme.VITESSE -> if (isDark) VitesseDarkTheme else VitesseLightTheme
-        CodeTheme.TOKYO_NIGHT -> if (isDark) TokyoNightDarkTheme else TokyoNightDayTheme
-        CodeTheme.FLEXOKI -> if (isDark) FlexokiDarkTheme else FlexokiLightTheme
-        CodeTheme.ATOM_ONE -> SyntaxThemes.atom(darkMode = isDark)
-    }
+    internal fun resolveTheme(
+        codeTheme: CodeTheme,
+        isDark: Boolean,
+    ): SyntaxTheme =
+        when (codeTheme) {
+            CodeTheme.VITESSE -> if (isDark) VitesseDarkTheme else VitesseLightTheme
+            CodeTheme.TOKYO_NIGHT -> if (isDark) TokyoNightDarkTheme else TokyoNightDayTheme
+            CodeTheme.FLEXOKI -> if (isDark) FlexokiDarkTheme else FlexokiLightTheme
+            CodeTheme.ATOM_ONE -> SyntaxThemes.atom(darkMode = isDark)
+        }
 
-    internal fun plainColor(isDark: Boolean, codeTheme: CodeTheme = CodeTheme.VITESSE): Color {
+    internal fun plainColor(
+        isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
+    ): Color {
         val rgb = resolveTheme(codeTheme, isDark).code
         return Color(rgb or ALPHA_MASK)
     }
@@ -266,34 +284,35 @@ object LitHubSyntaxHighlighter {
         return ""
     }
 
-    private fun directLanguageMap(token: String): String? = when (token) {
-        "kt", "kts", "kotlin", "build.gradle.kts", "settings.gradle.kts" -> "kotlin"
-        "java" -> "java"
-        "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "typescript", "javascript" -> "typescript"
-        "py", "pyi", "pyw", "python", "python3" -> "python"
-        "rs", "rust" -> "rust"
-        "go", "golang" -> "go"
-        "zig" -> "zig"
-        "c", "h", "cpp", "hpp", "cc", "cxx", "hh", "hxx", "c++", "objc", "mm" -> "cpp"
-        "cs", "csharp", "c#" -> "csharp"
-        "dart" -> "dart"
-        "swift" -> "swift"
-        "rb", "ruby" -> "ruby"
-        "php" -> "php"
-        "pl", "pm", "perl" -> "perl"
-        "coffee", "coffeescript" -> "coffeescript"
-        "json", "jsonc", "json5" -> "json"
-        "yml", "yaml" -> "yaml"
-        "toml" -> "toml"
-        "xml", "html", "htm", "svg", "plist", "xhtml", "xaml", "csproj", "pom" -> "xml"
-        "css", "scss", "sass", "less" -> "css"
-        "sh", "bash", "zsh", "shell", "fish", "ksh", "shellscript", "console" -> "bash"
-        "sql", "sqlite", "postgres", "postgresql", "psql", "mysql" -> "sql"
-        "typ", "typst" -> "typst"
-        "diff", "patch" -> "diff"
-        "pro", "properties", "ini", "cfg", "conf", "env" -> "properties"
-        else -> null
-    }
+    private fun directLanguageMap(token: String): String? =
+        when (token) {
+            "kt", "kts", "kotlin", "build.gradle.kts", "settings.gradle.kts" -> "kotlin"
+            "java" -> "java"
+            "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "typescript", "javascript" -> "typescript"
+            "py", "pyi", "pyw", "python", "python3" -> "python"
+            "rs", "rust" -> "rust"
+            "go", "golang" -> "go"
+            "zig" -> "zig"
+            "c", "h", "cpp", "hpp", "cc", "cxx", "hh", "hxx", "c++", "objc", "mm" -> "cpp"
+            "cs", "csharp", "c#" -> "csharp"
+            "dart" -> "dart"
+            "swift" -> "swift"
+            "rb", "ruby" -> "ruby"
+            "php" -> "php"
+            "pl", "pm", "perl" -> "perl"
+            "coffee", "coffeescript" -> "coffeescript"
+            "json", "jsonc", "json5" -> "json"
+            "yml", "yaml" -> "yaml"
+            "toml" -> "toml"
+            "xml", "html", "htm", "svg", "plist", "xhtml", "xaml", "csproj", "pom" -> "xml"
+            "css", "scss", "sass", "less" -> "css"
+            "sh", "bash", "zsh", "shell", "fish", "ksh", "shellscript", "console" -> "bash"
+            "sql", "sqlite", "postgres", "postgresql", "psql", "mysql" -> "sql"
+            "typ", "typst" -> "typst"
+            "diff", "patch" -> "diff"
+            "pro", "properties", "ini", "cfg", "conf", "env" -> "properties"
+            else -> null
+        }
 
     internal fun toSyntaxLanguage(canonicalOrRaw: String?): SyntaxLanguage {
         val raw = canonicalOrRaw?.trim()?.lowercase().orEmpty()
@@ -336,11 +355,12 @@ object LitHubSyntaxHighlighter {
         codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): List<AnnotatedString> {
         val canonicalLanguage = inferLanguage(language)
-        val cacheKey = if (code.length <= MAX_CACHED_CODE_CHARS) {
-            HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
-        } else {
-            null
-        }
+        val cacheKey =
+            if (code.length <= MAX_CACHED_CODE_CHARS) {
+                HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
+            } else {
+                null
+            }
         if (cacheKey != null) {
             synchronized(linesCacheLock) { linesCache[cacheKey] }?.let { return it }
         }
@@ -353,26 +373,29 @@ object LitHubSyntaxHighlighter {
 
         val theme = resolveTheme(codeTheme, isDark)
 
-        val highlights = if (canonicalLanguage == "typst") {
-            highlightTypst(normalized, theme)
-        } else {
-            val syntaxLanguage = toSyntaxLanguage(language)
-            runCatching {
-                Highlights.Builder()
-                    .code(normalized)
-                    .language(syntaxLanguage)
-                    .theme(theme)
-                    .build()
-                    .getHighlights()
-            }.getOrElse { emptyList() }
-        }
+        val highlights =
+            if (canonicalLanguage == "typst") {
+                highlightTypst(normalized, theme)
+            } else {
+                val syntaxLanguage = toSyntaxLanguage(language)
+                runCatching {
+                    Highlights
+                        .Builder()
+                        .code(normalized)
+                        .language(syntaxLanguage)
+                        .theme(theme)
+                        .build()
+                        .getHighlights()
+                }.getOrElse { emptyList() }
+            }
 
-        val result = sliceHighlightsByLine(
-            rawLines = rawLines,
-            totalLength = normalized.length,
-            highlights = highlights,
-            theme = theme,
-        )
+        val result =
+            sliceHighlightsByLine(
+                rawLines = rawLines,
+                totalLength = normalized.length,
+                highlights = highlights,
+                theme = theme,
+            )
         if (cacheKey != null) {
             synchronized(linesCacheLock) { linesCache[cacheKey] = result }
         }
@@ -389,22 +412,24 @@ object LitHubSyntaxHighlighter {
         codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): AnnotatedString {
         val canonicalLanguage = inferLanguage(language)
-        val cacheKey = if (code.length <= MAX_CACHED_CODE_CHARS) {
-            HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
-        } else {
-            null
-        }
+        val cacheKey =
+            if (code.length <= MAX_CACHED_CODE_CHARS) {
+                HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
+            } else {
+                null
+            }
         if (cacheKey != null) {
             synchronized(codeCacheLock) { codeCache[cacheKey] }?.let { return it }
         }
 
         val lines = highlightLines(code = code, language = language, isDark = isDark, codeTheme = codeTheme)
-        val result = buildAnnotatedString {
-            lines.forEachIndexed { index, annotatedLine ->
-                if (index > 0) append('\n')
-                append(annotatedLine)
+        val result =
+            buildAnnotatedString {
+                lines.forEachIndexed { index, annotatedLine ->
+                    if (index > 0) append('\n')
+                    append(annotatedLine)
+                }
             }
-        }
         if (cacheKey != null) {
             synchronized(codeCacheLock) { codeCache[cacheKey] = result }
         }
@@ -428,9 +453,10 @@ object LitHubSyntaxHighlighter {
             cursor = end + 1 // +1 for '\n'
         }
 
-        val builders = Array(lineCount) { idx ->
-            AnnotatedString.Builder(rawLines[idx])
-        }
+        val builders =
+            Array(lineCount) { idx ->
+                AnnotatedString.Builder(rawLines[idx])
+            }
 
         for (highlight in highlights) {
             val spanStart = highlight.location.start.coerceIn(0, totalLength)
@@ -455,25 +481,29 @@ object LitHubSyntaxHighlighter {
         return builders.map { it.toAnnotatedString() }
     }
 
-    private fun CodeHighlight.toSpanStyle(theme: SyntaxTheme): SpanStyle? = when (this) {
-        is ColorHighlight -> {
-            // Skip redundant default plain-text color spans to keep AnnotatedString lean.
-            if (rgb == theme.code || rgb == theme.punctuation) {
-                null
-            } else {
-                val isComment = rgb == theme.comment || rgb == theme.multilineComment
-                val isKeyword = rgb == theme.keyword
-                SpanStyle(
-                    color = Color(rgb or ALPHA_MASK),
-                    fontStyle = if (isComment) FontStyle.Italic else null,
-                    fontWeight = if (isKeyword) FontWeight.Medium else null,
-                )
+    private fun CodeHighlight.toSpanStyle(theme: SyntaxTheme): SpanStyle? =
+        when (this) {
+            is ColorHighlight -> {
+                // Skip redundant default plain-text color spans to keep AnnotatedString lean.
+                if (rgb == theme.code || rgb == theme.punctuation) {
+                    null
+                } else {
+                    val isComment = rgb == theme.comment || rgb == theme.multilineComment
+                    val isKeyword = rgb == theme.keyword
+                    SpanStyle(
+                        color = Color(rgb or ALPHA_MASK),
+                        fontStyle = if (isComment) FontStyle.Italic else null,
+                        fontWeight = if (isKeyword) FontWeight.Medium else null,
+                    )
+                }
             }
+            is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
         }
-        is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
-    }
 
-    private fun findLineIndex(lineStarts: IntArray, offset: Int): Int {
+    private fun findLineIndex(
+        lineStarts: IntArray,
+        offset: Int,
+    ): Int {
         var lo = 0
         var hi = lineStarts.lastIndex
         while (lo <= hi) {
@@ -499,31 +529,62 @@ object LitHubSyntaxHighlighter {
         CODE_BRACE,
     }
 
-    private val TYPST_KEYWORDS: Set<String> = setOf(
-        "let", "set", "show", "import", "include",
-        "if", "else", "for", "while", "in",
-        "return", "break", "continue", "context",
-        "as", "and", "or", "not",
-        "none", "auto", "true", "false",
-    )
+    private val TYPST_KEYWORDS: Set<String> =
+        setOf(
+            "let",
+            "set",
+            "show",
+            "import",
+            "include",
+            "if",
+            "else",
+            "for",
+            "while",
+            "in",
+            "return",
+            "break",
+            "continue",
+            "context",
+            "as",
+            "and",
+            "or",
+            "not",
+            "none",
+            "auto",
+            "true",
+            "false",
+        )
 
-    private val TYPST_STMT_KEYWORDS: Set<String> = setOf(
-        "let", "set", "show", "import", "include",
-        "if", "for", "while", "context", "return",
-    )
+    private val TYPST_STMT_KEYWORDS: Set<String> =
+        setOf(
+            "let",
+            "set",
+            "show",
+            "import",
+            "include",
+            "if",
+            "for",
+            "while",
+            "context",
+            "return",
+        )
 
-    private val TYPST_UNITS: Set<String> = setOf(
-        "pt",
-        "mm",
-        "cm",
-        "in",
-        "em",
-        "fr",
-        "deg",
-        "rad",
-    )
+    private val TYPST_UNITS: Set<String> =
+        setOf(
+            "pt",
+            "mm",
+            "cm",
+            "in",
+            "em",
+            "fr",
+            "deg",
+            "rad",
+        )
 
-    private fun highlightTypst(code: String, theme: SyntaxTheme): List<CodeHighlight> {
+    private fun highlightTypst(
+        code: String,
+        theme: SyntaxTheme,
+    ): List<CodeHighlight> {
         val n = code.length
         val out = ArrayList<CodeHighlight>()
         val modes = ArrayDeque<TypstMode>()
@@ -777,7 +838,10 @@ object LitHubSyntaxHighlighter {
         return out
     }
 
-    private fun scanTypstBlockComment(code: String, start: Int): Int {
+    private fun scanTypstBlockComment(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start + 2
         var depth = 1
@@ -795,7 +859,10 @@ object LitHubSyntaxHighlighter {
         return i
     }
 
-    private fun scanTypstString(code: String, start: Int): Int {
+    private fun scanTypstString(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start + 1
         while (i < n) {
@@ -808,7 +875,10 @@ object LitHubSyntaxHighlighter {
         return n
     }
 
-    private fun scanTypstMath(code: String, start: Int): Int {
+    private fun scanTypstMath(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start + 1
         var inString = false
@@ -831,7 +901,10 @@ object LitHubSyntaxHighlighter {
         return n
     }
 
-    private fun scanTypstRaw(code: String, start: Int): Int {
+    private fun scanTypstRaw(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var ticks = 0
         var i = start
@@ -854,7 +927,10 @@ object LitHubSyntaxHighlighter {
         return n
     }
 
-    private fun scanTypstNumberEnd(code: String, start: Int): Int {
+    private fun scanTypstNumberEnd(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start
         if (code[i] == '0' && i + 1 < n) {
@@ -903,7 +979,10 @@ object LitHubSyntaxHighlighter {
         return i
     }
 
-    private fun scanTypstIdentEnd(code: String, start: Int): Int {
+    private fun scanTypstIdentEnd(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start
         while (i < n && isTypstIdentPart(code[i])) i++
@@ -911,7 +990,10 @@ object LitHubSyntaxHighlighter {
         return i
     }
 
-    private fun scanTypstLabelEnd(code: String, start: Int): Int {
+    private fun scanTypstLabelEnd(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start + 1
         if (i >= n || !isTypstIdentStart(code[i])) return start
@@ -919,7 +1001,10 @@ object LitHubSyntaxHighlighter {
         return if (i < n && code[i] == '>') i + 1 else start
     }
 
-    private fun scanTypstRefEnd(code: String, start: Int): Int {
+    private fun scanTypstRefEnd(
+        code: String,
+        start: Int,
+    ): Int {
         val n = code.length
         var i = start + 1
         if (i >= n || !isTypstIdentStart(code[i])) return start
@@ -928,7 +1013,11 @@ object LitHubSyntaxHighlighter {
         return i
     }
 
-    private fun trimTrailingSpaces(code: String, start: Int, end: Int): Int {
+    private fun trimTrailingSpaces(
+        code: String,
+        start: Int,
+        end: Int,
+    ): Int {
         var i = end
         while (i > start && (code[i - 1] == ' ' || code[i - 1] == '\t')) i--
         return i

@@ -38,7 +38,6 @@ import javax.net.ssl.X509TrustManager
 import kotlin.reflect.KClass
 
 class InFlightImageCoalescerInterceptorTest {
-
     @Test
     fun `ten concurrent GET requests coalesce into one upstream call without stalling`() {
         val interceptor = LitHubApplication.InFlightImageCoalescerInterceptor()
@@ -51,21 +50,26 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(requestCount)
 
         try {
-            val futures = (0 until requestCount).map {
-                executor.submit<Pair<Int, ByteArray>> {
-                    val response = interceptor.intercept(
-                        fakeChain(Request.Builder().url(url).build()) { req ->
-                            upstreamCalls.incrementAndGet()
-                            leaderEntered.countDown()
-                            assertTrue("Timed out waiting to release leader", releaseLeader.await(5, TimeUnit.SECONDS))
-                            okImageResponse(req, payload)
-                        },
-                    )
-                    response.use { res ->
-                        res.code to res.body.bytes()
+            val futures =
+                (0 until requestCount).map {
+                    executor.submit<Pair<Int, ByteArray>> {
+                        val response =
+                            interceptor.intercept(
+                                fakeChain(Request.Builder().url(url).build()) { req ->
+                                    upstreamCalls.incrementAndGet()
+                                    leaderEntered.countDown()
+                                    assertTrue(
+                                        "Timed out waiting to release leader",
+                                        releaseLeader.await(5, TimeUnit.SECONDS),
+                                    )
+                                    okImageResponse(req, payload)
+                                },
+                            )
+                        response.use { res ->
+                            res.code to res.body.bytes()
+                        }
                     }
                 }
-            }
 
             assertTrue("Leader did not enter chain.proceed", leaderEntered.await(5, TimeUnit.SECONDS))
             // Give follower threads time to register against the leader future.
@@ -96,30 +100,33 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val leaderFuture = executor.submit<Result<Response>> {
-                runCatching {
-                    interceptor.intercept(
-                        fakeChain(Request.Builder().url(url).build()) { _ ->
-                            upstreamCalls.incrementAndGet()
-                            leaderEntered.countDown()
-                            assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
-                            throw IOException("Upstream failure")
-                        },
-                    )
+            val leaderFuture =
+                executor.submit<Result<Response>> {
+                    runCatching {
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { _ ->
+                                upstreamCalls.incrementAndGet()
+                                leaderEntered.countDown()
+                                assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
+                                throw IOException("Upstream failure")
+                            },
+                        )
+                    }
                 }
-            }
 
             assertTrue(leaderEntered.await(5, TimeUnit.SECONDS))
 
-            val followerFuture = executor.submit<Pair<Int, ByteArray>> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        upstreamCalls.incrementAndGet()
-                        okImageResponse(req, fallbackBody)
-                    },
-                )
-                response.use { it.code to it.body.bytes() }
-            }
+            val followerFuture =
+                executor.submit<Pair<Int, ByteArray>> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                upstreamCalls.incrementAndGet()
+                                okImageResponse(req, fallbackBody)
+                            },
+                        )
+                    response.use { it.code to it.body.bytes() }
+                }
 
             Thread.sleep(100)
             releaseLeader.countDown()
@@ -150,35 +157,40 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val leaderFuture = executor.submit<Int> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        upstreamCalls.incrementAndGet()
-                        leaderEntered.countDown()
-                        assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(404)
-                            .message("Not Found")
-                            .body("missing".toResponseBody("text/plain".toMediaType()))
-                            .build()
-                    },
-                )
-                response.use { it.code }
-            }
+            val leaderFuture =
+                executor.submit<Int> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                upstreamCalls.incrementAndGet()
+                                leaderEntered.countDown()
+                                assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
+                                Response
+                                    .Builder()
+                                    .request(req)
+                                    .protocol(Protocol.HTTP_1_1)
+                                    .code(404)
+                                    .message("Not Found")
+                                    .body("missing".toResponseBody("text/plain".toMediaType()))
+                                    .build()
+                            },
+                        )
+                    response.use { it.code }
+                }
 
             assertTrue(leaderEntered.await(5, TimeUnit.SECONDS))
 
-            val followerFuture = executor.submit<Pair<Int, ByteArray>> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        upstreamCalls.incrementAndGet()
-                        okImageResponse(req, fallbackBody)
-                    },
-                )
-                response.use { it.code to it.body.bytes() }
-            }
+            val followerFuture =
+                executor.submit<Pair<Int, ByteArray>> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                upstreamCalls.incrementAndGet()
+                                okImageResponse(req, fallbackBody)
+                            },
+                        )
+                    response.use { it.code to it.body.bytes() }
+                }
 
             Thread.sleep(100)
             releaseLeader.countDown()
@@ -206,29 +218,33 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val leaderFuture = executor.submit<Int> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        upstreamCalls.incrementAndGet()
-                        leaderEntered.countDown()
-                        assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
-                        okImageResponse(req, oversizedPayload)
-                    },
-                )
-                response.use { it.body.bytes().size }
-            }
+            val leaderFuture =
+                executor.submit<Int> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                upstreamCalls.incrementAndGet()
+                                leaderEntered.countDown()
+                                assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
+                                okImageResponse(req, oversizedPayload)
+                            },
+                        )
+                    response.use { it.body.bytes().size }
+                }
 
             assertTrue(leaderEntered.await(5, TimeUnit.SECONDS))
 
-            val followerFuture = executor.submit<Int> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        upstreamCalls.incrementAndGet()
-                        okImageResponse(req, oversizedPayload)
-                    },
-                )
-                response.use { it.body.bytes().size }
-            }
+            val followerFuture =
+                executor.submit<Int> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                upstreamCalls.incrementAndGet()
+                                okImageResponse(req, oversizedPayload)
+                            },
+                        )
+                    response.use { it.body.bytes().size }
+                }
 
             Thread.sleep(100)
             releaseLeader.countDown()
@@ -258,36 +274,40 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val leaderFuture = executor.submit<Int> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        leaderEntered.countDown()
-                        assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
-                        okImageResponse(req, leaderBody)
-                    },
-                )
-                response.use { it.code }
-            }
+            val leaderFuture =
+                executor.submit<Int> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                leaderEntered.countDown()
+                                assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
+                                okImageResponse(req, leaderBody)
+                            },
+                        )
+                    response.use { it.code }
+                }
 
             assertTrue(leaderEntered.await(5, TimeUnit.SECONDS))
 
-            val followerFuture = executor.submit<Pair<Int, ByteArray>> {
-                followerThreadRef.set(Thread.currentThread())
-                followerStarted.countDown()
-                try {
-                    val response = interceptor.intercept(
-                        fakeChain(Request.Builder().url(url).build()) { req ->
-                            followerFallbackCalled.set(true)
-                            okImageResponse(req, fallbackBody)
-                        },
-                    )
-                    followerInterruptedAfterIntercept.set(Thread.currentThread().isInterrupted)
-                    response.use { it.code to it.body.bytes() }
-                } finally {
-                    // Clear interrupt status before returning thread to executor pool.
-                    Thread.interrupted()
+            val followerFuture =
+                executor.submit<Pair<Int, ByteArray>> {
+                    followerThreadRef.set(Thread.currentThread())
+                    followerStarted.countDown()
+                    try {
+                        val response =
+                            interceptor.intercept(
+                                fakeChain(Request.Builder().url(url).build()) { req ->
+                                    followerFallbackCalled.set(true)
+                                    okImageResponse(req, fallbackBody)
+                                },
+                            )
+                        followerInterruptedAfterIntercept.set(Thread.currentThread().isInterrupted)
+                        response.use { it.code to it.body.bytes() }
+                    } finally {
+                        // Clear interrupt status before returning thread to executor pool.
+                        Thread.interrupted()
+                    }
                 }
-            }
 
             assertTrue(followerStarted.await(5, TimeUnit.SECONDS))
             Thread.sleep(100)
@@ -319,33 +339,36 @@ class InFlightImageCoalescerInterceptorTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val leaderFuture = executor.submit<Int> {
-                val response = interceptor.intercept(
-                    fakeChain(Request.Builder().url(url).build()) { req ->
-                        leaderEntered.countDown()
-                        assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
-                        okImageResponse(req, "leader".toByteArray())
-                    },
-                )
-                response.use { it.code }
-            }
+            val leaderFuture =
+                executor.submit<Int> {
+                    val response =
+                        interceptor.intercept(
+                            fakeChain(Request.Builder().url(url).build()) { req ->
+                                leaderEntered.countDown()
+                                assertTrue(releaseLeader.await(5, TimeUnit.SECONDS))
+                                okImageResponse(req, "leader".toByteArray())
+                            },
+                        )
+                    response.use { it.code }
+                }
 
             assertTrue(leaderEntered.await(5, TimeUnit.SECONDS))
 
-            val followerFuture = executor.submit<Result<Response>> {
-                runCatching {
-                    interceptor.intercept(
-                        fakeChain(
-                            request = Request.Builder().url(url).build(),
-                            isCanceled = { followerCanceled.get() },
-                            readTimeoutMs = 150,
-                        ) { req ->
-                            followerProceedCalled.set(true)
-                            okImageResponse(req, "should-not-run".toByteArray())
-                        },
-                    )
+            val followerFuture =
+                executor.submit<Result<Response>> {
+                    runCatching {
+                        interceptor.intercept(
+                            fakeChain(
+                                request = Request.Builder().url(url).build(),
+                                isCanceled = { followerCanceled.get() },
+                                readTimeoutMs = 150,
+                            ) { req ->
+                                followerProceedCalled.set(true)
+                                okImageResponse(req, "should-not-run".toByteArray())
+                            },
+                        )
+                    }
                 }
-            }
 
             Thread.sleep(50)
             followerCanceled.set(true)
@@ -369,111 +392,170 @@ class InFlightImageCoalescerInterceptorTest {
         val interceptor = LitHubApplication.InFlightImageCoalescerInterceptor()
         val upstreamCalls = AtomicInteger(0)
 
-        val authResponse = interceptor.intercept(
-            fakeChain(
-                Request.Builder()
-                    .url("https://avatars.githubusercontent.com/u/7?s=160")
-                    .header("Authorization", "Bearer secret")
-                    .build(),
-            ) { req ->
-                upstreamCalls.incrementAndGet()
-                okImageResponse(req, "auth".toByteArray())
-            },
-        )
+        val authResponse =
+            interceptor.intercept(
+                fakeChain(
+                    Request
+                        .Builder()
+                        .url("https://avatars.githubusercontent.com/u/7?s=160")
+                        .header("Authorization", "Bearer secret")
+                        .build(),
+                ) { req ->
+                    upstreamCalls.incrementAndGet()
+                    okImageResponse(req, "auth".toByteArray())
+                },
+            )
         authResponse.close()
 
-        val headResponse = interceptor.intercept(
-            fakeChain(
-                Request.Builder()
-                    .url("https://avatars.githubusercontent.com/u/7?s=160")
-                    .head()
-                    .build(),
-            ) { req ->
-                upstreamCalls.incrementAndGet()
-                okImageResponse(req, ByteArray(0))
-            },
-        )
+        val headResponse =
+            interceptor.intercept(
+                fakeChain(
+                    Request
+                        .Builder()
+                        .url("https://avatars.githubusercontent.com/u/7?s=160")
+                        .head()
+                        .build(),
+                ) { req ->
+                    upstreamCalls.incrementAndGet()
+                    okImageResponse(req, ByteArray(0))
+                },
+            )
         headResponse.close()
 
         assertEquals(2, upstreamCalls.get())
         assertEquals(0, interceptor.inFlightCount())
     }
 
-    private fun okImageResponse(request: Request, bytes: ByteArray): Response = Response.Builder()
-        .request(request)
-        .protocol(Protocol.HTTP_1_1)
-        .code(200)
-        .message("OK")
-        .header("Content-Type", "image/png")
-        .body(bytes.toResponseBody("image/png".toMediaType()))
-        .build()
+    private fun okImageResponse(
+        request: Request,
+        bytes: ByteArray,
+    ): Response =
+        Response
+            .Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .header("Content-Type", "image/png")
+            .body(bytes.toResponseBody("image/png".toMediaType()))
+            .build()
 
     private fun fakeChain(
         request: Request,
         isCanceled: () -> Boolean = { false },
         readTimeoutMs: Int = 5_000,
         onProceed: (Request) -> Response,
-    ): Interceptor.Chain = object : Interceptor.Chain {
-        private val stubCall = object : Call {
+    ): Interceptor.Chain =
+        object : Interceptor.Chain {
+            private val stubCall =
+                object : Call {
+                    override fun request(): Request = request
+
+                    override fun execute(): Response = throw AssertionError("Unexpected execute()")
+
+                    override fun enqueue(responseCallback: Callback) = throw AssertionError("Unexpected enqueue()")
+
+                    override fun cancel() = Unit
+
+                    override fun isExecuted(): Boolean = false
+
+                    override fun isCanceled(): Boolean = isCanceled()
+
+                    override fun timeout(): Timeout = Timeout.NONE
+
+                    override fun clone(): Call = this
+
+                    override fun addEventListener(eventListener: EventListener) = Unit
+
+                    override fun <T : Any> tag(type: KClass<T>): T? = null
+
+                    override fun <T> tag(type: Class<out T>): T? = null
+
+                    override fun <T : Any> tag(
+                        type: KClass<T>,
+                        computeIfAbsent: () -> T,
+                    ): T = computeIfAbsent()
+
+                    override fun <T : Any> tag(
+                        type: Class<T>,
+                        computeIfAbsent: () -> T,
+                    ): T = computeIfAbsent()
+                }
+
             override fun request(): Request = request
-            override fun execute(): Response = throw AssertionError("Unexpected execute()")
-            override fun enqueue(responseCallback: Callback) = throw AssertionError("Unexpected enqueue()")
-            override fun cancel() = Unit
-            override fun isExecuted(): Boolean = false
-            override fun isCanceled(): Boolean = isCanceled()
-            override fun timeout(): Timeout = Timeout.NONE
-            override fun clone(): Call = this
-            override fun addEventListener(eventListener: EventListener) = Unit
-            override fun <T : Any> tag(type: KClass<T>): T? = null
-            override fun <T> tag(type: Class<out T>): T? = null
-            override fun <T : Any> tag(type: KClass<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
-            override fun <T : Any> tag(type: Class<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
+
+            override fun proceed(request: Request): Response = onProceed(request)
+
+            override fun connection(): Connection? = null
+
+            override fun call(): Call = stubCall
+
+            override fun connectTimeoutMillis(): Int = 5_000
+
+            override fun withConnectTimeout(
+                timeout: Int,
+                unit: TimeUnit,
+            ): Interceptor.Chain = this
+
+            override fun readTimeoutMillis(): Int = readTimeoutMs
+
+            override fun withReadTimeout(
+                timeout: Int,
+                unit: TimeUnit,
+            ): Interceptor.Chain = this
+
+            override fun writeTimeoutMillis(): Int = 5_000
+
+            override fun withWriteTimeout(
+                timeout: Int,
+                unit: TimeUnit,
+            ): Interceptor.Chain = this
+
+            override val followSslRedirects: Boolean get() = true
+            override val followRedirects: Boolean get() = true
+            override val dns: Dns get() = Dns.SYSTEM
+            override val socketFactory: SocketFactory get() = SocketFactory.getDefault()
+            override val retryOnConnectionFailure: Boolean get() = true
+            override val authenticator: Authenticator get() = Authenticator.NONE
+            override val cookieJar: CookieJar get() = CookieJar.NO_COOKIES
+            override val cache: Cache? get() = null
+            override val proxy: Proxy? get() = null
+            override val proxySelector: ProxySelector get() = ProxySelector.getDefault()
+            override val proxyAuthenticator: Authenticator get() = Authenticator.NONE
+            override val sslSocketFactoryOrNull: SSLSocketFactory? get() = null
+            override val x509TrustManagerOrNull: X509TrustManager? get() = null
+            override val hostnameVerifier: HostnameVerifier get() = HostnameVerifier { _, _ -> true }
+            override val certificatePinner: CertificatePinner get() = CertificatePinner.DEFAULT
+            override val connectionPool: ConnectionPool get() = ConnectionPool()
+            override val eventListener: EventListener get() = EventListener.NONE
+
+            override fun withDns(dns: Dns): Interceptor.Chain = this
+
+            override fun withSocketFactory(socketFactory: SocketFactory): Interceptor.Chain = this
+
+            override fun withRetryOnConnectionFailure(retryOnConnectionFailure: Boolean): Interceptor.Chain = this
+
+            override fun withAuthenticator(authenticator: Authenticator): Interceptor.Chain = this
+
+            override fun withCookieJar(cookieJar: CookieJar): Interceptor.Chain = this
+
+            override fun withCache(cache: Cache?): Interceptor.Chain = this
+
+            override fun withProxy(proxy: Proxy?): Interceptor.Chain = this
+
+            override fun withProxySelector(proxySelector: ProxySelector): Interceptor.Chain = this
+
+            override fun withProxyAuthenticator(proxyAuthenticator: Authenticator): Interceptor.Chain = this
+
+            override fun withSslSocketFactory(
+                sslSocketFactory: SSLSocketFactory?,
+                x509TrustManager: X509TrustManager?,
+            ): Interceptor.Chain = this
+
+            override fun withHostnameVerifier(hostnameVerifier: HostnameVerifier): Interceptor.Chain = this
+
+            override fun withCertificatePinner(certificatePinner: CertificatePinner): Interceptor.Chain = this
+
+            override fun withConnectionPool(connectionPool: ConnectionPool): Interceptor.Chain = this
         }
-
-        override fun request(): Request = request
-        override fun proceed(request: Request): Response = onProceed(request)
-        override fun connection(): Connection? = null
-        override fun call(): Call = stubCall
-        override fun connectTimeoutMillis(): Int = 5_000
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = readTimeoutMs
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 5_000
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-
-        override val followSslRedirects: Boolean get() = true
-        override val followRedirects: Boolean get() = true
-        override val dns: Dns get() = Dns.SYSTEM
-        override val socketFactory: SocketFactory get() = SocketFactory.getDefault()
-        override val retryOnConnectionFailure: Boolean get() = true
-        override val authenticator: Authenticator get() = Authenticator.NONE
-        override val cookieJar: CookieJar get() = CookieJar.NO_COOKIES
-        override val cache: Cache? get() = null
-        override val proxy: Proxy? get() = null
-        override val proxySelector: ProxySelector get() = ProxySelector.getDefault()
-        override val proxyAuthenticator: Authenticator get() = Authenticator.NONE
-        override val sslSocketFactoryOrNull: SSLSocketFactory? get() = null
-        override val x509TrustManagerOrNull: X509TrustManager? get() = null
-        override val hostnameVerifier: HostnameVerifier get() = HostnameVerifier { _, _ -> true }
-        override val certificatePinner: CertificatePinner get() = CertificatePinner.DEFAULT
-        override val connectionPool: ConnectionPool get() = ConnectionPool()
-        override val eventListener: EventListener get() = EventListener.NONE
-
-        override fun withDns(dns: Dns): Interceptor.Chain = this
-        override fun withSocketFactory(socketFactory: SocketFactory): Interceptor.Chain = this
-        override fun withRetryOnConnectionFailure(retryOnConnectionFailure: Boolean): Interceptor.Chain = this
-        override fun withAuthenticator(authenticator: Authenticator): Interceptor.Chain = this
-        override fun withCookieJar(cookieJar: CookieJar): Interceptor.Chain = this
-        override fun withCache(cache: Cache?): Interceptor.Chain = this
-        override fun withProxy(proxy: Proxy?): Interceptor.Chain = this
-        override fun withProxySelector(proxySelector: ProxySelector): Interceptor.Chain = this
-        override fun withProxyAuthenticator(proxyAuthenticator: Authenticator): Interceptor.Chain = this
-        override fun withSslSocketFactory(
-            sslSocketFactory: SSLSocketFactory?,
-            x509TrustManager: X509TrustManager?,
-        ): Interceptor.Chain = this
-        override fun withHostnameVerifier(hostnameVerifier: HostnameVerifier): Interceptor.Chain = this
-        override fun withCertificatePinner(certificatePinner: CertificatePinner): Interceptor.Chain = this
-        override fun withConnectionPool(connectionPool: ConnectionPool): Interceptor.Chain = this
-    }
 }

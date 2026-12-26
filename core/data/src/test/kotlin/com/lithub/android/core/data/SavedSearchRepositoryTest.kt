@@ -35,7 +35,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class SavedSearchRepositoryTest {
-
     private class InMemorySavedSearchDao : SavedSearchDao {
         private var nextId = 1L
         private val items = MutableStateFlow<List<SavedSearchEntity>>(emptyList())
@@ -45,7 +44,8 @@ class SavedSearchRepositoryTest {
 
         override fun observePinnedToHome(): Flow<List<SavedSearchEntity>> =
             items.map { list ->
-                list.filter { it.pinnedToHome }
+                list
+                    .filter { it.pinnedToHome }
                     .sortedWith(compareBy<SavedSearchEntity> { it.sortOrder }.thenBy { it.id })
             }
 
@@ -53,7 +53,8 @@ class SavedSearchRepositoryTest {
             items.value.sortedWith(compareBy<SavedSearchEntity> { it.sortOrder }.thenBy { it.id })
 
         override suspend fun getPinnedToHomeOnce(): List<SavedSearchEntity> =
-            items.value.filter { it.pinnedToHome }
+            items.value
+                .filter { it.pinnedToHome }
                 .sortedWith(compareBy<SavedSearchEntity> { it.sortOrder }.thenBy { it.id })
 
         override suspend fun getById(id: Long): SavedSearchEntity? = items.value.firstOrNull { it.id == id }
@@ -67,13 +68,21 @@ class SavedSearchRepositoryTest {
             return assignedId
         }
 
-        override suspend fun updateSortOrder(id: Long, sortOrder: Int, updatedAtMs: Long) {
+        override suspend fun updateSortOrder(
+            id: Long,
+            sortOrder: Int,
+            updatedAtMs: Long,
+        ) {
             items.update { current ->
                 current.map { if (it.id == id) it.copy(sortOrder = sortOrder, updatedAtMs = updatedAtMs) else it }
             }
         }
 
-        override suspend fun setPinnedToHome(id: Long, pinnedToHome: Boolean, updatedAtMs: Long) {
+        override suspend fun setPinnedToHome(
+            id: Long,
+            pinnedToHome: Boolean,
+            updatedAtMs: Long,
+        ) {
             items.update { current ->
                 current.map {
                     if (it.id == id) it.copy(pinnedToHome = pinnedToHome, updatedAtMs = updatedAtMs) else it
@@ -81,7 +90,11 @@ class SavedSearchRepositoryTest {
             }
         }
 
-        override suspend fun updateMatchCount(id: Long, lastMatchCount: Int, lastCountUpdatedAtMs: Long) {
+        override suspend fun updateMatchCount(
+            id: Long,
+            lastMatchCount: Int,
+            lastCountUpdatedAtMs: Long,
+        ) {
             items.update { current ->
                 current.map {
                     if (it.id == id) {
@@ -105,7 +118,9 @@ class SavedSearchRepositoryTest {
     private class FakePreferencesStore :
         UserPreferencesStore by unimplementedProxy(UserPreferencesStore::class.java) {
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
+
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
     }
 
@@ -114,12 +129,14 @@ class SavedSearchRepositoryTest {
         apiService: GitHubApiService = unimplementedProxy(GitHubApiService::class.java),
         clock: () -> Long = { 10_000L },
     ): DefaultLitHubRepository {
-        val repoDao = object : RepoDao by unimplementedProxy(RepoDao::class.java) {
-            override suspend fun deleteAll() = Unit
-        }
-        val notificationDao = object : NotificationDao by unimplementedProxy(NotificationDao::class.java) {
-            override suspend fun deleteAll() = Unit
-        }
+        val repoDao =
+            object : RepoDao by unimplementedProxy(RepoDao::class.java) {
+                override suspend fun deleteAll() = Unit
+            }
+        val notificationDao =
+            object : NotificationDao by unimplementedProxy(NotificationDao::class.java) {
+                override suspend fun deleteAll() = Unit
+            }
         return DefaultLitHubRepository(
             repoDao = repoDao,
             notificationDao = notificationDao,
@@ -139,22 +156,25 @@ class SavedSearchRepositoryTest {
 
             assertTrue(repo.saveSearch(name = "   ", query = "compose", scope = SearchScope.REPOSITORIES).isFailure)
             assertTrue(
-                repo.saveSearch(
-                    name = "a".repeat(SavedSearch.MAX_NAME_LENGTH + 1),
-                    query = "compose",
-                    scope = SearchScope.REPOSITORIES,
-                ).isFailure,
+                repo
+                    .saveSearch(
+                        name = "a".repeat(SavedSearch.MAX_NAME_LENGTH + 1),
+                        query = "compose",
+                        scope = SearchScope.REPOSITORIES,
+                    ).isFailure,
             )
             assertTrue(repo.saveSearch(name = "Valid", query = "   ", scope = SearchScope.REPOSITORIES).isFailure)
 
-            val saved = repo.saveSearch(
-                name = "  Urgent PRs  ",
-                query = "  review-requested:@me label:urgent  ",
-                scope = SearchScope.PULL_REQUESTS,
-                issuePrStateFilter = IssuePrStateFilter.OPEN,
-                issuePrSort = IssuePrSortOption.RECENTLY_UPDATED,
-                pinnedToHome = true,
-            ).getOrThrow()
+            val saved =
+                repo
+                    .saveSearch(
+                        name = "  Urgent PRs  ",
+                        query = "  review-requested:@me label:urgent  ",
+                        scope = SearchScope.PULL_REQUESTS,
+                        issuePrStateFilter = IssuePrStateFilter.OPEN,
+                        issuePrSort = IssuePrSortOption.RECENTLY_UPDATED,
+                        pinnedToHome = true,
+                    ).getOrThrow()
 
             assertEquals("Urgent PRs", saved.name)
             assertEquals("review-requested:@me label:urgent", saved.query)
@@ -168,60 +188,75 @@ class SavedSearchRepositoryTest {
 
             // Renaming keeps cached count
             now = 3_000L
-            val renamed = repo.saveSearch(
-                id = saved.id,
-                name = "Team Urgent PRs",
-                query = saved.query,
-                scope = saved.scope,
-                issuePrStateFilter = saved.issuePrStateFilter,
-                issuePrSort = saved.issuePrSort,
-                pinnedToHome = true,
-            ).getOrThrow()
+            val renamed =
+                repo
+                    .saveSearch(
+                        id = saved.id,
+                        name = "Team Urgent PRs",
+                        query = saved.query,
+                        scope = saved.scope,
+                        issuePrStateFilter = saved.issuePrStateFilter,
+                        issuePrSort = saved.issuePrSort,
+                        pinnedToHome = true,
+                    ).getOrThrow()
             assertEquals(9, renamed.lastMatchCount)
             assertEquals(2_000L, renamed.lastCountUpdatedAtMs)
 
             // Changing query invalidates cached count
             now = 4_000L
-            val editedQuery = repo.saveSearch(
-                id = saved.id,
-                name = "Team Urgent PRs",
-                query = "review-requested:@me label:p0",
-                scope = saved.scope,
-                issuePrStateFilter = saved.issuePrStateFilter,
-                issuePrSort = saved.issuePrSort,
-                pinnedToHome = true,
-            ).getOrThrow()
+            val editedQuery =
+                repo
+                    .saveSearch(
+                        id = saved.id,
+                        name = "Team Urgent PRs",
+                        query = "review-requested:@me label:p0",
+                        scope = saved.scope,
+                        issuePrStateFilter = saved.issuePrStateFilter,
+                        issuePrSort = saved.issuePrSort,
+                        pinnedToHome = true,
+                    ).getOrThrow()
             assertNull(editedQuery.lastMatchCount)
             assertNull(editedQuery.lastCountUpdatedAtMs)
         }
 
     @Test
-    fun `reorderSavedSearches, setSavedSearchPinnedToHome, and deleteSavedSearch update streams`() = runBlocking {
-        val repo = createRepository()
-        val first = repo.saveSearch(
-            name = "First",
-            query = "kotlin",
-            scope = SearchScope.REPOSITORIES,
-            pinnedToHome = true,
-        ).getOrThrow()
-        val second = repo.saveSearch(
-            name = "Second",
-            query = "compose",
-            scope = SearchScope.REPOSITORIES,
-            pinnedToHome = true,
-        ).getOrThrow()
+    fun `reorderSavedSearches, setSavedSearchPinnedToHome, and deleteSavedSearch update streams`() =
+        runBlocking {
+            val repo = createRepository()
+            val first =
+                repo
+                    .saveSearch(
+                        name = "First",
+                        query = "kotlin",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = true,
+                    ).getOrThrow()
+            val second =
+                repo
+                    .saveSearch(
+                        name = "Second",
+                        query = "compose",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = true,
+                    ).getOrThrow()
 
-        repo.reorderSavedSearches(listOf(second.id, first.id)).getOrThrow()
-        assertEquals(listOf(second.id, first.id), repo.observeSavedSearches().first().map { it.id })
-        assertEquals(listOf(second.id, first.id), repo.observePinnedSavedSearches().first().map { it.id })
+            repo.reorderSavedSearches(listOf(second.id, first.id)).getOrThrow()
+            assertEquals(listOf(second.id, first.id), repo.observeSavedSearches().first().map { it.id })
+            assertEquals(listOf(second.id, first.id), repo.observePinnedSavedSearches().first().map { it.id })
 
-        repo.setSavedSearchPinnedToHome(second.id, pinnedToHome = false).getOrThrow()
-        assertEquals(listOf(first.id), repo.observePinnedSavedSearches().first().map { it.id })
-        assertFalse(repo.observeSavedSearches().first().first { it.id == second.id }.pinnedToHome)
+            repo.setSavedSearchPinnedToHome(second.id, pinnedToHome = false).getOrThrow()
+            assertEquals(listOf(first.id), repo.observePinnedSavedSearches().first().map { it.id })
+            assertFalse(
+                repo
+                    .observeSavedSearches()
+                    .first()
+                    .first { it.id == second.id }
+                    .pinnedToHome,
+            )
 
-        repo.deleteSavedSearch(first.id).getOrThrow()
-        assertEquals(listOf(second.id), repo.observeSavedSearches().first().map { it.id })
-    }
+            repo.deleteSavedSearch(first.id).getOrThrow()
+            assertEquals(listOf(second.id), repo.observeSavedSearches().first().map { it.id })
+        }
 
     @Test
     fun `refreshPinnedSavedSearchCounts uses perPage 1, respects TTL, bounds concurrency, and falls back offline`() =
@@ -232,73 +267,81 @@ class SavedSearchRepositoryTest {
             val maxInFlight = AtomicInteger(0)
             var failOffline = false
 
-            val api = object : GitHubApiService by unimplementedProxy(GitHubApiService::class.java) {
-                override suspend fun searchIssuesPaged(
-                    query: String,
-                    sort: String?,
-                    order: String?,
-                    perPage: Int,
-                    page: Int,
-                ): Response<GitHubSearchIssuesResponseDto> {
-                    if (failOffline) throw IOException("No network")
-                    val current = inFlight.incrementAndGet()
-                    maxInFlight.updateAndGet { prev -> maxOf(prev, current) }
-                    try {
-                        delay(20)
-                        recordedQueries.add(query to perPage)
-                        return Response.success(GitHubSearchIssuesResponseDto(totalCount = 17, items = emptyList()))
-                    } finally {
-                        inFlight.decrementAndGet()
+            val api =
+                object : GitHubApiService by unimplementedProxy(GitHubApiService::class.java) {
+                    override suspend fun searchIssuesPaged(
+                        query: String,
+                        sort: String?,
+                        order: String?,
+                        perPage: Int,
+                        page: Int,
+                    ): Response<GitHubSearchIssuesResponseDto> {
+                        if (failOffline) throw IOException("No network")
+                        val current = inFlight.incrementAndGet()
+                        maxInFlight.updateAndGet { prev -> maxOf(prev, current) }
+                        try {
+                            delay(20)
+                            recordedQueries.add(query to perPage)
+                            return Response.success(GitHubSearchIssuesResponseDto(totalCount = 17, items = emptyList()))
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
                     }
-                }
 
-                override suspend fun searchRepositoriesPaged(
-                    query: String,
-                    sort: String?,
-                    order: String?,
-                    perPage: Int,
-                    page: Int,
-                ): Response<GitHubSearchReposResponseDto> {
-                    if (failOffline) throw IOException("No network")
-                    val current = inFlight.incrementAndGet()
-                    maxInFlight.updateAndGet { prev -> maxOf(prev, current) }
-                    try {
-                        delay(20)
-                        recordedQueries.add(query to perPage)
-                        return Response.success(GitHubSearchReposResponseDto(totalCount = 42, items = emptyList()))
-                    } finally {
-                        inFlight.decrementAndGet()
+                    override suspend fun searchRepositoriesPaged(
+                        query: String,
+                        sort: String?,
+                        order: String?,
+                        perPage: Int,
+                        page: Int,
+                    ): Response<GitHubSearchReposResponseDto> {
+                        if (failOffline) throw IOException("No network")
+                        val current = inFlight.incrementAndGet()
+                        maxInFlight.updateAndGet { prev -> maxOf(prev, current) }
+                        try {
+                            delay(20)
+                            recordedQueries.add(query to perPage)
+                            return Response.success(GitHubSearchReposResponseDto(totalCount = 42, items = emptyList()))
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
                     }
                 }
-            }
 
             val repo = createRepository(apiService = api, clock = { now })
-            val prShortcut = repo.saveSearch(
-                name = "Urgent PRs",
-                query = "review-requested:@me",
-                scope = SearchScope.PULL_REQUESTS,
-                issuePrStateFilter = IssuePrStateFilter.OPEN,
-                pinnedToHome = true,
-            ).getOrThrow()
-            val repoShortcut = repo.saveSearch(
-                name = "Kotlin Repos",
-                query = "language:kotlin",
-                scope = SearchScope.REPOSITORIES,
-                pinnedToHome = true,
-            ).getOrThrow()
-            val thirdShortcut = repo.saveSearch(
-                name = "Android Repos",
-                query = "topic:android",
-                scope = SearchScope.REPOSITORIES,
-                pinnedToHome = true,
-            ).getOrThrow()
+            val prShortcut =
+                repo
+                    .saveSearch(
+                        name = "Urgent PRs",
+                        query = "review-requested:@me",
+                        scope = SearchScope.PULL_REQUESTS,
+                        issuePrStateFilter = IssuePrStateFilter.OPEN,
+                        pinnedToHome = true,
+                    ).getOrThrow()
+            val repoShortcut =
+                repo
+                    .saveSearch(
+                        name = "Kotlin Repos",
+                        query = "language:kotlin",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = true,
+                    ).getOrThrow()
+            val thirdShortcut =
+                repo
+                    .saveSearch(
+                        name = "Android Repos",
+                        query = "topic:android",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = true,
+                    ).getOrThrow()
             // Unpinned should not be queried
-            repo.saveSearch(
-                name = "Unpinned",
-                query = "topic:rust",
-                scope = SearchScope.REPOSITORIES,
-                pinnedToHome = false,
-            ).getOrThrow()
+            repo
+                .saveSearch(
+                    name = "Unpinned",
+                    query = "topic:rust",
+                    scope = SearchScope.REPOSITORIES,
+                    pinnedToHome = false,
+                ).getOrThrow()
 
             val counts = repo.refreshPinnedSavedSearchCounts().getOrThrow()
             assertEquals(17, counts[prShortcut.id])
@@ -325,45 +368,49 @@ class SavedSearchRepositoryTest {
         }
 
     @Test
-    fun `refreshPinnedSavedSearchCounts stops issuing requests when rate limited`() = runBlocking {
-        val calls = AtomicInteger(0)
-        val api = object : GitHubApiService by unimplementedProxy(GitHubApiService::class.java) {
-            override suspend fun searchRepositoriesPaged(
-                query: String,
-                sort: String?,
-                order: String?,
-                perPage: Int,
-                page: Int,
-            ): Response<GitHubSearchReposResponseDto> {
-                calls.incrementAndGet()
-                return Response.error(
-                    429,
-                    "rate limit exceeded".toResponseBody("application/json".toMediaType()),
-                )
+    fun `refreshPinnedSavedSearchCounts stops issuing requests when rate limited`() =
+        runBlocking {
+            val calls = AtomicInteger(0)
+            val api =
+                object : GitHubApiService by unimplementedProxy(GitHubApiService::class.java) {
+                    override suspend fun searchRepositoriesPaged(
+                        query: String,
+                        sort: String?,
+                        order: String?,
+                        perPage: Int,
+                        page: Int,
+                    ): Response<GitHubSearchReposResponseDto> {
+                        calls.incrementAndGet()
+                        return Response.error(
+                            429,
+                            "rate limit exceeded".toResponseBody("application/json".toMediaType()),
+                        )
+                    }
+                }
+            val repo = createRepository(apiService = api)
+            repeat(4) { index ->
+                repo
+                    .saveSearch(
+                        name = "Repo $index",
+                        query = "topic:repo$index",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = true,
+                    ).getOrThrow()
             }
-        }
-        val repo = createRepository(apiService = api)
-        repeat(4) { index ->
-            repo.saveSearch(
-                name = "Repo $index",
-                query = "topic:repo$index",
-                scope = SearchScope.REPOSITORIES,
-                pinnedToHome = true,
-            ).getOrThrow()
-        }
 
-        val result = repo.refreshPinnedSavedSearchCounts().getOrThrow()
-        assertTrue(result.isEmpty())
-        assertTrue("Expected rate-limit short circuit, calls=${calls.get()}", calls.get() <= 2)
-    }
+            val result = repo.refreshPinnedSavedSearchCounts().getOrThrow()
+            assertTrue(result.isEmpty())
+            assertTrue("Expected rate-limit short circuit, calls=${calls.get()}", calls.get() <= 2)
+        }
 
     private companion object {
         @Suppress("UNCHECKED_CAST")
-        fun <T> unimplementedProxy(clazz: Class<T>): T = Proxy.newProxyInstance(
-            clazz.classLoader,
-            arrayOf(clazz),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected call to ${clazz.simpleName}.${method.name}")
-        } as T
+        fun <T> unimplementedProxy(clazz: Class<T>): T =
+            Proxy.newProxyInstance(
+                clazz.classLoader,
+                arrayOf(clazz),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected call to ${clazz.simpleName}.${method.name}")
+            } as T
     }
 }

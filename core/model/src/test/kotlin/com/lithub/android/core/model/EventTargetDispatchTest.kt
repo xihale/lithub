@@ -5,8 +5,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class EventTargetDispatchTest {
-
-    private fun eventWith(target: EventTarget, repoFullName: String = "octocat/hello-world"): GitHubEventItem =
+    private fun eventWith(
+        target: EventTarget,
+        repoFullName: String = "octocat/hello-world",
+    ): GitHubEventItem =
         GitHubEventItem(
             id = "evt-1",
             type = "TestEvent",

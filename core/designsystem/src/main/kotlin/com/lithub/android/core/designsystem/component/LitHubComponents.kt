@@ -103,11 +103,15 @@ enum class LitHubStatusTone {
  * Lightweight [ModifierNodeElement] press scale without deprecated `composed {}` overhead,
  * preserving Compose skipping inside `LazyColumn`s.
  */
-fun Modifier.lithubPressScale(interactionSource: InteractionSource, pressedScale: Float = 0.985f): Modifier =
-    this then PressScaleElement(interactionSource, pressedScale)
+fun Modifier.lithubPressScale(
+    interactionSource: InteractionSource,
+    pressedScale: Float = 0.985f,
+): Modifier = this then PressScaleElement(interactionSource, pressedScale)
 
-private data class PressScaleElement(val interactionSource: InteractionSource, val pressedScale: Float) :
-    ModifierNodeElement<PressScaleNode>() {
+private data class PressScaleElement(
+    val interactionSource: InteractionSource,
+    val pressedScale: Float,
+) : ModifierNodeElement<PressScaleNode>() {
     override fun create(): PressScaleNode = PressScaleNode(interactionSource, pressedScale)
 
     override fun update(node: PressScaleNode) {
@@ -120,8 +124,10 @@ private data class PressScaleElement(val interactionSource: InteractionSource, v
     }
 }
 
-private class PressScaleNode(private var interactionSource: InteractionSource, private var pressedScale: Float) :
-    Modifier.Node(),
+private class PressScaleNode(
+    private var interactionSource: InteractionSource,
+    private var pressedScale: Float,
+) : Modifier.Node(),
     LayoutModifierNode,
     CompositionLocalConsumerModifierNode {
     private val scale = Animatable(1f)
@@ -136,7 +142,10 @@ private class PressScaleNode(private var interactionSource: InteractionSource, p
         collectJob = null
     }
 
-    fun updateParams(newSource: InteractionSource, newPressedScale: Float) {
+    fun updateParams(
+        newSource: InteractionSource,
+        newPressedScale: Float,
+    ) {
         pressedScale = newPressedScale
         if (interactionSource != newSource) {
             interactionSource = newSource
@@ -179,7 +188,10 @@ private class PressScaleNode(private var interactionSource: InteractionSource, p
             }
     }
 
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
         val reducedMotion = currentValueOf(LocalReducedMotion)
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
@@ -204,8 +216,10 @@ fun Modifier.litHubMinTouchTarget(
     minHeight: Dp = LitHubMinTouchTargetSize,
 ): Modifier = this then LitHubMinTouchTargetElement(minWidth, minHeight)
 
-private data class LitHubMinTouchTargetElement(val minWidth: Dp, val minHeight: Dp) :
-    ModifierNodeElement<LitHubMinTouchTargetNode>() {
+private data class LitHubMinTouchTargetElement(
+    val minWidth: Dp,
+    val minHeight: Dp,
+) : ModifierNodeElement<LitHubMinTouchTargetNode>() {
     override fun create(): LitHubMinTouchTargetNode = LitHubMinTouchTargetNode(minWidth, minHeight)
 
     override fun update(node: LitHubMinTouchTargetNode) {
@@ -220,10 +234,15 @@ private data class LitHubMinTouchTargetElement(val minWidth: Dp, val minHeight: 
     }
 }
 
-private class LitHubMinTouchTargetNode(var minWidth: Dp, var minHeight: Dp) :
-    Modifier.Node(),
+private class LitHubMinTouchTargetNode(
+    var minWidth: Dp,
+    var minHeight: Dp,
+) : Modifier.Node(),
     LayoutModifierNode {
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
         val targetMinWidth = minWidth.roundToPx()
         val targetMinHeight = minHeight.roundToPx()
         val wrappedConstraints =
@@ -243,17 +262,25 @@ private class LitHubMinTouchTargetNode(var minWidth: Dp, var minHeight: Dp) :
         }
     }
 
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        maxOf(measurable.minIntrinsicWidth(height), minWidth.roundToPx())
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = maxOf(measurable.minIntrinsicWidth(height), minWidth.roundToPx())
 
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        maxOf(measurable.maxIntrinsicWidth(height), minWidth.roundToPx())
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = maxOf(measurable.maxIntrinsicWidth(height), minWidth.roundToPx())
 
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        maxOf(measurable.minIntrinsicHeight(width), minHeight.roundToPx())
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = maxOf(measurable.minIntrinsicHeight(width), minHeight.roundToPx())
 
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        maxOf(measurable.maxIntrinsicHeight(width), minHeight.roundToPx())
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = maxOf(measurable.maxIntrinsicHeight(width), minHeight.roundToPx())
 }
 
 /**
@@ -276,17 +303,17 @@ fun LitHubIconActionButton(
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     Box(
         modifier =
-        modifier
-            .litHubMinTouchTarget()
-            .clip(LitHubControlShape)
-            .clickable(
-                interactionSource = resolvedInteractionSource,
-                indication = ripple(bounded = true),
-                enabled = enabled,
-                onClickLabel = onClickLabel,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+            modifier
+                .litHubMinTouchTarget()
+                .clip(LitHubControlShape)
+                .clickable(
+                    interactionSource = resolvedInteractionSource,
+                    indication = ripple(bounded = true),
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -318,17 +345,17 @@ fun LitHubInlineAction(
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     Box(
         modifier =
-        modifier
-            .litHubMinTouchTarget()
-            .clip(shape)
-            .clickable(
-                interactionSource = resolvedInteractionSource,
-                indication = ripple(bounded = true),
-                enabled = enabled,
-                onClickLabel = onClickLabel,
-                role = role,
-                onClick = onClick,
-            ).padding(contentPadding),
+            modifier
+                .litHubMinTouchTarget()
+                .clip(shape)
+                .clickable(
+                    interactionSource = resolvedInteractionSource,
+                    indication = ripple(bounded = true),
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = role,
+                    onClick = onClick,
+                ).padding(contentPadding),
         contentAlignment = contentAlignment,
         content = content,
     )
@@ -389,9 +416,9 @@ fun LitHubScreenHeader(
 ) {
     Row(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -511,10 +538,10 @@ fun LitHubRepoRow(
     val rowContent: @Composable (Modifier) -> Unit = { columnModifier ->
         Column(
             modifier =
-            columnModifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                columnModifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (minimalistUi) 4.dp else 6.dp),
         ) {
             if (showOwner && titleText != null) {
@@ -564,9 +591,9 @@ fun LitHubRepoRow(
 
             Row(
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -658,9 +685,9 @@ fun LitHubRepoRow(
                 size = 18.dp,
                 onClick = onOwnerClick,
                 modifier =
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 1.dp),
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 1.dp),
             )
         }
     } else {
@@ -669,7 +696,11 @@ fun LitHubRepoRow(
 }
 
 @Composable
-fun LitHubHairlineDivider(modifier: Modifier = Modifier, startIndent: Dp = 16.dp, endIndent: Dp = 16.dp) {
+fun LitHubHairlineDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 16.dp,
+    endIndent: Dp = 16.dp,
+) {
     HorizontalDivider(
         modifier = modifier.padding(start = startIndent, end = endIndent),
         thickness = 0.5.dp,
@@ -678,22 +709,26 @@ fun LitHubHairlineDivider(modifier: Modifier = Modifier, startIndent: Dp = 16.dp
 }
 
 @Composable
-fun LitHubSectionHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+fun LitHubSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+            modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style =
-            MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.2.sp,
-            ),
+                MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
+                ),
             color = LitHubTheme.extendedColors.textTertiary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -727,9 +762,9 @@ fun LitHubStatusPill(
 
     Row(
         modifier =
-        modifier
-            .background(container, StatusPillShape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier
+                .background(container, StatusPillShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -747,7 +782,10 @@ fun LitHubStatusPill(
 }
 
 @Composable
-fun LitHubSnackbar(snackbarData: SnackbarData, modifier: Modifier = Modifier) {
+fun LitHubSnackbar(
+    snackbarData: SnackbarData,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val colorScheme = MaterialTheme.colorScheme
     key(snackbarData) {
@@ -797,14 +835,14 @@ fun LitHubSnackbarHost(
     SnackbarHost(
         hostState = hostState,
         modifier =
-        modifier
-            .windowInsetsPadding(windowInsets)
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = 12.dp + bottomClearance,
-            ),
+            modifier
+                .windowInsetsPadding(windowInsets)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 12.dp + bottomClearance,
+                ),
     ) { data ->
         LitHubSnackbar(snackbarData = data)
     }
@@ -847,13 +885,13 @@ fun LitHubZenDisclosureRow(
 
     Row(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(rowShape)
-            .background(containerColor)
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = if (subtitle.isNullOrBlank()) 10.dp else 14.dp),
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(rowShape)
+                .background(containerColor)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = if (subtitle.isNullOrBlank()) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -864,16 +902,16 @@ fun LitHubZenDisclosureRow(
             Text(
                 text = label,
                 style =
-                MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = if (subtitle.isNullOrBlank()) 13.sp else 14.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = if (subtitle.isNullOrBlank()) 13.sp else 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
                 color =
-                if (subtitle.isNullOrBlank()) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                    if (subtitle.isNullOrBlank()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -899,18 +937,18 @@ fun LitHubZenDisclosureRow(
         Icon(
             imageVector = LitHubIcons.ChevronRight,
             contentDescription =
-            stringResource(
-                if (expanded) {
-                    com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
-                } else {
-                    com.lithub.android.core.designsystem.R.string.designsystem_action_expand
-                },
-            ),
+                stringResource(
+                    if (expanded) {
+                        com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
+                    } else {
+                        com.lithub.android.core.designsystem.R.string.designsystem_action_expand
+                    },
+                ),
             tint = extended.textTertiary,
             modifier =
-            Modifier
-                .size(18.dp)
-                .graphicsLayer { rotationZ = chevronRotation },
+                Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = chevronRotation },
         )
     }
 }
@@ -926,9 +964,9 @@ fun LitHubPaginationLoadingFooter(
 ) {
     Box(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = verticalPadding),
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = verticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Row(

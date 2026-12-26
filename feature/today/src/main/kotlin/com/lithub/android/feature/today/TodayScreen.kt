@@ -166,39 +166,40 @@ fun TodayScreen(
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
 
-    val onOpenEvent = remember(
-        onOpenRepo,
-        onOpenPr,
-        onOpenPrComment,
-        onOpenIssue,
-        onOpenIssueComment,
-        onOpenRelease,
-        onOpenCommit,
-        onOpenDiscussions,
-    ) {
-        { event: GitHubEventItem ->
-            event.dispatchTarget(
-                onOpenRepo = onOpenRepo,
-                onOpenPr = { repoFullName, number, commentId ->
-                    if (onOpenPrComment != null) {
-                        onOpenPrComment(repoFullName, number, commentId)
-                    } else {
-                        onOpenPr(repoFullName, number)
-                    }
-                },
-                onOpenIssue = { owner, repo, number, commentId ->
-                    if (onOpenIssueComment != null) {
-                        onOpenIssueComment(owner, repo, number, commentId)
-                    } else {
-                        onOpenIssue(owner, repo, number)
-                    }
-                },
-                onOpenRelease = onOpenRelease,
-                onOpenCommit = onOpenCommit,
-                onOpenDiscussions = onOpenDiscussions,
-            )
+    val onOpenEvent =
+        remember(
+            onOpenRepo,
+            onOpenPr,
+            onOpenPrComment,
+            onOpenIssue,
+            onOpenIssueComment,
+            onOpenRelease,
+            onOpenCommit,
+            onOpenDiscussions,
+        ) {
+            { event: GitHubEventItem ->
+                event.dispatchTarget(
+                    onOpenRepo = onOpenRepo,
+                    onOpenPr = { repoFullName, number, commentId ->
+                        if (onOpenPrComment != null) {
+                            onOpenPrComment(repoFullName, number, commentId)
+                        } else {
+                            onOpenPr(repoFullName, number)
+                        }
+                    },
+                    onOpenIssue = { owner, repo, number, commentId ->
+                        if (onOpenIssueComment != null) {
+                            onOpenIssueComment(owner, repo, number, commentId)
+                        } else {
+                            onOpenIssue(owner, repo, number)
+                        }
+                    },
+                    onOpenRelease = onOpenRelease,
+                    onOpenCommit = onOpenCommit,
+                    onOpenDiscussions = onOpenDiscussions,
+                )
+            }
         }
-    }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -209,46 +210,50 @@ fun TodayScreen(
         viewModel.clearQuickFeedback()
     }
 
-    val displayRepos = remember(
-        zenMode.isMinimalistUiActive,
-        uiState.isUsingPinnedRepos,
-        uiState.displayRepos,
-    ) {
-        if (zenMode.isMinimalistUiActive && !uiState.isUsingPinnedRepos) {
-            uiState.displayRepos.take(4)
-        } else {
-            uiState.displayRepos
-        }
-    }
-    val (primaryPrs, tuckedPrs) = remember(
-        zenMode.isFocusFilteringActive,
-        uiState.activePullRequests,
-        uiState.visiblePullRequests,
-    ) {
-        if (uiState.activePullRequests.isEmpty()) {
-            emptyList<PullRequestDetail>() to emptyList()
-        } else if (zenMode.isFocusFilteringActive) {
-            val (focusPrs, otherPrs) = partitionFocusPullRequests(uiState.activePullRequests)
-            if (focusPrs.isNotEmpty()) {
-                focusPrs to otherPrs
+    val displayRepos =
+        remember(
+            zenMode.isMinimalistUiActive,
+            uiState.isUsingPinnedRepos,
+            uiState.displayRepos,
+        ) {
+            if (zenMode.isMinimalistUiActive && !uiState.isUsingPinnedRepos) {
+                uiState.displayRepos.take(4)
             } else {
-                uiState.activePullRequests to emptyList()
+                uiState.displayRepos
             }
-        } else {
-            uiState.visiblePullRequests to emptyList()
         }
-    }
+    val (primaryPrs, tuckedPrs) =
+        remember(
+            zenMode.isFocusFilteringActive,
+            uiState.activePullRequests,
+            uiState.visiblePullRequests,
+        ) {
+            if (uiState.activePullRequests.isEmpty()) {
+                emptyList<PullRequestDetail>() to emptyList()
+            } else if (zenMode.isFocusFilteringActive) {
+                val (focusPrs, otherPrs) = partitionFocusPullRequests(uiState.activePullRequests)
+                if (focusPrs.isNotEmpty()) {
+                    focusPrs to otherPrs
+                } else {
+                    uiState.activePullRequests to emptyList()
+                }
+            } else {
+                uiState.visiblePullRequests to emptyList()
+            }
+        }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         val extended = LitHubTheme.extendedColors
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(zenChromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(zenChromeState.nestedScrollConnection),
         ) {
             ZenAutoHideHeader(state = zenChromeState) {
                 LitHubScreenHeader(
@@ -277,41 +282,46 @@ fun TodayScreen(
             LitHubPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
             ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 4.dp,
-                        bottom = 24.dp,
-                    ),
+                    contentPadding =
+                        PaddingValues(
+                            top = 4.dp,
+                            bottom = 24.dp,
+                        ),
                 ) {
-                    val todaySectionState = when (uiState.feedLoadState) {
-                        is LoadState.Loading -> LitHubLoadableSectionState.LOADING
-                        is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
-                        LoadState.Empty -> LitHubLoadableSectionState.EMPTY
-                        is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
-                        is LoadState.Content -> LitHubLoadableSectionState.CONTENT
-                    }
+                    val todaySectionState =
+                        when (uiState.feedLoadState) {
+                            is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                            is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                            LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                            is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                            is LoadState.Content -> LitHubLoadableSectionState.CONTENT
+                        }
                     val feedErrorMessage = uiState.feedLoadState.errorMessageOrNull
 
                     if (feedErrorMessage != null &&
                         todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR
                     ) {
                         item(key = "today-error-banner", contentType = "banner") {
-                            val localizedFeedErrorMessage = uiState.feedLoadState.githubErrorOrNull?.asString()
-                                ?: feedErrorMessage
+                            val localizedFeedErrorMessage =
+                                uiState.feedLoadState.githubErrorOrNull?.asString()
+                                    ?: feedErrorMessage
                             LitHubInlineStatusPill(
                                 message = "Could not refresh · $localizedFeedErrorMessage",
                                 onRetry = viewModel::refresh,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                                modifier =
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
                             )
                         }
                     }
@@ -320,11 +330,12 @@ fun TodayScreen(
                         LitHubLoadableSectionState.LOADING -> {
                             item(key = "today-loading-state", contentType = "loading") {
                                 LitHubTodaySkeleton(
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    modifier =
+                                        Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                                 )
                             }
                         }
@@ -333,19 +344,22 @@ fun TodayScreen(
                             item(key = "today-error-state", contentType = "error") {
                                 LitHubErrorState(
                                     title = "Could not load Today",
-                                    message = (uiState.feedLoadState as? LoadState.Error)?.let {
-                                        it.githubErrorOrNull?.asString() ?: it.message
-                                    }.orEmpty(),
+                                    message =
+                                        (uiState.feedLoadState as? LoadState.Error)
+                                            ?.let {
+                                                it.githubErrorOrNull?.asString() ?: it.message
+                                            }.orEmpty(),
                                     retryLabel = stringResource(R.string.today_retry),
                                     onRetry = viewModel::refresh,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 12.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(top = 12.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
@@ -358,14 +372,15 @@ fun TodayScreen(
                                     icon = LitHubIcons.WbSunny,
                                     actionLabel = stringResource(R.string.today_empty_refresh),
                                     onAction = viewModel::refresh,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 12.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(top = 12.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
@@ -377,22 +392,24 @@ fun TodayScreen(
                                 item(key = "shortcuts-header", contentType = "section-header") {
                                     LitHubSectionHeader(
                                         title = stringResource(R.string.today_section_shortcuts),
-                                        modifier = Modifier
-                                            .padding(top = 12.dp, bottom = 2.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .padding(top = 12.dp, bottom = 2.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                         trailing = {
                                             LitHubInlineAction(
                                                 onClick = viewModel::openShortcutsSheet,
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.today_action_manage),
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
+                                                    style =
+                                                        MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
@@ -401,16 +418,18 @@ fun TodayScreen(
                                 }
                                 item(key = "shortcuts-card", contentType = "shortcuts-card") {
                                     LitHubGroupedCard(
-                                        modifier = Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        modifier =
+                                            Modifier.animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                     ) {
                                         uiState.pinnedShortcuts.forEachIndexed { index, shortcut ->
-                                            val onShortcutClick = remember(shortcut, onOpenSavedSearch) {
-                                                { onOpenSavedSearch(shortcut) }
-                                            }
+                                            val onShortcutClick =
+                                                remember(shortcut, onOpenSavedSearch) {
+                                                    { onOpenSavedSearch(shortcut) }
+                                                }
                                             SavedSearchShortcutRow(
                                                 savedSearch = shortcut,
                                                 onClick = onShortcutClick,
@@ -426,20 +445,22 @@ fun TodayScreen(
                                 item(key = "active-prs-header", contentType = "section-header") {
                                     LitHubSectionHeader(
                                         title = stringResource(R.string.today_section_active_prs),
-                                        modifier = Modifier
-                                            .padding(top = 12.dp, bottom = 2.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .padding(top = 12.dp, bottom = 2.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                         trailing = {
                                             Text(
-                                                text = if (zenMode.isHideSocialMetricsActive) {
-                                                    "Open"
-                                                } else {
-                                                    stringResource(R.string.today_open_count, uiState.openPrCount)
-                                                },
+                                                text =
+                                                    if (zenMode.isHideSocialMetricsActive) {
+                                                        "Open"
+                                                    } else {
+                                                        stringResource(R.string.today_open_count, uiState.openPrCount)
+                                                    },
                                                 style = LitHubMetaTextStyle,
                                                 color = extended.textTertiary,
                                             )
@@ -451,17 +472,19 @@ fun TodayScreen(
                                     key = { _, pr -> "pr-${pr.id}" },
                                     contentType = { _, _ -> "pr-row" },
                                 ) { index, pr ->
-                                    val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
-                                        { onOpenPr(pr.repoFullName, pr.number) }
-                                    }
+                                    val onPrClick =
+                                        remember(pr.repoFullName, pr.number, onOpenPr) {
+                                            { onOpenPr(pr.repoFullName, pr.number) }
+                                        }
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                     ) {
                                         ActivePrRow(
                                             pr = pr,
@@ -483,11 +506,12 @@ fun TodayScreen(
                                             expanded = otherPrsExpanded,
                                             onToggle = { otherPrsExpanded = !otherPrsExpanded },
                                             countText = "${tuckedPrs.size}",
-                                            modifier = Modifier.animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            modifier =
+                                                Modifier.animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                         )
                                     }
                                     if (otherPrsExpanded) {
@@ -496,17 +520,19 @@ fun TodayScreen(
                                             key = { _, pr -> "other-pr-${pr.id}" },
                                             contentType = { _, _ -> "pr-row" },
                                         ) { index, pr ->
-                                            val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
-                                                { onOpenPr(pr.repoFullName, pr.number) }
-                                            }
+                                            val onPrClick =
+                                                remember(pr.repoFullName, pr.number, onOpenPr) {
+                                                    { onOpenPr(pr.repoFullName, pr.number) }
+                                                }
                                             Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .animateItem(
+                                                            fadeInSpec = null,
+                                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                        ),
                                             ) {
                                                 ActivePrRow(
                                                     pr = pr,
@@ -522,26 +548,31 @@ fun TodayScreen(
                                 } else if (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) {
                                     item(key = "active-prs-toggle", contentType = "pr-toggle") {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                )
-                                                .clickable(onClick = viewModel::toggleShowAllPrs)
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ).clickable(onClick = viewModel::toggleShowAllPrs)
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                             horizontalArrangement = Arrangement.Start,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = if (uiState.showAllPrs) {
-                                                    stringResource(R.string.today_show_fewer)
-                                                } else {
-                                                    stringResource(R.string.today_view_all_open, uiState.openPrCount)
-                                                },
-                                                style = MaterialTheme.typography.labelLarge
-                                                    .copy(fontWeight = FontWeight.SemiBold),
+                                                text =
+                                                    if (uiState.showAllPrs) {
+                                                        stringResource(R.string.today_show_fewer)
+                                                    } else {
+                                                        stringResource(
+                                                            R.string.today_view_all_open,
+                                                            uiState.openPrCount,
+                                                        )
+                                                    },
+                                                style =
+                                                    MaterialTheme.typography.labelLarge
+                                                        .copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                         }
@@ -550,13 +581,14 @@ fun TodayScreen(
                             } else {
                                 item(key = "active-prs-empty", contentType = "empty-section") {
                                     Column(
-                                        modifier = Modifier
-                                            .padding(top = 12.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .padding(top = 12.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         LitHubSectionHeader(
@@ -582,13 +614,14 @@ fun TodayScreen(
                         item(key = "tracked-header", contentType = "section-header") {
                             LitHubSectionHeader(
                                 title = stringResource(R.string.today_section_tracked),
-                                modifier = Modifier
-                                    .padding(top = 18.dp, bottom = 2.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .padding(top = 18.dp, bottom = 2.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                                 trailing = {
                                     TrackedKindHeaderAction(
                                         trackedFilter = uiState.trackedFilter,
@@ -602,13 +635,14 @@ fun TodayScreen(
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             ) {
                                 items(
                                     items = TrackedFilter.entries,
@@ -624,10 +658,15 @@ fun TodayScreen(
                                         label = {
                                             Text(
                                                 text = filter.localizedLabel(),
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight =
-                                                    if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                ),
+                                                style =
+                                                    MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight =
+                                                            if (selected) {
+                                                                FontWeight.SemiBold
+                                                            } else {
+                                                                FontWeight.Medium
+                                                            },
+                                                    ),
                                             )
                                         },
                                     )
@@ -640,13 +679,14 @@ fun TodayScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 ) {
                                     items(
                                         items = TrackedItemKind.entries,
@@ -662,21 +702,27 @@ fun TodayScreen(
                                             label = {
                                                 Text(
                                                     text = kind.localizedLabel(),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight =
-                                                        if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                    ),
+                                                    style =
+                                                        MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight =
+                                                                if (selected) {
+                                                                    FontWeight.SemiBold
+                                                                } else {
+                                                                    FontWeight.Medium
+                                                                },
+                                                        ),
                                                 )
                                             },
                                         )
                                     }
                                     item(key = "manage-maintained-repos") {
                                         val watchCount = uiState.trackedWatchedRepos.size
-                                        val manageLabel = if (watchCount == 0) {
-                                            stringResource(R.string.today_auto_manage_repos)
-                                        } else {
-                                            stringResource(R.string.today_manage_repos_count, watchCount)
-                                        }
+                                        val manageLabel =
+                                            if (watchCount == 0) {
+                                                stringResource(R.string.today_auto_manage_repos)
+                                            } else {
+                                                stringResource(R.string.today_manage_repos_count, watchCount)
+                                            }
                                         Surface(
                                             onClick = viewModel::openTrackedMaintainedReposSheet,
                                             shape = RoundedCornerShape(0.dp),
@@ -695,9 +741,10 @@ fun TodayScreen(
                                                 )
                                                 Text(
                                                     text = manageLabel,
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
+                                                    style =
+                                                        MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
@@ -708,9 +755,10 @@ fun TodayScreen(
                         }
                         item(key = "tracked-refresh-indicator", contentType = "refresh-slot") {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp),
                             ) {
                                 if (uiState.isRefreshingTracked && !uiState.isLoadingTracked) {
                                     LinearProgressIndicator(
@@ -723,9 +771,10 @@ fun TodayScreen(
                             LoadState.Loading -> {
                                 item(key = "tracked-loading", contentType = "loading-row") {
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         LinearProgressIndicator(
@@ -741,10 +790,11 @@ fun TodayScreen(
                                                 strokeWidth = 2.dp,
                                             )
                                             Text(
-                                                text = stringResource(
-                                                    R.string.today_loading_tracked,
-                                                    uiState.trackedFilter.localizedLabel().lowercase(),
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        R.string.today_loading_tracked,
+                                                        uiState.trackedFilter.localizedLabel().lowercase(),
+                                                    ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -757,17 +807,18 @@ fun TodayScreen(
                                 item(key = "tracked-error", contentType = "error-section") {
                                     LitHubSectionErrorRow(
                                         title =
-                                        "Could not load " +
-                                            "${uiState.trackedFilter.localizedLabel().lowercase()} items",
+                                            "Could not load " +
+                                                "${uiState.trackedFilter.localizedLabel().lowercase()} items",
                                         message = trackedState.githubErrorOrNull?.asString() ?: trackedState.message,
                                         onRetry = viewModel::retryTrackedItems,
-                                        modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .padding(top = 4.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                     )
                                 }
                             }
@@ -780,24 +831,26 @@ fun TodayScreen(
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
-                                                text = when (uiState.trackedFilter) {
-                                                    TrackedFilter.PINNED ->
-                                                        stringResource(R.string.today_tracked_empty_pinned)
-                                                    TrackedFilter.MAINTAINED ->
-                                                        if (uiState.trackedWatchedRepos.isEmpty()) {
+                                                text =
+                                                    when (uiState.trackedFilter) {
+                                                        TrackedFilter.PINNED ->
+                                                            stringResource(R.string.today_tracked_empty_pinned)
+                                                        TrackedFilter.MAINTAINED ->
+                                                            if (uiState.trackedWatchedRepos.isEmpty()) {
+                                                                stringResource(
+                                                                    R.string.today_tracked_empty_maintained_auto,
+                                                                )
+                                                            } else {
+                                                                stringResource(
+                                                                    R.string.today_tracked_empty_maintained_watched,
+                                                                )
+                                                            }
+                                                        else ->
                                                             stringResource(
-                                                                R.string.today_tracked_empty_maintained_auto,
+                                                                R.string.today_tracked_empty_filter,
+                                                                uiState.trackedFilter.localizedLabel().lowercase(),
                                                             )
-                                                        } else {
-                                                            stringResource(
-                                                                R.string.today_tracked_empty_maintained_watched,
-                                                            )
-                                                        }
-                                                    else -> stringResource(
-                                                        R.string.today_tracked_empty_filter,
-                                                        uiState.trackedFilter.localizedLabel().lowercase(),
-                                                    )
-                                                },
+                                                    },
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -808,8 +861,9 @@ fun TodayScreen(
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.today_manage_repos),
-                                                        style = MaterialTheme.typography.labelLarge
-                                                            .copy(fontWeight = FontWeight.Medium),
+                                                        style =
+                                                            MaterialTheme.typography.labelLarge
+                                                                .copy(fontWeight = FontWeight.Medium),
                                                         color = MaterialTheme.colorScheme.primary,
                                                     )
                                                 }
@@ -829,13 +883,14 @@ fun TodayScreen(
                                         LitHubInlineStatusPill(
                                             message = "Showing cached items · $staleErr",
                                             onRetry = viewModel::retryTrackedItems,
-                                            modifier = Modifier
-                                                .padding(top = 4.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                            modifier =
+                                                Modifier
+                                                    .padding(top = 4.dp)
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
                                         )
                                     }
                                 }
@@ -845,29 +900,32 @@ fun TodayScreen(
                                     key = { _, item -> "tracked-${item.stableKey}" },
                                     contentType = { _, _ -> "tracked-row" },
                                 ) { index, item ->
-                                    val onItemClick = remember(item, onOpenPr, onOpenIssue) {
-                                        {
-                                            if (item.isPullRequest) {
-                                                onOpenPr(item.repoFullName, item.number)
-                                            } else {
-                                                onOpenIssue(item.owner, item.repo, item.number)
+                                    val onItemClick =
+                                        remember(item, onOpenPr, onOpenIssue) {
+                                            {
+                                                if (item.isPullRequest) {
+                                                    onOpenPr(item.repoFullName, item.number)
+                                                } else {
+                                                    onOpenIssue(item.owner, item.repo, item.number)
+                                                }
                                             }
                                         }
-                                    }
-                                    val onTogglePin = remember(item, viewModel, haptics) {
-                                        {
-                                            if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
-                                            viewModel.togglePinTrackedItem(item)
+                                    val onTogglePin =
+                                        remember(item, viewModel, haptics) {
+                                            {
+                                                if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
+                                                viewModel.togglePinTrackedItem(item)
+                                            }
                                         }
-                                    }
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                     ) {
                                         TrackedItemRow(
                                             item = item,
@@ -886,27 +944,29 @@ fun TodayScreen(
                     if (displayRepos.isNotEmpty()) {
                         item(key = "pinned-repos-header", contentType = "section-header") {
                             LitHubSectionHeader(
-                                title = stringResource(
-                                    if (uiState.isUsingPinnedRepos) {
-                                        R.string
-                                            .today_section_pinned_repos
-                                    } else {
-                                        R.string.today_section_recent_repos
-                                    },
-                                ),
+                                title =
+                                    stringResource(
+                                        if (uiState.isUsingPinnedRepos) {
+                                            R.string
+                                                .today_section_pinned_repos
+                                        } else {
+                                            R.string.today_section_recent_repos
+                                        },
+                                    ),
                                 trailing = {
                                     PinnedReposHeaderAction(
                                         isUsingPinnedRepos = uiState.isUsingPinnedRepos,
                                         onClick = viewModel::openPinnedReposSheet,
                                     )
                                 },
-                                modifier = Modifier
-                                    .padding(top = 18.dp, bottom = 2.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .padding(top = 18.dp, bottom = 2.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             )
                         }
                         itemsIndexed(
@@ -914,20 +974,23 @@ fun TodayScreen(
                             key = { _, repo -> "repo-${repo.id}" },
                             contentType = { _, _ -> "repo-row" },
                         ) { index, repo ->
-                            val onRepoClick = remember(repo.owner, repo.name, onOpenRepo) {
-                                { onOpenRepo(repo.owner, repo.name) }
-                            }
-                            val onRepoOwnerClick = remember(repo.owner, onUserClick) {
-                                { onUserClick(repo.owner) }
-                            }
+                            val onRepoClick =
+                                remember(repo.owner, repo.name, onOpenRepo) {
+                                    { onOpenRepo(repo.owner, repo.name) }
+                                }
+                            val onRepoOwnerClick =
+                                remember(repo.owner, onUserClick) {
+                                    { onUserClick(repo.owner) }
+                                }
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             ) {
                                 LitHubRepoRow(
                                     owner = repo.owner,
@@ -961,38 +1024,41 @@ fun TodayScreen(
                                     expanded = followingExpanded,
                                     onToggle = { followingExpanded = !followingExpanded },
                                     countText =
-                                    if (uiState.followingEvents.isNotEmpty()) {
-                                        "${uiState.followingEvents.size}"
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier
-                                        .padding(top = 12.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        if (uiState.followingEvents.isNotEmpty()) {
+                                            "${uiState.followingEvents.size}"
+                                        } else {
+                                            null
+                                        },
+                                    modifier =
+                                        Modifier
+                                            .padding(top = 12.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
                         if (showFollowingRows) {
                             item(key = "following-activity-header", contentType = "section-header") {
                                 LitHubSectionHeader(
-                                    title = stringResource(
-                                        if (collapseFollowing) {
-                                            R.string.today_section_following
-                                        } else {
-                                            R.string.today_section_following_activity
-                                        },
-                                    ),
-                                    modifier = Modifier
-                                        .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    title =
+                                        stringResource(
+                                            if (collapseFollowing) {
+                                                R.string.today_section_following
+                                            } else {
+                                                R.string.today_section_following_activity
+                                            },
                                         ),
+                                    modifier =
+                                        Modifier
+                                            .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                     trailing = {
                                         FollowingFeedHeaderActions(
                                             muteCount = uiState.followingFeedPreferences.activeMuteCount,
@@ -1012,13 +1078,14 @@ fun TodayScreen(
                                         message = followingError.asString(),
                                         onRetry = viewModel::retryFollowingEvents,
                                         retryLabel = stringResource(R.string.today_retry),
-                                        modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                        modifier =
+                                            Modifier
+                                                .padding(top = 4.dp)
+                                                .animateItem(
+                                                    fadeInSpec = null,
+                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                ),
                                     )
                                 }
                             } else {
@@ -1028,23 +1095,25 @@ fun TodayScreen(
                                             message = "Showing cached activity · ${followingError.asString()}",
                                             onRetry = viewModel::retryFollowingEvents,
                                             retryLabel = stringResource(R.string.today_retry),
-                                            modifier = Modifier
-                                                .padding(top = 4.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                            modifier =
+                                                Modifier
+                                                    .padding(top = 4.dp)
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
                                         )
                                     }
                                 }
                                 if (uiState.followingEvents.isEmpty()) {
                                     item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable(onClick = viewModel::openFollowingFilterSheet)
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
@@ -1055,9 +1124,10 @@ fun TodayScreen(
                                             )
                                             Text(
                                                 text = stringResource(R.string.today_action_manage),
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
+                                                style =
+                                                    MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                         }
@@ -1069,28 +1139,32 @@ fun TodayScreen(
                                         contentType = { _, _ -> "following-row" },
                                     ) { index, displayItem ->
                                         val event = displayItem.event
-                                        val onActorClick = remember(event.actorLogin, onUserClick) {
-                                            { onUserClick(event.actorLogin) }
-                                        }
-                                        val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                                            {
-                                                val parts = event.repoFullName.split("/")
-                                                if (parts.size == 2) {
-                                                    onOpenRepo(parts[0], parts[1])
+                                        val onActorClick =
+                                            remember(event.actorLogin, onUserClick) {
+                                                { onUserClick(event.actorLogin) }
+                                            }
+                                        val onRepoClick =
+                                            remember(event.repoFullName, onOpenRepo) {
+                                                {
+                                                    val parts = event.repoFullName.split("/")
+                                                    if (parts.size == 2) {
+                                                        onOpenRepo(parts[0], parts[1])
+                                                    }
                                                 }
                                             }
-                                        }
-                                        val onLongClick = remember(event, viewModel) {
-                                            { viewModel.openEventMuteSheet(event) }
-                                        }
+                                        val onLongClick =
+                                            remember(event, viewModel) {
+                                                { viewModel.openEventMuteSheet(event) }
+                                            }
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
                                         ) {
                                             FollowingEventRow(
                                                 displayItem = displayItem,
@@ -1111,13 +1185,14 @@ fun TodayScreen(
                         item(key = "recent-activity-header", contentType = "section-header") {
                             LitHubSectionHeader(
                                 title = stringResource(R.string.today_section_recent_activity),
-                                modifier = Modifier
-                                    .padding(top = 18.dp, bottom = 2.dp)
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .padding(top = 18.dp, bottom = 2.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             )
                         }
                         itemsIndexed(
@@ -1125,27 +1200,30 @@ fun TodayScreen(
                             key = { _, event -> "activity-${event.id}" },
                             contentType = { _, _ -> "activity-row" },
                         ) { index, event ->
-                            val onActorClick = remember(event.actorLogin, onUserClick) {
-                                { onUserClick(event.actorLogin) }
-                            }
-                            val onActivityClick = remember(event, onOpenPr, onOpenIssue, onOpenRepo) {
-                                {
-                                    dispatchActivityEventClick(
-                                        event = event,
-                                        onOpenPr = onOpenPr,
-                                        onOpenIssue = onOpenIssue,
-                                        onOpenRepo = onOpenRepo,
-                                    )
+                            val onActorClick =
+                                remember(event.actorLogin, onUserClick) {
+                                    { onUserClick(event.actorLogin) }
                                 }
-                            }
+                            val onActivityClick =
+                                remember(event, onOpenPr, onOpenIssue, onOpenRepo) {
+                                    {
+                                        dispatchActivityEventClick(
+                                            event = event,
+                                            onOpenPr = onOpenPr,
+                                            onOpenIssue = onOpenIssue,
+                                            onOpenRepo = onOpenRepo,
+                                        )
+                                    }
+                                }
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             ) {
                                 ActivityEventRow(
                                     event = event,
@@ -1212,10 +1290,11 @@ fun TodayScreen(
 
         LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding(),
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
     }
@@ -1245,10 +1324,12 @@ private fun FollowingActivitySubpage(
             return@LaunchedEffect
         }
         snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val lastVisible =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: -1
             lastVisible >= (state.events.size - 4).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { nearBottom ->
                 if (nearBottom) {
                     onLoadMore()
@@ -1275,9 +1356,10 @@ private fun FollowingActivitySubpage(
                 title = {
                     Text(
                         text = stringResource(R.string.today_following_activity_title),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1287,11 +1369,12 @@ private fun FollowingActivitySubpage(
                         Icon(
                             imageVector = LitHubIcons.VisibilityOff,
                             contentDescription = stringResource(R.string.today_filters_muted_cd),
-                            tint = if (state.preferences.activeMuteCount > 0 || state.preferences.hideStarForkNoise) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint =
+                                if (state.preferences.activeMuteCount > 0 || state.preferences.hideStarForkNoise) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                     }
                 },
@@ -1301,9 +1384,10 @@ private fun FollowingActivitySubpage(
         LitHubPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
         ) {
             when {
                 state.isLoading && state.events.isEmpty() -> {
@@ -1314,9 +1398,10 @@ private fun FollowingActivitySubpage(
                 }
                 state.error != null && state.events.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
@@ -1328,9 +1413,10 @@ private fun FollowingActivitySubpage(
                 }
                 state.events.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (state.rawEventCount > 0) {
@@ -1365,11 +1451,12 @@ private fun FollowingActivitySubpage(
                                 LitHubInlineStatusPill(
                                     message = "Could not refresh · $localizedError",
                                     onRetry = onRefresh,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    modifier =
+                                        Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                                 )
                             }
                         }
@@ -1379,23 +1466,27 @@ private fun FollowingActivitySubpage(
                             contentType = { _, _ -> "following-row" },
                         ) { index, displayItem ->
                             val event = displayItem.event
-                            val onActorClick = remember(event.actorLogin, onUserClick) {
-                                { onUserClick(event.actorLogin) }
-                            }
-                            val onRepoClick = remember(event, onOpenEvent) {
-                                { onOpenEvent(event) }
-                            }
-                            val onLongClick = remember(event, onMuteEvent) {
-                                { onMuteEvent(event) }
-                            }
+                            val onActorClick =
+                                remember(event.actorLogin, onUserClick) {
+                                    { onUserClick(event.actorLogin) }
+                                }
+                            val onRepoClick =
+                                remember(event, onOpenEvent) {
+                                    { onOpenEvent(event) }
+                                }
+                            val onLongClick =
+                                remember(event, onMuteEvent) {
+                                    { onMuteEvent(event) }
+                                }
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                             ) {
                                 FollowingEventRow(
                                     displayItem = displayItem,
@@ -1418,9 +1509,10 @@ private fun FollowingActivitySubpage(
                                 )
                             } else {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     when {
@@ -1452,9 +1544,10 @@ private fun FollowingActivitySubpage(
                                                         ) {
                                                             Text(
                                                                 text = stringResource(R.string.today_retry),
-                                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                ),
+                                                                style =
+                                                                    MaterialTheme.typography.labelMedium.copy(
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                    ),
                                                                 color = MaterialTheme.colorScheme.primary,
                                                             )
                                                         }
@@ -1500,10 +1593,11 @@ private fun TodaySheetsHost(
     val sheetState by viewModel.sheetState.collectAsStateWithLifecycle()
 
     if (sheetState.isQuickActionSheetOpen) {
-        val modalState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val modalState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissQuickActions,
             sheetState = modalState,
@@ -1546,11 +1640,12 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isNewIssueSheetOpen) {
-        val resolvedSelectedRepo = remember(sheetState.selectedIssueRepoFullName, allRepos) {
-            sheetState.selectedIssueRepoFullName
-                ?.takeIf { sel -> allRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
-                ?: allRepos.firstOrNull()?.fullName.orEmpty()
-        }
+        val resolvedSelectedRepo =
+            remember(sheetState.selectedIssueRepoFullName, allRepos) {
+                sheetState.selectedIssueRepoFullName
+                    ?.takeIf { sel -> allRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
+                    ?: allRepos.firstOrNull()?.fullName.orEmpty()
+            }
         NewIssueSheetContent(
             repos = allRepos,
             selectedRepoFullName = resolvedSelectedRepo,
@@ -1567,10 +1662,11 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isPinnedReposSheetOpen) {
-        val modalState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val modalState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissPinnedReposSheet,
             sheetState = modalState,
@@ -1607,10 +1703,11 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isTrackedMaintainedReposSheetOpen) {
-        val modalState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val modalState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissTrackedMaintainedReposSheet,
             sheetState = modalState,
@@ -1647,10 +1744,11 @@ private fun TodaySheetsHost(
 
     val muteTarget = sheetState.muteSheetEvent
     if (muteTarget != null) {
-        val modalState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val modalState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissEventMuteSheet,
             sheetState = modalState,
@@ -1673,31 +1771,39 @@ private fun TodaySheetsHost(
 }
 
 @Composable
-private fun TrackedItemRow(item: TrackedItemSummary, onClick: () -> Unit, onTogglePin: () -> Unit) {
+private fun TrackedItemRow(
+    item: TrackedItemSummary,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
-    val iconTint = when {
-        item.isPullRequest && item.state == "MERGED" -> extended.purple
-        item.state == "CLOSED" -> extended.coral
-        else -> extended.emerald
-    }
+    val iconTint =
+        when {
+            item.isPullRequest && item.state == "MERGED" -> extended.purple
+            item.state == "CLOSED" -> extended.coral
+            else -> extended.emerald
+        }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = when {
-                item.isPullRequest && item.state == "MERGED" -> LitHubIcons.GitMerge
-                item.isPullRequest -> LitHubIcons.GitPullRequest
-                else -> LitHubIcons.ErrorOutline
-            },
+            imageVector =
+                when {
+                    item.isPullRequest && item.state == "MERGED" -> LitHubIcons.GitMerge
+                    item.isPullRequest -> LitHubIcons.GitPullRequest
+                    else -> LitHubIcons.ErrorOutline
+                },
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(
@@ -1711,19 +1817,21 @@ private fun TrackedItemRow(item: TrackedItemSummary, onClick: () -> Unit, onTogg
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val updatedRelative = rememberFormattedRelativeTime(
-                raw = item.updatedAt,
-                style = RelativeTimeStyle.COMPACT,
-            )
-            val meta = buildString {
-                append(item.repoFullName)
-                append(" · #")
-                append(item.number)
-                if (updatedRelative.isNotBlank()) {
-                    append(" · ")
-                    append(updatedRelative)
+            val updatedRelative =
+                rememberFormattedRelativeTime(
+                    raw = item.updatedAt,
+                    style = RelativeTimeStyle.COMPACT,
+                )
+            val meta =
+                buildString {
+                    append(item.repoFullName)
+                    append(" · #")
+                    append(item.number)
+                    if (updatedRelative.isNotBlank()) {
+                        append(" · ")
+                        append(updatedRelative)
+                    }
                 }
-            }
             Text(
                 text = meta,
                 style = LitHubMetaTextStyle,
@@ -1738,12 +1846,13 @@ private fun TrackedItemRow(item: TrackedItemSummary, onClick: () -> Unit, onTogg
             Icon(
                 imageVector = LitHubIcons.PushPin,
                 contentDescription =
-                stringResource(if (item.isPinnedManual) R.string.today_untrack_cd else R.string.today_track_cd),
-                tint = if (item.isPinnedManual) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    extended.textTertiary.copy(alpha = 0.55f)
-                },
+                    stringResource(if (item.isPinnedManual) R.string.today_untrack_cd else R.string.today_track_cd),
+                tint =
+                    if (item.isPinnedManual) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        extended.textTertiary.copy(alpha = 0.55f)
+                    },
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1751,33 +1860,41 @@ private fun TrackedItemRow(item: TrackedItemSummary, onClick: () -> Unit, onTogg
 }
 
 @Composable
-private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, onClick: () -> Unit) {
+private fun ActivePrRow(
+    pr: PullRequestDetail,
+    isMinimalistUi: Boolean = false,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
-    val iconTint = when (pr.state) {
-        PrState.OPEN -> extended.emerald
-        PrState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
-        PrState.MERGED -> extended.purple
-        PrState.CLOSED -> extended.coral
-    }
+    val iconTint =
+        when (pr.state) {
+            PrState.OPEN -> extended.emerald
+            PrState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
+            PrState.MERGED -> extended.purple
+            PrState.CLOSED -> extended.coral
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = if (pr.state == PrState.MERGED) {
-                LitHubIcons.GitMerge
-            } else {
-                LitHubIcons.GitPullRequest
-            },
+            imageVector =
+                if (pr.state == PrState.MERGED) {
+                    LitHubIcons.GitMerge
+                } else {
+                    LitHubIcons.GitPullRequest
+                },
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -1793,20 +1910,23 @@ private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, 
             ) {
                 Text(
                     text = pr.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
                 )
-                val compactCreatedAt = rememberFormattedRelativeTime(
-                    raw = pr.createdAtRelative,
-                    style = RelativeTimeStyle.COMPACT,
-                )
+                val compactCreatedAt =
+                    rememberFormattedRelativeTime(
+                        raw = pr.createdAtRelative,
+                        style = RelativeTimeStyle.COMPACT,
+                    )
                 Text(
                     text = compactCreatedAt,
                     style = LitHubMetaTextStyle,
@@ -1831,11 +1951,12 @@ private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, 
                         reviewRequestedLabel,
                     ) {
                         buildAnnotatedString {
-                            val base = listOfNotNull(
-                                pr.repoFullName.takeIf { it.isNotBlank() },
-                                "#${pr.number}",
-                                reviewRequestedLabel.takeIf { pr.isReviewRequested },
-                            ).joinToString(" · ")
+                            val base =
+                                listOfNotNull(
+                                    pr.repoFullName.takeIf { it.isNotBlank() },
+                                    "#${pr.number}",
+                                    reviewRequestedLabel.takeIf { pr.isReviewRequested },
+                                ).joinToString(" · ")
                             append(base)
                             if (!isMinimalistUi && pr.sourceBranch.isNotBlank()) {
                                 if (base.isNotEmpty()) append(" · ")
@@ -1851,23 +1972,27 @@ private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                 )
 
                 when {
-                    pr.state == PrState.DRAFT -> LitHubStatusPill(
-                        label = stringResource(R.string.today_pr_draft),
-                        tone = LitHubStatusTone.DRAFT,
-                    )
+                    pr.state == PrState.DRAFT ->
+                        LitHubStatusPill(
+                            label = stringResource(R.string.today_pr_draft),
+                            tone = LitHubStatusTone.DRAFT,
+                        )
                     pr.checks.total > 0 -> {
-                        val (ciLabel, ciTone) = when (pr.checks.status) {
-                            CheckStatus.PASSING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.OPEN
-                            CheckStatus.FAILING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.CLOSED
-                            CheckStatus.RUNNING, CheckStatus.PENDING ->
-                                "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.INFO
-                        }
+                        val (ciLabel, ciTone) =
+                            when (pr.checks.status) {
+                                CheckStatus.PASSING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.OPEN
+                                CheckStatus.FAILING ->
+                                    "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.CLOSED
+                                CheckStatus.RUNNING, CheckStatus.PENDING ->
+                                    "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.INFO
+                            }
                         LitHubStatusPill(label = ciLabel, tone = ciTone)
                     }
                     else -> Unit
@@ -1880,17 +2005,19 @@ private fun ActivePrRow(pr: PullRequestDetail, isMinimalistUi: Boolean = false, 
                 val progressFraction = (pr.checks.passed.toFloat() / pr.checks.total.toFloat()).coerceIn(0f, 1f)
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     LinearProgressIndicator(
                         progress = { progressFraction },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(6.dp),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .height(6.dp),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = extended.subtlePill,
                         strokeCap = StrokeCap.Round,
@@ -1917,38 +2044,41 @@ private fun FollowingEventRow(
     val extended = LitHubTheme.extendedColors
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val avatarUrl = remember(event.actorLogin, event.actorAvatarUrl) {
-        event.actorAvatarUrl.ifBlank { "https://github.com/${event.actorLogin}.png?size=64" }
-    }
-    val relativeTime = rememberFormattedRelativeTime(
-        raw = event.createdAt,
-        style = RelativeTimeStyle.COMPACT,
-    )
-    val formattedEvent = remember(event.actorLogin, displayItem.summaryText, onSurface, onSurfaceVariant) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            ) {
-                append(event.actorLogin)
-            }
-            append(" ")
-            withStyle(SpanStyle(color = onSurfaceVariant)) {
-                append(displayItem.summaryText)
+    val avatarUrl =
+        remember(event.actorLogin, event.actorAvatarUrl) {
+            event.actorAvatarUrl.ifBlank { "https://github.com/${event.actorLogin}.png?size=64" }
+        }
+    val relativeTime =
+        rememberFormattedRelativeTime(
+            raw = event.createdAt,
+            style = RelativeTimeStyle.COMPACT,
+        )
+    val formattedEvent =
+        remember(event.actorLogin, displayItem.summaryText, onSurface, onSurfaceVariant) {
+            buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                ) {
+                    append(event.actorLogin)
+                }
+                append(" ")
+                withStyle(SpanStyle(color = onSurfaceVariant)) {
+                    append(displayItem.summaryText)
+                }
             }
         }
-    }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onRepoClick,
-                onLongClick = onLongClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onRepoClick,
+                    onLongClick = onLongClick,
+                ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         LitHubAvatar(
@@ -1961,9 +2091,10 @@ private fun FollowingEventRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
@@ -1987,15 +2118,18 @@ private fun FollowingEventRow(
                 if (displayItem.count > 1) {
                     Text(
                         text = "×${displayItem.count}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = LitHubMonoFamily,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = LitHubMonoFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(0.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                ).padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
             }
@@ -2018,7 +2152,11 @@ internal fun dispatchActivityEventClick(
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
 ) {
-    val number = event.targetRef.removePrefix("#").toIntOrNull()?.takeIf { it > 0 }
+    val number =
+        event.targetRef
+            .removePrefix("#")
+            .toIntOrNull()
+            ?.takeIf { it > 0 }
     val repoParts = event.repoFullName.split("/")
     val owner = repoParts.getOrNull(0)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
     val repo = repoParts.getOrNull(1)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
@@ -2046,55 +2184,63 @@ internal fun dispatchActivityEventClick(
 }
 
 @Composable
-private fun ActivityEventRow(event: ActivityEvent, onActorClick: () -> Unit, onClick: () -> Unit) {
+private fun ActivityEventRow(
+    event: ActivityEvent,
+    onActorClick: () -> Unit,
+    onClick: () -> Unit,
+) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val formattedSummary = remember(
-        event.actorLogin,
-        event.actionSummary,
-        event.targetRef,
-        onSurface,
-        onSurfaceVariant,
-    ) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = onSurface,
-                    fontWeight = FontWeight.Medium,
-                ),
-            ) {
-                append(event.actorLogin)
-            }
-            append(" ")
-            withStyle(SpanStyle(color = onSurfaceVariant)) {
-                append(event.actionSummary)
-            }
-            if (event.targetRef.isNotBlank() && !event.actionSummary.contains(event.targetRef)) {
-                append(" ")
+    val formattedSummary =
+        remember(
+            event.actorLogin,
+            event.actionSummary,
+            event.targetRef,
+            onSurface,
+            onSurfaceVariant,
+        ) {
+            buildAnnotatedString {
                 withStyle(
                     SpanStyle(
-                        fontFamily = LitHubMonoFamily,
                         color = onSurface,
+                        fontWeight = FontWeight.Medium,
                     ),
                 ) {
-                    append(event.targetRef)
+                    append(event.actorLogin)
+                }
+                append(" ")
+                withStyle(SpanStyle(color = onSurfaceVariant)) {
+                    append(event.actionSummary)
+                }
+                if (event.targetRef.isNotBlank() && !event.actionSummary.contains(event.targetRef)) {
+                    append(" ")
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = LitHubMonoFamily,
+                            color = onSurface,
+                        ),
+                    ) {
+                        append(event.targetRef)
+                    }
                 }
             }
         }
-    }
-    val avatarUrl = remember(event.actorLogin) {
-        "https://github.com/${event.actorLogin}.png?size=64"
-    }
-    val compactTimestamp = rememberFormattedRelativeTime(
-        raw = event.timestampRelative,
-        style = RelativeTimeStyle.COMPACT,
-    )
+    val avatarUrl =
+        remember(event.actorLogin) {
+            "https://github.com/${event.actorLogin}.png?size=64"
+        }
+    val compactTimestamp =
+        rememberFormattedRelativeTime(
+            raw = event.timestampRelative,
+            style = RelativeTimeStyle.COMPACT,
+        )
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LitHubAvatar(
@@ -2107,9 +2253,10 @@ private fun ActivityEventRow(event: ActivityEvent, onActorClick: () -> Unit, onC
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -2146,10 +2293,11 @@ private fun TodayQuickActionSheetContent(
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = 24.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -2164,8 +2312,11 @@ private fun TodayQuickActionSheetContent(
                 icon = LitHubIcons.AddCircleOutline,
                 iconTint = extended.emerald,
                 title = stringResource(R.string.today_quick_new_issue_title),
-                subtitle = topRepo?.fullName?.let { stringResource(R.string.today_quick_new_issue_subtitle_repo, it) }
-                    ?: stringResource(R.string.today_quick_new_issue_subtitle_generic),
+                subtitle =
+                    topRepo?.fullName?.let {
+                        stringResource(R.string.today_quick_new_issue_subtitle_repo, it)
+                    }
+                        ?: stringResource(R.string.today_quick_new_issue_subtitle_generic),
                 onClick = onNewIssue,
             )
             QuickActionRow(
@@ -2196,12 +2347,19 @@ private fun TodayQuickActionSheetContent(
 }
 
 @Composable
-private fun QuickActionRow(icon: ImageVector, iconTint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+private fun QuickActionRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -2268,9 +2426,10 @@ private fun NewIssueSheetContent(
                         title = {
                             Text(
                                 text = stringResource(R.string.today_new_issue_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2288,13 +2447,14 @@ private fun NewIssueSheetContent(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2317,29 +2477,36 @@ private fun NewIssueSheetContent(
                                 role = Role.Button,
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .height(28.dp)
-                                        .clip(RoundedCornerShape(0.dp))
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            } else {
-                                                extended.surfaceInset
-                                            },
-                                        )
-                                        .padding(horizontal = 10.dp),
+                                    modifier =
+                                        Modifier
+                                            .height(28.dp)
+                                            .clip(RoundedCornerShape(0.dp))
+                                            .background(
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                } else {
+                                                    extended.surfaceInset
+                                                },
+                                            ).padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = repo.fullName,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        style =
+                                            MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight =
+                                                    if (selected) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Medium
+                                                    },
+                                            ),
+                                        color =
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -2386,10 +2553,11 @@ private fun NewIssueSheetContent(
                         onClick = onSubmit,
                         enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
                         shape = RoundedCornerShape(0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(
@@ -2399,7 +2567,11 @@ private fun NewIssueSheetContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(stringResource(if (isSubmitting) R.string.today_creating else R.string.today_create_issue))
+                        Text(
+                            stringResource(
+                                if (isSubmitting) R.string.today_creating else R.string.today_create_issue,
+                            ),
+                        )
                     }
                 }
             }
@@ -2447,9 +2619,10 @@ private fun CreateRepoSheetContent(
                         title = {
                             Text(
                                 text = stringResource(R.string.today_create_repo_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2467,13 +2640,14 @@ private fun CreateRepoSheetContent(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LitHubOutlinedTextField(
@@ -2573,10 +2747,11 @@ private fun CreateRepoSheetContent(
                         },
                         enabled = !isCreating && name.isNotBlank(),
                         shape = RoundedCornerShape(0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
                     ) {
                         if (isCreating) {
                             CircularProgressIndicator(
@@ -2602,7 +2777,10 @@ private fun CreateRepoSheetContent(
     }
 }
 
-private enum class MuteEntryKind(val label: String, val placeholder: String) {
+private enum class MuteEntryKind(
+    val label: String,
+    val placeholder: String,
+) {
     ORG("Org", "e.g. KDE"),
     REPO("Repo", "e.g. QwenLM/qwen-code"),
     USER("User / Bot", "e.g. qwen-code-review-bot"),
@@ -2651,9 +2829,10 @@ private fun FollowingFeedFilterSheetContent(
                         title = {
                             Text(
                                 text = stringResource(R.string.today_following_filters_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2670,26 +2849,27 @@ private fun FollowingFeedFilterSheetContent(
         ) { innerPadding ->
             val filterHaptics = rememberLitHubHaptics()
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Toggle 1: Hide Star & Fork noise
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable {
-                            val next = !preferences.hideStarForkNoise
-                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleHideStarForkNoise(next)
-                        }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(0.dp))
+                            .clickable {
+                                val next = !preferences.hideStarForkNoise
+                                if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                                onToggleHideStarForkNoise(next)
+                            }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -2715,15 +2895,15 @@ private fun FollowingFeedFilterSheetContent(
 
                 // Toggle 2: Collapse repeated events
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable {
-                            val next = !preferences.collapseRepeatedEvents
-                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleCollapseRepeated(next)
-                        }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(0.dp))
+                            .clickable {
+                                val next = !preferences.collapseRepeatedEvents
+                                if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                                onToggleCollapseRepeated(next)
+                            }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -2763,18 +2943,30 @@ private fun FollowingFeedFilterSheetContent(
                                 selectedKind = kind
                             },
                             shape = RoundedCornerShape(0.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
+                            color =
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    extended.surfaceInset
+                                },
                         ) {
                             Text(
                                 text = kind.localizedLabel(),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight =
+                                            if (selected) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Medium
+                                            },
+                                    ),
+                                color =
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
                         }
@@ -2861,7 +3053,11 @@ private fun FollowingFeedFilterSheetContent(
 }
 
 @Composable
-private fun MutedChipGroup(label: String, items: List<String>, onRemove: (String) -> Unit) {
+private fun MutedChipGroup(
+    label: String,
+    items: List<String>,
+    onRemove: (String) -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -2914,10 +3110,11 @@ private fun FollowingEventMuteSheetContent(
     val org = event.repoFullName.substringBefore('/', "")
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -2962,14 +3159,19 @@ private fun FollowingEventMuteSheetContent(
 }
 
 @Composable
-private fun MuteActionRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun MuteActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(0.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(0.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
@@ -2999,33 +3201,36 @@ private fun PinnedReposSheetContent(
     val extended = LitHubTheme.extendedColors
     var searchQuery by remember { mutableStateOf("") }
     val pinnedIds = remember(pinnedRepos) { pinnedRepos.mapTo(HashSet(pinnedRepos.size)) { it.id } }
-    val availableRepos = remember(allRepos, pinnedIds, searchQuery) {
-        val q = searchQuery.trim()
-        allRepos.filter { repo ->
-            repo.id !in pinnedIds &&
-                (
-                    q.isEmpty() ||
-                        repo.fullName.contains(
-                            q,
-                            ignoreCase =
-                            true,
-                        ) ||
-                        repo.description.contains(q, ignoreCase = true)
+    val availableRepos =
+        remember(allRepos, pinnedIds, searchQuery) {
+            val q = searchQuery.trim()
+            allRepos.filter { repo ->
+                repo.id !in pinnedIds &&
+                    (
+                        q.isEmpty() ||
+                            repo.fullName.contains(
+                                q,
+                                ignoreCase =
+                                true,
+                            ) ||
+                            repo.description.contains(q, ignoreCase = true)
                     )
+            }
         }
-    }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(bottom = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 16.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -3048,16 +3253,18 @@ private fun PinnedReposSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(440.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -3081,9 +3288,10 @@ private fun PinnedReposSheetContent(
             } else {
                 pinnedRepos.forEachIndexed { index, repo ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -3160,21 +3368,23 @@ private fun PinnedReposSheetContent(
                     onValueChange = { searchQuery = it },
                     placeholder = { Text(stringResource(R.string.today_filter_cached_repos)) },
                     singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
                 )
             }
 
             if (availableRepos.isEmpty()) {
                 Text(
-                    text = stringResource(
-                        if (searchQuery.isBlank()) {
-                            R.string.today_all_cached_pinned
-                        } else {
-                            R.string.today_no_matching_repos
-                        },
-                    ),
+                    text =
+                        stringResource(
+                            if (searchQuery.isBlank()) {
+                                R.string.today_all_cached_pinned
+                            } else {
+                                R.string.today_no_matching_repos
+                            },
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -3182,10 +3392,11 @@ private fun PinnedReposSheetContent(
             } else {
                 availableRepos.forEachIndexed { index, repo ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPinRepo(repo.id) }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onPinRepo(repo.id) }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -3243,26 +3454,30 @@ private fun TrackedMaintainedReposSheet(
         onLoadMaintainedRepos(false)
     }
 
-    val watchedLowerSet = remember(watchedRepos) {
-        watchedRepos.mapTo(HashSet(watchedRepos.size)) { it.lowercase() }
-    }
-    val maintainedLowerSet = remember(maintainedRepos) {
-        maintainedRepos.mapTo(HashSet(maintainedRepos.size)) { it.fullName.lowercase() }
-    }
-    val customWatchedRepos = remember(watchedRepos, maintainedLowerSet) {
-        watchedRepos.filter { it.lowercase() !in maintainedLowerSet }
-    }
-    val filteredMaintainedRepos = remember(maintainedRepos, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            maintainedRepos
-        } else {
-            maintainedRepos.filter { repo ->
-                repo.fullName.contains(q, ignoreCase = true) ||
-                    repo.description.contains(q, ignoreCase = true)
+    val watchedLowerSet =
+        remember(watchedRepos) {
+            watchedRepos.mapTo(HashSet(watchedRepos.size)) { it.lowercase() }
+        }
+    val maintainedLowerSet =
+        remember(maintainedRepos) {
+            maintainedRepos.mapTo(HashSet(maintainedRepos.size)) { it.fullName.lowercase() }
+        }
+    val customWatchedRepos =
+        remember(watchedRepos, maintainedLowerSet) {
+            watchedRepos.filter { it.lowercase() !in maintainedLowerSet }
+        }
+    val filteredMaintainedRepos =
+        remember(maintainedRepos, searchQuery) {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) {
+                maintainedRepos
+            } else {
+                maintainedRepos.filter { repo ->
+                    repo.fullName.contains(q, ignoreCase = true) ||
+                        repo.description.contains(q, ignoreCase = true)
+                }
             }
         }
-    }
 
     val invalidInputErrorText = stringResource(R.string.today_custom_input_error)
     val submitCustomRepo = {
@@ -3279,16 +3494,18 @@ private fun TrackedMaintainedReposSheet(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(bottom = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 16.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -3311,9 +3528,10 @@ private fun TrackedMaintainedReposSheet(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -3341,18 +3559,20 @@ private fun TrackedMaintainedReposSheet(
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = if (watchedRepos.isEmpty()) {
-                    stringResource(R.string.today_auto_mode_top_8)
-                } else {
-                    stringResource(R.string.today_watching_count, watchedRepos.size)
-                },
+                text =
+                    if (watchedRepos.isEmpty()) {
+                        stringResource(R.string.today_auto_mode_top_8)
+                    } else {
+                        stringResource(R.string.today_watching_count, watchedRepos.size)
+                    },
                 style = MaterialTheme.typography.labelSmall,
                 color = extended.textTertiary,
             )
@@ -3365,10 +3585,11 @@ private fun TrackedMaintainedReposSheet(
                         text = stringResource(R.string.today_reset_to_auto),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = extended.coral,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .clickable(onClick = onResetToAuto)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(0.dp))
+                                .clickable(onClick = onResetToAuto)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 LitHubIconButton(
@@ -3387,18 +3608,20 @@ private fun TrackedMaintainedReposSheet(
 
         if (isLoading && maintainedRepos.isNotEmpty()) {
             LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
             )
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(380.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(380.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
         ) {
             if (customWatchedRepos.isNotEmpty()) {
                 Text(
@@ -3409,10 +3632,11 @@ private fun TrackedMaintainedReposSheet(
                 )
                 customWatchedRepos.forEachIndexed { index, fullName ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleRepo(fullName) }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleRepo(fullName) }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -3450,18 +3674,20 @@ private fun TrackedMaintainedReposSheet(
                     onValueChange = { searchQuery = it },
                     placeholder = { Text(stringResource(R.string.today_filter_maintained_placeholder)) },
                     singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
                 )
             }
 
             when {
                 isLoading && maintainedRepos.isEmpty() -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -3478,9 +3704,10 @@ private fun TrackedMaintainedReposSheet(
                 }
                 error != null && maintainedRepos.isEmpty() -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
@@ -3498,11 +3725,12 @@ private fun TrackedMaintainedReposSheet(
                 }
                 filteredMaintainedRepos.isEmpty() -> {
                     Text(
-                        text = if (searchQuery.isBlank()) {
-                            stringResource(R.string.today_no_maintained_found)
-                        } else {
-                            stringResource(R.string.today_no_matching_repos)
-                        },
+                        text =
+                            if (searchQuery.isBlank()) {
+                                stringResource(R.string.today_no_maintained_found)
+                            } else {
+                                stringResource(R.string.today_no_matching_repos)
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -3512,31 +3740,35 @@ private fun TrackedMaintainedReposSheet(
                     filteredMaintainedRepos.forEachIndexed { index, repo ->
                         val isWatched = repo.fullName.lowercase() in watchedLowerSet
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleRepo(repo.fullName) }
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleRepo(repo.fullName) }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = if (isWatched) {
-                                    LitHubIcons.CheckBox
-                                } else {
-                                    LitHubIcons.CheckBoxOutlineBlank
-                                },
-                                contentDescription = stringResource(
+                                imageVector =
                                     if (isWatched) {
-                                        R.string.today_watched_cd
+                                        LitHubIcons.CheckBox
                                     } else {
-                                        R.string.today_not_watched_cd
+                                        LitHubIcons.CheckBoxOutlineBlank
                                     },
-                                ),
-                                tint = if (isWatched) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    extended.textTertiary
-                                },
+                                contentDescription =
+                                    stringResource(
+                                        if (isWatched) {
+                                            R.string.today_watched_cd
+                                        } else {
+                                            R.string.today_not_watched_cd
+                                        },
+                                    ),
+                                tint =
+                                    if (isWatched) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.textTertiary
+                                    },
                                 modifier = Modifier.size(20.dp),
                             )
                             Column(
@@ -3549,9 +3781,10 @@ private fun TrackedMaintainedReposSheet(
                                 ) {
                                     Text(
                                         text = repo.fullName,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isWatched) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
+                                        style =
+                                            MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isWatched) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -3634,17 +3867,21 @@ internal fun TrackedKindHeaderAction(
         Text(
             text = if (isReview) stringResource(R.string.today_tracked_kind_prs) else trackedKind.localizedLabel(),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = if (toggleEnabled) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                extended.textTertiary
-            },
+            color =
+                if (toggleEnabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    extended.textTertiary
+                },
         )
     }
 }
 
 @Composable
-internal fun PinnedReposHeaderAction(isUsingPinnedRepos: Boolean, onClick: () -> Unit) {
+internal fun PinnedReposHeaderAction(
+    isUsingPinnedRepos: Boolean,
+    onClick: () -> Unit,
+) {
     LitHubInlineAction(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -3659,28 +3896,31 @@ internal fun PinnedReposHeaderAction(isUsingPinnedRepos: Boolean, onClick: () ->
 }
 
 @Composable
-private fun TrackedFilter.localizedLabel(): String = when (this) {
-    TrackedFilter.ASSIGNED -> stringResource(R.string.today_tracked_filter_assigned)
-    TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.today_tracked_filter_review)
-    TrackedFilter.AUTHORED -> stringResource(R.string.today_tracked_filter_created)
-    TrackedFilter.MENTIONED -> stringResource(R.string.today_tracked_filter_mentioned)
-    TrackedFilter.MAINTAINED -> stringResource(R.string.today_tracked_filter_maintained)
-    TrackedFilter.PINNED -> stringResource(R.string.today_tracked_filter_pinned)
-}
+private fun TrackedFilter.localizedLabel(): String =
+    when (this) {
+        TrackedFilter.ASSIGNED -> stringResource(R.string.today_tracked_filter_assigned)
+        TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.today_tracked_filter_review)
+        TrackedFilter.AUTHORED -> stringResource(R.string.today_tracked_filter_created)
+        TrackedFilter.MENTIONED -> stringResource(R.string.today_tracked_filter_mentioned)
+        TrackedFilter.MAINTAINED -> stringResource(R.string.today_tracked_filter_maintained)
+        TrackedFilter.PINNED -> stringResource(R.string.today_tracked_filter_pinned)
+    }
 
 @Composable
-private fun TrackedItemKind.localizedLabel(): String = when (this) {
-    TrackedItemKind.ALL -> stringResource(R.string.today_tracked_kind_all)
-    TrackedItemKind.PR -> stringResource(R.string.today_tracked_kind_prs)
-    TrackedItemKind.ISSUE -> stringResource(R.string.today_tracked_kind_issues)
-}
+private fun TrackedItemKind.localizedLabel(): String =
+    when (this) {
+        TrackedItemKind.ALL -> stringResource(R.string.today_tracked_kind_all)
+        TrackedItemKind.PR -> stringResource(R.string.today_tracked_kind_prs)
+        TrackedItemKind.ISSUE -> stringResource(R.string.today_tracked_kind_issues)
+    }
 
 @Composable
-private fun MuteEntryKind.localizedLabel(): String = when (this) {
-    MuteEntryKind.ORG -> stringResource(R.string.today_mute_kind_org)
-    MuteEntryKind.REPO -> stringResource(R.string.today_mute_kind_repo)
-    MuteEntryKind.USER -> stringResource(R.string.today_mute_kind_user)
-}
+private fun MuteEntryKind.localizedLabel(): String =
+    when (this) {
+        MuteEntryKind.ORG -> stringResource(R.string.today_mute_kind_org)
+        MuteEntryKind.REPO -> stringResource(R.string.today_mute_kind_repo)
+        MuteEntryKind.USER -> stringResource(R.string.today_mute_kind_user)
+    }
 
 @Composable
 internal fun FollowingFeedHeaderActions(
@@ -3709,18 +3949,20 @@ internal fun FollowingFeedHeaderActions(
                     imageVector = LitHubIcons.VisibilityOff,
                     contentDescription = stringResource(R.string.today_filter_activity_cd),
                     modifier = Modifier.size(14.dp),
-                    tint = if (muteCount > 0 || hideStarForkNoise) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        LitHubTheme.extendedColors.textTertiary
-                    },
+                    tint =
+                        if (muteCount > 0 || hideStarForkNoise) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            LitHubTheme.extendedColors.textTertiary
+                        },
                 )
                 if (muteCount > 0 && !hideSocialMetrics) {
                     Text(
                         text = "$muteCount",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -3737,9 +3979,10 @@ internal fun FollowingFeedHeaderActions(
             ) {
                 Text(
                     text = stringResource(R.string.today_see_all),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                    ),
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Icon(
@@ -3754,7 +3997,10 @@ internal fun FollowingFeedHeaderActions(
 }
 
 @Composable
-internal fun PinnedReposClearAllAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PinnedReposClearAllAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     LitHubTouchTarget(
         onClick = onClick,
@@ -3771,14 +4017,18 @@ internal fun PinnedReposClearAllAction(onClick: () -> Unit, modifier: Modifier =
 }
 
 @Composable
-private fun SavedSearchShortcutRow(savedSearch: SavedSearch, onClick: () -> Unit) {
+private fun SavedSearchShortcutRow(
+    savedSearch: SavedSearch,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -3850,25 +4100,28 @@ private fun HomeShortcutsSheetContent(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val unpinnedSavedSearches = remember(allSavedSearches) {
-        allSavedSearches.filterNot { it.pinnedToHome }
-    }
+    val unpinnedSavedSearches =
+        remember(allSavedSearches) {
+            allSavedSearches.filterNot { it.pinnedToHome }
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(bottom = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 16.dp),
     ) {
         HomeShortcutsSheetHeader(onDismiss = onDismiss)
         Spacer(modifier = Modifier.height(8.dp))
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 440.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.today_pinned_count, pinnedShortcuts.size),
@@ -3915,9 +4168,10 @@ private fun HomeShortcutsSheetContent(
 private fun HomeShortcutsSheetHeader(onDismiss: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -3950,9 +4204,10 @@ private fun PinnedShortcutSheetRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -4009,12 +4264,16 @@ private fun PinnedShortcutSheetRow(
 }
 
 @Composable
-private fun UnpinnedSavedSearchSheetRow(saved: SavedSearch, onPin: () -> Unit) {
+private fun UnpinnedSavedSearchSheetRow(
+    saved: SavedSearch,
+    onPin: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -4046,29 +4305,31 @@ private fun UnpinnedSavedSearchSheetRow(saved: SavedSearch, onPin: () -> Unit) {
     }
 }
 
-private fun savedSearchScopeIcon(scope: SearchScope): ImageVector = when (scope) {
-    SearchScope.REPOSITORIES -> LitHubIcons.Folder
-    SearchScope.USERS -> LitHubIcons.Person
-    SearchScope.ISSUES -> LitHubIcons.ErrorOutline
-    SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
-    SearchScope.CODE -> LitHubIcons.Code
-    SearchScope.COMMITS -> LitHubIcons.Commit
-}
+private fun savedSearchScopeIcon(scope: SearchScope): ImageVector =
+    when (scope) {
+        SearchScope.REPOSITORIES -> LitHubIcons.Folder
+        SearchScope.USERS -> LitHubIcons.Person
+        SearchScope.ISSUES -> LitHubIcons.ErrorOutline
+        SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
+        SearchScope.CODE -> LitHubIcons.Code
+        SearchScope.COMMITS -> LitHubIcons.Commit
+    }
 
 private const val SHORTCUT_COUNT_LARGE_THRESHOLD = 100_000
 private const val SHORTCUT_COUNT_THOUSAND = 1_000
 private const val SHORTCUT_COUNT_HUNDRED = 100
 private const val SHORTCUT_COUNT_TEN = 10
 
-internal fun formatShortcutMatchCount(count: Int): String = when {
-    count >= SHORTCUT_COUNT_LARGE_THRESHOLD -> "${count / SHORTCUT_COUNT_THOUSAND}k"
-    count >= SHORTCUT_COUNT_THOUSAND -> {
-        val tenths = (count / SHORTCUT_COUNT_HUNDRED) % SHORTCUT_COUNT_TEN
-        if (tenths == 0) {
-            "${count / SHORTCUT_COUNT_THOUSAND}k"
-        } else {
-            "${count / SHORTCUT_COUNT_THOUSAND}.${tenths}k"
+internal fun formatShortcutMatchCount(count: Int): String =
+    when {
+        count >= SHORTCUT_COUNT_LARGE_THRESHOLD -> "${count / SHORTCUT_COUNT_THOUSAND}k"
+        count >= SHORTCUT_COUNT_THOUSAND -> {
+            val tenths = (count / SHORTCUT_COUNT_HUNDRED) % SHORTCUT_COUNT_TEN
+            if (tenths == 0) {
+                "${count / SHORTCUT_COUNT_THOUSAND}k"
+            } else {
+                "${count / SHORTCUT_COUNT_THOUSAND}.${tenths}k"
+            }
         }
+        else -> count.toString()
     }
-    else -> count.toString()
-}

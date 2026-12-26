@@ -77,10 +77,11 @@ class CodeReadingSettingsPropagationTest {
 
         composeRule.setContent {
             LitHubTheme(codeFontSizeSp = fontSizeState) {
-                measuredGutterWidth = rememberCodeGutterWidthDp(
-                    lineCount = 1_200,
-                    horizontalPadding = 20.dp,
-                )
+                measuredGutterWidth =
+                    rememberCodeGutterWidthDp(
+                        lineCount = 1_200,
+                        horizontalPadding = 20.dp,
+                    )
             }
         }
 
@@ -112,10 +113,11 @@ class CodeReadingSettingsPropagationTest {
                 codeWordWrapDefault = wrapState,
             ) {
                 LitHubFreePanCodeSurface(
-                    lines = listOf(
-                        AnnotatedString("fun greet(name: String) = \"Hello, \$name!\""),
-                        AnnotatedString("println(greet(\"LitHub\"))"),
-                    ),
+                    lines =
+                        listOf(
+                            AnnotatedString("fun greet(name: String) = \"Hello, \$name!\""),
+                            AnnotatedString("println(greet(\"LitHub\"))"),
+                        ),
                     modifier = Modifier.fillMaxSize(),
                 )
             }

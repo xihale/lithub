@@ -79,7 +79,10 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    fun openReviewSheet(initialOption: DiffReviewSubmitOption? = null, canReview: Boolean = true) {
+    fun openReviewSheet(
+        initialOption: DiffReviewSubmitOption? = null,
+        canReview: Boolean = true,
+    ) {
         if (!canReview) return
         _state.update { current ->
             if (current.isBusy) {
@@ -122,7 +125,10 @@ internal class PrReviewSubmissionCoordinator(
         }
     }
 
-    fun submitReview(request: PrReviewSubmitRequest, callbacks: PrReviewSubmitCallbacks) {
+    fun submitReview(
+        request: PrReviewSubmitRequest,
+        callbacks: PrReviewSubmitCallbacks,
+    ) {
         if (!request.canReview) return
         val option = _state.value.selectedReviewOption
         val summary = _reviewSummaryDraft.value.trim()
@@ -137,50 +143,56 @@ internal class PrReviewSubmissionCoordinator(
             val event = option.toGitHubReviewEvent()
             scope.launch {
                 val activePending = request.pendingReview
-                val result = if (activePending != null) {
-                    repository.submitPendingPullRequestReview(
-                        repoFullName = request.repoFullName,
-                        prNumber = request.prNumber,
-                        pullRequestReviewId = activePending.reviewId,
-                        event = event,
-                        body = summary,
-                    )
-                } else {
-                    repository.submitPullRequestReview(
-                        repoFullName = request.repoFullName,
-                        prNumber = request.prNumber,
-                        event = event,
-                        body = summary,
-                    )
-                }
-                result.onSuccess {
-                    if (request.isActivePullRequest()) {
-                        _reviewSummaryDraft.value = ""
-                        _state.update { it.copy(isSubmittingReview = false, isReviewSheetOpen = false) }
-                        callbacks.onSubmitted(option, "Review submitted (${option.label})")
+                val result =
+                    if (activePending != null) {
+                        repository.submitPendingPullRequestReview(
+                            repoFullName = request.repoFullName,
+                            prNumber = request.prNumber,
+                            pullRequestReviewId = activePending.reviewId,
+                            event = event,
+                            body = summary,
+                        )
+                    } else {
+                        repository.submitPullRequestReview(
+                            repoFullName = request.repoFullName,
+                            prNumber = request.prNumber,
+                            event = event,
+                            body = summary,
+                        )
                     }
-                }.onFailure { error ->
-                    handleSubmitFailure(request, callbacks, error)
-                }
+                result
+                    .onSuccess {
+                        if (request.isActivePullRequest()) {
+                            _reviewSummaryDraft.value = ""
+                            _state.update { it.copy(isSubmittingReview = false, isReviewSheetOpen = false) }
+                            callbacks.onSubmitted(option, "Review submitted (${option.label})")
+                        }
+                    }.onFailure { error ->
+                        handleSubmitFailure(request, callbacks, error)
+                    }
             }
         }
     }
 
-    fun discardPendingReview(request: PrPendingReviewDiscardRequest, callbacks: PrPendingReviewDiscardCallbacks) {
+    fun discardPendingReview(
+        request: PrPendingReviewDiscardRequest,
+        callbacks: PrPendingReviewDiscardCallbacks,
+    ) {
         if (!tryAcquireBusyLock { it.copy(isDiscardingReview = true) }) return
         scope.launch {
-            repository.deletePendingPullRequestReview(
-                repoFullName = request.repoFullName,
-                prNumber = request.prNumber,
-                pullRequestReviewId = request.pendingReview.reviewId,
-            ).onSuccess {
-                if (request.isActivePullRequest()) {
-                    _state.update { it.copy(isDiscardingReview = false, isReviewSheetOpen = false) }
-                    callbacks.onDiscarded(DISCARDED_MESSAGE)
+            repository
+                .deletePendingPullRequestReview(
+                    repoFullName = request.repoFullName,
+                    prNumber = request.prNumber,
+                    pullRequestReviewId = request.pendingReview.reviewId,
+                ).onSuccess {
+                    if (request.isActivePullRequest()) {
+                        _state.update { it.copy(isDiscardingReview = false, isReviewSheetOpen = false) }
+                        callbacks.onDiscarded(DISCARDED_MESSAGE)
+                    }
+                }.onFailure { error ->
+                    handleDiscardFailure(request, callbacks, error)
                 }
-            }.onFailure { error ->
-                handleDiscardFailure(request, callbacks, error)
-            }
         }
     }
 
@@ -203,8 +215,9 @@ internal class PrReviewSubmissionCoordinator(
         error: Throwable,
     ) {
         if (!request.isActivePullRequest()) return
-        val isStalePending = request.pendingReview != null &&
-            isPendingReviewGoneOnServer(repository, request.repoFullName, request.prNumber)
+        val isStalePending =
+            request.pendingReview != null &&
+                isPendingReviewGoneOnServer(repository, request.repoFullName, request.prNumber)
         if (!request.isActivePullRequest()) return
         _state.update { it.copy(isSubmittingReview = false) }
         if (isStalePending) {
@@ -254,8 +267,9 @@ private suspend fun isPendingReviewGoneOnServer(
     return refreshed.isSuccess && refreshed.getOrNull() == null
 }
 
-private fun DiffReviewSubmitOption.toGitHubReviewEvent(): String = when (this) {
-    DiffReviewSubmitOption.APPROVE -> "APPROVE"
-    DiffReviewSubmitOption.COMMENT -> "COMMENT"
-    DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
-}
+private fun DiffReviewSubmitOption.toGitHubReviewEvent(): String =
+    when (this) {
+        DiffReviewSubmitOption.APPROVE -> "APPROVE"
+        DiffReviewSubmitOption.COMMENT -> "COMMENT"
+        DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
+    }

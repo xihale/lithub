@@ -103,25 +103,26 @@ fun UserProfileScreen(
     val listState = rememberLazyListState()
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
-    val onEventClick = remember(
-        onRepoClick,
-        onOpenPr,
-        onOpenIssue,
-        onOpenRelease,
-        onOpenCommit,
-        onOpenDiscussions,
-    ) {
-        { event: GitHubEventItem ->
-            event.dispatchTarget(
-                onOpenRepo = onRepoClick,
-                onOpenPr = onOpenPr,
-                onOpenIssue = onOpenIssue,
-                onOpenRelease = onOpenRelease,
-                onOpenCommit = onOpenCommit,
-                onOpenDiscussions = onOpenDiscussions,
-            )
+    val onEventClick =
+        remember(
+            onRepoClick,
+            onOpenPr,
+            onOpenIssue,
+            onOpenRelease,
+            onOpenCommit,
+            onOpenDiscussions,
+        ) {
+            { event: GitHubEventItem ->
+                event.dispatchTarget(
+                    onOpenRepo = onRepoClick,
+                    onOpenPr = onOpenPr,
+                    onOpenIssue = onOpenIssue,
+                    onOpenRelease = onOpenRelease,
+                    onOpenCommit = onOpenCommit,
+                    onOpenDiscussions = onOpenDiscussions,
+                )
+            }
         }
-    }
 
     val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
@@ -135,12 +136,13 @@ fun UserProfileScreen(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = uiState.starredRepos.size,
-        state = LitHubPaginationState(
-            hasMore = uiState.hasMoreStarred,
-            isLoading = uiState.isLoadingStarred,
-            isLoadingMore = uiState.isLoadingMoreStarred,
-            loadMoreError = uiState.starredLoadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = uiState.hasMoreStarred,
+                isLoading = uiState.isLoadingStarred,
+                isLoadingMore = uiState.isLoadingMoreStarred,
+                loadMoreError = uiState.starredLoadMoreError,
+            ),
         onLoadMore = viewModel::loadMoreStarred,
         enabled = uiState.selectedTab == UserProfileTab.STARRED,
     )
@@ -148,12 +150,13 @@ fun UserProfileScreen(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = uiState.repos.size,
-        state = LitHubPaginationState(
-            hasMore = uiState.hasMoreRepos,
-            isLoading = uiState.isLoadingRepos,
-            isLoadingMore = uiState.isLoadingMoreRepos,
-            loadMoreError = uiState.reposLoadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = uiState.hasMoreRepos,
+                isLoading = uiState.isLoadingRepos,
+                isLoadingMore = uiState.isLoadingMoreRepos,
+                loadMoreError = uiState.reposLoadMoreError,
+            ),
         onLoadMore = viewModel::loadMoreRepos,
         enabled = uiState.selectedTab == UserProfileTab.REPOSITORIES,
     )
@@ -161,12 +164,13 @@ fun UserProfileScreen(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = uiState.orgMembers.size,
-        state = LitHubPaginationState(
-            hasMore = uiState.hasMoreOrgMembers,
-            isLoading = uiState.isLoadingOrgMembers,
-            isLoadingMore = uiState.isLoadingMoreOrgMembers,
-            loadMoreError = uiState.orgMembersLoadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = uiState.hasMoreOrgMembers,
+                isLoading = uiState.isLoadingOrgMembers,
+                isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                loadMoreError = uiState.orgMembersLoadMoreError,
+            ),
         onLoadMore = viewModel::loadMoreOrgMembers,
         enabled = uiState.selectedTab == UserProfileTab.MEMBERS,
     )
@@ -180,14 +184,15 @@ fun UserProfileScreen(
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val profile = uiState.profile
     val activeLogin = profile?.login?.takeIf { it.isNotBlank() } ?: username.trim()
-    val displayTitle = remember(profile?.name, profile?.login, activeLogin) {
-        val rawName = profile?.name?.trim().orEmpty()
-        if (rawName.isNotEmpty() && !rawName.equals(activeLogin, ignoreCase = true)) {
-            rawName
-        } else {
-            activeLogin.ifBlank { "Profile" }
+    val displayTitle =
+        remember(profile?.name, profile?.login, activeLogin) {
+            val rawName = profile?.name?.trim().orEmpty()
+            if (rawName.isNotEmpty() && !rawName.equals(activeLogin, ignoreCase = true)) {
+                rawName
+            } else {
+                activeLogin.ifBlank { "Profile" }
+            }
         }
-    }
 
     val isOwnProfile = profile?.isCurrentUser == true
     val selectedGist = uiState.selectedGist
@@ -199,9 +204,10 @@ fun UserProfileScreen(
         )
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(chromeState.nestedScrollConnection),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .nestedScroll(chromeState.nestedScrollConnection),
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = {
@@ -233,9 +239,10 @@ fun UserProfileScreen(
                                 if (isSocialSubview) {
                                     Text(
                                         text = displayTitle,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
+                                        style =
+                                            MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -248,9 +255,10 @@ fun UserProfileScreen(
                                     ) {
                                         Text(
                                             text = displayTitle,
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
+                                            style =
+                                                MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -276,12 +284,14 @@ fun UserProfileScreen(
                                             DesignSystemR.string.designsystem_share_chooser_title,
                                             "@$activeLogin",
                                         )
-                                    val copiedValueFormat = stringResource(
-                                        DesignSystemR.string.designsystem_clipboard_copied_value,
-                                    )
-                                    val copyFailedMessage = stringResource(
-                                        DesignSystemR.string.designsystem_clipboard_copy_failed,
-                                    )
+                                    val copiedValueFormat =
+                                        stringResource(
+                                            DesignSystemR.string.designsystem_clipboard_copied_value,
+                                        )
+                                    val copyFailedMessage =
+                                        stringResource(
+                                            DesignSystemR.string.designsystem_clipboard_copy_failed,
+                                        )
                                     var overflowExpanded by remember(activeLogin) { mutableStateOf(false) }
                                     IconButton(
                                         onClick = {
@@ -295,9 +305,10 @@ fun UserProfileScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Share,
-                                            contentDescription = stringResource(
-                                                R.string.user_share_profile_cd,
-                                            ),
+                                            contentDescription =
+                                                stringResource(
+                                                    R.string.user_share_profile_cd,
+                                                ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -308,9 +319,9 @@ fun UserProfileScreen(
                                             Icon(
                                                 imageVector = LitHubIcons.MoreVert,
                                                 contentDescription =
-                                                stringResource(
-                                                    DesignSystemR.string.designsystem_action_more_options,
-                                                ),
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_more_options,
+                                                    ),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp),
                                             )
@@ -321,32 +332,35 @@ fun UserProfileScreen(
                                             offset = DpOffset((-12).dp, 4.dp),
                                         ) {
                                             LitHubDropdownMenuItem(
-                                                text = stringResource(
-                                                    DesignSystemR.string.designsystem_action_copy_url,
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_copy_url,
+                                                    ),
                                                 leadingIcon = LitHubIcons.ContentCopy,
                                                 onClick = {
                                                     overflowExpanded = false
                                                     copyTextWithFeedback(
                                                         context = context,
-                                                        request = ClipboardCopyRequest(
-                                                            label = "Profile URL",
-                                                            text = profileUrl,
-                                                        ),
-                                                        messages =
-                                                        ClipboardFeedbackMessages(
-                                                            copied = String.format(
-                                                                copiedValueFormat,
-                                                                profileUrl,
+                                                        request =
+                                                            ClipboardCopyRequest(
+                                                                label = "Profile URL",
+                                                                text = profileUrl,
                                                             ),
-                                                            failed = copyFailedMessage,
-                                                        ),
+                                                        messages =
+                                                            ClipboardFeedbackMessages(
+                                                                copied =
+                                                                    String.format(
+                                                                        copiedValueFormat,
+                                                                        profileUrl,
+                                                                    ),
+                                                                failed = copyFailedMessage,
+                                                            ),
                                                         feedbackHost =
-                                                        ClipboardFeedbackHost(
-                                                            coroutineScope,
-                                                            snackbarHostState,
-                                                            haptics,
-                                                        ),
+                                                            ClipboardFeedbackHost(
+                                                                coroutineScope,
+                                                                snackbarHostState,
+                                                                haptics,
+                                                            ),
                                                     )
                                                 },
                                             )
@@ -369,9 +383,10 @@ fun UserProfileScreen(
                 LitHubPullToRefreshBox(
                     isRefreshing = uiState.isRefreshing,
                     onRefresh = viewModel::refresh,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
                 ) {
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     when {
@@ -402,10 +417,11 @@ fun UserProfileScreen(
                         uiState.isLoadingProfile && profile == null -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    top = 0.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
+                                contentPadding =
+                                    PaddingValues(
+                                        top = 0.dp,
+                                        bottom = navBarBottom + 24.dp,
+                                    ),
                             ) {
                                 item(key = "hero_skeleton") {
                                     UserProfileHeroSkeleton()
@@ -419,12 +435,13 @@ fun UserProfileScreen(
                         uiState.profileError != null && profile == null -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 24.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
+                                contentPadding =
+                                    PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 24.dp,
+                                        bottom = navBarBottom + 24.dp,
+                                    ),
                             ) {
                                 item(key = "profile_error") {
                                     LitHubErrorState(
@@ -440,10 +457,11 @@ fun UserProfileScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    top = 0.dp,
-                                    bottom = navBarBottom + 24.dp,
-                                ),
+                                contentPadding =
+                                    PaddingValues(
+                                        top = 0.dp,
+                                        bottom = navBarBottom + 24.dp,
+                                    ),
                             ) {
                                 val profileRefreshError = uiState.profileError
                                 if (profileRefreshError != null) {
@@ -476,76 +494,82 @@ fun UserProfileScreen(
                                 }
 
                                 when (uiState.selectedTab) {
-                                    UserProfileTab.OVERVIEW -> overviewTabItems(
-                                        ownerLogin = profile.login,
-                                        pinnedRepos = uiState.pinnedRepos,
-                                        popularRepos = uiState.popularRepos,
-                                        isLoadingRepos = uiState.isLoadingRepos,
-                                        contributionCalendar = uiState.contributionCalendar,
-                                        events = uiState.events,
-                                        isLoadingEvents = uiState.isLoadingEvents,
-                                        eventsError = uiState.eventsError,
-                                        onRetryEvents = viewModel::retryEvents,
-                                        onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
-                                        onRepoClick = onRepoClick,
-                                        onEventClick = onEventClick,
-                                    )
+                                    UserProfileTab.OVERVIEW ->
+                                        overviewTabItems(
+                                            ownerLogin = profile.login,
+                                            pinnedRepos = uiState.pinnedRepos,
+                                            popularRepos = uiState.popularRepos,
+                                            isLoadingRepos = uiState.isLoadingRepos,
+                                            contributionCalendar = uiState.contributionCalendar,
+                                            events = uiState.events,
+                                            isLoadingEvents = uiState.isLoadingEvents,
+                                            eventsError = uiState.eventsError,
+                                            onRetryEvents = viewModel::retryEvents,
+                                            onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
+                                            onRepoClick = onRepoClick,
+                                            onEventClick = onEventClick,
+                                        )
 
-                                    UserProfileTab.REPOSITORIES -> repositoriesTabItems(
-                                        ownerLogin = profile.login,
-                                        repos = uiState.sortedRepos,
-                                        selectedSort = uiState.repoSort,
-                                        isLoading = uiState.isLoadingRepos,
-                                        errorMessage = uiState.reposError,
-                                        onSelectSort = viewModel::selectRepoSort,
-                                        onRetry = viewModel::retryRepos,
-                                        onRepoClick = onRepoClick,
-                                        hasMore = uiState.hasMoreRepos,
-                                        isLoadingMore = uiState.isLoadingMoreRepos,
-                                        loadMoreError = uiState.reposLoadMoreError,
-                                        onLoadMore = viewModel::loadMoreRepos,
-                                    )
+                                    UserProfileTab.REPOSITORIES ->
+                                        repositoriesTabItems(
+                                            ownerLogin = profile.login,
+                                            repos = uiState.sortedRepos,
+                                            selectedSort = uiState.repoSort,
+                                            isLoading = uiState.isLoadingRepos,
+                                            errorMessage = uiState.reposError,
+                                            onSelectSort = viewModel::selectRepoSort,
+                                            onRetry = viewModel::retryRepos,
+                                            onRepoClick = onRepoClick,
+                                            hasMore = uiState.hasMoreRepos,
+                                            isLoadingMore = uiState.isLoadingMoreRepos,
+                                            loadMoreError = uiState.reposLoadMoreError,
+                                            onLoadMore = viewModel::loadMoreRepos,
+                                        )
 
-                                    UserProfileTab.STARRED -> starredTabItems(
-                                        starredRepos = uiState.starredRepos,
-                                        isLoading = uiState.isLoadingStarred,
-                                        errorMessage = uiState.starredError,
-                                        onRetry = viewModel::retryStarred,
-                                        onRepoClick = onRepoClick,
-                                        hasMore = uiState.hasMoreStarred,
-                                        isLoadingMore = uiState.isLoadingMoreStarred,
-                                        loadMoreError = uiState.starredLoadMoreError,
-                                        onLoadMore = viewModel::loadMoreStarred,
-                                    )
+                                    UserProfileTab.STARRED ->
+                                        starredTabItems(
+                                            starredRepos = uiState.starredRepos,
+                                            isLoading = uiState.isLoadingStarred,
+                                            errorMessage = uiState.starredError,
+                                            onRetry = viewModel::retryStarred,
+                                            onRepoClick = onRepoClick,
+                                            hasMore = uiState.hasMoreStarred,
+                                            isLoadingMore = uiState.isLoadingMoreStarred,
+                                            loadMoreError = uiState.starredLoadMoreError,
+                                            onLoadMore = viewModel::loadMoreStarred,
+                                        )
 
-                                    UserProfileTab.GISTS -> gistsTabItems(
-                                        gists = uiState.gists,
-                                        isLoading = uiState.isLoadingGists,
-                                        errorMessage = uiState.gistsError,
-                                        onRetry = viewModel::retryGists,
-                                        onGistClick = viewModel::openGist,
-                                    )
+                                    UserProfileTab.GISTS ->
+                                        gistsTabItems(
+                                            gists = uiState.gists,
+                                            isLoading = uiState.isLoadingGists,
+                                            errorMessage = uiState.gistsError,
+                                            onRetry = viewModel::retryGists,
+                                            onGistClick = viewModel::openGist,
+                                        )
 
-                                    UserProfileTab.MEMBERS -> orgMembersTabItems(
-                                        members = uiState.orgMembers,
-                                        isLoading = uiState.isLoadingOrgMembers,
-                                        errorMessage = uiState.orgMembersError,
-                                        hasMore = uiState.hasMoreOrgMembers,
-                                        isLoadingMore = uiState.isLoadingMoreOrgMembers,
-                                        loadMoreError = uiState.orgMembersLoadMoreError,
-                                        onRetry = viewModel::retryOrgMembers,
-                                        onLoadMore = viewModel::loadMoreOrgMembers,
-                                        onUserClick = onUserClick,
-                                    )
+                                    UserProfileTab.MEMBERS ->
+                                        orgMembersTabItems(
+                                            members = uiState.orgMembers,
+                                            isLoading = uiState.isLoadingOrgMembers,
+                                            errorMessage = uiState.orgMembersError,
+                                            hasMore = uiState.hasMoreOrgMembers,
+                                            isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                                            loadMoreError = uiState.orgMembersLoadMoreError,
+                                            onRetry = viewModel::retryOrgMembers,
+                                            onLoadMore = viewModel::loadMoreOrgMembers,
+                                            onUserClick = onUserClick,
+                                        )
 
-                                    UserProfileTab.TEAMS -> orgTeamsTabItems(
-                                        orgLogin = activeLogin,
-                                        teams = uiState.orgTeams,
-                                        isLoading = uiState.isLoadingOrgTeams,
-                                        errorMessage = uiState.orgTeamsError,
-                                        isScopeMissing = uiState.orgTeamsScopeMissing,
-                                        onRetry = viewModel::retryOrgTeams,
-                                    )
+                                    UserProfileTab.TEAMS ->
+                                        orgTeamsTabItems(
+                                            orgLogin = activeLogin,
+                                            teams = uiState.orgTeams,
+                                            isLoading = uiState.isLoadingOrgTeams,
+                                            errorMessage = uiState.orgTeamsError,
+                                            isScopeMissing = uiState.orgTeamsScopeMissing,
+                                            onRetry = viewModel::retryOrgTeams,
+                                        )
 
                                     UserProfileTab.SOCIAL -> Unit
                                 }

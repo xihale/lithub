@@ -101,25 +101,39 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
 
-private val COMPOSER_MARKDOWN_SHORTCUTS: List<Pair<String, Pair<String, Int>>> = listOf(
-    "H" to ("## " to "## ".length),
-    "B" to ("****" to 2),
-    "`" to ("``" to 1),
-    "Task" to ("- [ ] " to "- [ ] ".length),
-    "Code" to ("```\n\n```" to "```\n".length),
-)
+private val COMPOSER_MARKDOWN_SHORTCUTS: List<Pair<String, Pair<String, Int>>> =
+    listOf(
+        "H" to ("## " to "## ".length),
+        "B" to ("****" to 2),
+        "`" to ("``" to 1),
+        "Task" to ("- [ ] " to "- [ ] ".length),
+        "Code" to ("```\n\n```" to "```\n".length),
+    )
 
 private sealed interface IssueComposerMode {
     data object Chooser : IssueComposerMode
+
     data object Markdown : IssueComposerMode
-    data class YamlForm(val form: IssueTemplate.YamlForm) : IssueComposerMode
+
+    data class YamlForm(
+        val form: IssueTemplate.YamlForm,
+    ) : IssueComposerMode
 }
 
 private sealed interface PendingTemplateSelection {
     data object Blank : PendingTemplateSelection
-    data class Markdown(val template: IssueTemplate.Markdown) : PendingTemplateSelection
-    data class YamlForm(val template: IssueTemplate.YamlForm) : PendingTemplateSelection
-    data class RawMalformed(val template: IssueTemplate.Malformed) : PendingTemplateSelection
+
+    data class Markdown(
+        val template: IssueTemplate.Markdown,
+    ) : PendingTemplateSelection
+
+    data class YamlForm(
+        val template: IssueTemplate.YamlForm,
+    ) : PendingTemplateSelection
+
+    data class RawMalformed(
+        val template: IssueTemplate.Malformed,
+    ) : PendingTemplateSelection
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -168,12 +182,14 @@ internal fun NewIssueComposerFlow(
     var activeTriagePicker by remember { mutableStateOf<IssueComposerTriageKind?>(null) }
     var pendingSelection by remember { mutableStateOf<PendingTemplateSelection?>(null) }
 
-    val hasNonEmptyDraft = when (mode) {
-        IssueComposerMode.Chooser -> false
-        IssueComposerMode.Markdown -> title.isNotBlank() || bodyValue.text.isNotBlank()
-        is IssueComposerMode.YamlForm -> title.isNotBlank() ||
-            formValues.textValues.values.any { it.isNotBlank() }
-    }
+    val hasNonEmptyDraft =
+        when (mode) {
+            IssueComposerMode.Chooser -> false
+            IssueComposerMode.Markdown -> title.isNotBlank() || bodyValue.text.isNotBlank()
+            is IssueComposerMode.YamlForm ->
+                title.isNotBlank() ||
+                    formValues.textValues.values.any { it.isNotBlank() }
+        }
 
     LaunchedEffect(state.hasLoadedTemplates, hasChooserOptions) {
         if (state.hasLoadedTemplates && hasChooserOptions && !hasAutoOpenedChooser) {
@@ -272,11 +288,12 @@ internal fun NewIssueComposerFlow(
                 selectedLabels = if (name in selectedLabels) selectedLabels - name else selectedLabels + name
             },
             onToggleAssignee = { login ->
-                selectedAssignees = if (login in selectedAssignees) {
-                    selectedAssignees - login
-                } else {
-                    selectedAssignees + login
-                }
+                selectedAssignees =
+                    if (login in selectedAssignees) {
+                        selectedAssignees - login
+                    } else {
+                        selectedAssignees + login
+                    }
             },
             onSelectMilestone = { number ->
                 selectedMilestoneNumber = number
@@ -312,10 +329,11 @@ internal fun NewIssueComposerFlow(
         val end = bodyValue.selection.end.coerceIn(start, text.length)
         val updated = text.substring(0, start) + snippet + text.substring(end)
         val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue = TextFieldValue(
-            text = updated,
-            selection = TextRange(nextCursor),
-        )
+        bodyValue =
+            TextFieldValue(
+                text = updated,
+                selection = TextRange(nextCursor),
+            )
         bodyFocusRequester.requestFocus()
     }
 
@@ -327,10 +345,11 @@ internal fun NewIssueComposerFlow(
                 haptics.reject()
             } else {
                 validationErrors = emptySet()
-                val serialized = IssueTemplateParser.serializeYamlFormToMarkdown(
-                    elements = activeYamlForm.elements,
-                    values = formValues,
-                )
+                val serialized =
+                    IssueTemplateParser.serializeYamlFormToMarkdown(
+                        elements = activeYamlForm.elements,
+                        values = formValues,
+                    )
                 onSubmit(
                     title.trim(),
                     serialized,
@@ -373,9 +392,10 @@ internal fun NewIssueComposerFlow(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = activeYamlForm?.name ?: "New Issue",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -415,14 +435,16 @@ internal fun NewIssueComposerFlow(
                             } else {
                                 Text(
                                     text = stringResource(R.string.repo_action_create),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color =
+                                        if (canSubmit) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            extended.textTertiary
+                                        },
                                 )
                             }
                         }
@@ -441,24 +463,27 @@ internal fun NewIssueComposerFlow(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 if (title.isEmpty()) {
                     Text(
                         text = "Issue title",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         color = extended.textTertiary,
                     )
                 }
@@ -484,16 +509,18 @@ internal fun NewIssueComposerFlow(
                     state = titleFieldState,
                     enabled = !state.isCreatingIssue,
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Next,
-                    ),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next,
+                        ),
                     onKeyboardAction = {
                         if (activeYamlForm == null) {
                             bodyFocusRequester.requestFocus()
@@ -509,9 +536,10 @@ internal fun NewIssueComposerFlow(
                     availableLabels = state.availableLabels,
                     selectedLabels = selectedLabels,
                     selectedAssignees = selectedAssignees,
-                    selectedMilestone = state.availableMilestones.firstOrNull {
-                        it.number == selectedMilestoneNumber
-                    },
+                    selectedMilestone =
+                        state.availableMilestones.firstOrNull {
+                            it.number == selectedMilestoneNumber
+                        },
                     enabled = !state.isCreatingIssue,
                     onOpenPicker = { kind ->
                         onLoadTriageOptions(kind, false)
@@ -530,24 +558,26 @@ internal fun NewIssueComposerFlow(
 
             LitHubHairlineDivider()
 
-            val previewMarkdown = remember(activeYamlForm, formValues, bodyValue.text) {
-                if (activeYamlForm != null) {
-                    IssueTemplateParser.serializeYamlFormToMarkdown(
-                        elements = activeYamlForm.elements,
-                        values = formValues,
-                    )
-                } else {
-                    bodyValue.text
+            val previewMarkdown =
+                remember(activeYamlForm, formValues, bodyValue.text) {
+                    if (activeYamlForm != null) {
+                        IssueTemplateParser.serializeYamlFormToMarkdown(
+                            elements = activeYamlForm.elements,
+                            values = formValues,
+                        )
+                    } else {
+                        bodyValue.text
+                    }
                 }
-            }
 
             if (activeTab == 1) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     if (previewMarkdown.isBlank()) {
                         Text(
@@ -575,20 +605,21 @@ internal fun NewIssueComposerFlow(
                             validationErrors = validationErrors - changedKey
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                 )
             } else {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .clickable(enabled = !state.isCreatingIssue) {
-                            bodyFocusRequester.requestFocus()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .clickable(enabled = !state.isCreatingIssue) {
+                                bodyFocusRequester.requestFocus()
+                            }.padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     if (bodyValue.text.isEmpty()) {
                         Text(
@@ -597,10 +628,11 @@ internal fun NewIssueComposerFlow(
                             color = extended.textTertiary,
                         )
                     }
-                    val bodyFieldState = rememberTextFieldState(
-                        initialText = bodyValue.text,
-                        initialSelection = bodyValue.selection,
-                    )
+                    val bodyFieldState =
+                        rememberTextFieldState(
+                            initialText = bodyValue.text,
+                            initialSelection = bodyValue.selection,
+                        )
                     val currentBodyValue by rememberUpdatedState(bodyValue)
                     LaunchedEffect(bodyValue) {
                         if (bodyFieldState.text.toString() != bodyValue.text ||
@@ -608,10 +640,11 @@ internal fun NewIssueComposerFlow(
                         ) {
                             bodyFieldState.edit {
                                 replace(0, length, bodyValue.text)
-                                selection = TextRange(
-                                    bodyValue.selection.start.coerceIn(0, length),
-                                    bodyValue.selection.end.coerceIn(0, length),
-                                )
+                                selection =
+                                    TextRange(
+                                        bodyValue.selection.start.coerceIn(0, length),
+                                        bodyValue.selection.end.coerceIn(0, length),
+                                    )
                             }
                         }
                     }
@@ -626,17 +659,20 @@ internal fun NewIssueComposerFlow(
                     BasicTextField(
                         state = bodyFieldState,
                         enabled = !state.isCreatingIssue,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                        textStyle =
+                            MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 220.dp)
-                            .focusRequester(bodyFocusRequester),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 220.dp)
+                                .focusRequester(bodyFocusRequester),
                     )
                 }
             }
@@ -652,7 +688,11 @@ internal fun NewIssueComposerFlow(
 }
 
 @Composable
-internal fun ComposerWritePreviewToggle(selectedTab: Int, onSelectTab: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ComposerWritePreviewToggle(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LitHubSegmentedControl(
         options = listOf("Write", "Preview"),
         selectedIndex = selectedTab,
@@ -671,17 +711,19 @@ internal fun ComposerMarkdownToolbar(
     Column(modifier = modifier.fillMaxWidth()) {
         LitHubHairlineDivider()
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(extended.codeWell)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(extended.codeWell)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -689,16 +731,17 @@ internal fun ComposerMarkdownToolbar(
                     val (snippet, offset) = insertion
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                            ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clickable(enabled = enabled) {
-                                onInsert(snippet, offset)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .clickable(enabled = enabled) {
+                                    onInsert(snippet, offset)
+                                }.padding(horizontal = 10.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -747,9 +790,10 @@ private fun IssueTemplateChooserContent(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = "Choose a template",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -769,10 +813,11 @@ private fun IssueTemplateChooserContent(
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
         ) {
             items(
                 items = templates,
@@ -820,10 +865,11 @@ private fun IssueTemplateChooserContent(
                     key = { "${it.name}:${it.url}" },
                 ) { link ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenContactLink(link) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenContactLink(link) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -858,10 +904,11 @@ private fun IssueTemplateChooserContent(
             if (config.blankIssuesEnabled || !hasValidTemplates) {
                 item(key = "blank-issue-option") {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onSelectBlank)
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onSelectBlank)
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -894,13 +941,19 @@ private fun IssueTemplateChooserContent(
 }
 
 @Composable
-private fun TemplateChooserRow(title: String, subtitle: String, badge: String, onClick: () -> Unit) {
+private fun TemplateChooserRow(
+    title: String,
+    subtitle: String,
+    badge: String,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -946,12 +999,17 @@ private fun TemplateChooserRow(title: String, subtitle: String, badge: String, o
 }
 
 @Composable
-private fun MalformedTemplateRow(template: IssueTemplate.Malformed, onEditRaw: () -> Unit, onOpenBlank: () -> Unit) {
+private fun MalformedTemplateRow(
+    template: IssueTemplate.Malformed,
+    onEditRaw: () -> Unit,
+    onOpenBlank: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -998,9 +1056,10 @@ private fun YamlIssueFormBody(
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (validationErrors.isNotEmpty()) {
@@ -1066,8 +1125,9 @@ private fun YamlIssueFormBody(
                         onSelectionChange = { nextSelection ->
                             onValuesChange(
                                 values.copy(
-                                    dropdownSelections = values.dropdownSelections +
-                                        (element.fieldKey to nextSelection),
+                                    dropdownSelections =
+                                        values.dropdownSelections +
+                                            (element.fieldKey to nextSelection),
                                 ),
                                 element.fieldKey,
                             )
@@ -1139,11 +1199,12 @@ private fun YamlFormTextField(
         LitHubOutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            placeholder = if (placeholder.isNotBlank()) {
-                { Text(placeholder) }
-            } else {
-                null
-            },
+            placeholder =
+                if (placeholder.isNotBlank()) {
+                    { Text(placeholder) }
+                } else {
+                    null
+                },
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 4,
             maxLines = if (singleLine) 1 else 12,
@@ -1187,34 +1248,36 @@ private fun YamlFormDropdownField(
         }
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell, LitHubControlShape)
-                    .then(
-                        if (isError) {
-                            Modifier.border(1.dp, extended.coral, LitHubControlShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable(enabled = enabled) { expanded = true }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(extended.codeWell, LitHubControlShape)
+                        .then(
+                            if (isError) {
+                                Modifier.border(1.dp, extended.coral, LitHubControlShape)
+                            } else {
+                                Modifier
+                            },
+                        ).clickable(enabled = enabled) { expanded = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val displayText = if (selectedOptions.isEmpty()) {
-                    "None"
-                } else {
-                    selectedOptions.joinToString(", ")
-                }
+                val displayText =
+                    if (selectedOptions.isEmpty()) {
+                        "None"
+                    } else {
+                        selectedOptions.joinToString(", ")
+                    }
                 Text(
                     text = displayText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (selectedOptions.isEmpty()) {
-                        extended.textTertiary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color =
+                        if (selectedOptions.isEmpty()) {
+                            extended.textTertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1250,25 +1313,27 @@ private fun YamlFormDropdownField(
                     val isSelected = option in selectedOptions
                     DropdownMenuItem(
                         text = { Text(option) },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                        trailingIcon =
+                            if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LitHubIcons.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         onClick = {
                             if (element.multiple) {
-                                val next = if (isSelected) {
-                                    selectedOptions - option
-                                } else {
-                                    selectedOptions + option
-                                }
+                                val next =
+                                    if (isSelected) {
+                                        selectedOptions - option
+                                    } else {
+                                        selectedOptions + option
+                                    }
                                 onSelectionChange(next)
                             } else {
                                 onSelectionChange(listOf(option))
@@ -1316,13 +1381,13 @@ private fun YamlFormCheckboxesField(
             val checked = index in checkedIndices
             val optionError = isError && option.required && !checked
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = enabled) {
-                        if (checked) haptics.toggleOff() else haptics.toggleOn()
-                        onToggle(index)
-                    }
-                    .padding(vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = enabled) {
+                            if (checked) haptics.toggleOff() else haptics.toggleOn()
+                            onToggle(index)
+                        }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1363,20 +1428,23 @@ private fun IssueComposerTriageBar(
     onOpenPicker: (IssueComposerTriageKind) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val labelColors = remember(availableLabels) {
-        availableLabels.associate { it.name to it.colorHex }
-    }
+    val labelColors =
+        remember(availableLabels) {
+            availableLabels.associate { it.name to it.colorHex }
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1436,18 +1504,20 @@ private fun TriageActionChip(
 ) {
     val extended = LitHubTheme.extendedColors
     val containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset
-    val contentColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val contentColor =
+        if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
     Row(
-        modifier = Modifier
-            .clip(LitHubControlShape)
-            .background(containerColor)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier =
+            Modifier
+                .clip(LitHubControlShape)
+                .background(containerColor)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1481,34 +1551,39 @@ private fun IssueComposerTriagePickerSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-        SheetValue.Hidden,
-        setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    val isLoading = when (kind) {
-        IssueComposerTriageKind.LABELS -> state.isLoadingLabels
-        IssueComposerTriageKind.ASSIGNEES -> state.isLoadingAssignees
-        IssueComposerTriageKind.MILESTONE -> state.isLoadingMilestones
-    }
-    val error: GitHubError? = when (kind) {
-        IssueComposerTriageKind.LABELS -> state.labelsError
-        IssueComposerTriageKind.ASSIGNEES -> state.assigneesError
-        IssueComposerTriageKind.MILESTONE -> state.milestonesError
-    }
+    val sheetState =
+        rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+    val isLoading =
+        when (kind) {
+            IssueComposerTriageKind.LABELS -> state.isLoadingLabels
+            IssueComposerTriageKind.ASSIGNEES -> state.isLoadingAssignees
+            IssueComposerTriageKind.MILESTONE -> state.isLoadingMilestones
+        }
+    val error: GitHubError? =
+        when (kind) {
+            IssueComposerTriageKind.LABELS -> state.labelsError
+            IssueComposerTriageKind.ASSIGNEES -> state.assigneesError
+            IssueComposerTriageKind.MILESTONE -> state.milestonesError
+        }
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1529,9 +1604,10 @@ private fun IssueComposerTriagePickerSheet(
             when {
                 isLoading -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
@@ -1542,9 +1618,10 @@ private fun IssueComposerTriagePickerSheet(
                 }
                 error != null -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -1591,9 +1668,10 @@ private fun TriagePickerListContent(
 ) {
     val extended = LitHubTheme.extendedColors
     LazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 420.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp),
     ) {
         when (kind) {
             IssueComposerTriageKind.LABELS -> {
@@ -1604,29 +1682,33 @@ private fun TriagePickerListContent(
                 } else {
                     items(items = availableLabels, key = { it.name }) { label ->
                         val isSelected = label.name in selectedLabels
-                        val dotColor = remember(label.colorHex, extended.textTertiary) {
-                            parseGitHubHexColor(label.colorHex, extended.textTertiary)
-                        }
+                        val dotColor =
+                            remember(label.colorHex, extended.textTertiary) {
+                                parseGitHubHexColor(label.colorHex, extended.textTertiary)
+                            }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleLabel(label.name) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleLabel(label.name) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor),
+                                modifier =
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = label.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1663,10 +1745,11 @@ private fun TriagePickerListContent(
                     items(items = availableAssignees, key = { it.login }) { user ->
                         val isSelected = user.login in selectedAssignees
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleAssignee(user.login) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleAssignee(user.login) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1677,9 +1760,10 @@ private fun TriagePickerListContent(
                             )
                             Text(
                                 text = user.login,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
+                                style =
+                                    MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1701,10 +1785,11 @@ private fun TriagePickerListContent(
             IssueComposerTriageKind.MILESTONE -> {
                 item(key = "clear-milestone") {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectMilestone(null) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectMilestone(null) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1732,19 +1817,21 @@ private fun TriagePickerListContent(
                     items(items = availableMilestones, key = { it.number }) { milestone ->
                         val isSelected = milestone.number == selectedMilestoneNumber
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectMilestone(milestone.number) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectMilestone(milestone.number) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = milestone.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1780,8 +1867,9 @@ private fun TriageEmptyRow(message: String) {
         text = message,
         style = MaterialTheme.typography.bodyMedium,
         color = LitHubTheme.extendedColors.textTertiary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
     )
 }

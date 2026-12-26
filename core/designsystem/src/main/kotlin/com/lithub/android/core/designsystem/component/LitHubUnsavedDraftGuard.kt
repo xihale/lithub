@@ -77,14 +77,15 @@ fun rememberLitHubUnsavedDraftGuard(
     val latestOnConfirmExit by rememberUpdatedState(onConfirmExit)
 
     var savedShowDialog by rememberSaveable { mutableStateOf(false) }
-    val state = remember {
-        LitHubUnsavedDraftGuardState(
-            hasUnsavedChangesProvider = { latestHasUnsavedChanges },
-            isSubmittingProvider = { latestIsSubmitting },
-            onConfirmExitProvider = { latestOnConfirmExit() },
-            initialShowDiscardDialog = savedShowDialog,
-        )
-    }
+    val state =
+        remember {
+            LitHubUnsavedDraftGuardState(
+                hasUnsavedChangesProvider = { latestHasUnsavedChanges },
+                isSubmittingProvider = { latestIsSubmitting },
+                onConfirmExitProvider = { latestOnConfirmExit() },
+                initialShowDiscardDialog = savedShowDialog,
+            )
+        }
 
     LaunchedEffect(state.showDiscardDialog) {
         savedShowDialog = state.showDiscardDialog
@@ -132,16 +133,17 @@ fun LitHubUnsavedDraftGuard(
     discardLabel: String = "Discard",
     content: @Composable (requestExit: () -> Unit) -> Unit,
 ) {
-    val guard = rememberLitHubUnsavedDraftGuard(
-        hasUnsavedChanges = hasUnsavedChanges,
-        onConfirmExit = onConfirmExit,
-        isSubmitting = isSubmitting,
-        interceptSystemBack = interceptSystemBack,
-        alwaysInterceptSystemBack = alwaysInterceptSystemBack,
-        title = title,
-        message = message,
-        keepEditingLabel = keepEditingLabel,
-        discardLabel = discardLabel,
-    )
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            onConfirmExit = onConfirmExit,
+            isSubmitting = isSubmitting,
+            interceptSystemBack = interceptSystemBack,
+            alwaysInterceptSystemBack = alwaysInterceptSystemBack,
+            title = title,
+            message = message,
+            keepEditingLabel = keepEditingLabel,
+            discardLabel = discardLabel,
+        )
     content(guard::requestExit)
 }

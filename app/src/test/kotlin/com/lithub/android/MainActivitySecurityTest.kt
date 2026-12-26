@@ -62,11 +62,12 @@ class MainActivitySecurityTest {
     private val pkceErrorCalls = CopyOnWriteArrayList<Pair<String?, String?>>()
     private val pkceCompleteCalls = CopyOnWriteArrayList<Pair<String, String>>()
 
-    private val testUser = GitHubUser(
-        login = "octocat",
-        name = "The Octocat",
-        avatarUrl = "https://avatars.githubusercontent.com/u/1",
-    )
+    private val testUser =
+        GitHubUser(
+            login = "octocat",
+            name = "The Octocat",
+            avatarUrl = "https://avatars.githubusercontent.com/u/1",
+        )
     private val authStateFlow = MutableStateFlow<AuthState>(AuthState.SignedIn(testUser))
 
     @BindValue
@@ -75,12 +76,13 @@ class MainActivitySecurityTest {
 
     @BindValue
     @JvmField
-    val authRepository: AuthRepository = SpyAuthRepository(
-        authStateFlow = authStateFlow,
-        pkceErrorCalls = pkceErrorCalls,
-        pkceCompleteCalls = pkceCompleteCalls,
-        testUser = testUser,
-    )
+    val authRepository: AuthRepository =
+        SpyAuthRepository(
+            authStateFlow = authStateFlow,
+            pkceErrorCalls = pkceErrorCalls,
+            pkceCompleteCalls = pkceCompleteCalls,
+            testUser = testUser,
+        )
 
     @BindValue
     @JvmField
@@ -133,10 +135,11 @@ class MainActivitySecurityTest {
     fun mainActivity_whenLocked_performsZeroRepositoryReads_andDefersOAuthCallbackUntilUnlocked() {
         lockApp()
 
-        val callbackIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("lithub://oauth/callback?error=access_denied&error_description=denied"),
-        )
+        val callbackIntent =
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("lithub://oauth/callback?error=access_denied&error_description=denied"),
+            )
         val controller = Robolectric.buildActivity(MainActivity::class.java, callbackIntent).setup()
         try {
             val activity = controller.get()
@@ -202,10 +205,11 @@ class MainActivitySecurityTest {
         try {
             drainMainLooper()
 
-            val callbackIntent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("lithub://oauth/callback?code=test-code&state=test-state"),
-            )
+            val callbackIntent =
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("lithub://oauth/callback?code=test-code&state=test-state"),
+                )
             controller.newIntent(callbackIntent)
             drainMainLooper()
 
@@ -261,14 +265,18 @@ class MainActivitySecurityTest {
         }
     }
 
-    private fun registerExternalBrowser(packageName: String, activityName: String) {
+    private fun registerExternalBrowser(
+        packageName: String,
+        activityName: String,
+    ) {
         val shadowPm = Shadows.shadowOf(context.packageManager)
         val componentName = ComponentName(packageName, activityName)
-        val filter = IntentFilter(Intent.ACTION_VIEW).apply {
-            addCategory(Intent.CATEGORY_DEFAULT)
-            addCategory(Intent.CATEGORY_BROWSABLE)
-            addDataScheme("https")
-        }
+        val filter =
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addDataScheme("https")
+            }
         shadowPm.addActivityIfNotPresent(componentName)
         shadowPm.addIntentFilterForActivity(componentName, filter)
     }
@@ -292,7 +300,10 @@ class MainActivitySecurityTest {
         }
     }
 
-    private fun waitForCondition(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+    private fun waitForCondition(
+        timeoutMs: Long = 3_000L,
+        predicate: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!predicate() && System.currentTimeMillis() < deadline) {
             drainMainLooper()
@@ -326,17 +337,21 @@ class MainActivitySecurityTest {
         } as LitHubRepository
     }
 
-    private fun defaultSpyReturnValue(methodName: String, returnType: Class<*>): Any? = when (returnType) {
-        Flow::class.java -> emptyFlow<Any>()
-        List::class.java -> emptyList<Any>()
-        Set::class.java -> emptySet<Any>()
-        Map::class.java -> emptyMap<Any, Any>()
-        Boolean::class.javaPrimitiveType, Boolean::class.java -> false
-        Int::class.javaPrimitiveType, Int::class.java -> 0
-        Long::class.javaPrimitiveType, Long::class.java -> 0L
-        Unit::class.java, Void.TYPE -> Unit
-        else -> if (methodName.startsWith("getReceivedEvents")) emptyList<Any>() else null
-    }
+    private fun defaultSpyReturnValue(
+        methodName: String,
+        returnType: Class<*>,
+    ): Any? =
+        when (returnType) {
+            Flow::class.java -> emptyFlow<Any>()
+            List::class.java -> emptyList<Any>()
+            Set::class.java -> emptySet<Any>()
+            Map::class.java -> emptyMap<Any, Any>()
+            Boolean::class.javaPrimitiveType, Boolean::class.java -> false
+            Int::class.javaPrimitiveType, Int::class.java -> 0
+            Long::class.javaPrimitiveType, Long::class.java -> 0L
+            Unit::class.java, Void.TYPE -> Unit
+            else -> if (methodName.startsWith("getReceivedEvents")) emptyList<Any>() else null
+        }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> createNoOpProxy(clazz: Class<T>): T =
@@ -364,12 +379,18 @@ class MainActivitySecurityTest {
 
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
 
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> {
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> {
             pkceCompleteCalls.add(code to state)
             return Result.success(AuthSession(user = testUser))
         }
 
-        override suspend fun reportPkceCallbackError(error: String?, errorDescription: String?) {
+        override suspend fun reportPkceCallbackError(
+            error: String?,
+            errorDescription: String?,
+        ) {
             pkceErrorCalls.add(error to errorDescription)
         }
 

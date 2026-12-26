@@ -195,14 +195,14 @@ class SearchTouchTargetTest {
             LitHubTheme {
                 SearchFocusPane(
                     searchHistory =
-                    persistentListOf(
-                        SearchHistoryEntry(
-                            id = 1L,
-                            query = "compose",
-                            scope = SearchScope.REPOSITORIES.name,
-                            updatedAtMs = 1_000L,
+                        persistentListOf(
+                            SearchHistoryEntry(
+                                id = 1L,
+                                query = "compose",
+                                scope = SearchScope.REPOSITORIES.name,
+                                updatedAtMs = 1_000L,
+                            ),
                         ),
-                    ),
                     activeScope = SearchScope.REPOSITORIES,
                     onSelectHistory = {},
                     onRemoveHistory = {},
@@ -230,12 +230,12 @@ class SearchTouchTargetTest {
                 LazyColumn {
                     paginationFooterItem(
                         pagination =
-                        ScopePaginationState(
-                            currentPage = 1,
-                            hasNextPage = true,
-                            isLoadingMore = false,
-                            loadMoreError = GitHubError.NoInternet,
-                        ),
+                            ScopePaginationState(
+                                currentPage = 1,
+                                hasNextPage = true,
+                                isLoadingMore = false,
+                                loadMoreError = GitHubError.NoInternet,
+                            ),
                         onLoadMore = { retryClicks++ },
                     )
                 }

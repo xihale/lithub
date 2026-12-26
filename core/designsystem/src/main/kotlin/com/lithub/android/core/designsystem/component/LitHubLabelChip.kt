@@ -24,7 +24,11 @@ private val LabelChipShape = RoundedCornerShape(0.dp)
  * subtle background tint and text color in both Light and Dark themes.
  */
 @Composable
-fun LitHubLabelChip(name: String, colorHex: String? = null, modifier: Modifier = Modifier) {
+fun LitHubLabelChip(
+    name: String,
+    colorHex: String? = null,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val fallbackBg = extended.surfaceInset
     val fallbackText = MaterialTheme.colorScheme.onSurfaceVariant
@@ -41,9 +45,9 @@ fun LitHubLabelChip(name: String, colorHex: String? = null, modifier: Modifier =
 
     Box(
         modifier =
-        modifier
-            .background(containerColor, LabelChipShape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier
+                .background(containerColor, LabelChipShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -60,7 +64,10 @@ fun LitHubLabelChip(name: String, colorHex: String? = null, modifier: Modifier =
  * Parses a GitHub hex color string (`"d73a4a"`, `"#d73a4a"`, 3-char `"f00"`, or 8-char ARGB)
  * into a Compose [Color], returning [fallback] when blank or malformed.
  */
-fun parseGitHubHexColor(hex: String, fallback: Color = Color.Unspecified): Color {
+fun parseGitHubHexColor(
+    hex: String,
+    fallback: Color = Color.Unspecified,
+): Color {
     val cleaned = hex.trim().removePrefix("#")
     if (cleaned.isEmpty()) return fallback
     return try {
@@ -84,7 +91,10 @@ fun parseGitHubHexColor(hex: String, fallback: Color = Color.Unspecified): Color
     }
 }
 
-private fun computeLabelColors(baseColor: Color, isDark: Boolean): Pair<Color, Color> {
+private fun computeLabelColors(
+    baseColor: Color,
+    isDark: Boolean,
+): Pair<Color, Color> {
     val hsl = FloatArray(3)
     rgbToHsl(baseColor.toArgb(), hsl)
     val hue = hsl[0]
@@ -106,7 +116,10 @@ private fun computeLabelColors(baseColor: Color, isDark: Boolean): Pair<Color, C
     }
 }
 
-private fun rgbToHsl(argb: Int, outHsl: FloatArray) {
+private fun rgbToHsl(
+    argb: Int,
+    outHsl: FloatArray,
+) {
     val r = ((argb shr 16) and 0xFF) / 255f
     val g = ((argb shr 8) and 0xFF) / 255f
     val b = (argb and 0xFF) / 255f
@@ -136,7 +149,11 @@ private fun rgbToHsl(argb: Int, outHsl: FloatArray) {
     outHsl[2] = l.coerceIn(0f, 1f)
 }
 
-private fun hslToColor(h: Float, s: Float, l: Float): Color {
+private fun hslToColor(
+    h: Float,
+    s: Float,
+    l: Float,
+): Color {
     val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
     val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
     val m = l - c / 2f

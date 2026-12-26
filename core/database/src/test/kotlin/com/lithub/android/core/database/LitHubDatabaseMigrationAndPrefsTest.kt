@@ -22,14 +22,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class LitHubDatabaseMigrationAndPrefsTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     private class TestKeyProvider : TokenKeyProvider {
         private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
         override fun getExistingKey(): SecretKey = key
+
         override fun getOrCreateKey(): SecretKey = key
+
         override fun deleteKey() = Unit
     }
 
@@ -39,15 +41,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(4, LitHubDatabase.MIGRATION_3_4.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_3_4.migrate(fakeDb)
 
@@ -68,66 +71,70 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
-    fun `UserPreferencesDataStore background sync defaults and setters persist and clamp values`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "sync_prefs.preferences_pb") },
-            )
-            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+    fun `UserPreferencesDataStore background sync defaults and setters persist and clamp values`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "sync_prefs.preferences_pb") },
+                    )
+                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
-            // Defaults
-            assertEquals(ThemeMode.SYSTEM, store.themeMode.first())
-            assertFalse(store.getOnboardingCompleted())
-            assertTrue(store.getBackgroundSyncEnabled())
-            assertEquals(30, store.getBackgroundSyncIntervalMinutes())
-            assertEquals(0L, store.getLastNotifiedTimestampMs())
+                // Defaults
+                assertEquals(ThemeMode.SYSTEM, store.themeMode.first())
+                assertFalse(store.getOnboardingCompleted())
+                assertTrue(store.getBackgroundSyncEnabled())
+                assertEquals(30, store.getBackgroundSyncIntervalMinutes())
+                assertEquals(0L, store.getLastNotifiedTimestampMs())
 
-            // Update and verify clamping
-            store.setOnboardingCompleted(true)
-            store.setBackgroundSyncEnabled(false)
-            store.setBackgroundSyncIntervalMinutes(5)
-            store.setLastNotifiedTimestampMs(1_700_000_000_000L)
+                // Update and verify clamping
+                store.setOnboardingCompleted(true)
+                store.setBackgroundSyncEnabled(false)
+                store.setBackgroundSyncIntervalMinutes(5)
+                store.setLastNotifiedTimestampMs(1_700_000_000_000L)
 
-            assertTrue(store.onboardingCompleted.first())
-            assertFalse(store.backgroundSyncEnabled.first())
-            assertEquals(15, store.backgroundSyncIntervalMinutes.first())
-            assertEquals(1_700_000_000_000L, store.lastNotifiedTimestampMs.first())
+                assertTrue(store.onboardingCompleted.first())
+                assertFalse(store.backgroundSyncEnabled.first())
+                assertEquals(15, store.backgroundSyncIntervalMinutes.first())
+                assertEquals(1_700_000_000_000L, store.lastNotifiedTimestampMs.first())
 
-            store.setBackgroundSyncIntervalMinutes(60)
-            store.setLastNotifiedTimestampMs(-42L)
-            assertEquals(60, store.getBackgroundSyncIntervalMinutes())
-            assertEquals(0L, store.getLastNotifiedTimestampMs())
-        } finally {
-            scope.cancel()
+                store.setBackgroundSyncIntervalMinutes(60)
+                store.setLastNotifiedTimestampMs(-42L)
+                assertEquals(60, store.getBackgroundSyncIntervalMinutes())
+                assertEquals(0L, store.getLastNotifiedTimestampMs())
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
-    fun `UserPreferencesDataStore inbox notification prompt dismissal persists independently`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "inbox_prompt_prefs.preferences_pb") },
-            )
-            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+    fun `UserPreferencesDataStore inbox notification prompt dismissal persists independently`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "inbox_prompt_prefs.preferences_pb") },
+                    )
+                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
-            assertFalse(store.getInboxNotificationPromptDismissed())
-            assertTrue(store.getBackgroundSyncEnabled())
-            assertFalse(store.biometricLockEnabled.first())
+                assertFalse(store.getInboxNotificationPromptDismissed())
+                assertTrue(store.getBackgroundSyncEnabled())
+                assertFalse(store.biometricLockEnabled.first())
 
-            store.setInboxNotificationPromptDismissed(true)
+                store.setInboxNotificationPromptDismissed(true)
 
-            assertTrue(store.inboxNotificationPromptDismissed.first())
-            assertTrue(store.getInboxNotificationPromptDismissed())
-            assertTrue(store.getBackgroundSyncEnabled())
-            assertFalse(store.biometricLockEnabled.first())
-        } finally {
-            scope.cancel()
+                assertTrue(store.inboxNotificationPromptDismissed.first())
+                assertTrue(store.getInboxNotificationPromptDismissed())
+                assertTrue(store.getBackgroundSyncEnabled())
+                assertFalse(store.biometricLockEnabled.first())
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
     fun `MIGRATION_4_5 creates saved_replies and offline_pending_actions tables and index`() {
@@ -135,15 +142,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(5, LitHubDatabase.MIGRATION_4_5.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_4_5.migrate(fakeDb)
 
@@ -174,75 +182,78 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
-    fun `UserPreferencesDataStore platform and widget preferences default, persist, and clamp`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = scope,
-                produceFile = { File(tempFolder.root, "platform_prefs.preferences_pb") },
-            )
-            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+    fun `UserPreferencesDataStore platform and widget preferences default, persist, and clamp`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "platform_prefs.preferences_pb") },
+                    )
+                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
-            // Defaults
-            assertFalse(store.biometricLockEnabled.first())
-            assertEquals(60, store.biometricLockTimeoutSeconds.first())
-            assertFalse(store.privacyScreenEnabled.first())
-            assertEquals(13, store.codeFontSizeSp.first())
-            assertFalse(store.codeWordWrapDefault.first())
-            assertEquals("", store.appLanguageTag.first())
-            assertNull(store.getWidgetRepo(42))
+                // Defaults
+                assertFalse(store.biometricLockEnabled.first())
+                assertEquals(60, store.biometricLockTimeoutSeconds.first())
+                assertFalse(store.privacyScreenEnabled.first())
+                assertEquals(13, store.codeFontSizeSp.first())
+                assertFalse(store.codeWordWrapDefault.first())
+                assertEquals("", store.appLanguageTag.first())
+                assertNull(store.getWidgetRepo(42))
 
-            // Updates & clamping
-            store.setBiometricLockEnabled(true)
-            store.setBiometricLockTimeoutSeconds(-5)
-            store.setPrivacyScreenEnabled(true)
-            store.setCodeFontSizeSp(40)
-            store.setCodeWordWrapDefault(true)
-            store.setAppLanguageTag("zh-CN")
-            store.setWidgetRepo(42, "octocat/hello-world")
+                // Updates & clamping
+                store.setBiometricLockEnabled(true)
+                store.setBiometricLockTimeoutSeconds(-5)
+                store.setPrivacyScreenEnabled(true)
+                store.setCodeFontSizeSp(40)
+                store.setCodeWordWrapDefault(true)
+                store.setAppLanguageTag("zh-CN")
+                store.setWidgetRepo(42, "octocat/hello-world")
 
-            assertTrue(store.biometricLockEnabled.first())
-            assertEquals(0, store.biometricLockTimeoutSeconds.first())
-            assertTrue(store.privacyScreenEnabled.first())
-            assertEquals(18, store.codeFontSizeSp.first())
-            assertTrue(store.codeWordWrapDefault.first())
-            assertEquals("zh-CN", store.appLanguageTag.first())
-            assertEquals("octocat/hello-world", store.getWidgetRepo(42))
+                assertTrue(store.biometricLockEnabled.first())
+                assertEquals(0, store.biometricLockTimeoutSeconds.first())
+                assertTrue(store.privacyScreenEnabled.first())
+                assertEquals(18, store.codeFontSizeSp.first())
+                assertTrue(store.codeWordWrapDefault.first())
+                assertEquals("zh-CN", store.appLanguageTag.first())
+                assertEquals("octocat/hello-world", store.getWidgetRepo(42))
 
-            val updatedSnapshot = store.rootThemeSnapshot.first()
-            assertEquals(18, updatedSnapshot.codeFontSizeSp)
-            assertTrue(updatedSnapshot.codeWordWrapDefault)
-            assertEquals(updatedSnapshot, store.getCachedRootThemeSnapshot())
+                val updatedSnapshot = store.rootThemeSnapshot.first()
+                assertEquals(18, updatedSnapshot.codeFontSizeSp)
+                assertTrue(updatedSnapshot.codeWordWrapDefault)
+                assertEquals(updatedSnapshot, store.getCachedRootThemeSnapshot())
 
-            store.setCodeFontSizeSp(6)
-            store.setCodeWordWrapDefault(false)
-            store.setWidgetRepo(42, null)
-            store.setAppLanguageTag("   ")
-            assertEquals(11, store.codeFontSizeSp.first())
-            assertFalse(store.codeWordWrapDefault.first())
-            assertNull(store.getWidgetRepo(42))
-            assertEquals("", store.appLanguageTag.first())
+                store.setCodeFontSizeSp(6)
+                store.setCodeWordWrapDefault(false)
+                store.setWidgetRepo(42, null)
+                store.setAppLanguageTag("   ")
+                assertEquals(11, store.codeFontSizeSp.first())
+                assertFalse(store.codeWordWrapDefault.first())
+                assertNull(store.getWidgetRepo(42))
+                assertEquals("", store.appLanguageTag.first())
 
-            val clampedSnapshot = store.rootThemeSnapshot.first()
-            assertEquals(11, clampedSnapshot.codeFontSizeSp)
-            assertFalse(clampedSnapshot.codeWordWrapDefault)
-        } finally {
-            scope.cancel()
+                val clampedSnapshot = store.rootThemeSnapshot.first()
+                assertEquals(11, clampedSnapshot.codeFontSizeSp)
+                assertFalse(clampedSnapshot.codeWordWrapDefault)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
     fun `MultiAccountStoreLogic round-trips GHES fields and decodes legacy 7-part records`() {
-        val ghesAccount = StoredAccount(
-            login = "octo-ent",
-            displayName = "Octo Enterprise",
-            avatarUrl = "https://git.corp.example/avatar.png",
-            accessToken = "ghp_ent",
-            authMethod = "enterprise_pat",
-            host = "git.corp.example",
-            apiBaseUrl = "https://git.corp.example/api/v3/",
-            webBaseUrl = "https://git.corp.example/",
-        )
+        val ghesAccount =
+            StoredAccount(
+                login = "octo-ent",
+                displayName = "Octo Enterprise",
+                avatarUrl = "https://git.corp.example/avatar.png",
+                accessToken = "ghp_ent",
+                authMethod = "enterprise_pat",
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            )
         val encoded = MultiAccountStoreLogic.encode(listOf(ghesAccount))
         val decoded = MultiAccountStoreLogic.decode(encoded)
         assertEquals(1, decoded.size)
@@ -259,24 +270,26 @@ class LitHubDatabaseMigrationAndPrefsTest {
 
     @Test
     fun `MultiAccountStoreLogic keys accounts by host and login without overwriting same-login GHES account`() {
-        val publicOcto = StoredAccount(
-            login = "octocat",
-            displayName = "Public Octo",
-            avatarUrl = null,
-            accessToken = "ghp_public",
-            authMethod = "token",
-            host = StoredAccount.DEFAULT_HOST,
-        )
-        val ghesOcto = StoredAccount(
-            login = "octocat",
-            displayName = "Enterprise Octo",
-            avatarUrl = null,
-            accessToken = "ghp_ghes",
-            authMethod = "enterprise_pat",
-            host = "Git.Corp.Example",
-            apiBaseUrl = "https://git.corp.example/api/v3/",
-            webBaseUrl = "https://git.corp.example/",
-        )
+        val publicOcto =
+            StoredAccount(
+                login = "octocat",
+                displayName = "Public Octo",
+                avatarUrl = null,
+                accessToken = "ghp_public",
+                authMethod = "token",
+                host = StoredAccount.DEFAULT_HOST,
+            )
+        val ghesOcto =
+            StoredAccount(
+                login = "octocat",
+                displayName = "Enterprise Octo",
+                avatarUrl = null,
+                accessToken = "ghp_ghes",
+                authMethod = "enterprise_pat",
+                host = "Git.Corp.Example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            )
 
         var state = MultiAccountStoreLogic.addOrUpdate(MultiAccountState(), publicOcto)
         state = MultiAccountStoreLogic.addOrUpdate(state, ghesOcto)
@@ -285,19 +298,21 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals("git.corp.example/octocat", state.activeAccountKey)
         assertEquals("ghp_ghes", state.activeAccount?.accessToken)
 
-        val (switchedState, switchedAccount) = MultiAccountStoreLogic.switchAccount(
-            state = state,
-            login = "octocat",
-            host = StoredAccount.DEFAULT_HOST,
-        )
+        val (switchedState, switchedAccount) =
+            MultiAccountStoreLogic.switchAccount(
+                state = state,
+                login = "octocat",
+                host = StoredAccount.DEFAULT_HOST,
+            )
         assertEquals("ghp_public", switchedAccount?.accessToken)
         assertEquals("github.com/octocat", switchedState.activeAccountKey)
 
-        val (afterRemove, nextActive) = MultiAccountStoreLogic.removeAccount(
-            state = switchedState,
-            login = "octocat",
-            host = StoredAccount.DEFAULT_HOST,
-        )
+        val (afterRemove, nextActive) =
+            MultiAccountStoreLogic.removeAccount(
+                state = switchedState,
+                login = "octocat",
+                host = StoredAccount.DEFAULT_HOST,
+            )
         assertEquals(1, afterRemove.accounts.size)
         assertEquals("git.corp.example", nextActive?.host)
         assertEquals("ghp_ghes", nextActive?.accessToken)
@@ -309,15 +324,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(6, LitHubDatabase.MIGRATION_5_6.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_5_6.migrate(fakeDb)
 
@@ -348,15 +364,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(7, LitHubDatabase.MIGRATION_6_7.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_6_7.migrate(fakeDb)
 
@@ -375,15 +392,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(9, LitHubDatabase.MIGRATION_8_9.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_8_9.migrate(fakeDb)
 
@@ -440,15 +458,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(10, LitHubDatabase.MIGRATION_9_10.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_9_10.migrate(fakeDb)
 
@@ -463,10 +482,11 @@ class LitHubDatabaseMigrationAndPrefsTest {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             try {
-                val dataStore = PreferenceDataStoreFactory.create(
-                    scope = scope,
-                    produceFile = { File(tempFolder.root, "appearance_prefs.preferences_pb") },
-                )
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "appearance_prefs.preferences_pb") },
+                    )
                 val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
                 // Defaults
@@ -523,15 +543,16 @@ class LitHubDatabaseMigrationAndPrefsTest {
         assertEquals(11, LitHubDatabase.MIGRATION_10_11.endVersion)
 
         val executedSql = mutableListOf<String>()
-        val fakeDb = Proxy.newProxyInstance(
-            SupportSQLiteDatabase::class.java.classLoader,
-            arrayOf(SupportSQLiteDatabase::class.java),
-        ) { _, method, args ->
-            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
-                executedSql.add(args[0] as String)
-            }
-            null
-        } as SupportSQLiteDatabase
+        val fakeDb =
+            Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java),
+            ) { _, method, args ->
+                if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                    executedSql.add(args[0] as String)
+                }
+                null
+            } as SupportSQLiteDatabase
 
         LitHubDatabase.MIGRATION_10_11.migrate(fakeDb)
 
@@ -559,10 +580,11 @@ class LitHubDatabaseMigrationAndPrefsTest {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             try {
-                val dataStore = PreferenceDataStoreFactory.create(
-                    scope = scope,
-                    produceFile = { File(tempFolder.root, "inbox_filter_selection_prefs.preferences_pb") },
-                )
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "inbox_filter_selection_prefs.preferences_pb") },
+                    )
                 val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
                 assertNull(store.getInboxLastSelectedFilter())

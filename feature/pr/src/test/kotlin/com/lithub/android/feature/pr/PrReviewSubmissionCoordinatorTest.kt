@@ -16,7 +16,6 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class PrReviewSubmissionCoordinatorTest {
-
     private data class PendingSubmitCall(
         val repoFullName: String,
         val prNumber: Int,
@@ -136,19 +135,21 @@ class PrReviewSubmissionCoordinatorTest {
         try {
             coordinator.openReviewSheet(DiffReviewSubmitOption.COMMENT)
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 10,
-                    pendingReview = null,
-                    pendingCommentCount = 0,
-                    isActivePullRequest = { true },
-                ),
-                callbacks = PrReviewSubmitCallbacks(
-                    onValidationError = { validationErrors += it },
-                    onSubmitted = { opt, msg -> submittedMessages += opt to msg },
-                    onStalePendingReview = { error("Unexpected stale callback") },
-                    onError = { error("Unexpected error callback") },
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 10,
+                        pendingReview = null,
+                        pendingCommentCount = 0,
+                        isActivePullRequest = { true },
+                    ),
+                callbacks =
+                    PrReviewSubmitCallbacks(
+                        onValidationError = { validationErrors += it },
+                        onSubmitted = { opt, msg -> submittedMessages += opt to msg },
+                        onStalePendingReview = { error("Unexpected stale callback") },
+                        onError = { error("Unexpected error callback") },
+                    ),
             )
             assertEquals(1, validationErrors.size)
             assertTrue(repo.directSubmits.isEmpty())
@@ -157,19 +158,21 @@ class PrReviewSubmissionCoordinatorTest {
             val pending = PendingPullRequestReview(reviewId = "PRR_1", commentCount = 2)
             coordinator.setReviewOption(DiffReviewSubmitOption.REQUEST_CHANGES)
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 10,
-                    pendingReview = pending,
-                    pendingCommentCount = 2,
-                    isActivePullRequest = { true },
-                ),
-                callbacks = PrReviewSubmitCallbacks(
-                    onValidationError = { error("Unexpected validation error") },
-                    onSubmitted = { opt, msg -> submittedMessages += opt to msg },
-                    onStalePendingReview = { error("Unexpected stale callback") },
-                    onError = { error("Unexpected error callback") },
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 10,
+                        pendingReview = pending,
+                        pendingCommentCount = 2,
+                        isActivePullRequest = { true },
+                    ),
+                callbacks =
+                    PrReviewSubmitCallbacks(
+                        onValidationError = { error("Unexpected validation error") },
+                        onSubmitted = { opt, msg -> submittedMessages += opt to msg },
+                        onStalePendingReview = { error("Unexpected stale callback") },
+                        onError = { error("Unexpected error callback") },
+                    ),
             )
             assertEquals(1, repo.pendingSubmits.size)
             assertEquals("REQUEST_CHANGES", repo.pendingSubmits.single().event)
@@ -195,41 +198,45 @@ class PrReviewSubmissionCoordinatorTest {
         try {
             coordinator.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 12,
-                    pendingReview = pending,
-                    pendingCommentCount = 1,
-                    isActivePullRequest = { true },
-                ),
-                callbacks = PrReviewSubmitCallbacks(
-                    onValidationError = {},
-                    onSubmitted = { _, _ -> },
-                    onStalePendingReview = {},
-                    onError = {},
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 12,
+                        pendingReview = pending,
+                        pendingCommentCount = 1,
+                        isActivePullRequest = { true },
+                    ),
+                callbacks =
+                    PrReviewSubmitCallbacks(
+                        onValidationError = {},
+                        onSubmitted = { _, _ -> },
+                        onStalePendingReview = {},
+                        onError = {},
+                    ),
             )
             assertTrue(coordinator.state.value.isSubmittingReview)
             assertTrue(coordinator.isBusy)
 
             // Concurrent submit, discard, and sheet edits are ignored
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 12,
-                    pendingReview = pending,
-                    pendingCommentCount = 1,
-                    isActivePullRequest = { true },
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 12,
+                        pendingReview = pending,
+                        pendingCommentCount = 1,
+                        isActivePullRequest = { true },
+                    ),
                 callbacks = PrReviewSubmitCallbacks({}, { _, _ -> }, {}, {}),
             )
             coordinator.discardPendingReview(
-                request = PrPendingReviewDiscardRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 12,
-                    pendingReview = pending,
-                    isActivePullRequest = { true },
-                ),
+                request =
+                    PrPendingReviewDiscardRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 12,
+                        pendingReview = pending,
+                        isActivePullRequest = { true },
+                    ),
                 callbacks = PrPendingReviewDiscardCallbacks({}, {}, {}),
             )
             coordinator.setReviewOption(DiffReviewSubmitOption.COMMENT)
@@ -261,19 +268,21 @@ class PrReviewSubmissionCoordinatorTest {
         try {
             coordinator.openReviewSheet(DiffReviewSubmitOption.APPROVE)
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 1,
-                    pendingReview = null,
-                    pendingCommentCount = 0,
-                    isActivePullRequest = { activePr == 1 },
-                ),
-                callbacks = PrReviewSubmitCallbacks(
-                    onValidationError = { callbackCount++ },
-                    onSubmitted = { _, _ -> callbackCount++ },
-                    onStalePendingReview = { callbackCount++ },
-                    onError = { callbackCount++ },
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 1,
+                        pendingReview = null,
+                        pendingCommentCount = 0,
+                        isActivePullRequest = { activePr == 1 },
+                    ),
+                callbacks =
+                    PrReviewSubmitCallbacks(
+                        onValidationError = { callbackCount++ },
+                        onSubmitted = { _, _ -> callbackCount++ },
+                        onStalePendingReview = { callbackCount++ },
+                        onError = { callbackCount++ },
+                    ),
             )
             // Switch PR and reset coordinator for new PR
             activePr = 2
@@ -290,17 +299,19 @@ class PrReviewSubmissionCoordinatorTest {
             // Now test discard stale PR guard on failure
             val pending = PendingPullRequestReview(reviewId = "PRR_2", commentCount = 1)
             coordinator.discardPendingReview(
-                request = PrPendingReviewDiscardRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 2,
-                    pendingReview = pending,
-                    isActivePullRequest = { activePr == 2 },
-                ),
-                callbacks = PrPendingReviewDiscardCallbacks(
-                    onDiscarded = { callbackCount++ },
-                    onStalePendingReview = { callbackCount++ },
-                    onError = { callbackCount++ },
-                ),
+                request =
+                    PrPendingReviewDiscardRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 2,
+                        pendingReview = pending,
+                        isActivePullRequest = { activePr == 2 },
+                    ),
+                callbacks =
+                    PrPendingReviewDiscardCallbacks(
+                        onDiscarded = { callbackCount++ },
+                        onStalePendingReview = { callbackCount++ },
+                        onError = { callbackCount++ },
+                    ),
             )
             activePr = 3
             coordinator.reset()
@@ -331,19 +342,21 @@ class PrReviewSubmissionCoordinatorTest {
             coordinator.openReviewSheet(DiffReviewSubmitOption.COMMENT)
             coordinator.updateReviewSummaryDraft("Keep this summary")
             coordinator.submitReview(
-                request = PrReviewSubmitRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 99,
-                    pendingReview = pending,
-                    pendingCommentCount = 1,
-                    isActivePullRequest = { true },
-                ),
-                callbacks = PrReviewSubmitCallbacks(
-                    onValidationError = {},
-                    onSubmitted = { _, _ -> },
-                    onStalePendingReview = { staleMessages += it },
-                    onError = { errors += it },
-                ),
+                request =
+                    PrReviewSubmitRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 99,
+                        pendingReview = pending,
+                        pendingCommentCount = 1,
+                        isActivePullRequest = { true },
+                    ),
+                callbacks =
+                    PrReviewSubmitCallbacks(
+                        onValidationError = {},
+                        onSubmitted = { _, _ -> },
+                        onStalePendingReview = { staleMessages += it },
+                        onError = { errors += it },
+                    ),
             )
             submitGate.complete(Result.failure(IllegalStateException("Node not found")))
 
@@ -354,17 +367,19 @@ class PrReviewSubmissionCoordinatorTest {
             assertEquals("Keep this summary", coordinator.reviewSummaryDraft.value)
 
             coordinator.discardPendingReview(
-                request = PrPendingReviewDiscardRequest(
-                    repoFullName = "acme/lithub",
-                    prNumber = 99,
-                    pendingReview = pending,
-                    isActivePullRequest = { true },
-                ),
-                callbacks = PrPendingReviewDiscardCallbacks(
-                    onDiscarded = {},
-                    onStalePendingReview = { staleMessages += it },
-                    onError = { errors += it },
-                ),
+                request =
+                    PrPendingReviewDiscardRequest(
+                        repoFullName = "acme/lithub",
+                        prNumber = 99,
+                        pendingReview = pending,
+                        isActivePullRequest = { true },
+                    ),
+                callbacks =
+                    PrPendingReviewDiscardCallbacks(
+                        onDiscarded = {},
+                        onStalePendingReview = { staleMessages += it },
+                        onError = { errors += it },
+                    ),
             )
             discardGate.complete(Result.failure(IllegalStateException("Already deleted")))
 
@@ -378,11 +393,12 @@ class PrReviewSubmissionCoordinatorTest {
     }
 
     companion object {
-        private val unimplementedCoordinatorRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected call: ${method.name}")
-        } as LitHubRepository
+        private val unimplementedCoordinatorRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected call: ${method.name}")
+            } as LitHubRepository
     }
 }

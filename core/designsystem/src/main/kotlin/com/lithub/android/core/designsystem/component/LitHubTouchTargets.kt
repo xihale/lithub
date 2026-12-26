@@ -52,19 +52,19 @@ fun LitHubIconButton(
         }
     Box(
         modifier =
-        modifier
-            .sizeIn(
-                minWidth = LitHubMinTouchTargetSize,
-                minHeight = LitHubMinTouchTargetSize,
-            ).clip(LitHubControlShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                enabled = enabled,
-                onClickLabel = onClickLabel,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+            modifier
+                .sizeIn(
+                    minWidth = LitHubMinTouchTargetSize,
+                    minHeight = LitHubMinTouchTargetSize,
+                ).clip(LitHubControlShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
@@ -91,17 +91,17 @@ fun LitHubTouchTarget(
 ) {
     Box(
         modifier =
-        modifier
-            .sizeIn(
-                minWidth = LitHubMinTouchTargetSize,
-                minHeight = LitHubMinTouchTargetSize,
-            ).clip(shape)
-            .clickable(
-                enabled = enabled,
-                onClickLabel = onClickLabel,
-                role = role,
-                onClick = onClick,
-            ),
+            modifier
+                .sizeIn(
+                    minWidth = LitHubMinTouchTargetSize,
+                    minHeight = LitHubMinTouchTargetSize,
+                ).clip(shape)
+                .clickable(
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = role,
+                    onClick = onClick,
+                ),
         contentAlignment = contentAlignment,
         content = content,
     )

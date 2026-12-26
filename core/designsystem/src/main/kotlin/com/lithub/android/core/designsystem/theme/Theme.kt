@@ -21,7 +21,9 @@ import androidx.compose.ui.text.TextStyle
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ZenModeConfig
 
-enum class ThemeContrast(val storageValue: String) {
+enum class ThemeContrast(
+    val storageValue: String,
+) {
     STANDARD("STANDARD"),
     MEDIUM("MEDIUM"),
     HIGH("HIGH"),
@@ -55,10 +57,15 @@ private object NoOpHapticFeedback : HapticFeedback {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private object ReducedMotionScheme : MotionScheme {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 

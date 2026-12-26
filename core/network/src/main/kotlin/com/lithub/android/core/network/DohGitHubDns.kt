@@ -86,7 +86,10 @@ class DohGitHubDns(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val dohFetcher: (String) -> String? = defaultDohFetcher(),
 ) : Dns {
-    internal data class CacheEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
+    internal data class CacheEntry(
+        val addresses: List<InetAddress>,
+        val expiresAtMs: Long,
+    )
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val preferredAddresses = ConcurrentHashMap<String, List<InetAddress>>()
@@ -234,7 +237,11 @@ class DohGitHubDns(
      * Records a host-scoped failure (TCP connect, TLS handshake, or L7 read/response timeout)
      * so IPs that pass TCP connect but blackhole HTTP traffic are deprioritized for [host].
      */
-    fun recordHostIpFailure(host: String, address: InetAddress, cooldownMs: Long = FAILED_HOST_IP_COOLDOWN_MS) {
+    fun recordHostIpFailure(
+        host: String,
+        address: InetAddress,
+        cooldownMs: Long = FAILED_HOST_IP_COOLDOWN_MS,
+    ) {
         val hostAddress = address.hostAddress ?: return
         val normalized = GitHubAccelerationPolicy.normalizeHost(host)
         if (normalized.isEmpty()) return
@@ -252,7 +259,10 @@ class DohGitHubDns(
     /**
      * Clears host-scoped failure penalty when an L7 request to [address] under [host] succeeds.
      */
-    fun recordHostIpSuccess(host: String, address: InetAddress) {
+    fun recordHostIpSuccess(
+        host: String,
+        address: InetAddress,
+    ) {
         val hostAddress = address.hostAddress ?: return
         val normalized = GitHubAccelerationPolicy.normalizeHost(host)
         if (normalized.isEmpty()) return
@@ -262,7 +272,11 @@ class DohGitHubDns(
     /**
      * Records a successful TCP connect RTT sample for [address] under [host] using a bounded EMA.
      */
-    fun recordConnectRtt(host: String, address: InetAddress, rttMs: Long) {
+    fun recordConnectRtt(
+        host: String,
+        address: InetAddress,
+        rttMs: Long,
+    ) {
         val hostAddress = address.hostAddress ?: return
         if (rttMs < 0L) return
         val key = rttKey(host, hostAddress)
@@ -329,7 +343,9 @@ class DohGitHubDns(
                     Thread.currentThread().interrupt()
                     break
                 }
-                result.getOrNull()?.addresses
+                result
+                    .getOrNull()
+                    ?.addresses
                     ?.mapNotNull { it.hostAddress?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal) }
                     ?.let(merged::addAll)
             }
@@ -508,17 +524,17 @@ class DohGitHubDns(
                 coreBestIp = snapshot.coreBestIp,
                 coreBestRttMs = snapshot.coreBestRttMs,
                 hosts =
-                snapshot.hosts.map { host ->
-                    PersistedDnsHost(
-                        host = host.host,
-                        group = host.group.name,
-                        ips = host.ips,
-                        bestIp = host.bestIp,
-                        bestRttMs = host.bestRttMs,
-                        failedIps = host.failedIps,
-                        ipRttMs = host.ipRttMs,
-                    )
-                },
+                    snapshot.hosts.map { host ->
+                        PersistedDnsHost(
+                            host = host.host,
+                            group = host.group.name,
+                            ips = host.ips,
+                            bestIp = host.bestIp,
+                            bestRttMs = host.bestRttMs,
+                            failedIps = host.failedIps,
+                            ipRttMs = host.ipRttMs,
+                        )
+                    },
             )
         return json.encodeToString(persisted)
     }
@@ -552,7 +568,11 @@ class DohGitHubDns(
     internal fun cachedExpiresAtMs(hostname: String): Long? =
         cache[GitHubAccelerationPolicy.normalizeHost(hostname)]?.expiresAtMs
 
-    private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
+    private fun queryDoh(
+        hostname: String,
+        nowMs: Long,
+        deadlineMs: Long,
+    ): CacheEntry? {
         val endpoints = endpointHealthTracker.selectActiveEndpoints(dohEndpoints, nowMs).take(DOH_RACED_ENDPOINT_COUNT)
         if (endpoints.isEmpty()) return null
 
@@ -627,7 +647,10 @@ class DohGitHubDns(
         }
     }
 
-    private fun mergeEntries(first: CacheEntry?, second: CacheEntry): CacheEntry {
+    private fun mergeEntries(
+        first: CacheEntry?,
+        second: CacheEntry,
+    ): CacheEntry {
         if (first == null) return second
         return CacheEntry(
             addresses = mergeAddresses(first.addresses, second.addresses),
@@ -635,7 +658,10 @@ class DohGitHubDns(
         )
     }
 
-    private fun mergeAddresses(primary: List<InetAddress>, secondary: List<InetAddress>): List<InetAddress> {
+    private fun mergeAddresses(
+        primary: List<InetAddress>,
+        secondary: List<InetAddress>,
+    ): List<InetAddress> {
         val seen = LinkedHashSet<String>(primary.size + secondary.size)
         val out = ArrayList<InetAddress>(primary.size + secondary.size)
         for (addr in primary) {
@@ -649,7 +675,11 @@ class DohGitHubDns(
         return out
     }
 
-    private fun fetchDohEndpoint(endpoint: String, hostname: String, nowMs: Long): CacheEntry? {
+    private fun fetchDohEndpoint(
+        endpoint: String,
+        hostname: String,
+        nowMs: Long,
+    ): CacheEntry? {
         val url = "$endpoint?name=$hostname&type=A"
         val bodyResult = runCatching { dohFetcher(url) }
         val exception = bodyResult.exceptionOrNull()
@@ -671,7 +701,10 @@ class DohGitHubDns(
         }
     }
 
-    internal fun parseDohJson(rawJson: String, nowMs: Long): CacheEntry? {
+    internal fun parseDohJson(
+        rawJson: String,
+        nowMs: Long,
+    ): CacheEntry? {
         val response =
             runCatching { json.decodeFromString<DohJsonResponse>(rawJson) }.getOrNull()
                 ?: return null
@@ -698,7 +731,11 @@ class DohGitHubDns(
         )
     }
 
-    private fun orderByHealth(host: String, addresses: List<InetAddress>, nowMs: Long): List<InetAddress> {
+    private fun orderByHealth(
+        host: String,
+        addresses: List<InetAddress>,
+        nowMs: Long,
+    ): List<InetAddress> {
         if (addresses.size <= 1) return addresses
         val dotHost = host.lowercase().trimEnd('.')
         val healthy = ArrayList<InetAddress>(addresses.size)
@@ -745,8 +782,10 @@ class DohGitHubDns(
         private const val RTT_EMA_ALPHA = 0.3
         private const val MAX_RTT_ENTRIES = 256
 
-        private fun rttKey(host: String, hostAddress: String): String =
-            host.lowercase().trimEnd('.') + "|" + hostAddress
+        private fun rttKey(
+            host: String,
+            hostAddress: String,
+        ): String = host.lowercase().trimEnd('.') + "|" + hostAddress
 
         internal const val MIN_TTL_SECONDS = 30L
         internal const val MAX_TTL_SECONDS = 600L
@@ -777,7 +816,10 @@ class DohGitHubDns(
         private val bulkQueryExecutor: ExecutorService =
             newDaemonPool(BULK_QUERY_EXECUTOR_THREADS, "lithub-doh-bulk")
 
-        private fun newDaemonPool(threads: Int, namePrefix: String): ExecutorService {
+        private fun newDaemonPool(
+            threads: Int,
+            namePrefix: String,
+        ): ExecutorService {
             val counter = AtomicInteger(0)
             return Executors.newFixedThreadPool(threads) { runnable ->
                 Thread(runnable, "$namePrefix-${counter.incrementAndGet()}").apply { isDaemon = true }
@@ -837,11 +879,15 @@ class DohGitHubDns(
  * Feeds TCP/TLS connect outcomes back to [DohGitHubDns] so blackholed edge IPs are
  * automatically deprioritized for subsequent requests.
  */
-class NetworkAccelerationEventListenerFactory(private val dohGitHubDns: DohGitHubDns) : EventListener.Factory {
+class NetworkAccelerationEventListenerFactory(
+    private val dohGitHubDns: DohGitHubDns,
+) : EventListener.Factory {
     override fun create(call: Call): EventListener = TimingEventListener(dohGitHubDns)
 }
 
-private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : EventListener() {
+private class TimingEventListener(
+    private val dohGitHubDns: DohGitHubDns,
+) : EventListener() {
     private val lock = Any()
     private var callStart = 0L
     private var connectionAcquired = false
@@ -864,15 +910,25 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         synchronized(lock) { callStart = System.nanoTime() }
     }
 
-    override fun dnsStart(call: Call, domainName: String) {
+    override fun dnsStart(
+        call: Call,
+        domainName: String,
+    ) {
         synchronized(lock) { dnsStart = System.nanoTime() }
     }
 
-    override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
+    override fun dnsEnd(
+        call: Call,
+        domainName: String,
+        inetAddressList: List<InetAddress>,
+    ) {
         synchronized(lock) { dnsEnd = System.nanoTime() }
     }
 
-    override fun connectionAcquired(call: Call, connection: Connection) {
+    override fun connectionAcquired(
+        call: Call,
+        connection: Connection,
+    ) {
         val route = connection.route()
         synchronized(lock) {
             connectionAcquired = true
@@ -881,7 +937,11 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         }
     }
 
-    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+    override fun connectStart(
+        call: Call,
+        inetSocketAddress: InetSocketAddress,
+        proxy: Proxy,
+    ) {
         synchronized(lock) { connectStart = System.nanoTime() }
     }
 
@@ -889,7 +949,10 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         synchronized(lock) { secureStart = System.nanoTime() }
     }
 
-    override fun secureConnectEnd(call: Call, handshake: okhttp3.Handshake?) {
+    override fun secureConnectEnd(
+        call: Call,
+        handshake: okhttp3.Handshake?,
+    ) {
         synchronized(lock) { secureEnd = System.nanoTime() }
     }
 
@@ -897,7 +960,10 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         synchronized(lock) { headersStart = System.nanoTime() }
     }
 
-    override fun responseHeadersEnd(call: Call, response: okhttp3.Response) {
+    override fun responseHeadersEnd(
+        call: Call,
+        response: okhttp3.Response,
+    ) {
         synchronized(lock) {
             responseCode = response.code
             responseProtocol = response.protocol.toString()
@@ -908,7 +974,10 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         }
     }
 
-    override fun cacheHit(call: Call, response: okhttp3.Response) {
+    override fun cacheHit(
+        call: Call,
+        response: okhttp3.Response,
+    ) {
         synchronized(lock) {
             responseCode = response.code
             responseProtocol = response.protocol.toString()
@@ -917,7 +986,10 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         }
     }
 
-    override fun responseBodyEnd(call: Call, byteCount: Long) {
+    override fun responseBodyEnd(
+        call: Call,
+        byteCount: Long,
+    ) {
         synchronized(lock) { bytes += byteCount }
     }
 
@@ -990,7 +1062,10 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         logTiming(timing)
     }
 
-    override fun callFailed(call: Call, ioe: IOException) {
+    override fun callFailed(
+        call: Call,
+        ioe: IOException,
+    ) {
         val now = System.nanoTime()
         val remoteAddr: InetAddress?
         val proxyType: Proxy.Type
@@ -1023,14 +1098,18 @@ private class TimingEventListener(private val dohGitHubDns: DohGitHubDns) : Even
         logTiming(timing)
     }
 
-    private fun span(start: Long, end: Long): Long = if (start != 0L &&
-        end != 0L &&
-        end >= start
-    ) {
-        (end - start) / 1_000_000
-    } else {
-        -1L
-    }
+    private fun span(
+        start: Long,
+        end: Long,
+    ): Long =
+        if (start != 0L &&
+            end != 0L &&
+            end >= start
+        ) {
+            (end - start) / 1_000_000
+        } else {
+            -1L
+        }
 
     private fun logTiming(t: TimingSnapshot) {
         try {

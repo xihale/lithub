@@ -44,12 +44,13 @@ fun LitHubComposerScaffold(
     closeContentDescription: String = stringResource(R.string.designsystem_action_close),
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val guard = rememberLitHubUnsavedDraftGuard(
-        hasUnsavedChanges = hasUnsavedChanges,
-        isSubmitting = isSubmitting,
-        onConfirmExit = onDismiss,
-        interceptSystemBack = false,
-    )
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isSubmitting,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
 
     LitHubPredictiveBackContainer(
         enabled = !isSubmitting,
@@ -91,7 +92,11 @@ fun LitHubComposerScaffold(
 }
 
 @Composable
-private fun ComposerTopBarTitle(title: String, subtitle: String?, subtitleStyle: TextStyle) {
+private fun ComposerTopBarTitle(
+    title: String,
+    subtitle: String?,
+    subtitleStyle: TextStyle,
+) {
     if (subtitle.isNullOrBlank()) {
         Text(
             text = title,

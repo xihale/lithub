@@ -28,12 +28,13 @@ class LitHubRoutesTest {
 
     @Test
     fun repoCompareRouteIsSerializableNavKey() {
-        val compareRoute = LitHubRoute.RepoCompare(
-            owner = "xihale",
-            repo = "lithub",
-            base = "v1.0.0",
-            head = "feature/auth",
-        )
+        val compareRoute =
+            LitHubRoute.RepoCompare(
+                owner = "xihale",
+                repo = "lithub",
+                base = "v1.0.0",
+                head = "feature/auth",
+            )
         val navKey: NavKey = compareRoute
         assertTrue(navKey is LitHubRoute)
 
@@ -44,25 +45,27 @@ class LitHubRoutesTest {
 
     @Test
     fun codeViewerAndCodeBrowserPreserveRefAndPathAcrossSerialization() {
-        val viewer = LitHubRoute.CodeViewer(
-            owner = "xihale",
-            repo = "lithub",
-            ref = "feature",
-            path = "nav/src/App.kt",
-            startLine = 10,
-            endLine = 20,
-            refAndPath = "feature/nav/src/App.kt",
-        )
+        val viewer =
+            LitHubRoute.CodeViewer(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "feature",
+                path = "nav/src/App.kt",
+                startLine = 10,
+                endLine = 20,
+                refAndPath = "feature/nav/src/App.kt",
+            )
         val decodedViewer = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(viewer))
         assertEquals(viewer, decodedViewer)
 
-        val browser = LitHubRoute.CodeBrowser(
-            owner = "xihale",
-            repo = "lithub",
-            ref = "feature",
-            path = "nav/docs",
-            refAndPath = "feature/nav/docs",
-        )
+        val browser =
+            LitHubRoute.CodeBrowser(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "feature",
+                path = "nav/docs",
+                refAndPath = "feature/nav/docs",
+            )
         val decodedBrowser = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(browser))
         assertEquals(browser, decodedBrowser)
     }

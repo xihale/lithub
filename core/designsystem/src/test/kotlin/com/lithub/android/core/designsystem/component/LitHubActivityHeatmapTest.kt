@@ -20,15 +20,15 @@ class LitHubActivityHeatmapTest {
             ContributionCalendar(
                 totalContributions = 10,
                 weeks =
-                listOf(
-                    listOf(ContributionDay("2026-10-25", 1, 1)),
-                    listOf(ContributionDay("2026-11-01", 2, 2)), // too close to week 0 (< 3 cols)
-                    listOf(ContributionDay("2026-11-08", 0, 0)),
-                    listOf(ContributionDay("2026-11-15", 1, 1)),
-                    listOf(ContributionDay("2026-11-22", 0, 0)),
-                    listOf(ContributionDay("2026-11-29", 0, 0)),
-                    listOf(ContributionDay("2026-12-06", 3, 3)),
-                ),
+                    listOf(
+                        listOf(ContributionDay("2026-10-25", 1, 1)),
+                        listOf(ContributionDay("2026-11-01", 2, 2)), // too close to week 0 (< 3 cols)
+                        listOf(ContributionDay("2026-11-08", 0, 0)),
+                        listOf(ContributionDay("2026-11-15", 1, 1)),
+                        listOf(ContributionDay("2026-11-22", 0, 0)),
+                        listOf(ContributionDay("2026-11-29", 0, 0)),
+                        listOf(ContributionDay("2026-12-06", 3, 3)),
+                    ),
             )
 
         val labels = computeMonthLabels(calendar, locale = java.util.Locale.ENGLISH)
@@ -41,15 +41,15 @@ class LitHubActivityHeatmapTest {
             ContributionCalendar(
                 totalContributions = 10,
                 weeks =
-                listOf(
-                    listOf(ContributionDay("2026-10-25", 1, 1)),
-                    listOf(ContributionDay("2026-11-01", 2, 2)),
-                    listOf(ContributionDay("2026-11-08", 0, 0)),
-                    listOf(ContributionDay("2026-11-15", 1, 1)),
-                    listOf(ContributionDay("2026-11-22", 0, 0)),
-                    listOf(ContributionDay("2026-11-29", 0, 0)),
-                    listOf(ContributionDay("2026-12-06", 3, 3)),
-                ),
+                    listOf(
+                        listOf(ContributionDay("2026-10-25", 1, 1)),
+                        listOf(ContributionDay("2026-11-01", 2, 2)),
+                        listOf(ContributionDay("2026-11-08", 0, 0)),
+                        listOf(ContributionDay("2026-11-15", 1, 1)),
+                        listOf(ContributionDay("2026-11-22", 0, 0)),
+                        listOf(ContributionDay("2026-11-29", 0, 0)),
+                        listOf(ContributionDay("2026-12-06", 3, 3)),
+                    ),
             )
 
         val zhLabels = computeMonthLabels(calendar, locale = java.util.Locale.SIMPLIFIED_CHINESE)

@@ -135,14 +135,15 @@ class PrAccessibilitySemanticsTest {
         composeRule.setContent {
             LitHubTheme {
                 DiffStickyHeader(
-                    file = DiffFile(
-                        path = "app/Main.kt",
-                        fileName = "Main.kt",
-                        status = "modified",
-                        additions = 4,
-                        deletions = 1,
-                        isViewed = isViewed,
-                    ),
+                    file =
+                        DiffFile(
+                            path = "app/Main.kt",
+                            fileName = "Main.kt",
+                            status = "modified",
+                            additions = 4,
+                            deletions = 1,
+                            isViewed = isViewed,
+                        ),
                     fileIndex = 0,
                     totalFiles = 1,
                     viewedCount = if (isViewed) 1 else 0,

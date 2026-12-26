@@ -48,9 +48,10 @@ data class GistDetailUiState(
     val snackbarError: GitHubError? = null,
 ) {
     val isOwner: Boolean
-        get() = !currentUserLogin.isNullOrBlank() &&
-            gist.ownerLogin.isNotBlank() &&
-            gist.ownerLogin.equals(currentUserLogin, ignoreCase = true)
+        get() =
+            !currentUserLogin.isNullOrBlank() &&
+                gist.ownerLogin.isNotBlank() &&
+                gist.ownerLogin.equals(currentUserLogin, ignoreCase = true)
 }
 
 @HiltViewModel
@@ -59,7 +60,6 @@ class GistDetailViewModel internal constructor(
     private val authRepository: AuthRepository,
     private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
-
     @Inject
     constructor(
         repository: LitHubRepository,
@@ -73,11 +73,12 @@ class GistDetailViewModel internal constructor(
     private val scope: CoroutineScope
         get() = externalScope ?: viewModelScope
 
-    private val _uiState = MutableStateFlow(
-        GistDetailUiState(
-            currentUserLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login,
-        ),
-    )
+    private val _uiState =
+        MutableStateFlow(
+            GistDetailUiState(
+                currentUserLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login,
+            ),
+        )
     val uiState: StateFlow<GistDetailUiState> = _uiState.asStateFlow()
 
     private var activeGistId: String = ""
@@ -94,7 +95,10 @@ class GistDetailViewModel internal constructor(
         }
     }
 
-    fun load(gistId: String, owner: String? = null) {
+    fun load(
+        gistId: String,
+        owner: String? = null,
+    ) {
         val cleanId = gistId.trim()
         if (cleanId.isEmpty()) return
         val cleanOwner = owner?.trim()?.takeIf { it.isNotEmpty() }
@@ -106,11 +110,12 @@ class GistDetailViewModel internal constructor(
         detailJob?.cancel()
         commentsJob?.cancel()
 
-        val placeholder = GistSummary(
-            id = cleanId,
-            ownerLogin = cleanOwner.orEmpty(),
-            htmlUrl = buildGistHtmlUrl(cleanId, cleanOwner),
-        )
+        val placeholder =
+            GistSummary(
+                id = cleanId,
+                ownerLogin = cleanOwner.orEmpty(),
+                htmlUrl = buildGistHtmlUrl(cleanId, cleanOwner),
+            )
         _uiState.update {
             it.copy(
                 gistId = cleanId,
@@ -130,12 +135,14 @@ class GistDetailViewModel internal constructor(
                 isDeleted = false,
             )
         }
-        detailJob = scope.launch {
-            fetchGistDetail(cleanId, cleanOwner)
-        }
-        commentsJob = scope.launch {
-            fetchGistComments(cleanId)
-        }
+        detailJob =
+            scope.launch {
+                fetchGistDetail(cleanId, cleanOwner)
+            }
+        commentsJob =
+            scope.launch {
+                fetchGistComments(cleanId)
+            }
     }
 
     fun refresh() {
@@ -151,26 +158,27 @@ class GistDetailViewModel internal constructor(
                 commentsError = null,
             )
         }
-        detailJob = scope.launch {
-            try {
-                repository.withForceRefresh {
-                    coroutineScope {
-                        val detailDeferred = async { fetchGistDetail(gistId, hint) }
-                        val commentsDeferred = async { fetchGistComments(gistId) }
-                        detailDeferred.await()
-                        commentsDeferred.await()
+        detailJob =
+            scope.launch {
+                try {
+                    repository.withForceRefresh {
+                        coroutineScope {
+                            val detailDeferred = async { fetchGistDetail(gistId, hint) }
+                            val commentsDeferred = async { fetchGistComments(gistId) }
+                            detailDeferred.await()
+                            commentsDeferred.await()
+                        }
                     }
-                }
-            } finally {
-                _uiState.update {
-                    if (it.gistId == gistId) {
-                        it.copy(isRefreshing = false)
-                    } else {
-                        it
+                } finally {
+                    _uiState.update {
+                        if (it.gistId == gistId) {
+                            it.copy(isRefreshing = false)
+                        } else {
+                            it
+                        }
                     }
                 }
             }
-        }
     }
 
     fun retry() {
@@ -191,24 +199,30 @@ class GistDetailViewModel internal constructor(
                 errorMessage = null,
             )
         }
-        detailJob = scope.launch {
-            fetchGistDetail(gistId, hint)
-        }
-        commentsJob = scope.launch {
-            fetchGistComments(gistId)
-        }
+        detailJob =
+            scope.launch {
+                fetchGistDetail(gistId, hint)
+            }
+        commentsJob =
+            scope.launch {
+                fetchGistComments(gistId)
+            }
     }
 
     fun retryComments() {
         val gistId = activeGistId
         if (gistId.isEmpty()) return
         commentsJob?.cancel()
-        commentsJob = scope.launch {
-            fetchGistComments(gistId)
-        }
+        commentsJob =
+            scope.launch {
+                fetchGistComments(gistId)
+            }
     }
 
-    fun postComment(body: String, onSuccess: () -> Unit = {}) {
+    fun postComment(
+        body: String,
+        onSuccess: () -> Unit = {},
+    ) {
         val gistId = activeGistId
         val trimmed = body.trim()
         if (gistId.isEmpty() || trimmed.isEmpty() || _uiState.value.isPostingComment) return
@@ -264,7 +278,12 @@ class GistDetailViewModel internal constructor(
         }
     }
 
-    fun updateGist(description: String, originalFilename: String?, filename: String, content: String) {
+    fun updateGist(
+        description: String,
+        originalFilename: String?,
+        filename: String,
+        content: String,
+    ) {
         val gistId = activeGistId
         if (gistId.isEmpty() || _uiState.value.isUpdatingGist || !_uiState.value.isOwner) return
         val cleanFilename = filename.trim()
@@ -277,44 +296,46 @@ class GistDetailViewModel internal constructor(
             return
         }
 
-        val filesPayload = buildMap<String, String?> {
-            if (!originalFilename.isNullOrBlank() && originalFilename != cleanFilename) {
-                put(originalFilename, null)
+        val filesPayload =
+            buildMap<String, String?> {
+                if (!originalFilename.isNullOrBlank() && originalFilename != cleanFilename) {
+                    put(originalFilename, null)
+                }
+                put(cleanFilename, content)
             }
-            put(cleanFilename, content)
-        }
 
         val hint = ownerHint
         _uiState.update { it.copy(isUpdatingGist = true, updateGistError = null) }
         scope.launch {
-            repository.updateGist(
-                gistId = gistId,
-                description = description.trim(),
-                files = filesPayload,
-            ).fold(
-                onSuccess = { updated ->
-                    if (activeGistId != gistId) return@fold
-                    _uiState.update { current ->
-                        current.copy(
-                            gist = mergeFallbackMetadata(updated, current.gist.ownerLogin, hint),
-                            editingGist = null,
-                            isUpdatingGist = false,
-                            updateGistError = null,
-                            snackbarMessage = "Gist updated",
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    if (activeGistId != gistId) return@fold
-                    _uiState.update {
-                        it.copy(
-                            isUpdatingGist = false,
-                            updateGistError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                },
-            )
+            repository
+                .updateGist(
+                    gistId = gistId,
+                    description = description.trim(),
+                    files = filesPayload,
+                ).fold(
+                    onSuccess = { updated ->
+                        if (activeGistId != gistId) return@fold
+                        _uiState.update { current ->
+                            current.copy(
+                                gist = mergeFallbackMetadata(updated, current.gist.ownerLogin, hint),
+                                editingGist = null,
+                                isUpdatingGist = false,
+                                updateGistError = null,
+                                snackbarMessage = "Gist updated",
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        if (activeGistId != gistId) return@fold
+                        _uiState.update {
+                            it.copy(
+                                isUpdatingGist = false,
+                                updateGistError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
         }
     }
 
@@ -369,7 +390,10 @@ class GistDetailViewModel internal constructor(
         _uiState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 
-    private suspend fun fetchGistDetail(gistId: String, hint: String?) {
+    private suspend fun fetchGistDetail(
+        gistId: String,
+        hint: String?,
+    ) {
         repository.getGistDetail(gistId).fold(
             onSuccess = { detail ->
                 _uiState.update { current ->
@@ -438,7 +462,11 @@ class GistDetailViewModel internal constructor(
         )
     }
 
-    private fun mergeFallbackMetadata(detail: GistSummary, existingOwner: String, hint: String?): GistSummary {
+    private fun mergeFallbackMetadata(
+        detail: GistSummary,
+        existingOwner: String,
+        hint: String?,
+    ): GistSummary {
         val resolvedOwner = detail.ownerLogin.ifBlank { existingOwner.ifBlank { hint.orEmpty() } }
         val resolvedHtmlUrl = detail.htmlUrl.ifBlank { buildGistHtmlUrl(detail.id, resolvedOwner.ifBlank { null }) }
         return if (resolvedOwner == detail.ownerLogin && resolvedHtmlUrl == detail.htmlUrl) {
@@ -448,9 +476,13 @@ class GistDetailViewModel internal constructor(
         }
     }
 
-    private fun buildGistHtmlUrl(gistId: String, owner: String?): String = if (!owner.isNullOrBlank()) {
-        "https://gist.github.com/$owner/$gistId"
-    } else {
-        "https://gist.github.com/$gistId"
-    }
+    private fun buildGistHtmlUrl(
+        gistId: String,
+        owner: String?,
+    ): String =
+        if (!owner.isNullOrBlank()) {
+            "https://gist.github.com/$owner/$gistId"
+        } else {
+            "https://gist.github.com/$gistId"
+        }
 }

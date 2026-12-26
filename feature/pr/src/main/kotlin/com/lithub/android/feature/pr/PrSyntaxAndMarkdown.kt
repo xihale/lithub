@@ -56,12 +56,13 @@ internal fun highlightCodeSnippet(
     languageOrFileName: String? = null,
     isDark: Boolean,
     codeTheme: CodeTheme = CodeTheme.VITESSE,
-): AnnotatedString = LitHubSyntaxHighlighter.highlightCode(
-    code = code,
-    language = LitHubSyntaxHighlighter.inferLanguage(languageOrFileName),
-    isDark = isDark,
-    codeTheme = codeTheme,
-)
+): AnnotatedString =
+    LitHubSyntaxHighlighter.highlightCode(
+        code = code,
+        language = LitHubSyntaxHighlighter.inferLanguage(languageOrFileName),
+        isDark = isDark,
+        codeTheme = codeTheme,
+    )
 
 @Composable
 internal fun FlatStatusTag(
@@ -84,9 +85,9 @@ internal fun FlatStatusTag(
 
     Row(
         modifier =
-        modifier
-            .background(container, FlatTagShape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier
+                .background(container, FlatTagShape)
+                .padding(horizontal = 7.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -113,9 +114,9 @@ internal fun FlatInlineTag(
 ) {
     Box(
         modifier =
-        modifier
-            .background(containerColor, FlatTagShape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier
+                .background(containerColor, FlatTagShape)
+                .padding(horizontal = 7.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -129,7 +130,10 @@ internal fun FlatInlineTag(
 }
 
 @Composable
-internal fun FlatDetailSkeleton(sectionCount: Int = 4, modifier: Modifier = Modifier) {
+internal fun FlatDetailSkeleton(
+    sectionCount: Int = 4,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
 
     LitHubShimmerGroup {
@@ -137,30 +141,30 @@ internal fun FlatDetailSkeleton(sectionCount: Int = 4, modifier: Modifier = Modi
             repeat(sectionCount) { index ->
                 Column(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     LitHubShimmerBox(
                         modifier =
-                        Modifier
-                            .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
-                            .height(if (index == 0) 20.dp else 14.dp),
+                            Modifier
+                                .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
+                                .height(if (index == 0) 20.dp else 14.dp),
                         shape = LitHubControlShape,
                     )
                     LitHubShimmerBox(
                         modifier =
-                        Modifier
-                            .fillMaxWidth(0.92f)
-                            .height(12.dp),
+                            Modifier
+                                .fillMaxWidth(0.92f)
+                                .height(12.dp),
                         shape = LitHubControlShape,
                     )
                     LitHubShimmerBox(
                         modifier =
-                        Modifier
-                            .fillMaxWidth(0.64f)
-                            .height(12.dp),
+                            Modifier
+                                .fillMaxWidth(0.64f)
+                                .height(12.dp),
                         shape = LitHubControlShape,
                     )
                 }
@@ -174,9 +178,13 @@ internal fun FlatDetailSkeleton(sectionCount: Int = 4, modifier: Modifier = Modi
 }
 
 internal sealed interface PrMarkdownSegment {
-    data class Markdown(val text: String) : PrMarkdownSegment
+    data class Markdown(
+        val text: String,
+    ) : PrMarkdownSegment
 
-    data class Suggestion(val lines: List<String>) : PrMarkdownSegment
+    data class Suggestion(
+        val lines: List<String>,
+    ) : PrMarkdownSegment
 }
 
 private val SuggestionFenceOpenRegex = Regex("^(`{3,})\\s*suggestion\\s*$", RegexOption.IGNORE_CASE)
@@ -300,18 +308,19 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
             is PrMarkdownSegment.Markdown -> {
                 val segmentOffset = checkboxOffset
                 checkboxOffset += countMarkdownTaskCheckboxes(segment.text)
-                val segmentToggle: ((Int, Boolean) -> Unit)? = onTaskCheckboxToggle?.let { toggle ->
-                    { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
-                }
+                val segmentToggle: ((Int, Boolean) -> Unit)? =
+                    onTaskCheckboxToggle?.let { toggle ->
+                        { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
+                    }
                 item(
                     key = "${keyPrefix}_md_$index",
                     contentType = "pr_markdown_segment",
                 ) {
                     Box(
                         modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = if (isLast) 0.dp else 8.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isLast) 0.dp else 8.dp),
                     ) {
                         LitHubMarkdown(
                             markdown = segment.text,
@@ -333,13 +342,13 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
                 ) {
                     Box(
                         modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = contentHorizontalPadding,
-                                end = contentHorizontalPadding,
-                                bottom = if (isLast) 0.dp else 8.dp,
-                            ),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = contentHorizontalPadding,
+                                    end = contentHorizontalPadding,
+                                    bottom = if (isLast) 0.dp else 8.dp,
+                                ),
                     ) {
                         SuggestedChangeCard(lines = segment.lines)
                     }
@@ -353,9 +362,13 @@ internal fun LazyListScope.prMarkdownWithSuggestionsItems(
 internal sealed interface SuggestionCardActionState {
     data object ReadOnly : SuggestionCardActionState
 
-    data class Available(val onCommitClick: () -> Unit) : SuggestionCardActionState
+    data class Available(
+        val onCommitClick: () -> Unit,
+    ) : SuggestionCardActionState
 
-    data class Disabled(val reason: String) : SuggestionCardActionState
+    data class Disabled(
+        val reason: String,
+    ) : SuggestionCardActionState
 
     data object Committed : SuggestionCardActionState
 }
@@ -396,9 +409,10 @@ internal fun PrMarkdownWithSuggestions(
                 is PrMarkdownSegment.Markdown -> {
                     val segmentOffset = checkboxOffset
                     checkboxOffset += countMarkdownTaskCheckboxes(segment.text)
-                    val segmentToggle: ((Int, Boolean) -> Unit)? = onTaskCheckboxToggle?.let { toggle ->
-                        { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
-                    }
+                    val segmentToggle: ((Int, Boolean) -> Unit)? =
+                        onTaskCheckboxToggle?.let { toggle ->
+                            { localIndex, checked -> toggle(segmentOffset + localIndex, checked) }
+                        }
                     LitHubMarkdown(
                         markdown = segment.text,
                         baseRawImageUrl = baseRawImageUrl,
@@ -411,8 +425,9 @@ internal fun PrMarkdownWithSuggestions(
 
                 is PrMarkdownSegment.Suggestion -> {
                     val currentSuggestionIndex = suggestionIndex++
-                    val actionState = suggestionActionProvider?.invoke(currentSuggestionIndex, segment.lines)
-                        ?: SuggestionCardActionState.ReadOnly
+                    val actionState =
+                        suggestionActionProvider?.invoke(currentSuggestionIndex, segment.lines)
+                            ?: SuggestionCardActionState.ReadOnly
                     SuggestedChangeCard(
                         lines = segment.lines,
                         actionState = actionState,
@@ -438,10 +453,10 @@ internal fun SuggestedChangeCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(extended.emeraldContainer.copy(alpha = 0.45f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(extended.emeraldContainer.copy(alpha = 0.45f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -501,19 +516,19 @@ internal fun SuggestedChangeCard(
             } else {
                 LitHubFreePanInlineCodeViewport(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
                 ) {
                     val codeTextStyle = LitHubTheme.codeTextStyle
                     Column {
                         lines.forEach { line ->
                             Row(
                                 modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(extended.diffAddBackground)
-                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(extended.diffAddBackground)
+                                        .padding(horizontal = 10.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 Text(
@@ -540,14 +555,13 @@ internal fun SuggestedChangeCard(
                 LitHubHairlineDivider()
                 Row(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable(
-                            role = Role.Button,
-                            onClick = actionState.onCommitClick,
-                        )
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = actionState.onCommitClick,
+                            ).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

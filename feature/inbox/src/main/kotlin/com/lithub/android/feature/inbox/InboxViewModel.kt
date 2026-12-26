@@ -67,7 +67,10 @@ internal fun parseInboxSearchTokens(rawQuery: String): List<String> {
  * repository full name, author login, and subject number (supporting `#123` or `123`).
  * Every token must match at least one field, case-insensitively.
  */
-internal fun matchesInboxSearchTokens(item: NotificationItem, tokens: List<String>): Boolean {
+internal fun matchesInboxSearchTokens(
+    item: NotificationItem,
+    tokens: List<String>,
+): Boolean {
     if (tokens.isEmpty()) return true
     val subjectNumberText = item.subjectNumber?.toString()
     return tokens.all { token ->
@@ -79,7 +82,7 @@ internal fun matchesInboxSearchTokens(item: NotificationItem, tokens: List<Strin
                 subjectNumberText != null &&
                     numberToken.isNotEmpty() &&
                     subjectNumberText.contains(numberToken, ignoreCase = true)
-                )
+            )
     }
 }
 
@@ -88,10 +91,14 @@ internal fun matchesInboxSearchTokens(item: NotificationItem, tokens: List<Strin
  * repository full name, author login, and subject number (supporting `#123` or `123`).
  * Every whitespace-separated token must match at least one field, case-insensitively.
  */
-internal fun matchesInboxSearchQuery(item: NotificationItem, rawQuery: String): Boolean =
-    matchesInboxSearchTokens(item, parseInboxSearchTokens(rawQuery))
+internal fun matchesInboxSearchQuery(
+    item: NotificationItem,
+    rawQuery: String,
+): Boolean = matchesInboxSearchTokens(item, parseInboxSearchTokens(rawQuery))
 
-enum class InboxFilter(val label: String) {
+enum class InboxFilter(
+    val label: String,
+) {
     ALL("All"),
     UNREAD("Unread"),
     REVIEW("Review"),
@@ -191,13 +198,14 @@ private data class InboxFilterState(
     val activePresetId: Long? = null,
 )
 
-private fun SavedInboxFilter.toInboxFilterState(): InboxFilterState = InboxFilterState(
-    filter = InboxFilter.fromStorageKey(baseFilterKey),
-    selectedRepo = repoFullName?.takeIf(String::isNotBlank),
-    selectedReason = reason,
-    searchQuery = searchQuery,
-    activePresetId = id,
-)
+private fun SavedInboxFilter.toInboxFilterState(): InboxFilterState =
+    InboxFilterState(
+        filter = InboxFilter.fromStorageKey(baseFilterKey),
+        selectedRepo = repoFullName?.takeIf(String::isNotBlank),
+        selectedReason = reason,
+        searchQuery = searchQuery,
+        activePresetId = id,
+    )
 
 private data class InboxPaginationState(
     val currentPage: Int = 1,
@@ -257,7 +265,10 @@ private data class InboxAuxUiState(
     val savedFilters: ImmutableList<SavedInboxFilter>,
 )
 
-private fun buildVisibleCorpus(allItems: List<NotificationItem>, hiddenIds: Set<String>): InboxVisibleCorpus {
+private fun buildVisibleCorpus(
+    allItems: List<NotificationItem>,
+    hiddenIds: Set<String>,
+): InboxVisibleCorpus {
     val visibleAll = if (hiddenIds.isEmpty()) allItems else allItems.filter { it.id !in hiddenIds }
     val activeItems = visibleAll.filter { !it.isDone }
     val savedItems = visibleAll.filter { it.isSaved }
@@ -283,7 +294,10 @@ private fun buildVisibleCorpus(allItems: List<NotificationItem>, hiddenIds: Set<
     )
 }
 
-private fun selectBaseFiltered(corpus: InboxVisibleCorpus, filter: InboxFilter): List<NotificationItem> =
+private fun selectBaseFiltered(
+    corpus: InboxVisibleCorpus,
+    filter: InboxFilter,
+): List<NotificationItem> =
     when (filter) {
         InboxFilter.ALL -> corpus.activeItems
         InboxFilter.UNREAD -> corpus.activeItems.filter { it.isUnread }
@@ -305,7 +319,10 @@ private fun selectBaseFiltered(corpus: InboxVisibleCorpus, filter: InboxFilter):
         InboxFilter.DONE -> corpus.doneItems
     }
 
-private fun buildFilteredStage(corpus: InboxVisibleCorpus, filters: InboxFilterState): InboxFilteredStage {
+private fun buildFilteredStage(
+    corpus: InboxVisibleCorpus,
+    filters: InboxFilterState,
+): InboxFilteredStage {
     val baseFiltered = selectBaseFiltered(corpus = corpus, filter = filters.filter)
 
     val activeRepo = filters.selectedRepo
@@ -438,957 +455,986 @@ private fun assembleInboxUiState(
 
 @HiltViewModel
 class InboxViewModel
-@VisibleForTesting
-internal constructor(
-    private val repository: LitHubRepository,
-    private val customScope: CoroutineScope?,
-    computeDispatcher: CoroutineDispatcher,
-    private val undoTimeoutMs: Long = DEFAULT_UNDO_TIMEOUT_MS,
-    private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
-    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
-) : ViewModel() {
-    @Inject
-    constructor(repository: LitHubRepository) : this(
-        repository = repository,
-        customScope = null,
-        computeDispatcher = Dispatchers.Default,
-    )
+    @VisibleForTesting
+    internal constructor(
+        private val repository: LitHubRepository,
+        private val customScope: CoroutineScope?,
+        computeDispatcher: CoroutineDispatcher,
+        private val undoTimeoutMs: Long = DEFAULT_UNDO_TIMEOUT_MS,
+        private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
+        private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    ) : ViewModel() {
+        @Inject
+        constructor(repository: LitHubRepository) : this(
+            repository = repository,
+            customScope = null,
+            computeDispatcher = Dispatchers.Default,
+        )
 
-    private val scope: CoroutineScope
-        get() = customScope ?: viewModelScope
+        private val scope: CoroutineScope
+            get() = customScope ?: viewModelScope
 
-    private val filterState = MutableStateFlow(InboxFilterState())
-    private val pendingState = MutableStateFlow(InboxPendingState())
-    private val selectionState = MutableStateFlow(InboxSelectionState())
-    private val statusState = MutableStateFlow(InboxStatusState())
-    private val paginationState = MutableStateFlow(InboxPaginationState())
+        private val filterState = MutableStateFlow(InboxFilterState())
+        private val pendingState = MutableStateFlow(InboxPendingState())
+        private val selectionState = MutableStateFlow(InboxSelectionState())
+        private val statusState = MutableStateFlow(InboxStatusState())
+        private val paginationState = MutableStateFlow(InboxPaginationState())
 
-    private var nextBatchId: Long = 1L
-    private var nextSnackbarEventId: Long = 1L
-    private var pendingSnackbarRetryAction: (() -> Unit)? = null
-    private var pendingCommitJob: Job? = null
-    private var loadMoreJob: Job? = null
-    private var pendingDeadlineMs: Long = 0L
-    private var isScreenActive: Boolean = true
+        private var nextBatchId: Long = 1L
+        private var nextSnackbarEventId: Long = 1L
+        private var pendingSnackbarRetryAction: (() -> Unit)? = null
+        private var pendingCommitJob: Job? = null
+        private var loadMoreJob: Job? = null
+        private var pendingDeadlineMs: Long = 0L
+        private var isScreenActive: Boolean = true
 
-    @Volatile
-    private var latestItemsById: Map<String, NotificationItem> = emptyMap()
+        @Volatile
+        private var latestItemsById: Map<String, NotificationItem> = emptyMap()
 
-    private val offlineActionsFlow =
-        runCatching { repository.observePendingActions() }.getOrElse { flowOf(emptyList()) }
+        private val offlineActionsFlow =
+            runCatching { repository.observePendingActions() }.getOrElse { flowOf(emptyList()) }
 
-    @Volatile
-    private var latestSavedFilters: List<SavedInboxFilter> = emptyList()
-    private var hasRestoredInitialSelection: Boolean = false
-    private var hasUserModifiedFilter: Boolean = false
-    private var pendingCreatedPresetId: Long? = null
+        @Volatile
+        private var latestSavedFilters: List<SavedInboxFilter> = emptyList()
+        private var hasRestoredInitialSelection: Boolean = false
+        private var hasUserModifiedFilter: Boolean = false
+        private var pendingCreatedPresetId: Long? = null
 
-    init {
-        scope.launch {
-            combine(
-                repository.observeSavedInboxFilters(),
-                repository.observeLastSelectedInboxFilter(),
-            ) { savedFilters, persistedSelection ->
-                savedFilters to persistedSelection
-            }.collect { (savedFilters, persistedSelection) ->
-                latestSavedFilters = savedFilters
-                if (pendingCreatedPresetId != null && savedFilters.any { it.id == pendingCreatedPresetId }) {
-                    pendingCreatedPresetId = null
-                }
-                val current = filterState.value
-                if (!hasRestoredInitialSelection && !hasUserModifiedFilter) {
-                    hasRestoredInitialSelection = true
-                    when (persistedSelection) {
-                        is InboxFilterSelection.BuiltIn -> {
-                            val resolved = InboxFilter.fromStorageKey(persistedSelection.filterKey)
-                            filterState.value = InboxFilterState(filter = resolved)
+        init {
+            scope.launch {
+                combine(
+                    repository.observeSavedInboxFilters(),
+                    repository.observeLastSelectedInboxFilter(),
+                ) { savedFilters, persistedSelection ->
+                    savedFilters to persistedSelection
+                }.collect { (savedFilters, persistedSelection) ->
+                    latestSavedFilters = savedFilters
+                    if (pendingCreatedPresetId != null && savedFilters.any { it.id == pendingCreatedPresetId }) {
+                        pendingCreatedPresetId = null
+                    }
+                    val current = filterState.value
+                    if (!hasRestoredInitialSelection && !hasUserModifiedFilter) {
+                        hasRestoredInitialSelection = true
+                        when (persistedSelection) {
+                            is InboxFilterSelection.BuiltIn -> {
+                                val resolved = InboxFilter.fromStorageKey(persistedSelection.filterKey)
+                                filterState.value = InboxFilterState(filter = resolved)
+                            }
+                            is InboxFilterSelection.Preset -> {
+                                val matched = savedFilters.firstOrNull { it.id == persistedSelection.presetId }
+                                if (matched != null) {
+                                    filterState.value = matched.toInboxFilterState()
+                                } else {
+                                    filterState.value = InboxFilterState()
+                                    persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+                                }
+                            }
+                            null -> Unit
                         }
-                        is InboxFilterSelection.Preset -> {
-                            val matched = savedFilters.firstOrNull { it.id == persistedSelection.presetId }
-                            if (matched != null) {
-                                filterState.value = matched.toInboxFilterState()
-                            } else {
+                    } else if (current.activePresetId != null) {
+                        val matched = savedFilters.firstOrNull { it.id == current.activePresetId }
+                        if (matched == null) {
+                            if (current.activePresetId != pendingCreatedPresetId) {
                                 filterState.value = InboxFilterState()
                                 persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                             }
+                        } else {
+                            val synced = matched.toInboxFilterState()
+                            if (synced != current) {
+                                filterState.value = synced
+                            }
                         }
-                        null -> Unit
                     }
-                } else if (current.activePresetId != null) {
-                    val matched = savedFilters.firstOrNull { it.id == current.activePresetId }
-                    if (matched == null) {
-                        if (current.activePresetId != pendingCreatedPresetId) {
+                }
+            }
+        }
+
+        @VisibleForTesting
+        @Volatile
+        internal var stage1ComputeCount: Int = 0
+            private set
+
+        @VisibleForTesting
+        @Volatile
+        internal var stage2ComputeCount: Int = 0
+            private set
+
+        private val visibleCorpusFlow: Flow<InboxVisibleCorpus> =
+            combine(
+                repository
+                    .observeNotifications()
+                    .distinctUntilChanged()
+                    .onEach { allItems -> latestItemsById = allItems.associateBy { it.id } },
+                pendingState.map { it.hiddenIds }.distinctUntilChanged(),
+            ) { allItems, hiddenIds ->
+                stage1ComputeCount++
+                buildVisibleCorpus(allItems = allItems, hiddenIds = hiddenIds)
+            }
+
+        private val filteredStageFlow: Flow<InboxFilteredStage> =
+            combine(
+                visibleCorpusFlow,
+                filterState,
+            ) { corpus, filters ->
+                stage2ComputeCount++
+                buildFilteredStage(corpus = corpus, filters = filters)
+            }.flowOn(computeDispatcher)
+
+        private val auxUiFlow: Flow<InboxAuxUiState> =
+            combine(
+                pendingState.map { it.pendingBatch }.distinctUntilChanged(),
+                repository.observeInboxNotificationPromptDismissed().distinctUntilChanged(),
+                offlineActionsFlow
+                    .map { actions ->
+                        actions.count { it.status == OfflinePendingAction.STATUS_PENDING } to
+                            actions.count { it.status == OfflinePendingAction.STATUS_FAILED }
+                    }.distinctUntilChanged(),
+                repository.observeSavedInboxFilters().map { it.toImmutableList() }.distinctUntilChanged(),
+            ) { pendingBatch, promptDismissed, (pendingOfflineCount, failedOfflineCount), savedFilters ->
+                InboxAuxUiState(
+                    pendingBatch = pendingBatch,
+                    promptDismissed = promptDismissed,
+                    pendingOfflineCount = pendingOfflineCount,
+                    failedOfflineCount = failedOfflineCount,
+                    savedFilters = savedFilters,
+                )
+            }
+
+        val uiState: StateFlow<InboxUiState> =
+            combine(
+                filteredStageFlow,
+                selectionState,
+                statusState,
+                paginationState,
+                auxUiFlow,
+            ) { filtered, selection, status, pagination, aux ->
+                assembleInboxUiState(
+                    filtered = filtered,
+                    selection = selection,
+                    status = status,
+                    pagination = pagination,
+                    aux = aux,
+                )
+            }.flowOn(computeDispatcher)
+                .distinctUntilChanged()
+                .stateIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(5_000),
+                    initialValue = InboxUiState(),
+                )
+
+        fun refresh() {
+            if (statusState.value.isRefreshing) return
+            commitPendingBatch()
+            loadMoreJob?.cancel()
+            loadMoreJob = null
+            scope.launch {
+                statusState.update { it.copy(isRefreshing = true, error = null) }
+                paginationState.update { it.copy(isLoadingMore = false) }
+                repository
+                    .refreshAll()
+                    .onSuccess {
+                        paginationState.value = InboxPaginationState()
+                        statusState.update { it.copy(isRefreshing = false, error = null) }
+                    }.onFailure { error ->
+                        val classified = GitHubErrorFormatter.classify(error)
+                        statusState.update {
+                            it.copy(
+                                isRefreshing = false,
+                                error = classified,
+                                snackbarError = null,
+                                snackbarMessage = null,
+                            )
+                        }
+                    }
+            }
+        }
+
+        fun loadMoreNotifications() {
+            loadMoreNotificationsInternal(forceRetry = false)
+        }
+
+        fun retryLoadMore() {
+            loadMoreNotificationsInternal(forceRetry = true)
+        }
+
+        private fun loadMoreNotificationsInternal(forceRetry: Boolean) {
+            if (statusState.value.isRefreshing) return
+            val current = paginationState.value
+            if (current.isLoadingMore || !current.hasMore) return
+            if (!forceRetry && current.loadMoreError != null) return
+
+            val nextPage = current.currentPage + 1
+            loadMoreJob?.cancel()
+            loadMoreJob =
+                scope.launch {
+                    paginationState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+                    repository
+                        .loadMoreNotifications(page = nextPage, perPage = DEFAULT_PAGE_SIZE)
+                        .onSuccess { paged ->
+                            paginationState.update { state ->
+                                state.copy(
+                                    currentPage = if (paged.items.isNotEmpty()) paged.page else state.currentPage,
+                                    isLoadingMore = false,
+                                    hasMore = paged.hasNextPage,
+                                    loadMoreError = null,
+                                    hasLoadedAdditionalPage = true,
+                                )
+                            }
+                        }.onFailure { error ->
+                            paginationState.update { state ->
+                                state.copy(
+                                    isLoadingMore = false,
+                                    loadMoreError = GitHubErrorFormatter.classify(error),
+                                )
+                            }
+                        }
+                }
+        }
+
+        fun updateSearchQuery(query: String) {
+            hasUserModifiedFilter = true
+            val wasPreset = filterState.value.activePresetId != null
+            filterState.update { it.copy(searchQuery = query, activePresetId = null) }
+            if (wasPreset) {
+                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+            }
+        }
+
+        fun clearSearchQuery() {
+            hasUserModifiedFilter = true
+            val wasPreset = filterState.value.activePresetId != null
+            filterState.update { it.copy(searchQuery = "", activePresetId = null) }
+            if (wasPreset) {
+                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+            }
+        }
+
+        fun selectFilter(filter: InboxFilter) {
+            hasUserModifiedFilter = true
+            val current = filterState.value
+            if (current.filter != filter || current.activePresetId != null) {
+                commitPendingBatch()
+            }
+            if (current.activePresetId != null) {
+                filterState.value = InboxFilterState(filter = filter)
+            } else {
+                filterState.update { it.copy(filter = filter, activePresetId = null) }
+            }
+            persistSelection(InboxFilterSelection.BuiltIn(filter.name))
+        }
+
+        fun selectSavedFilter(preset: SavedInboxFilter) {
+            hasUserModifiedFilter = true
+            val next = preset.toInboxFilterState()
+            if (filterState.value != next) {
+                commitPendingBatch()
+            }
+            filterState.value = next
+            persistSelection(InboxFilterSelection.Preset(preset.id))
+        }
+
+        fun selectRepoFilter(repoFullName: String?) {
+            hasUserModifiedFilter = true
+            val wasPreset = filterState.value.activePresetId != null
+            filterState.update {
+                it.copy(
+                    selectedRepo = repoFullName?.takeIf(String::isNotBlank),
+                    activePresetId = null,
+                )
+            }
+            if (wasPreset) {
+                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+            }
+        }
+
+        fun selectReasonFilter(reason: NotificationReason?) {
+            hasUserModifiedFilter = true
+            val wasPreset = filterState.value.activePresetId != null
+            filterState.update { it.copy(selectedReason = reason, activePresetId = null) }
+            if (wasPreset) {
+                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+            }
+        }
+
+        fun clearSecondaryFilters() {
+            hasUserModifiedFilter = true
+            val wasPreset = filterState.value.activePresetId != null
+            filterState.update { it.copy(selectedRepo = null, selectedReason = null, activePresetId = null) }
+            if (wasPreset) {
+                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
+            }
+        }
+
+        fun clearAllFilters() {
+            hasUserModifiedFilter = true
+            filterState.value = InboxFilterState()
+            persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
+        }
+
+        fun saveCurrentFilterAsPreset(name: String) {
+            val current = filterState.value
+            savePreset(
+                name = name,
+                baseFilter = current.filter,
+                repoFullName = current.selectedRepo,
+                reason = current.selectedReason,
+                searchQuery = current.searchQuery,
+                id = 0L,
+            )
+        }
+
+        fun savePreset(
+            name: String,
+            baseFilter: InboxFilter,
+            repoFullName: String?,
+            reason: NotificationReason?,
+            searchQuery: String,
+            id: Long = 0L,
+        ) {
+            val cleanName = SavedInboxFilter.normalizeName(name)
+            if (cleanName.isEmpty()) {
+                emitTransientSnackbar("Enter a filter name")
+                return
+            }
+            if (cleanName.length > SavedInboxFilter.MAX_NAME_LENGTH) {
+                emitTransientSnackbar("Filter name must be ${SavedInboxFilter.MAX_NAME_LENGTH} characters or fewer")
+                return
+            }
+            val cleanRepo = SavedInboxFilter.normalizeRepoFullName(repoFullName)
+            val cleanQuery = SavedInboxFilter.normalizeSearchQuery(searchQuery)
+            if (!SavedInboxFilter.hasActiveCriteria(baseFilter.name, cleanRepo, reason, cleanQuery)) {
+                emitTransientSnackbar("Select at least one filter criterion before saving")
+                return
+            }
+            hasUserModifiedFilter = true
+            scope.launch {
+                repository
+                    .saveInboxFilter(
+                        name = cleanName,
+                        baseFilterKey = baseFilter.name,
+                        repoFullName = cleanRepo,
+                        reason = reason,
+                        searchQuery = cleanQuery,
+                        id = id,
+                    ).onSuccess { saved ->
+                        if (id <= 0L) {
+                            pendingCreatedPresetId = saved.id
+                            filterState.value = saved.toInboxFilterState()
+                            persistSelection(InboxFilterSelection.Preset(saved.id))
+                            emitTransientSnackbar("Saved filter \"${saved.name}\"")
+                        } else {
+                            if (filterState.value.activePresetId == saved.id) {
+                                filterState.value = saved.toInboxFilterState()
+                            }
+                            emitTransientSnackbar("Updated filter \"${saved.name}\"")
+                        }
+                    }.onFailure { error ->
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                    }
+            }
+        }
+
+        fun reorderSavedFilters(orderedIds: List<Long>) {
+            if (orderedIds.size < 2) return
+            scope.launch {
+                repository
+                    .reorderSavedInboxFilters(orderedIds)
+                    .onFailure { error ->
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                    }
+            }
+        }
+
+        fun moveSavedFilter(
+            presetId: Long,
+            moveUp: Boolean,
+        ) {
+            val currentIds = latestSavedFilters.map { it.id }.toMutableList()
+            val index = currentIds.indexOf(presetId)
+            if (index == -1) return
+            val targetIndex = if (moveUp) index - 1 else index + 1
+            if (targetIndex !in currentIds.indices) return
+            val moved = currentIds.removeAt(index)
+            currentIds.add(targetIndex, moved)
+            reorderSavedFilters(currentIds)
+        }
+
+        fun deleteSavedFilter(presetId: Long) {
+            hasUserModifiedFilter = true
+            val wasActive = filterState.value.activePresetId == presetId
+            scope.launch {
+                repository
+                    .deleteSavedInboxFilter(presetId)
+                    .onSuccess {
+                        if (wasActive) {
                             filterState.value = InboxFilterState()
                             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                         }
-                    } else {
-                        val synced = matched.toInboxFilterState()
-                        if (synced != current) {
-                            filterState.value = synced
-                        }
+                        emitTransientSnackbar("Deleted saved filter")
+                    }.onFailure { error ->
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
-                }
             }
         }
-    }
 
-    @VisibleForTesting
-    @Volatile
-    internal var stage1ComputeCount: Int = 0
-        private set
-
-    @VisibleForTesting
-    @Volatile
-    internal var stage2ComputeCount: Int = 0
-        private set
-
-    private val visibleCorpusFlow: Flow<InboxVisibleCorpus> =
-        combine(
-            repository
-                .observeNotifications()
-                .distinctUntilChanged()
-                .onEach { allItems -> latestItemsById = allItems.associateBy { it.id } },
-            pendingState.map { it.hiddenIds }.distinctUntilChanged(),
-        ) { allItems, hiddenIds ->
-            stage1ComputeCount++
-            buildVisibleCorpus(allItems = allItems, hiddenIds = hiddenIds)
-        }
-
-    private val filteredStageFlow: Flow<InboxFilteredStage> =
-        combine(
-            visibleCorpusFlow,
-            filterState,
-        ) { corpus, filters ->
-            stage2ComputeCount++
-            buildFilteredStage(corpus = corpus, filters = filters)
-        }.flowOn(computeDispatcher)
-
-    private val auxUiFlow: Flow<InboxAuxUiState> =
-        combine(
-            pendingState.map { it.pendingBatch }.distinctUntilChanged(),
-            repository.observeInboxNotificationPromptDismissed().distinctUntilChanged(),
-            offlineActionsFlow
-                .map { actions ->
-                    actions.count { it.status == OfflinePendingAction.STATUS_PENDING } to
-                        actions.count { it.status == OfflinePendingAction.STATUS_FAILED }
-                }.distinctUntilChanged(),
-            repository.observeSavedInboxFilters().map { it.toImmutableList() }.distinctUntilChanged(),
-        ) { pendingBatch, promptDismissed, (pendingOfflineCount, failedOfflineCount), savedFilters ->
-            InboxAuxUiState(
-                pendingBatch = pendingBatch,
-                promptDismissed = promptDismissed,
-                pendingOfflineCount = pendingOfflineCount,
-                failedOfflineCount = failedOfflineCount,
-                savedFilters = savedFilters,
-            )
-        }
-
-    val uiState: StateFlow<InboxUiState> =
-        combine(
-            filteredStageFlow,
-            selectionState,
-            statusState,
-            paginationState,
-            auxUiFlow,
-        ) { filtered, selection, status, pagination, aux ->
-            assembleInboxUiState(
-                filtered = filtered,
-                selection = selection,
-                status = status,
-                pagination = pagination,
-                aux = aux,
-            )
-        }.flowOn(computeDispatcher)
-            .distinctUntilChanged()
-            .stateIn(
-                scope = scope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = InboxUiState(),
-            )
-
-    fun refresh() {
-        if (statusState.value.isRefreshing) return
-        commitPendingBatch()
-        loadMoreJob?.cancel()
-        loadMoreJob = null
-        scope.launch {
-            statusState.update { it.copy(isRefreshing = true, error = null) }
-            paginationState.update { it.copy(isLoadingMore = false) }
-            repository
-                .refreshAll()
-                .onSuccess {
-                    paginationState.value = InboxPaginationState()
-                    statusState.update { it.copy(isRefreshing = false, error = null) }
-                }.onFailure { error ->
-                    val classified = GitHubErrorFormatter.classify(error)
-                    statusState.update {
-                        it.copy(
-                            isRefreshing = false,
-                            error = classified,
-                            snackbarError = null,
-                            snackbarMessage = null,
+        fun suggestPresetName(): String {
+            val current = filterState.value
+            val parts =
+                buildList {
+                    current.selectedRepo
+                        ?.substringAfter('/')
+                        ?.takeIf(String::isNotBlank)
+                        ?.let(::add)
+                    if (current.filter != InboxFilter.ALL) {
+                        add(current.filter.label)
+                    }
+                    current.selectedReason?.let { reason ->
+                        add(
+                            when (reason) {
+                                NotificationReason.REVIEW_REQUESTED -> "Reviews"
+                                NotificationReason.APPROVAL_REQUESTED -> "Approvals"
+                                NotificationReason.MENTION -> "Mentions"
+                                NotificationReason.TEAM_MENTION -> "Team"
+                                NotificationReason.ASSIGN -> "Assigned"
+                                NotificationReason.COMMENT -> "Comments"
+                                NotificationReason.CI_ACTIVITY -> "CI"
+                                NotificationReason.STATE_CHANGE -> "Updates"
+                                NotificationReason.SECURITY_ALERT -> "Security"
+                                NotificationReason.AUTHOR -> "Author"
+                                NotificationReason.SUBSCRIBED -> "Subscribed"
+                                NotificationReason.MANUAL -> "Manual"
+                                NotificationReason.INVITATION -> "Invites"
+                                NotificationReason.OTHER -> "Other"
+                            },
                         )
                     }
+                    current.searchQuery
+                        .trim()
+                        .takeIf(String::isNotEmpty)
+                        ?.let(::add)
                 }
+            val joined = parts.distinct().joinToString(" · ")
+            return joined.take(SavedInboxFilter.MAX_NAME_LENGTH).trim()
         }
-    }
 
-    fun loadMoreNotifications() {
-        loadMoreNotificationsInternal(forceRetry = false)
-    }
-
-    fun retryLoadMore() {
-        loadMoreNotificationsInternal(forceRetry = true)
-    }
-
-    private fun loadMoreNotificationsInternal(forceRetry: Boolean) {
-        if (statusState.value.isRefreshing) return
-        val current = paginationState.value
-        if (current.isLoadingMore || !current.hasMore) return
-        if (!forceRetry && current.loadMoreError != null) return
-
-        val nextPage = current.currentPage + 1
-        loadMoreJob?.cancel()
-        loadMoreJob =
+        private fun persistSelection(selection: InboxFilterSelection?) {
             scope.launch {
-                paginationState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+                repository.setLastSelectedInboxFilter(selection)
+            }
+        }
+
+        fun markRead(notificationId: String) {
+            scope.launch {
                 repository
-                    .loadMoreNotifications(page = nextPage, perPage = DEFAULT_PAGE_SIZE)
-                    .onSuccess { paged ->
-                        paginationState.update { state ->
-                            state.copy(
-                                currentPage = if (paged.items.isNotEmpty()) paged.page else state.currentPage,
-                                isLoadingMore = false,
-                                hasMore = paged.hasNextPage,
-                                loadMoreError = null,
-                                hasLoadedAdditionalPage = true,
-                            )
+                    .markNotificationReadResult(notificationId)
+                    .onFailure { error ->
+                        if (error is OfflineActionQueuedException) {
+                            emitTransientSnackbar("Marked read locally · queued to sync when online")
+                        } else {
+                            statusState.update {
+                                it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
+                            }
                         }
+                    }
+            }
+        }
+
+        fun markUnread(notificationId: String) {
+            scope.launch {
+                repository
+                    .markNotificationUnreadResult(notificationId)
+                    .onSuccess {
+                        emitTransientSnackbar("Marked as unread (this device)")
                     }.onFailure { error ->
-                        paginationState.update { state ->
-                            state.copy(
-                                isLoadingMore = false,
-                                loadMoreError = GitHubErrorFormatter.classify(error),
-                            )
-                        }
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
             }
-    }
-
-    fun updateSearchQuery(query: String) {
-        hasUserModifiedFilter = true
-        val wasPreset = filterState.value.activePresetId != null
-        filterState.update { it.copy(searchQuery = query, activePresetId = null) }
-        if (wasPreset) {
-            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
         }
-    }
 
-    fun clearSearchQuery() {
-        hasUserModifiedFilter = true
-        val wasPreset = filterState.value.activePresetId != null
-        filterState.update { it.copy(searchQuery = "", activePresetId = null) }
-        if (wasPreset) {
-            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
-        }
-    }
-
-    fun selectFilter(filter: InboxFilter) {
-        hasUserModifiedFilter = true
-        val current = filterState.value
-        if (current.filter != filter || current.activePresetId != null) {
+        fun markAllRead() {
+            if (uiState.value.unreadCount == 0) return
             commitPendingBatch()
+            scope.launch {
+                repository
+                    .markAllNotificationsRead()
+                    .onSuccess {
+                        emitTransientSnackbar("All notifications marked read")
+                    }.onFailure { error ->
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                    }
+            }
         }
-        if (current.activePresetId != null) {
-            filterState.value = InboxFilterState(filter = filter)
-        } else {
-            filterState.update { it.copy(filter = filter, activePresetId = null) }
-        }
-        persistSelection(InboxFilterSelection.BuiltIn(filter.name))
-    }
 
-    fun selectSavedFilter(preset: SavedInboxFilter) {
-        hasUserModifiedFilter = true
-        val next = preset.toInboxFilterState()
-        if (filterState.value != next) {
-            commitPendingBatch()
-        }
-        filterState.value = next
-        persistSelection(InboxFilterSelection.Preset(preset.id))
-    }
-
-    fun selectRepoFilter(repoFullName: String?) {
-        hasUserModifiedFilter = true
-        val wasPreset = filterState.value.activePresetId != null
-        filterState.update { it.copy(selectedRepo = repoFullName?.takeIf(String::isNotBlank), activePresetId = null) }
-        if (wasPreset) {
-            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
-        }
-    }
-
-    fun selectReasonFilter(reason: NotificationReason?) {
-        hasUserModifiedFilter = true
-        val wasPreset = filterState.value.activePresetId != null
-        filterState.update { it.copy(selectedReason = reason, activePresetId = null) }
-        if (wasPreset) {
-            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
-        }
-    }
-
-    fun clearSecondaryFilters() {
-        hasUserModifiedFilter = true
-        val wasPreset = filterState.value.activePresetId != null
-        filterState.update { it.copy(selectedRepo = null, selectedReason = null, activePresetId = null) }
-        if (wasPreset) {
-            persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
-        }
-    }
-
-    fun clearAllFilters() {
-        hasUserModifiedFilter = true
-        filterState.value = InboxFilterState()
-        persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
-    }
-
-    fun saveCurrentFilterAsPreset(name: String) {
-        val current = filterState.value
-        savePreset(
-            name = name,
-            baseFilter = current.filter,
-            repoFullName = current.selectedRepo,
-            reason = current.selectedReason,
-            searchQuery = current.searchQuery,
-            id = 0L,
-        )
-    }
-
-    fun savePreset(
-        name: String,
-        baseFilter: InboxFilter,
-        repoFullName: String?,
-        reason: NotificationReason?,
-        searchQuery: String,
-        id: Long = 0L,
-    ) {
-        val cleanName = SavedInboxFilter.normalizeName(name)
-        if (cleanName.isEmpty()) {
-            emitTransientSnackbar("Enter a filter name")
-            return
-        }
-        if (cleanName.length > SavedInboxFilter.MAX_NAME_LENGTH) {
-            emitTransientSnackbar("Filter name must be ${SavedInboxFilter.MAX_NAME_LENGTH} characters or fewer")
-            return
-        }
-        val cleanRepo = SavedInboxFilter.normalizeRepoFullName(repoFullName)
-        val cleanQuery = SavedInboxFilter.normalizeSearchQuery(searchQuery)
-        if (!SavedInboxFilter.hasActiveCriteria(baseFilter.name, cleanRepo, reason, cleanQuery)) {
-            emitTransientSnackbar("Select at least one filter criterion before saving")
-            return
-        }
-        hasUserModifiedFilter = true
-        scope.launch {
-            repository
-                .saveInboxFilter(
-                    name = cleanName,
-                    baseFilterKey = baseFilter.name,
-                    repoFullName = cleanRepo,
-                    reason = reason,
-                    searchQuery = cleanQuery,
-                    id = id,
-                )
-                .onSuccess { saved ->
-                    if (id <= 0L) {
-                        pendingCreatedPresetId = saved.id
-                        filterState.value = saved.toInboxFilterState()
-                        persistSelection(InboxFilterSelection.Preset(saved.id))
-                        emitTransientSnackbar("Saved filter \"${saved.name}\"")
+        fun toggleSaved(notificationId: String) {
+            val wasSaved = latestItemsById[notificationId]?.isSaved == true
+            scope.launch {
+                repository.toggleNotificationSaved(notificationId)
+                emitTransientSnackbar(
+                    if (wasSaved) {
+                        "Removed from saved (this device)"
                     } else {
-                        if (filterState.value.activePresetId == saved.id) {
-                            filterState.value = saved.toInboxFilterState()
-                        }
-                        emitTransientSnackbar("Updated filter \"${saved.name}\"")
-                    }
-                }
-                .onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun reorderSavedFilters(orderedIds: List<Long>) {
-        if (orderedIds.size < 2) return
-        scope.launch {
-            repository
-                .reorderSavedInboxFilters(orderedIds)
-                .onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun moveSavedFilter(presetId: Long, moveUp: Boolean) {
-        val currentIds = latestSavedFilters.map { it.id }.toMutableList()
-        val index = currentIds.indexOf(presetId)
-        if (index == -1) return
-        val targetIndex = if (moveUp) index - 1 else index + 1
-        if (targetIndex !in currentIds.indices) return
-        val moved = currentIds.removeAt(index)
-        currentIds.add(targetIndex, moved)
-        reorderSavedFilters(currentIds)
-    }
-
-    fun deleteSavedFilter(presetId: Long) {
-        hasUserModifiedFilter = true
-        val wasActive = filterState.value.activePresetId == presetId
-        scope.launch {
-            repository
-                .deleteSavedInboxFilter(presetId)
-                .onSuccess {
-                    if (wasActive) {
-                        filterState.value = InboxFilterState()
-                        persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
-                    }
-                    emitTransientSnackbar("Deleted saved filter")
-                }
-                .onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun suggestPresetName(): String {
-        val current = filterState.value
-        val parts = buildList {
-            current.selectedRepo?.substringAfter('/')?.takeIf(String::isNotBlank)?.let(::add)
-            if (current.filter != InboxFilter.ALL) {
-                add(current.filter.label)
-            }
-            current.selectedReason?.let { reason ->
-                add(
-                    when (reason) {
-                        NotificationReason.REVIEW_REQUESTED -> "Reviews"
-                        NotificationReason.APPROVAL_REQUESTED -> "Approvals"
-                        NotificationReason.MENTION -> "Mentions"
-                        NotificationReason.TEAM_MENTION -> "Team"
-                        NotificationReason.ASSIGN -> "Assigned"
-                        NotificationReason.COMMENT -> "Comments"
-                        NotificationReason.CI_ACTIVITY -> "CI"
-                        NotificationReason.STATE_CHANGE -> "Updates"
-                        NotificationReason.SECURITY_ALERT -> "Security"
-                        NotificationReason.AUTHOR -> "Author"
-                        NotificationReason.SUBSCRIBED -> "Subscribed"
-                        NotificationReason.MANUAL -> "Manual"
-                        NotificationReason.INVITATION -> "Invites"
-                        NotificationReason.OTHER -> "Other"
+                        "Saved on this device"
                     },
                 )
             }
-            current.searchQuery.trim().takeIf(String::isNotEmpty)?.let(::add)
         }
-        val joined = parts.distinct().joinToString(" · ")
-        return joined.take(SavedInboxFilter.MAX_NAME_LENGTH).trim()
-    }
 
-    private fun persistSelection(selection: InboxFilterSelection?) {
-        scope.launch {
-            repository.setLastSelectedInboxFilter(selection)
+        fun moveToInbox(notificationId: String) {
+            scope.launch {
+                repository
+                    .unmarkNotificationDone(notificationId)
+                    .onSuccess {
+                        emitTransientSnackbar("Moved to inbox (this device)")
+                    }.onFailure { error ->
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
+                    }
+            }
         }
-    }
 
-    fun markRead(notificationId: String) {
-        scope.launch {
-            repository
-                .markNotificationReadResult(notificationId)
-                .onFailure { error ->
-                    if (error is OfflineActionQueuedException) {
-                        emitTransientSnackbar("Marked read locally · queued to sync when online")
-                    } else {
-                        statusState.update {
-                            it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
-                        }
+        fun requestMarkDone(item: NotificationItem) {
+            stagePendingAction(item = item, type = PendingInboxActionType.DONE)
+        }
+
+        fun requestMute(item: NotificationItem) {
+            stagePendingAction(item = item, type = PendingInboxActionType.MUTE)
+        }
+
+        fun requestUnsubscribe(item: NotificationItem) {
+            stagePendingAction(item = item, type = PendingInboxActionType.UNSUBSCRIBE)
+        }
+
+        private fun stagePendingAction(
+            item: NotificationItem,
+            type: PendingInboxActionType,
+        ) {
+            stagePendingActions(items = listOf(item), type = type)
+        }
+
+        private fun stagePendingActions(
+            items: List<NotificationItem>,
+            type: PendingInboxActionType,
+        ) {
+            val currentState = pendingState.value
+            val newItems =
+                items
+                    .distinctBy { it.id }
+                    .filter { it.id !in currentState.hiddenIds }
+            if (newItems.isEmpty()) return
+
+            val previousBatch = currentState.pendingBatch
+            val coalescing = previousBatch != null && previousBatch.type == type
+            if (previousBatch != null && !coalescing) {
+                commitBatchInternal(previousBatch)
+            }
+
+            val nowMs = clockMs()
+            val effectiveDelayMs: Long?
+            val nextDeadlineMs: Long
+            val nextTotalDurationMs: Long
+
+            if (!coalescing) {
+                effectiveDelayMs = undoTimeoutMs
+                nextDeadlineMs = if (undoTimeoutMs > 0L) nowMs + undoTimeoutMs else nowMs
+                nextTotalDurationMs = undoTimeoutMs
+            } else {
+                val remainingMs = pendingDeadlineMs - nowMs
+                if (undoTimeoutMs > 0L && remainingMs < minExtensionWindowMs) {
+                    effectiveDelayMs = minExtensionWindowMs
+                    nextDeadlineMs = nowMs + minExtensionWindowMs
+                    nextTotalDurationMs = previousBatch.totalDurationMs.coerceAtLeast(minExtensionWindowMs)
+                } else {
+                    effectiveDelayMs = null
+                    nextDeadlineMs = pendingDeadlineMs
+                    nextTotalDurationMs = previousBatch.totalDurationMs
+                }
+            }
+
+            val updatedBatch =
+                if (coalescing) {
+                    previousBatch.copy(
+                        items = (previousBatch.items + newItems).toImmutableList(),
+                        deadlineMs = nextDeadlineMs,
+                        totalDurationMs = nextTotalDurationMs,
+                    )
+                } else {
+                    PendingInboxBatch(
+                        items = newItems.toImmutableList(),
+                        type = type,
+                        batchId = nextBatchId++,
+                        deadlineMs = nextDeadlineMs,
+                        totalDurationMs = nextTotalDurationMs,
+                    )
+                }
+
+            val newIds = newItems.map { it.id }
+            pendingState.update { state ->
+                state.copy(
+                    hiddenIds = state.hiddenIds + newIds,
+                    pendingBatch = updatedBatch,
+                )
+            }
+
+            if (effectiveDelayMs != null) {
+                schedulePendingCommit(
+                    batchId = updatedBatch.batchId,
+                    delayMs = effectiveDelayMs,
+                    nowMs = nowMs,
+                )
+            }
+        }
+
+        private fun schedulePendingCommit(
+            batchId: Long,
+            delayMs: Long,
+            nowMs: Long,
+        ) {
+            pendingCommitJob?.cancel()
+            if (delayMs <= 0L) {
+                pendingDeadlineMs = nowMs
+                return
+            }
+            pendingDeadlineMs = nowMs + delayMs
+            pendingCommitJob =
+                scope.launch {
+                    delay(delayMs)
+                    val active = pendingState.value.pendingBatch
+                    if (active != null && active.batchId == batchId) {
+                        commitBatchInternal(active)
                     }
                 }
         }
-    }
 
-    fun markUnread(notificationId: String) {
-        scope.launch {
-            repository
-                .markNotificationUnreadResult(notificationId)
-                .onSuccess {
-                    emitTransientSnackbar("Marked as unread (this device)")
-                }.onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun markAllRead() {
-        if (uiState.value.unreadCount == 0) return
-        commitPendingBatch()
-        scope.launch {
-            repository
-                .markAllNotificationsRead()
-                .onSuccess {
-                    emitTransientSnackbar("All notifications marked read")
-                }.onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun toggleSaved(notificationId: String) {
-        val wasSaved = latestItemsById[notificationId]?.isSaved == true
-        scope.launch {
-            repository.toggleNotificationSaved(notificationId)
-            emitTransientSnackbar(
-                if (wasSaved) {
-                    "Removed from saved (this device)"
-                } else {
-                    "Saved on this device"
-                },
-            )
-        }
-    }
-
-    fun moveToInbox(notificationId: String) {
-        scope.launch {
-            repository
-                .unmarkNotificationDone(notificationId)
-                .onSuccess {
-                    emitTransientSnackbar("Moved to inbox (this device)")
-                }.onFailure { error ->
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
-                }
-        }
-    }
-
-    fun requestMarkDone(item: NotificationItem) {
-        stagePendingAction(item = item, type = PendingInboxActionType.DONE)
-    }
-
-    fun requestMute(item: NotificationItem) {
-        stagePendingAction(item = item, type = PendingInboxActionType.MUTE)
-    }
-
-    fun requestUnsubscribe(item: NotificationItem) {
-        stagePendingAction(item = item, type = PendingInboxActionType.UNSUBSCRIBE)
-    }
-
-    private fun stagePendingAction(item: NotificationItem, type: PendingInboxActionType) {
-        stagePendingActions(items = listOf(item), type = type)
-    }
-
-    private fun stagePendingActions(items: List<NotificationItem>, type: PendingInboxActionType) {
-        val currentState = pendingState.value
-        val newItems =
-            items
-                .distinctBy { it.id }
-                .filter { it.id !in currentState.hiddenIds }
-        if (newItems.isEmpty()) return
-
-        val previousBatch = currentState.pendingBatch
-        val coalescing = previousBatch != null && previousBatch.type == type
-        if (previousBatch != null && !coalescing) {
-            commitBatchInternal(previousBatch)
-        }
-
-        val nowMs = clockMs()
-        val effectiveDelayMs: Long?
-        val nextDeadlineMs: Long
-        val nextTotalDurationMs: Long
-
-        if (!coalescing) {
-            effectiveDelayMs = undoTimeoutMs
-            nextDeadlineMs = if (undoTimeoutMs > 0L) nowMs + undoTimeoutMs else nowMs
-            nextTotalDurationMs = undoTimeoutMs
-        } else {
-            val remainingMs = pendingDeadlineMs - nowMs
-            if (undoTimeoutMs > 0L && remainingMs < minExtensionWindowMs) {
-                effectiveDelayMs = minExtensionWindowMs
-                nextDeadlineMs = nowMs + minExtensionWindowMs
-                nextTotalDurationMs = previousBatch.totalDurationMs.coerceAtLeast(minExtensionWindowMs)
-            } else {
-                effectiveDelayMs = null
-                nextDeadlineMs = pendingDeadlineMs
-                nextTotalDurationMs = previousBatch.totalDurationMs
-            }
-        }
-
-        val updatedBatch =
-            if (coalescing) {
-                previousBatch.copy(
-                    items = (previousBatch.items + newItems).toImmutableList(),
-                    deadlineMs = nextDeadlineMs,
-                    totalDurationMs = nextTotalDurationMs,
-                )
-            } else {
-                PendingInboxBatch(
-                    items = newItems.toImmutableList(),
-                    type = type,
-                    batchId = nextBatchId++,
-                    deadlineMs = nextDeadlineMs,
-                    totalDurationMs = nextTotalDurationMs,
-                )
-            }
-
-        val newIds = newItems.map { it.id }
-        pendingState.update { state ->
-            state.copy(
-                hiddenIds = state.hiddenIds + newIds,
-                pendingBatch = updatedBatch,
-            )
-        }
-
-        if (effectiveDelayMs != null) {
-            schedulePendingCommit(
-                batchId = updatedBatch.batchId,
-                delayMs = effectiveDelayMs,
-                nowMs = nowMs,
-            )
-        }
-    }
-
-    private fun schedulePendingCommit(batchId: Long, delayMs: Long, nowMs: Long) {
-        pendingCommitJob?.cancel()
-        if (delayMs <= 0L) {
-            pendingDeadlineMs = nowMs
-            return
-        }
-        pendingDeadlineMs = nowMs + delayMs
-        pendingCommitJob =
-            scope.launch {
-                delay(delayMs)
-                val active = pendingState.value.pendingBatch
-                if (active != null && active.batchId == batchId) {
-                    commitBatchInternal(active)
-                }
-            }
-    }
-
-    fun undoPendingBatch() {
-        pendingCommitJob?.cancel()
-        pendingCommitJob = null
-        pendingDeadlineMs = 0L
-        pendingState.update { state ->
-            val batch = state.pendingBatch ?: return@update state
-            val restoredIds = batch.items.mapTo(HashSet()) { it.id }
-            state.copy(
-                hiddenIds = state.hiddenIds - restoredIds,
-                pendingBatch = null,
-            )
-        }
-    }
-
-    fun commitPendingBatch() {
-        val active = pendingState.value.pendingBatch ?: return
-        commitBatchInternal(active)
-    }
-
-    fun onScreenResumed() {
-        isScreenActive = true
-    }
-
-    fun onScreenDisposed() {
-        isScreenActive = false
-        commitPendingBatch()
-        clearSnackbar()
-    }
-
-    fun currentClockMs(): Long = clockMs()
-
-    private fun commitBatchInternal(batch: PendingInboxBatch) {
-        if (pendingState.value.pendingBatch?.batchId == batch.batchId) {
+        fun undoPendingBatch() {
             pendingCommitJob?.cancel()
             pendingCommitJob = null
             pendingDeadlineMs = 0L
             pendingState.update { state ->
-                if (state.pendingBatch?.batchId == batch.batchId) {
-                    state.copy(pendingBatch = null)
-                } else {
-                    state
-                }
-            }
-        }
-
-        val ids = batch.items.map { it.id }
-        if (ids.isEmpty()) return
-
-        scope.launch {
-            val result =
-                when (batch.type) {
-                    PendingInboxActionType.DONE -> repository.markNotificationsDoneRemote(ids)
-                    PendingInboxActionType.MUTE -> repository.muteNotificationThreads(ids)
-                    PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThreads(ids)
-                }
-            pendingState.update { it.copy(hiddenIds = it.hiddenIds - ids.toSet()) }
-            if (result.failedCount > 0) {
-                if (result.failedCount == 1) {
-                    emitTransientSnackbarError(GitHubErrorFormatter.classify(result.lastError))
-                } else {
-                    emitTransientSnackbar("${result.failedCount} ${plural(result.failedCount)} failed to update")
-                }
-            }
-        }
-    }
-
-    fun muteThread(item: NotificationItem) {
-        requestMute(item)
-    }
-
-    // --- Multi-select Batch Mode ---
-
-    fun enterSelectionMode(initialNotificationId: String? = null) {
-        commitPendingBatch()
-        selectionState.update { state ->
-            val updatedIds =
-                if (initialNotificationId != null) {
-                    state.selectedIds + initialNotificationId
-                } else {
-                    state.selectedIds
-                }
-            state.copy(
-                isSelectionMode = true,
-                selectedIds = updatedIds,
-            )
-        }
-    }
-
-    fun toggleSelection(notificationId: String) {
-        selectionState.update { state ->
-            val updatedIds =
-                if (notificationId in state.selectedIds) {
-                    state.selectedIds - notificationId
-                } else {
-                    state.selectedIds + notificationId
-                }
-            state.copy(
-                isSelectionMode = updatedIds.isNotEmpty(),
-                selectedIds = updatedIds,
-            )
-        }
-    }
-
-    fun selectAllVisible() {
-        val visibleIds =
-            buildSet {
-                uiState.value.newNotifications.forEach { add(it.id) }
-                uiState.value.earlierNotifications.forEach { add(it.id) }
-            }
-        if (visibleIds.isEmpty()) return
-        selectionState.update { state ->
-            state.copy(
-                isSelectionMode = true,
-                selectedIds = visibleIds,
-            )
-        }
-    }
-
-    fun clearSelection() {
-        selectionState.value = InboxSelectionState()
-    }
-
-    fun batchMarkRead() {
-        runBatchAction(
-            action = { ids -> repository.markNotificationsReadResult(ids) },
-            successMessage = { count -> "Marked $count ${plural(count)} read" },
-            partialMessage = { ok, failed -> "Marked $ok read; $failed failed" },
-        )
-    }
-
-    fun batchMarkUnread() {
-        runBatchAction(
-            action = { ids -> repository.markNotificationsUnreadResult(ids) },
-            successMessage = { count -> "Marked $count ${plural(count)} unread (this device)" },
-            partialMessage = { ok, failed -> "Marked $ok unread; $failed failed" },
-        )
-    }
-
-    fun batchMarkDone() {
-        stageSelectedBatchAction(PendingInboxActionType.DONE)
-    }
-
-    fun batchUnsubscribe() {
-        stageSelectedBatchAction(PendingInboxActionType.UNSUBSCRIBE)
-    }
-
-    private fun stageSelectedBatchAction(type: PendingInboxActionType) {
-        val currentSelection = selectionState.value
-        if (currentSelection.selectedIds.isEmpty() || currentSelection.isBatchActionInProgress) return
-
-        val items = currentSelection.selectedIds.mapNotNull { latestItemsById[it] }
-        selectionState.value = InboxSelectionState()
-        if (items.isNotEmpty()) {
-            stagePendingActions(items = items, type = type)
-        }
-    }
-
-    fun batchToggleSaved() {
-        val ids = selectionState.value.selectedIds.toList()
-        if (ids.isEmpty() || selectionState.value.isBatchActionInProgress) return
-
-        val items = ids.mapNotNull { latestItemsById[it] }
-        val unsavedIds = items.filter { !it.isSaved }.map { it.id }
-        val targetIds = unsavedIds.ifEmpty { ids }
-        val saving = unsavedIds.isNotEmpty()
-
-        scope.launch {
-            selectionState.update { it.copy(isBatchActionInProgress = true) }
-            repository.toggleNotificationsSaved(targetIds)
-            selectionState.value = InboxSelectionState()
-            statusState.update {
-                it.copy(
-                    snackbarMessage =
-                    if (saving) {
-                        "Saved ${targetIds.size} ${plural(targetIds.size)} on this device"
-                    } else {
-                        "Removed ${targetIds.size} local ${plural(targetIds.size, "save", "saves")}"
-                    },
-                    snackbarError = null,
+                val batch = state.pendingBatch ?: return@update state
+                val restoredIds = batch.items.mapTo(HashSet()) { it.id }
+                state.copy(
+                    hiddenIds = state.hiddenIds - restoredIds,
+                    pendingBatch = null,
                 )
             }
         }
-    }
 
-    private fun runBatchAction(
-        action: suspend (List<String>) -> NotificationBatchResult,
-        successMessage: (Int) -> String,
-        partialMessage: (Int, Int) -> String,
-    ) {
-        val ids = selectionState.value.selectedIds.toList()
-        if (ids.isEmpty() || selectionState.value.isBatchActionInProgress) return
+        fun commitPendingBatch() {
+            val active = pendingState.value.pendingBatch ?: return
+            commitBatchInternal(active)
+        }
 
-        scope.launch {
-            selectionState.update { it.copy(isBatchActionInProgress = true) }
-            val result = action(ids)
-            selectionState.value = InboxSelectionState()
-            when {
-                result.failedCount == 0 && result.queuedCount == 0 ->
-                    statusState.update {
-                        it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
+        fun onScreenResumed() {
+            isScreenActive = true
+        }
+
+        fun onScreenDisposed() {
+            isScreenActive = false
+            commitPendingBatch()
+            clearSnackbar()
+        }
+
+        fun currentClockMs(): Long = clockMs()
+
+        private fun commitBatchInternal(batch: PendingInboxBatch) {
+            if (pendingState.value.pendingBatch?.batchId == batch.batchId) {
+                pendingCommitJob?.cancel()
+                pendingCommitJob = null
+                pendingDeadlineMs = 0L
+                pendingState.update { state ->
+                    if (state.pendingBatch?.batchId == batch.batchId) {
+                        state.copy(pendingBatch = null)
+                    } else {
+                        state
                     }
-                result.failedCount == 0 && result.succeededCount == 0 && result.queuedCount > 0 ->
-                    statusState.update {
-                        it.copy(
-                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} " +
-                                "to sync when online",
-                            snackbarError = null,
-                        )
+                }
+            }
+
+            val ids = batch.items.map { it.id }
+            if (ids.isEmpty()) return
+
+            scope.launch {
+                val result =
+                    when (batch.type) {
+                        PendingInboxActionType.DONE -> repository.markNotificationsDoneRemote(ids)
+                        PendingInboxActionType.MUTE -> repository.muteNotificationThreads(ids)
+                        PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThreads(ids)
                     }
-                result.failedCount == 0 && result.queuedCount > 0 ->
-                    statusState.update {
-                        it.copy(
-                            snackbarMessage = "Marked ${result.succeededCount} read · " +
-                                "${result.queuedCount} queued for sync",
-                            snackbarError = null,
-                        )
+                pendingState.update { it.copy(hiddenIds = it.hiddenIds - ids.toSet()) }
+                if (result.failedCount > 0) {
+                    if (result.failedCount == 1) {
+                        emitTransientSnackbarError(GitHubErrorFormatter.classify(result.lastError))
+                    } else {
+                        emitTransientSnackbar("${result.failedCount} ${plural(result.failedCount)} failed to update")
                     }
-                result.succeededCount == 0 && result.queuedCount == 0 ->
-                    statusState.update {
-                        it.copy(
-                            snackbarError = GitHubErrorFormatter.classify(result.lastError),
-                            snackbarMessage = null,
-                        )
-                    }
-                else ->
-                    statusState.update {
-                        it.copy(
-                            snackbarMessage = partialMessage(
-                                result.succeededCount + result.queuedCount,
-                                result.failedCount,
-                            ),
-                            snackbarError = null,
-                        )
-                    }
+                }
             }
         }
-    }
 
-    fun dismissNotificationPrompt() {
-        scope.launch {
-            runCatching {
-                repository.setInboxNotificationPromptDismissed(true)
-            }.onFailure {
-                pendingSnackbarRetryAction = { dismissNotificationPrompt() }
+        fun muteThread(item: NotificationItem) {
+            requestMute(item)
+        }
+
+        // --- Multi-select Batch Mode ---
+
+        fun enterSelectionMode(initialNotificationId: String? = null) {
+            commitPendingBatch()
+            selectionState.update { state ->
+                val updatedIds =
+                    if (initialNotificationId != null) {
+                        state.selectedIds + initialNotificationId
+                    } else {
+                        state.selectedIds
+                    }
+                state.copy(
+                    isSelectionMode = true,
+                    selectedIds = updatedIds,
+                )
+            }
+        }
+
+        fun toggleSelection(notificationId: String) {
+            selectionState.update { state ->
+                val updatedIds =
+                    if (notificationId in state.selectedIds) {
+                        state.selectedIds - notificationId
+                    } else {
+                        state.selectedIds + notificationId
+                    }
+                state.copy(
+                    isSelectionMode = updatedIds.isNotEmpty(),
+                    selectedIds = updatedIds,
+                )
+            }
+        }
+
+        fun selectAllVisible() {
+            val visibleIds =
+                buildSet {
+                    uiState.value.newNotifications.forEach { add(it.id) }
+                    uiState.value.earlierNotifications.forEach { add(it.id) }
+                }
+            if (visibleIds.isEmpty()) return
+            selectionState.update { state ->
+                state.copy(
+                    isSelectionMode = true,
+                    selectedIds = visibleIds,
+                )
+            }
+        }
+
+        fun clearSelection() {
+            selectionState.value = InboxSelectionState()
+        }
+
+        fun batchMarkRead() {
+            runBatchAction(
+                action = { ids -> repository.markNotificationsReadResult(ids) },
+                successMessage = { count -> "Marked $count ${plural(count)} read" },
+                partialMessage = { ok, failed -> "Marked $ok read; $failed failed" },
+            )
+        }
+
+        fun batchMarkUnread() {
+            runBatchAction(
+                action = { ids -> repository.markNotificationsUnreadResult(ids) },
+                successMessage = { count -> "Marked $count ${plural(count)} unread (this device)" },
+                partialMessage = { ok, failed -> "Marked $ok unread; $failed failed" },
+            )
+        }
+
+        fun batchMarkDone() {
+            stageSelectedBatchAction(PendingInboxActionType.DONE)
+        }
+
+        fun batchUnsubscribe() {
+            stageSelectedBatchAction(PendingInboxActionType.UNSUBSCRIBE)
+        }
+
+        private fun stageSelectedBatchAction(type: PendingInboxActionType) {
+            val currentSelection = selectionState.value
+            if (currentSelection.selectedIds.isEmpty() || currentSelection.isBatchActionInProgress) return
+
+            val items = currentSelection.selectedIds.mapNotNull { latestItemsById[it] }
+            selectionState.value = InboxSelectionState()
+            if (items.isNotEmpty()) {
+                stagePendingActions(items = items, type = type)
+            }
+        }
+
+        fun batchToggleSaved() {
+            val ids = selectionState.value.selectedIds.toList()
+            if (ids.isEmpty() || selectionState.value.isBatchActionInProgress) return
+
+            val items = ids.mapNotNull { latestItemsById[it] }
+            val unsavedIds = items.filter { !it.isSaved }.map { it.id }
+            val targetIds = unsavedIds.ifEmpty { ids }
+            val saving = unsavedIds.isNotEmpty()
+
+            scope.launch {
+                selectionState.update { it.copy(isBatchActionInProgress = true) }
+                repository.toggleNotificationsSaved(targetIds)
+                selectionState.value = InboxSelectionState()
                 statusState.update {
                     it.copy(
-                        snackbarMessage = "Couldn't save notification preference",
+                        snackbarMessage =
+                            if (saving) {
+                                "Saved ${targetIds.size} ${plural(targetIds.size)} on this device"
+                            } else {
+                                "Removed ${targetIds.size} local ${plural(targetIds.size, "save", "saves")}"
+                            },
                         snackbarError = null,
-                        snackbarActionLabel = "Retry",
-                        snackbarEventId = nextSnackbarEventId++,
                     )
                 }
             }
         }
-    }
 
-    fun onSnackbarAction() {
-        val action = pendingSnackbarRetryAction
-        pendingSnackbarRetryAction = null
-        clearSnackbar()
-        action?.invoke()
-    }
-
-    private fun emitTransientSnackbar(message: String) {
-        if (!isScreenActive) return
-        pendingSnackbarRetryAction = null
-        statusState.update {
-            it.copy(
-                snackbarMessage = message,
-                snackbarError = null,
-                snackbarActionLabel = null,
-                snackbarEventId = nextSnackbarEventId++,
-            )
-        }
-    }
-
-    private fun emitTransientSnackbarError(error: GitHubError) {
-        if (!isScreenActive) return
-        pendingSnackbarRetryAction = null
-        statusState.update {
-            it.copy(
-                snackbarMessage = null,
-                snackbarError = error,
-                snackbarActionLabel = null,
-                snackbarEventId = nextSnackbarEventId++,
-            )
-        }
-    }
-
-    fun clearSnackbar() {
-        pendingSnackbarRetryAction = null
-        statusState.update {
-            it.copy(
-                snackbarMessage = null,
-                snackbarError = null,
-                snackbarActionLabel = null,
-            )
-        }
-    }
-
-    override fun onCleared() {
-        pendingCommitJob?.cancel()
-        pendingCommitJob = null
-        loadMoreJob?.cancel()
-        loadMoreJob = null
-        if (pendingState.value.hiddenIds.isNotEmpty() || pendingState.value.pendingBatch != null) {
-            pendingState.value = InboxPendingState()
-        }
-        super.onCleared()
-    }
-
-    private fun plural(count: Int, singular: String = "notification", plural: String = "notifications"): String =
-        if (count ==
-            1
+        private fun runBatchAction(
+            action: suspend (List<String>) -> NotificationBatchResult,
+            successMessage: (Int) -> String,
+            partialMessage: (Int, Int) -> String,
         ) {
-            singular
-        } else {
-            plural
+            val ids = selectionState.value.selectedIds.toList()
+            if (ids.isEmpty() || selectionState.value.isBatchActionInProgress) return
+
+            scope.launch {
+                selectionState.update { it.copy(isBatchActionInProgress = true) }
+                val result = action(ids)
+                selectionState.value = InboxSelectionState()
+                when {
+                    result.failedCount == 0 && result.queuedCount == 0 ->
+                        statusState.update {
+                            it.copy(snackbarMessage = successMessage(result.succeededCount), snackbarError = null)
+                        }
+                    result.failedCount == 0 && result.succeededCount == 0 && result.queuedCount > 0 ->
+                        statusState.update {
+                            it.copy(
+                                snackbarMessage =
+                                    "Queued ${result.queuedCount} ${plural(result.queuedCount)} " +
+                                        "to sync when online",
+                                snackbarError = null,
+                            )
+                        }
+                    result.failedCount == 0 && result.queuedCount > 0 ->
+                        statusState.update {
+                            it.copy(
+                                snackbarMessage =
+                                    "Marked ${result.succeededCount} read · " +
+                                        "${result.queuedCount} queued for sync",
+                                snackbarError = null,
+                            )
+                        }
+                    result.succeededCount == 0 && result.queuedCount == 0 ->
+                        statusState.update {
+                            it.copy(
+                                snackbarError = GitHubErrorFormatter.classify(result.lastError),
+                                snackbarMessage = null,
+                            )
+                        }
+                    else ->
+                        statusState.update {
+                            it.copy(
+                                snackbarMessage =
+                                    partialMessage(
+                                        result.succeededCount + result.queuedCount,
+                                        result.failedCount,
+                                    ),
+                                snackbarError = null,
+                            )
+                        }
+                }
+            }
         }
 
-    companion object {
-        internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
-        internal const val MIN_EXTENSION_WINDOW_MS = 1_500L
-        internal const val DEFAULT_PAGE_SIZE = 50
+        fun dismissNotificationPrompt() {
+            scope.launch {
+                runCatching {
+                    repository.setInboxNotificationPromptDismissed(true)
+                }.onFailure {
+                    pendingSnackbarRetryAction = { dismissNotificationPrompt() }
+                    statusState.update {
+                        it.copy(
+                            snackbarMessage = "Couldn't save notification preference",
+                            snackbarError = null,
+                            snackbarActionLabel = "Retry",
+                            snackbarEventId = nextSnackbarEventId++,
+                        )
+                    }
+                }
+            }
+        }
+
+        fun onSnackbarAction() {
+            val action = pendingSnackbarRetryAction
+            pendingSnackbarRetryAction = null
+            clearSnackbar()
+            action?.invoke()
+        }
+
+        private fun emitTransientSnackbar(message: String) {
+            if (!isScreenActive) return
+            pendingSnackbarRetryAction = null
+            statusState.update {
+                it.copy(
+                    snackbarMessage = message,
+                    snackbarError = null,
+                    snackbarActionLabel = null,
+                    snackbarEventId = nextSnackbarEventId++,
+                )
+            }
+        }
+
+        private fun emitTransientSnackbarError(error: GitHubError) {
+            if (!isScreenActive) return
+            pendingSnackbarRetryAction = null
+            statusState.update {
+                it.copy(
+                    snackbarMessage = null,
+                    snackbarError = error,
+                    snackbarActionLabel = null,
+                    snackbarEventId = nextSnackbarEventId++,
+                )
+            }
+        }
+
+        fun clearSnackbar() {
+            pendingSnackbarRetryAction = null
+            statusState.update {
+                it.copy(
+                    snackbarMessage = null,
+                    snackbarError = null,
+                    snackbarActionLabel = null,
+                )
+            }
+        }
+
+        override fun onCleared() {
+            pendingCommitJob?.cancel()
+            pendingCommitJob = null
+            loadMoreJob?.cancel()
+            loadMoreJob = null
+            if (pendingState.value.hiddenIds.isNotEmpty() || pendingState.value.pendingBatch != null) {
+                pendingState.value = InboxPendingState()
+            }
+            super.onCleared()
+        }
+
+        private fun plural(
+            count: Int,
+            singular: String = "notification",
+            plural: String = "notifications",
+        ): String =
+            if (count ==
+                1
+            ) {
+                singular
+            } else {
+                plural
+            }
+
+        companion object {
+            internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
+            internal const val MIN_EXTENSION_WINDOW_MS = 1_500L
+            internal const val DEFAULT_PAGE_SIZE = 50
+        }
     }
-}

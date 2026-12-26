@@ -34,27 +34,31 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class PrDetailDraftStateFlowTest {
-
     private class FakePrRepository(
         private val prDetail: PullRequestDetail,
         private val pendingReview: PendingPullRequestReview? = null,
-        var postCommentResult: Result<TimelineComment> = Result.success(
-            TimelineComment(
-                id = "c-new",
-                databaseId = 999L,
-                authorLogin = "alice",
-                body = "posted",
-                createdAtRelative = "just now",
+        var postCommentResult: Result<TimelineComment> =
+            Result.success(
+                TimelineComment(
+                    id = "c-new",
+                    databaseId = 999L,
+                    authorLogin = "alice",
+                    body = "posted",
+                    createdAtRelative = "just now",
+                ),
             ),
-        ),
     ) : LitHubRepository by unimplementedRepo() {
         val postedComments = mutableListOf<String>()
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(prDetail.copy(repoFullName = repoFullName, number = number))
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail.copy(repoFullName = repoFullName, number = number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
-            prDetail.copy(repoFullName = repoFullName, number = number)
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail = prDetail.copy(repoFullName = repoFullName, number = number)
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
@@ -89,8 +93,10 @@ class PrDetailDraftStateFlowTest {
             number: Int,
         ): Result<List<CommentReaction>> = Result.success(emptyList())
 
-        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-            Result.success(RepoSettings(owner = owner, name = repo))
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.success(RepoSettings(owner = owner, name = repo))
 
         override suspend fun postPullRequestComment(
             repoFullName: String,
@@ -102,10 +108,13 @@ class PrDetailDraftStateFlowTest {
         }
     }
 
-    private class FakeAuthRepository(login: String = "alice") : AuthRepository by unimplementedAuth() {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
-        )
+    private class FakeAuthRepository(
+        login: String = "alice",
+    ) : AuthRepository by unimplementedAuth() {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+            )
     }
 
     private class TestHarness(
@@ -128,33 +137,35 @@ class PrDetailDraftStateFlowTest {
         }
     }
 
-    private fun sampleComment(): TimelineComment = TimelineComment(
-        id = "c-101",
-        databaseId = 101L,
-        authorLogin = "alice",
-        body = "Original comment",
-        createdAtRelative = "2m ago",
-    )
+    private fun sampleComment(): TimelineComment =
+        TimelineComment(
+            id = "c-101",
+            databaseId = 101L,
+            authorLogin = "alice",
+            body = "Original comment",
+            createdAtRelative = "2m ago",
+        )
 
-    private fun samplePr(): PullRequestDetail = PullRequestDetail(
-        id = "pr-42",
-        repoFullName = "acme/lithub",
-        number = 42,
-        title = "Split PR draft stateflows",
-        body = "PR description",
-        authorLogin = "alice",
-        state = PrState.OPEN,
-        sourceBranch = "feat/draft-flows",
-        targetBranch = "main",
-        createdAtRelative = "5m ago",
-        additions = 20,
-        deletions = 5,
-        changedFilesCount = 2,
-        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-        viewerCanReview = true,
-        viewerCanMerge = true,
-        comments = listOf(sampleComment()),
-    )
+    private fun samplePr(): PullRequestDetail =
+        PullRequestDetail(
+            id = "pr-42",
+            repoFullName = "acme/lithub",
+            number = 42,
+            title = "Split PR draft stateflows",
+            body = "PR description",
+            authorLogin = "alice",
+            state = PrState.OPEN,
+            sourceBranch = "feat/draft-flows",
+            targetBranch = "main",
+            createdAtRelative = "5m ago",
+            additions = 20,
+            deletions = 5,
+            changedFilesCount = 2,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+            viewerCanReview = true,
+            viewerCanMerge = true,
+            comments = listOf(sampleComment()),
+        )
 
     private fun createHarness(pendingReview: PendingPullRequestReview? = null): TestHarness {
         val repo = FakePrRepository(samplePr(), pendingReview = pendingReview)
@@ -169,16 +180,17 @@ class PrDetailDraftStateFlowTest {
         val mergeTitleEmissions = mutableListOf<String>()
         val mergeMessageEmissions = mutableListOf<String>()
 
-        val jobs = listOf(
-            scope.launch { vm.uiState.collect { uiStateEmissions += it } },
-            scope.launch { vm.commentDraft.collect { commentEmissions += it } },
-            scope.launch { vm.hasCommentDraft.collect { hasCommentDraftEmissions += it } },
-            scope.launch { vm.reviewSummaryDraft.collect { reviewSummaryEmissions += it } },
-            scope.launch { vm.editCommentDraft.collect { editCommentEmissions += it } },
-            scope.launch { vm.hasUnsavedCommentEdit.collect { hasUnsavedEditEmissions += it } },
-            scope.launch { vm.mergeCommitTitle.collect { mergeTitleEmissions += it } },
-            scope.launch { vm.mergeCommitMessage.collect { mergeMessageEmissions += it } },
-        )
+        val jobs =
+            listOf(
+                scope.launch { vm.uiState.collect { uiStateEmissions += it } },
+                scope.launch { vm.commentDraft.collect { commentEmissions += it } },
+                scope.launch { vm.hasCommentDraft.collect { hasCommentDraftEmissions += it } },
+                scope.launch { vm.reviewSummaryDraft.collect { reviewSummaryEmissions += it } },
+                scope.launch { vm.editCommentDraft.collect { editCommentEmissions += it } },
+                scope.launch { vm.hasUnsavedCommentEdit.collect { hasUnsavedEditEmissions += it } },
+                scope.launch { vm.mergeCommitTitle.collect { mergeTitleEmissions += it } },
+                scope.launch { vm.mergeCommitMessage.collect { mergeMessageEmissions += it } },
+            )
         vm.bind("acme/lithub", 42)
         return TestHarness(
             repo = repo,
@@ -340,12 +352,13 @@ class PrDetailDraftStateFlowTest {
 
     @Test
     fun commentActions_andPendingReviewPrefill_updateDedicatedDraftFlows() {
-        val pending = PendingPullRequestReview(
-            reviewId = "PRR_77",
-            databaseId = 77L,
-            body = "Prefilled pending summary",
-            commentCount = 2,
-        )
+        val pending =
+            PendingPullRequestReview(
+                reviewId = "PRR_77",
+                databaseId = 77L,
+                body = "Prefilled pending summary",
+                commentCount = 2,
+            )
         val h = createHarness(pendingReview = pending)
         try {
             val vm = h.vm
@@ -378,16 +391,18 @@ class PrDetailDraftStateFlowTest {
     }
 }
 
-private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
-    LitHubRepository::class.java.classLoader,
-    arrayOf(LitHubRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
-} as LitHubRepository
+private fun unimplementedRepo(): LitHubRepository =
+    Proxy.newProxyInstance(
+        LitHubRepository::class.java.classLoader,
+        arrayOf(LitHubRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
+    } as LitHubRepository
 
-private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
-    AuthRepository::class.java.classLoader,
-    arrayOf(AuthRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
-} as AuthRepository
+private fun unimplementedAuth(): AuthRepository =
+    Proxy.newProxyInstance(
+        AuthRepository::class.java.classLoader,
+        arrayOf(AuthRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
+    } as AuthRepository

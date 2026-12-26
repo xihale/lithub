@@ -56,10 +56,11 @@ fun AccountSwitcherSheet(
     onAddAccount: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-        SheetValue.Hidden,
-        setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
+    val sheetState =
+        rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     val extended = LitHubTheme.extendedColors
     var pendingRemovalAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -104,15 +105,15 @@ fun AccountSwitcherSheet(
     ) {
         Column(
             modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
         ) {
             Row(
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -123,11 +124,11 @@ fun AccountSwitcherSheet(
                 )
                 Text(
                     text =
-                    if (accounts.size == 1) {
-                        stringResource(R.string.accounts_signed_in_one)
-                    } else {
-                        stringResource(R.string.accounts_signed_in_other, accounts.size)
-                    },
+                        if (accounts.size == 1) {
+                            stringResource(R.string.accounts_signed_in_one)
+                        } else {
+                            stringResource(R.string.accounts_signed_in_other, accounts.size)
+                        },
                     style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                 )
@@ -146,15 +147,15 @@ fun AccountSwitcherSheet(
 
                 Row(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 58.dp)
-                        .clickable {
-                            onDismiss()
-                            if (!isActive) {
-                                onSelectAccount(account.login, account.host)
-                            }
-                        }.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 58.dp)
+                            .clickable {
+                                onDismiss()
+                                if (!isActive) {
+                                    onSelectAccount(account.login, account.host)
+                                }
+                            }.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LitHubAvatar(
@@ -177,9 +178,9 @@ fun AccountSwitcherSheet(
                             Text(
                                 text = displayName,
                                 style =
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -203,11 +204,11 @@ fun AccountSwitcherSheet(
                         }
                         Text(
                             text =
-                            if (isActive) {
-                                stringResource(R.string.accounts_active_suffix, account.login)
-                            } else {
-                                "@${account.login}"
-                            },
+                                if (isActive) {
+                                    stringResource(R.string.accounts_active_suffix, account.login)
+                                } else {
+                                    "@${account.login}"
+                                },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isActive) MaterialTheme.colorScheme.primary else extended.textTertiary,
                             maxLines = 1,
@@ -220,9 +221,9 @@ fun AccountSwitcherSheet(
                             contentDescription = stringResource(R.string.accounts_active_cd),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier =
-                            Modifier
-                                .padding(horizontal = 6.dp)
-                                .size(18.dp),
+                                Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .size(18.dp),
                         )
                     }
                     IconButton(
@@ -244,13 +245,13 @@ fun AccountSwitcherSheet(
 
             Row(
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clickable {
-                        onDismiss()
-                        onAddAccount()
-                    }.padding(horizontal = 20.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clickable {
+                            onDismiss()
+                            onAddAccount()
+                        }.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(

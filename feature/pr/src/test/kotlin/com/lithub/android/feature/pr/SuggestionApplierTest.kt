@@ -5,16 +5,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SuggestionApplierTest {
-
     @Test
     fun apply_singleLineReplacement_preservesLfAndTrailingNewline() {
         val original = "line1\nline2\nline3\n"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = null,
-            endLine = 2,
-            suggestedLines = listOf("updated2"),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = null,
+                endLine = 2,
+                suggestedLines = listOf("updated2"),
+            )
         assertEquals(
             SuggestionApplyResult.Applied("line1\nupdated2\nline3\n"),
             result,
@@ -24,12 +24,13 @@ class SuggestionApplierTest {
     @Test
     fun apply_singleLineReplacement_preservesNoTrailingNewline() {
         val original = "line1\nline2\nline3"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = null,
-            endLine = 3,
-            suggestedLines = listOf("updated3"),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = null,
+                endLine = 3,
+                suggestedLines = listOf("updated3"),
+            )
         assertEquals(
             SuggestionApplyResult.Applied("line1\nline2\nupdated3"),
             result,
@@ -39,12 +40,13 @@ class SuggestionApplierTest {
     @Test
     fun apply_multiLineReplacement_replacesRangeWithDifferentLineCount() {
         val original = "a\nb\nc\nd\ne\n"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = 2,
-            endLine = 4,
-            suggestedLines = listOf("x", "y"),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = 2,
+                endLine = 4,
+                suggestedLines = listOf("x", "y"),
+            )
         assertEquals(
             SuggestionApplyResult.Applied("a\nx\ny\ne\n"),
             result,
@@ -54,12 +56,13 @@ class SuggestionApplierTest {
     @Test
     fun apply_emptySuggestion_deletesTargetedLinesAndPreservesCrlf() {
         val original = "first\r\nsecond\r\nthird\r\nfourth\r\n"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = 2,
-            endLine = 3,
-            suggestedLines = emptyList(),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = 2,
+                endLine = 3,
+                suggestedLines = emptyList(),
+            )
         assertEquals(
             SuggestionApplyResult.Applied("first\r\nfourth\r\n"),
             result,
@@ -69,12 +72,13 @@ class SuggestionApplierTest {
     @Test
     fun apply_emptySuggestion_deletingAllLinesReturnsEmptyString() {
         val original = "onlyLine\n"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = null,
-            endLine = 1,
-            suggestedLines = emptyList(),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = null,
+                endLine = 1,
+                suggestedLines = emptyList(),
+            )
         assertEquals(
             SuggestionApplyResult.Applied(""),
             result,
@@ -84,12 +88,13 @@ class SuggestionApplierTest {
     @Test
     fun apply_crlfPreservedWhenExpandingSingleLine() {
         val original = "alpha\r\nbeta\r\ngamma"
-        val result = SuggestionApplier.apply(
-            originalContent = original,
-            startLine = null,
-            endLine = 2,
-            suggestedLines = listOf("beta1", "beta2"),
-        )
+        val result =
+            SuggestionApplier.apply(
+                originalContent = original,
+                startLine = null,
+                endLine = 2,
+                suggestedLines = listOf("beta1", "beta2"),
+            )
         assertEquals(
             SuggestionApplyResult.Applied("alpha\r\nbeta1\r\nbeta2\r\ngamma"),
             result,

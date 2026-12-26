@@ -291,7 +291,11 @@ object SearchQueryParser {
     private val numericRangeRegex = Regex("""^(?:[<>]=?|=)?\d+(?:\.\d+)?[kKmM]?(?:\.\.(?:\d+(?:\.\d+)?[kKmM]?|\*))?$""")
     private val safeValueRegex = Regex("""^[A-Za-z0-9_./+@-]+$""")
 
-    private data class RawToken(val text: String, val start: Int, val end: Int)
+    private data class RawToken(
+        val text: String,
+        val start: Int,
+        val end: Int,
+    )
 
     /**
      * Parses a user query, recognizing both standard `key:value` qualifiers and
@@ -373,7 +377,10 @@ object SearchQueryParser {
     /**
      * Returns a new query string with the given parsed qualifier removed cleanly.
      */
-    fun removeQualifier(rawQuery: String, qualifier: ParsedSearchQualifier): String {
+    fun removeQualifier(
+        rawQuery: String,
+        qualifier: ParsedSearchQualifier,
+    ): String {
         val safeStart = qualifier.startIndex.coerceIn(0, rawQuery.length)
         val safeEnd = qualifier.endIndex.coerceIn(safeStart, rawQuery.length)
         val before = rawQuery.substring(0, safeStart).trimEnd()
@@ -771,14 +778,15 @@ object SearchQueryParser {
         )
     }
 
-    private fun stripOuterQuotes(raw: String): String = if (raw.length >= 2 &&
-        raw.first() == '"' &&
-        raw.last() == '"'
-    ) {
-        raw.substring(1, raw.length - 1).trim()
-    } else {
-        raw
-    }
+    private fun stripOuterQuotes(raw: String): String =
+        if (raw.length >= 2 &&
+            raw.first() == '"' &&
+            raw.last() == '"'
+        ) {
+            raw.substring(1, raw.length - 1).trim()
+        } else {
+            raw
+        }
 
     private fun normalizeCountValue(rawValue: String): String? {
         val match = countTokenRegex.matchEntire(rawValue)
@@ -798,7 +806,10 @@ object SearchQueryParser {
         return "$op$scaled"
     }
 
-    private fun normalizeValue(canonicalKey: String, rawValue: String): String? {
+    private fun normalizeValue(
+        canonicalKey: String,
+        rawValue: String,
+    ): String? {
         val unquoted = stripOuterQuotes(rawValue)
         if (unquoted.isBlank()) return null
         val lower = unquoted.lowercase()
@@ -818,7 +829,10 @@ object SearchQueryParser {
         }
     }
 
-    private fun normalizeColonFreeValue(canonicalKey: String, rawValue: String): String? {
+    private fun normalizeColonFreeValue(
+        canonicalKey: String,
+        rawValue: String,
+    ): String? {
         val lower = rawValue.lowercase()
         if (lower in stopWords) return null
         return when (canonicalKey) {
@@ -862,7 +876,10 @@ object SearchQueryParser {
         return null
     }
 
-    private fun extractDirectUserTarget(trimmed: String, qualifiers: List<ParsedSearchQualifier>): String? {
+    private fun extractDirectUserTarget(
+        trimmed: String,
+        qualifiers: List<ParsedSearchQualifier>,
+    ): String? {
         if (trimmed.startsWith("@") && !trimmed.contains(' ')) {
             val handle = trimmed.removePrefix("@")
             if (handleRegex.matches(handle)) return handle

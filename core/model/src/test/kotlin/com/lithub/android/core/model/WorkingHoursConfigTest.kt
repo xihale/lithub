@@ -11,15 +11,15 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 class WorkingHoursConfigTest {
-
     @Test
     fun `disabled schedule always allows alerts`() {
-        val config = WorkingHoursConfig(
-            enabled = false,
-            activeDays = emptySet(),
-            startMinuteOfDay = 9 * 60,
-            endMinuteOfDay = 18 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = false,
+                activeDays = emptySet(),
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+            )
         val sundayNight = ZonedDateTime.of(2026, 6, 7, 23, 30, 0, 0, ZoneOffset.UTC)
         assertTrue(config.isWithinWorkingHours(sundayNight))
         assertTrue(config.isWithinWorkingHours(sundayNight.toInstant().toEpochMilli(), ZoneOffset.UTC))
@@ -27,12 +27,13 @@ class WorkingHoursConfigTest {
 
     @Test
     fun `standard daytime window evaluates inclusive start and exclusive end`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
-            startMinuteOfDay = 9 * 60,
-            endMinuteOfDay = 18 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+            )
         // 2026-06-08 is Monday
         val beforeStart = ZonedDateTime.of(2026, 6, 8, 8, 59, 0, 0, ZoneOffset.UTC)
         val atStart = ZonedDateTime.of(2026, 6, 8, 9, 0, 0, 0, ZoneOffset.UTC)
@@ -51,12 +52,13 @@ class WorkingHoursConfigTest {
 
     @Test
     fun `inactive days suppress alerts during daytime window`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
-            startMinuteOfDay = 9 * 60,
-            endMinuteOfDay = 18 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+            )
         // 2026-06-06 is Saturday, 2026-06-07 is Sunday
         val saturdayNoon = ZonedDateTime.of(2026, 6, 6, 12, 0, 0, 0, ZoneOffset.UTC)
         val sundayNoon = ZonedDateTime.of(2026, 6, 7, 12, 0, 0, 0, ZoneOffset.UTC)
@@ -67,30 +69,33 @@ class WorkingHoursConfigTest {
 
     @Test
     fun `empty activeDays suppresses alerts at all times when enabled`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = emptySet(),
-            startMinuteOfDay = 0,
-            endMinuteOfDay = 23 * 60 + 59,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays = emptySet(),
+                startMinuteOfDay = 0,
+                endMinuteOfDay = 23 * 60 + 59,
+            )
         val mondayNoon = ZonedDateTime.of(2026, 6, 8, 12, 0, 0, 0, ZoneOffset.UTC)
         assertFalse(config.isWithinWorkingHours(mondayNoon))
     }
 
     @Test
     fun `overnight window crossing midnight uses current day for evening and previous day for early morning`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = setOf(
-                DayOfWeek.MONDAY,
-                DayOfWeek.TUESDAY,
-                DayOfWeek.WEDNESDAY,
-                DayOfWeek.THURSDAY,
-                DayOfWeek.FRIDAY,
-            ),
-            startMinuteOfDay = 22 * 60,
-            endMinuteOfDay = 6 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays =
+                    setOf(
+                        DayOfWeek.MONDAY,
+                        DayOfWeek.TUESDAY,
+                        DayOfWeek.WEDNESDAY,
+                        DayOfWeek.THURSDAY,
+                        DayOfWeek.FRIDAY,
+                    ),
+                startMinuteOfDay = 22 * 60,
+                endMinuteOfDay = 6 * 60,
+            )
         // Friday 2026-06-05 22:00 -> active (evening portion of Friday)
         assertTrue(config.isWithinWorkingHours(ZonedDateTime.of(2026, 6, 5, 22, 0, 0, 0, ZoneOffset.UTC)))
         // Saturday 2026-06-06 02:30 -> active (morning tail of Friday's overnight shift)
@@ -111,24 +116,26 @@ class WorkingHoursConfigTest {
 
     @Test
     fun `equal start and end represents full day on active days only`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = setOf(DayOfWeek.MONDAY),
-            startMinuteOfDay = 9 * 60,
-            endMinuteOfDay = 9 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays = setOf(DayOfWeek.MONDAY),
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 9 * 60,
+            )
         assertTrue(config.isWithinWorkingHours(ZonedDateTime.of(2026, 6, 8, 3, 0, 0, 0, ZoneOffset.UTC)))
         assertFalse(config.isWithinWorkingHours(ZonedDateTime.of(2026, 6, 9, 12, 0, 0, 0, ZoneOffset.UTC)))
     }
 
     @Test
     fun `timezone offset changes local day and hour evaluation`() {
-        val config = WorkingHoursConfig(
-            enabled = true,
-            activeDays = setOf(DayOfWeek.MONDAY),
-            startMinuteOfDay = 9 * 60,
-            endMinuteOfDay = 18 * 60,
-        )
+        val config =
+            WorkingHoursConfig(
+                enabled = true,
+                activeDays = setOf(DayOfWeek.MONDAY),
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 18 * 60,
+            )
         // Monday 2026-06-08 02:00 UTC:
         // - In UTC: Monday 02:00 -> outside 09:00..18:00
         // - In UTC+8 (Asia/Shanghai): Monday 10:00 -> inside 09:00..18:00

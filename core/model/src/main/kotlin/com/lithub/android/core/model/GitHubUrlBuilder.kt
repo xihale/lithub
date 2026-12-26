@@ -37,8 +37,10 @@ object GitHubUrlBuilder {
         return trimmed.split('/').joinToString("/") { encodeSegment(it) }
     }
 
-    fun repoUrl(owner: String, repo: String): String =
-        "https://github.com/${encodeSegment(owner)}/${encodeSegment(repo)}"
+    fun repoUrl(
+        owner: String,
+        repo: String,
+    ): String = "https://github.com/${encodeSegment(owner)}/${encodeSegment(repo)}"
 
     fun blobUrl(
         owner: String,
@@ -78,7 +80,12 @@ object GitHubUrlBuilder {
         }
     }
 
-    fun treeUrl(owner: String, repo: String, ref: String, path: String = ""): String {
+    fun treeUrl(
+        owner: String,
+        repo: String,
+        ref: String,
+        path: String = "",
+    ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedPath = encodePathSegments(path)
         return buildString {
@@ -94,7 +101,11 @@ object GitHubUrlBuilder {
         }
     }
 
-    fun treeUrlFromTail(owner: String, repo: String, refAndPath: String): String {
+    fun treeUrlFromTail(
+        owner: String,
+        repo: String,
+        refAndPath: String,
+    ): String {
         val encodedTail = encodePathSegments(refAndPath)
         return buildString {
             append(repoUrl(owner, repo))
@@ -105,10 +116,18 @@ object GitHubUrlBuilder {
         }
     }
 
-    fun releaseTagUrl(owner: String, repo: String, tag: String): String =
-        "${repoUrl(owner, repo)}/releases/tag/${encodePathSegments(tag)}"
+    fun releaseTagUrl(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): String = "${repoUrl(owner, repo)}/releases/tag/${encodePathSegments(tag)}"
 
-    fun rawBaseUrl(owner: String, repo: String, ref: String, directory: String = ""): String {
+    fun rawBaseUrl(
+        owner: String,
+        repo: String,
+        ref: String,
+        directory: String = "",
+    ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedDir = encodePathSegments(directory)
         return buildString {
@@ -126,7 +145,12 @@ object GitHubUrlBuilder {
         }
     }
 
-    fun blobBaseUrl(owner: String, repo: String, ref: String, directory: String = ""): String {
+    fun blobBaseUrl(
+        owner: String,
+        repo: String,
+        ref: String,
+        directory: String = "",
+    ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedDir = encodePathSegments(directory)
         return buildString {
@@ -141,7 +165,10 @@ object GitHubUrlBuilder {
         }
     }
 
-    private fun StringBuilder.appendLineAnchor(startLine: Int?, endLine: Int?) {
+    private fun StringBuilder.appendLineAnchor(
+        startLine: Int?,
+        endLine: Int?,
+    ) {
         val start = startLine?.takeIf { it > 0 } ?: return
         append("#L")
         append(start)
@@ -152,11 +179,12 @@ object GitHubUrlBuilder {
         }
     }
 
-    private fun isUnreserved(code: Int): Boolean = (code in 'A'.code..'Z'.code) ||
-        (code in 'a'.code..'z'.code) ||
-        (code in '0'.code..'9'.code) ||
-        code == '-'.code ||
-        code == '.'.code ||
-        code == '_'.code ||
-        code == '~'.code
+    private fun isUnreserved(code: Int): Boolean =
+        (code in 'A'.code..'Z'.code) ||
+            (code in 'a'.code..'z'.code) ||
+            (code in '0'.code..'9'.code) ||
+            code == '-'.code ||
+            code == '.'.code ||
+            code == '_'.code ||
+            code == '~'.code
 }

@@ -36,32 +36,33 @@ class HttpCachePolicyInterceptorTest {
     }
 
     @Test
-    fun `force refresh scope adds Cache-Control no-cache and restores after exit`() = runBlocking {
-        val controller = HttpCacheController()
-        val interceptor = HttpCachePolicyInterceptor(controller)
-        val seenRequests = mutableListOf<Request>()
+    fun `force refresh scope adds Cache-Control no-cache and restores after exit`() =
+        runBlocking {
+            val controller = HttpCacheController()
+            val interceptor = HttpCachePolicyInterceptor(controller)
+            val seenRequests = mutableListOf<Request>()
 
-        controller.withForceRefresh {
-            assertTrue(controller.isForceRefreshActive)
+            controller.withForceRefresh {
+                assertTrue(controller.isForceRefreshActive)
+                interceptor.intercept(
+                    fakeChain(Request.Builder().url("https://api.github.com/notifications").build()) { req ->
+                        seenRequests += req
+                        okResponse(req)
+                    },
+                )
+            }
+
+            assertFalse(controller.isForceRefreshActive)
+            assertTrue(seenRequests.first().cacheControl.noCache)
+
             interceptor.intercept(
                 fakeChain(Request.Builder().url("https://api.github.com/notifications").build()) { req ->
                     seenRequests += req
                     okResponse(req)
                 },
             )
+            assertFalse(seenRequests[1].cacheControl.noCache)
         }
-
-        assertFalse(controller.isForceRefreshActive)
-        assertTrue(seenRequests.first().cacheControl.noCache)
-
-        interceptor.intercept(
-            fakeChain(Request.Builder().url("https://api.github.com/notifications").build()) { req ->
-                seenRequests += req
-                okResponse(req)
-            },
-        )
-        assertFalse(seenRequests[1].cacheControl.noCache)
-    }
 
     @Test
     fun `offline IOException falls back to only-if-cached stale response`() {
@@ -113,16 +114,23 @@ class HttpCachePolicyInterceptorTest {
         }
     }
 
-    private fun okResponse(request: Request, body: String = "{}"): Response = Response
-        .Builder()
-        .request(request)
-        .protocol(Protocol.HTTP_1_1)
-        .code(200)
-        .message("OK")
-        .body(body.toResponseBody("application/json".toMediaType()))
-        .build()
+    private fun okResponse(
+        request: Request,
+        body: String = "{}",
+    ): Response =
+        Response
+            .Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
 
-    private fun fakeChain(request: Request, onProceed: (Request) -> Response): Interceptor.Chain =
+    private fun fakeChain(
+        request: Request,
+        onProceed: (Request) -> Response,
+    ): Interceptor.Chain =
         object : StubInterceptorChain() {
             override fun request(): Request = request
 

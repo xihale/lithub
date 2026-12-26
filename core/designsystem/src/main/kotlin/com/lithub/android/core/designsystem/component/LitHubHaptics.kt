@@ -17,7 +17,10 @@ import com.lithub.android.core.designsystem.theme.LocalHapticFeedbackEnabled
  * Respects [LocalHapticFeedbackEnabled] and becomes a no-op when haptic feedback is disabled.
  */
 @Immutable
-class LitHubHaptics internal constructor(private val enabled: Boolean, private val performHaptic: (Int) -> Unit) {
+class LitHubHaptics internal constructor(
+    private val enabled: Boolean,
+    private val performHaptic: (Int) -> Unit,
+) {
     constructor(
         view: View,
         enabled: Boolean = true,

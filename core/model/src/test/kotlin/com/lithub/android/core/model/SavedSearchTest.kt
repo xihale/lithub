@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedSearchTest {
-
     @Test
     fun `normalizeName and normalizeQuery trim surrounding whitespace`() {
         assertEquals("Urgent PRs", SavedSearch.normalizeName("  Urgent PRs \n "))
@@ -33,15 +32,16 @@ class SavedSearchTest {
 
     @Test
     fun `isCountFresh respects TTL window and missing metadata`() {
-        val base = SavedSearch(
-            id = 1L,
-            name = "Reviews",
-            query = "review-requested:@me",
-            scope = SearchScope.PULL_REQUESTS,
-            pinnedToHome = true,
-            lastMatchCount = 4,
-            lastCountUpdatedAtMs = 10_000L,
-        )
+        val base =
+            SavedSearch(
+                id = 1L,
+                name = "Reviews",
+                query = "review-requested:@me",
+                scope = SearchScope.PULL_REQUESTS,
+                pinnedToHome = true,
+                lastMatchCount = 4,
+                lastCountUpdatedAtMs = 10_000L,
+            )
         assertTrue(base.isCountFresh(nowMs = 10_000L + SavedSearch.COUNT_REFRESH_TTL_MS - 1L))
         assertFalse(base.isCountFresh(nowMs = 10_000L + SavedSearch.COUNT_REFRESH_TTL_MS))
         assertFalse(base.isCountFresh(nowMs = 9_999L))

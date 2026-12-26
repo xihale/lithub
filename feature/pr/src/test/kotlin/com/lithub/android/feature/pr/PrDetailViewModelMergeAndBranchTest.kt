@@ -34,7 +34,6 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
 class PrDetailViewModelMergeAndBranchTest {
-
     private data class MergeCall(
         val repoFullName: String,
         val prNumber: Int,
@@ -43,17 +42,22 @@ class PrDetailViewModelMergeAndBranchTest {
         val commitMessage: String?,
     )
 
-    private data class DeleteBranchCall(val owner: String, val repo: String, val branchName: String)
+    private data class DeleteBranchCall(
+        val owner: String,
+        val repo: String,
+        val branchName: String,
+    )
 
     @Test
     fun `openMergeSheet filters disallowed merge methods, auto-selects first allowed, and pre-fills title`() =
         runBlocking {
             val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-            val settings = sampleRepoSettings(
-                allowMergeCommit = false,
-                allowSquashMerge = false,
-                allowRebaseMerge = true,
-            )
+            val settings =
+                sampleRepoSettings(
+                    allowMergeCommit = false,
+                    allowSquashMerge = false,
+                    allowRebaseMerge = true,
+                )
             val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
             try {
                 harness.vm.bind(pr.repoFullName, pr.number)
@@ -78,222 +82,246 @@ class PrDetailViewModelMergeAndBranchTest {
         }
 
     @Test
-    fun `openMergeSheet shares in-flight repo settings request without triggering a duplicate call`() = runBlocking {
-        val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-        val settings = sampleRepoSettings(
-            allowMergeCommit = false,
-            allowSquashMerge = true,
-            allowRebaseMerge = false,
-        )
-        val settingsStarted = CompletableDeferred<Unit>()
-        val releaseSettings = CompletableDeferred<Unit>()
-        val harness = createHarness(
-            pr = pr,
-            repoSettingsResult = Result.success(settings),
-            repoSettingsStarted = settingsStarted,
-            repoSettingsGate = releaseSettings,
-        )
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitState { it.pr != null && it.isLoadingRepoSettings }
-            withTimeout(2_000L) { settingsStarted.await() }
+    fun `openMergeSheet shares in-flight repo settings request without triggering a duplicate call`() =
+        runBlocking {
+            val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
+            val settings =
+                sampleRepoSettings(
+                    allowMergeCommit = false,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = false,
+                )
+            val settingsStarted = CompletableDeferred<Unit>()
+            val releaseSettings = CompletableDeferred<Unit>()
+            val harness =
+                createHarness(
+                    pr = pr,
+                    repoSettingsResult = Result.success(settings),
+                    repoSettingsStarted = settingsStarted,
+                    repoSettingsGate = releaseSettings,
+                )
+            try {
+                harness.vm.bind(pr.repoFullName, pr.number)
+                harness.awaitState { it.pr != null && it.isLoadingRepoSettings }
+                withTimeout(2_000L) { settingsStarted.await() }
 
-            harness.vm.openMergeSheet()
-            harness.awaitState { it.isMergeSheetOpen && it.isLoadingMergeSettings }
-            assertEquals(1, harness.repoSettingsCalls.get())
+                harness.vm.openMergeSheet()
+                harness.awaitState { it.isMergeSheetOpen && it.isLoadingMergeSettings }
+                assertEquals(1, harness.repoSettingsCalls.get())
 
-            releaseSettings.complete(Unit)
-            harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
+                releaseSettings.complete(Unit)
+                harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
 
-            val state = harness.vm.uiState.value
-            assertEquals(listOf(PrMergeMethod.SQUASH), state.allowedMergeMethods)
-            assertEquals(PrMergeMethod.SQUASH, state.selectedMergeMethod)
-            assertEquals(1, harness.repoSettingsCalls.get())
-        } finally {
-            harness.close()
+                val state = harness.vm.uiState.value
+                assertEquals(listOf(PrMergeMethod.SQUASH), state.allowedMergeMethods)
+                assertEquals(PrMergeMethod.SQUASH, state.selectedMergeMethod)
+                assertEquals(1, harness.repoSettingsCalls.get())
+            } finally {
+                harness.close()
+            }
         }
-    }
 
     @Test
-    fun `openMergeSheet falls back to all three merge methods when getRepoSettings fails`() = runBlocking {
-        val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-        val harness = createHarness(
-            pr = pr,
-            repoSettingsResult = Result.failure(RuntimeException("Transient network error")),
-        )
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitBoundWithRepoSettings()
-
-            harness.vm.openMergeSheet()
-            harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
-
-            val state = harness.vm.uiState.value
-            assertEquals(PrMergeMethod.entries, state.allowedMergeMethods)
-            assertEquals(PrMergeMethod.SQUASH, state.selectedMergeMethod)
-        } finally {
-            harness.close()
-        }
-    }
-
-    @Test
-    fun `confirmMerge sends custom commitTitle and commitMessage on squash merge`() = runBlocking {
-        val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-        val settings = sampleRepoSettings(
-            allowMergeCommit = true,
-            allowSquashMerge = true,
-            allowRebaseMerge = true,
-            deleteBranchOnMerge = false,
-        )
-        val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitBoundWithRepoSettings()
-
-            harness.vm.openMergeSheet()
-            harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
-            harness.vm.selectMergeMethod(PrMergeMethod.SQUASH)
-            harness.vm.updateMergeCommitTitle("feat: squash commit (#42)")
-            harness.vm.updateMergeCommitMessage("Changelog body line 1")
-            assertEquals("feat: squash commit (#42)", harness.vm.mergeCommitTitle.value)
-            assertEquals("Changelog body line 1", harness.vm.mergeCommitMessage.value)
-
-            harness.vm.confirmMerge()
-            harness.awaitState { it.effectivePrState == PrState.MERGED && !it.isMerging }
-
-            assertEquals(1, harness.mergeCalls.size)
-            val call = harness.mergeCalls.single()
-            assertEquals("squash", call.mergeMethod)
-            assertEquals("feat: squash commit (#42)", call.commitTitle)
-            assertEquals("Changelog body line 1", call.commitMessage)
-            assertTrue(harness.vm.uiState.value.canDeleteHeadBranch)
-        } finally {
-            harness.close()
-        }
-    }
-
-    @Test
-    fun `confirmMerge omits commitTitle and commitMessage when rebase method is selected`() = runBlocking {
-        val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
-        val settings = sampleRepoSettings(
-            allowMergeCommit = false,
-            allowSquashMerge = true,
-            allowRebaseMerge = true,
-        )
-        val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitBoundWithRepoSettings()
-
-            harness.vm.openMergeSheet()
-            harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
-            harness.vm.updateMergeCommitTitle("Custom title that should be ignored")
-            harness.vm.updateMergeCommitMessage("Custom body that should be ignored")
-            harness.vm.selectMergeMethod(PrMergeMethod.REBASE)
-            harness.awaitState { it.selectedMergeMethod == PrMergeMethod.REBASE }
-
-            harness.vm.confirmMerge()
-            harness.awaitState { it.effectivePrState == PrState.MERGED && !it.isMerging }
-
-            assertEquals(1, harness.mergeCalls.size)
-            val call = harness.mergeCalls.single()
-            assertEquals("rebase", call.mergeMethod)
-            assertNull(call.commitTitle)
-            assertNull(call.commitMessage)
-        } finally {
-            harness.close()
-        }
-    }
-
-    @Test
-    fun `delete head branch succeeds for eligible merged same-repo PR and updates UI state`() = runBlocking {
-        val pr = samplePr(
-            state = PrState.MERGED,
-            viewerCanMerge = false,
-            viewerCanWrite = true,
-            headRepoFullName = "xihale/lithub",
-            sourceBranch = "feat/merge-fields",
-            targetBranch = "main",
-        )
-        val settings = sampleRepoSettings(deleteBranchOnMerge = false)
-        val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
-        try {
-            harness.vm.bind(pr.repoFullName, pr.number)
-            harness.awaitBoundWithRepoSettings()
-
-            assertTrue(harness.vm.uiState.value.canDeleteHeadBranch)
-            harness.vm.requestDeleteHeadBranch()
-            harness.awaitState { it.isDeleteBranchDialogOpen }
-
-            harness.vm.confirmDeleteHeadBranch()
-            harness.awaitState { it.isHeadBranchDeleted && !it.isDeletingHeadBranch }
-
-            assertEquals(
-                listOf(DeleteBranchCall("xihale", "lithub", "feat/merge-fields")),
-                harness.deleteBranchCalls,
-            )
-            assertFalse(harness.vm.uiState.value.canDeleteHeadBranch)
-            assertFalse(harness.vm.uiState.value.isDeleteBranchDialogOpen)
-            assertTrue(harness.vm.uiState.value.snackbarMessage.orEmpty().contains("feat/merge-fields"))
-        } finally {
-            harness.close()
-        }
-    }
-
-    @Test
-    fun `delete head branch treats HTTP 404 and 422 gracefully as already deleted`() = runBlocking {
-        val pr = samplePr(
-            state = PrState.MERGED,
-            viewerCanMerge = false,
-            viewerCanWrite = true,
-            headRepoFullName = "xihale/lithub",
-            sourceBranch = "feat/already-gone",
-            targetBranch = "main",
-        )
-        val settings = sampleRepoSettings(deleteBranchOnMerge = false)
-
-        for (code in listOf(404, 422)) {
-            val httpError = HttpException(
-                Response.error<Unit>(
-                    code,
-                    """{"message":"Reference does not exist"}""".toResponseBody("application/json".toMediaType()),
-                ),
-            )
-            val harness = createHarness(
-                pr = pr,
-                repoSettingsResult = Result.success(settings),
-                deleteBranchResult = Result.failure(httpError),
-            )
+    fun `openMergeSheet falls back to all three merge methods when getRepoSettings fails`() =
+        runBlocking {
+            val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
+            val harness =
+                createHarness(
+                    pr = pr,
+                    repoSettingsResult = Result.failure(RuntimeException("Transient network error")),
+                )
             try {
                 harness.vm.bind(pr.repoFullName, pr.number)
                 harness.awaitBoundWithRepoSettings()
 
+                harness.vm.openMergeSheet()
+                harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
+
+                val state = harness.vm.uiState.value
+                assertEquals(PrMergeMethod.entries, state.allowedMergeMethods)
+                assertEquals(PrMergeMethod.SQUASH, state.selectedMergeMethod)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `confirmMerge sends custom commitTitle and commitMessage on squash merge`() =
+        runBlocking {
+            val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
+            val settings =
+                sampleRepoSettings(
+                    allowMergeCommit = true,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = true,
+                    deleteBranchOnMerge = false,
+                )
+            val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
+            try {
+                harness.vm.bind(pr.repoFullName, pr.number)
+                harness.awaitBoundWithRepoSettings()
+
+                harness.vm.openMergeSheet()
+                harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
+                harness.vm.selectMergeMethod(PrMergeMethod.SQUASH)
+                harness.vm.updateMergeCommitTitle("feat: squash commit (#42)")
+                harness.vm.updateMergeCommitMessage("Changelog body line 1")
+                assertEquals("feat: squash commit (#42)", harness.vm.mergeCommitTitle.value)
+                assertEquals("Changelog body line 1", harness.vm.mergeCommitMessage.value)
+
+                harness.vm.confirmMerge()
+                harness.awaitState { it.effectivePrState == PrState.MERGED && !it.isMerging }
+
+                assertEquals(1, harness.mergeCalls.size)
+                val call = harness.mergeCalls.single()
+                assertEquals("squash", call.mergeMethod)
+                assertEquals("feat: squash commit (#42)", call.commitTitle)
+                assertEquals("Changelog body line 1", call.commitMessage)
+                assertTrue(harness.vm.uiState.value.canDeleteHeadBranch)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `confirmMerge omits commitTitle and commitMessage when rebase method is selected`() =
+        runBlocking {
+            val pr = samplePr(state = PrState.OPEN, viewerCanMerge = true, viewerCanWrite = true)
+            val settings =
+                sampleRepoSettings(
+                    allowMergeCommit = false,
+                    allowSquashMerge = true,
+                    allowRebaseMerge = true,
+                )
+            val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
+            try {
+                harness.vm.bind(pr.repoFullName, pr.number)
+                harness.awaitBoundWithRepoSettings()
+
+                harness.vm.openMergeSheet()
+                harness.awaitState { it.isMergeSheetOpen && !it.isLoadingMergeSettings }
+                harness.vm.updateMergeCommitTitle("Custom title that should be ignored")
+                harness.vm.updateMergeCommitMessage("Custom body that should be ignored")
+                harness.vm.selectMergeMethod(PrMergeMethod.REBASE)
+                harness.awaitState { it.selectedMergeMethod == PrMergeMethod.REBASE }
+
+                harness.vm.confirmMerge()
+                harness.awaitState { it.effectivePrState == PrState.MERGED && !it.isMerging }
+
+                assertEquals(1, harness.mergeCalls.size)
+                val call = harness.mergeCalls.single()
+                assertEquals("rebase", call.mergeMethod)
+                assertNull(call.commitTitle)
+                assertNull(call.commitMessage)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `delete head branch succeeds for eligible merged same-repo PR and updates UI state`() =
+        runBlocking {
+            val pr =
+                samplePr(
+                    state = PrState.MERGED,
+                    viewerCanMerge = false,
+                    viewerCanWrite = true,
+                    headRepoFullName = "xihale/lithub",
+                    sourceBranch = "feat/merge-fields",
+                    targetBranch = "main",
+                )
+            val settings = sampleRepoSettings(deleteBranchOnMerge = false)
+            val harness = createHarness(pr = pr, repoSettingsResult = Result.success(settings))
+            try {
+                harness.vm.bind(pr.repoFullName, pr.number)
+                harness.awaitBoundWithRepoSettings()
+
+                assertTrue(harness.vm.uiState.value.canDeleteHeadBranch)
                 harness.vm.requestDeleteHeadBranch()
                 harness.awaitState { it.isDeleteBranchDialogOpen }
 
                 harness.vm.confirmDeleteHeadBranch()
                 harness.awaitState { it.isHeadBranchDeleted && !it.isDeletingHeadBranch }
 
+                assertEquals(
+                    listOf(DeleteBranchCall("xihale", "lithub", "feat/merge-fields")),
+                    harness.deleteBranchCalls,
+                )
+                assertFalse(harness.vm.uiState.value.canDeleteHeadBranch)
+                assertFalse(harness.vm.uiState.value.isDeleteBranchDialogOpen)
                 assertTrue(
-                    "Expected already-deleted snackbar for HTTP $code",
-                    harness.vm.uiState.value.snackbarMessage.orEmpty().contains("already deleted"),
+                    harness.vm.uiState.value.snackbarMessage
+                        .orEmpty()
+                        .contains("feat/merge-fields"),
                 )
             } finally {
                 harness.close()
             }
         }
-    }
+
+    @Test
+    fun `delete head branch treats HTTP 404 and 422 gracefully as already deleted`() =
+        runBlocking {
+            val pr =
+                samplePr(
+                    state = PrState.MERGED,
+                    viewerCanMerge = false,
+                    viewerCanWrite = true,
+                    headRepoFullName = "xihale/lithub",
+                    sourceBranch = "feat/already-gone",
+                    targetBranch = "main",
+                )
+            val settings = sampleRepoSettings(deleteBranchOnMerge = false)
+
+            for (code in listOf(404, 422)) {
+                val httpError =
+                    HttpException(
+                        Response.error<Unit>(
+                            code,
+                            """{"message":"Reference does not exist"}""".toResponseBody(
+                                "application/json".toMediaType(),
+                            ),
+                        ),
+                    )
+                val harness =
+                    createHarness(
+                        pr = pr,
+                        repoSettingsResult = Result.success(settings),
+                        deleteBranchResult = Result.failure(httpError),
+                    )
+                try {
+                    harness.vm.bind(pr.repoFullName, pr.number)
+                    harness.awaitBoundWithRepoSettings()
+
+                    harness.vm.requestDeleteHeadBranch()
+                    harness.awaitState { it.isDeleteBranchDialogOpen }
+
+                    harness.vm.confirmDeleteHeadBranch()
+                    harness.awaitState { it.isHeadBranchDeleted && !it.isDeletingHeadBranch }
+
+                    assertTrue(
+                        "Expected already-deleted snackbar for HTTP $code",
+                        harness.vm.uiState.value.snackbarMessage
+                            .orEmpty()
+                            .contains("already deleted"),
+                    )
+                } finally {
+                    harness.close()
+                }
+            }
+        }
 
     @Test
     fun `canDeletePullRequestHeadBranch rejects forks, deleteBranchOnMerge, same branch, and read-only viewers`() {
-        val eligible = samplePr(
-            state = PrState.MERGED,
-            viewerCanMerge = false,
-            viewerCanWrite = true,
-            headRepoFullName = "xihale/lithub",
-            sourceBranch = "feat/x",
-            targetBranch = "main",
-        )
+        val eligible =
+            samplePr(
+                state = PrState.MERGED,
+                viewerCanMerge = false,
+                viewerCanWrite = true,
+                headRepoFullName = "xihale/lithub",
+                sourceBranch = "feat/x",
+                targetBranch = "main",
+            )
         assertTrue(
             canDeletePullRequestHeadBranch(
                 pr = eligible,
@@ -363,16 +391,20 @@ class PrDetailViewModelMergeAndBranchTest {
         val repoSettingsCalls: AtomicInteger,
         private val repoSettingsCompleted: CompletableDeferred<Unit>,
     ) {
-        private val collectorJob = scope.launch {
-            vm.uiState.collect { }
-        }
+        private val collectorJob =
+            scope.launch {
+                vm.uiState.collect { }
+            }
 
         suspend fun awaitBoundWithRepoSettings(timeoutMs: Long = 2_000L) {
             withTimeout(timeoutMs) { repoSettingsCompleted.await() }
             awaitState(timeoutMs) { it.pr != null && !it.isLoadingRepoSettings }
         }
 
-        suspend fun awaitState(timeoutMs: Long = 2_000L, predicate: (PrDetailUiState) -> Boolean) {
+        suspend fun awaitState(
+            timeoutMs: Long = 2_000L,
+            predicate: (PrDetailUiState) -> Boolean,
+        ) {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (!predicate(vm.uiState.value)) {
                 if (System.currentTimeMillis() >= deadline) {
@@ -403,91 +435,126 @@ class PrDetailViewModelMergeAndBranchTest {
         val prFlow = MutableStateFlow<PullRequestDetail?>(pr)
         val trackedFlow = MutableStateFlow<List<TrackedItemKey>>(emptyList())
 
-        val unusedRepo = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "toString" -> "UnusedLitHubRepository"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            }
-        } as LitHubRepository
+        val unusedRepo =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "toString" -> "UnusedLitHubRepository"
+                    "hashCode" -> 0
+                    "equals" -> false
+                    else -> throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                }
+            } as LitHubRepository
 
-        val repo = object : LitHubRepository by unusedRepo {
-            override fun observePullRequest(repoFullName: String, number: Int) = prFlow
-            override fun observeManualTrackedItems() = trackedFlow
-            override suspend fun getPullRequestDetail(repoFullName: String, number: Int) = pr
-            override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
-                Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
-            override suspend fun getPullRequestReviews(owner: String, repo: String, number: Int) =
-                Result.success(emptyList<com.lithub.android.core.model.PrReviewSummary>())
-            override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> {
-                repoSettingsCalls.incrementAndGet()
-                repoSettingsStarted?.complete(Unit)
-                repoSettingsGate?.await()
-                repoSettingsCompleted.complete(Unit)
-                return repoSettingsResult
-            }
-            override suspend fun mergePullRequest(
-                repoFullName: String,
-                prNumber: Int,
-                mergeMethod: String,
-                commitTitle: String?,
-                commitMessage: String?,
-            ): Result<Unit> {
-                mergeCalls += MergeCall(
-                    repoFullName = repoFullName,
-                    prNumber = prNumber,
-                    mergeMethod = mergeMethod,
-                    commitTitle = commitTitle,
-                    commitMessage = commitMessage,
-                )
-                return mergeResult
+        val repo =
+            object : LitHubRepository by unusedRepo {
+                override fun observePullRequest(
+                    repoFullName: String,
+                    number: Int,
+                ) = prFlow
+
+                override fun observeManualTrackedItems() = trackedFlow
+
+                override suspend fun getPullRequestDetail(
+                    repoFullName: String,
+                    number: Int,
+                ) = pr
+
+                override suspend fun getIssueTimeline(
+                    owner: String,
+                    repo: String,
+                    number: Int,
+                    page: Int,
+                ) = Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
+
+                override suspend fun getPullRequestReviews(
+                    owner: String,
+                    repo: String,
+                    number: Int,
+                ) = Result.success(emptyList<com.lithub.android.core.model.PrReviewSummary>())
+
+                override suspend fun getRepoSettings(
+                    owner: String,
+                    repo: String,
+                ): Result<RepoSettings> {
+                    repoSettingsCalls.incrementAndGet()
+                    repoSettingsStarted?.complete(Unit)
+                    repoSettingsGate?.await()
+                    repoSettingsCompleted.complete(Unit)
+                    return repoSettingsResult
+                }
+
+                override suspend fun mergePullRequest(
+                    repoFullName: String,
+                    prNumber: Int,
+                    mergeMethod: String,
+                    commitTitle: String?,
+                    commitMessage: String?,
+                ): Result<Unit> {
+                    mergeCalls +=
+                        MergeCall(
+                            repoFullName = repoFullName,
+                            prNumber = prNumber,
+                            mergeMethod = mergeMethod,
+                            commitTitle = commitTitle,
+                            commitMessage = commitMessage,
+                        )
+                    return mergeResult
+                }
+
+                override suspend fun deleteBranch(
+                    owner: String,
+                    repo: String,
+                    branchName: String,
+                ): Result<Unit> {
+                    deleteBranchCalls +=
+                        DeleteBranchCall(
+                            owner = owner,
+                            repo = repo,
+                            branchName = branchName,
+                        )
+                    return deleteBranchResult
+                }
             }
 
-            override suspend fun deleteBranch(owner: String, repo: String, branchName: String): Result<Unit> {
-                deleteBranchCalls += DeleteBranchCall(
-                    owner = owner,
-                    repo = repo,
-                    branchName = branchName,
-                )
-                return deleteBranchResult
-            }
-        }
-
-        val authStateFlow = MutableStateFlow<AuthState>(
-            AuthState.SignedIn(
-                user = GitHubUser(
-                    login = "maintainer",
-                    name = "Maintainer",
-                    avatarUrl = "",
-                    bio = "",
+        val authStateFlow =
+            MutableStateFlow<AuthState>(
+                AuthState.SignedIn(
+                    user =
+                        GitHubUser(
+                            login = "maintainer",
+                            name = "Maintainer",
+                            avatarUrl = "",
+                            bio = "",
+                        ),
                 ),
-            ),
-        )
-        val unusedAuth = Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "toString" -> "UnusedAuthRepository"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> flowOf<Any>()
+            )
+        val unusedAuth =
+            Proxy.newProxyInstance(
+                AuthRepository::class.java.classLoader,
+                arrayOf(AuthRepository::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "toString" -> "UnusedAuthRepository"
+                    "hashCode" -> 0
+                    "equals" -> false
+                    else -> flowOf<Any>()
+                }
+            } as AuthRepository
+        val authRepo =
+            object : AuthRepository by unusedAuth {
+                override val authState = authStateFlow
             }
-        } as AuthRepository
-        val authRepo = object : AuthRepository by unusedAuth {
-            override val authState = authStateFlow
-        }
 
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = authRepo,
-            externalScope = testScope,
-        )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = authRepo,
+                externalScope = testScope,
+            )
         return Harness(vm, testScope, mergeCalls, deleteBranchCalls, repoSettingsCalls, repoSettingsCompleted)
     }
 
@@ -498,37 +565,39 @@ class PrDetailViewModelMergeAndBranchTest {
         headRepoFullName: String? = "xihale/lithub",
         sourceBranch: String = "feat/merge-fields",
         targetBranch: String = "main",
-    ): PullRequestDetail = PullRequestDetail(
-        id = "101",
-        repoFullName = "xihale/lithub",
-        number = 42,
-        title = "Add merge fields",
-        body = "Description",
-        authorLogin = "alice",
-        state = state,
-        sourceBranch = sourceBranch,
-        targetBranch = targetBranch,
-        createdAtRelative = "2h ago",
-        additions = 10,
-        deletions = 2,
-        changedFilesCount = 3,
-        checks = PrCheckSummary(passed = 2, total = 2, status = CheckStatus.PASSING),
-        viewerCanMerge = viewerCanMerge,
-        viewerCanWrite = viewerCanWrite,
-        headRepoFullName = headRepoFullName,
-    )
+    ): PullRequestDetail =
+        PullRequestDetail(
+            id = "101",
+            repoFullName = "xihale/lithub",
+            number = 42,
+            title = "Add merge fields",
+            body = "Description",
+            authorLogin = "alice",
+            state = state,
+            sourceBranch = sourceBranch,
+            targetBranch = targetBranch,
+            createdAtRelative = "2h ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 3,
+            checks = PrCheckSummary(passed = 2, total = 2, status = CheckStatus.PASSING),
+            viewerCanMerge = viewerCanMerge,
+            viewerCanWrite = viewerCanWrite,
+            headRepoFullName = headRepoFullName,
+        )
 
     private fun sampleRepoSettings(
         allowMergeCommit: Boolean = true,
         allowSquashMerge: Boolean = true,
         allowRebaseMerge: Boolean = true,
         deleteBranchOnMerge: Boolean = false,
-    ): RepoSettings = RepoSettings(
-        owner = "xihale",
-        name = "lithub",
-        allowMergeCommit = allowMergeCommit,
-        allowSquashMerge = allowSquashMerge,
-        allowRebaseMerge = allowRebaseMerge,
-        deleteBranchOnMerge = deleteBranchOnMerge,
-    )
+    ): RepoSettings =
+        RepoSettings(
+            owner = "xihale",
+            name = "lithub",
+            allowMergeCommit = allowMergeCommit,
+            allowSquashMerge = allowSquashMerge,
+            allowRebaseMerge = allowRebaseMerge,
+            deleteBranchOnMerge = deleteBranchOnMerge,
+        )
 }

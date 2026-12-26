@@ -11,8 +11,15 @@ android {
     namespace = "com.lithub.android.feature.pr"
     compileSdk {
         version =
-            release(libs.versions.compileSdk.get().toInt()) {
-                minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+            release(
+                libs.versions.compileSdk
+                    .get()
+                    .toInt(),
+            ) {
+                minorApiLevel =
+                    libs.versions.compileSdkMinor
+                        .get()
+                        .toInt()
             }
     }
 

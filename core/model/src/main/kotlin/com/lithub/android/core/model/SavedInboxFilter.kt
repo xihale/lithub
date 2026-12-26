@@ -33,21 +33,28 @@ data class SavedInboxFilter(
             repoFullName: String?,
             reason: NotificationReason?,
             searchQuery: String,
-        ): Boolean = normalizeBaseFilterKey(baseFilterKey) != DEFAULT_BASE_FILTER_KEY ||
-            normalizeRepoFullName(repoFullName) != null ||
-            reason != null ||
-            normalizeSearchQuery(searchQuery).isNotEmpty()
+        ): Boolean =
+            normalizeBaseFilterKey(baseFilterKey) != DEFAULT_BASE_FILTER_KEY ||
+                normalizeRepoFullName(repoFullName) != null ||
+                reason != null ||
+                normalizeSearchQuery(searchQuery).isNotEmpty()
     }
 }
 
 sealed interface InboxFilterSelection {
-    data class BuiltIn(val filterKey: String) : InboxFilterSelection
-    data class Preset(val presetId: Long) : InboxFilterSelection
+    data class BuiltIn(
+        val filterKey: String,
+    ) : InboxFilterSelection
 
-    fun toStorageValue(): String = when (this) {
-        is BuiltIn -> "$BUILTIN_PREFIX${SavedInboxFilter.normalizeBaseFilterKey(filterKey)}"
-        is Preset -> "$PRESET_PREFIX$presetId"
-    }
+    data class Preset(
+        val presetId: Long,
+    ) : InboxFilterSelection
+
+    fun toStorageValue(): String =
+        when (this) {
+            is BuiltIn -> "$BUILTIN_PREFIX${SavedInboxFilter.normalizeBaseFilterKey(filterKey)}"
+            is Preset -> "$PRESET_PREFIX$presetId"
+        }
 
     companion object {
         private const val BUILTIN_PREFIX = "BUILTIN:"
@@ -58,13 +65,15 @@ sealed interface InboxFilterSelection {
             if (trimmed.isEmpty()) return null
             return when {
                 trimmed.startsWith(PRESET_PREFIX) -> {
-                    trimmed.removePrefix(PRESET_PREFIX)
+                    trimmed
+                        .removePrefix(PRESET_PREFIX)
                         .toLongOrNull()
                         ?.takeIf { it > 0L }
                         ?.let(::Preset)
                 }
                 trimmed.startsWith(BUILTIN_PREFIX) -> {
-                    trimmed.removePrefix(BUILTIN_PREFIX)
+                    trimmed
+                        .removePrefix(BUILTIN_PREFIX)
                         .trim()
                         .takeIf(String::isNotBlank)
                         ?.uppercase(Locale.ROOT)

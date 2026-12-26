@@ -64,18 +64,23 @@ internal data class FileEditSheetState(
     val errorMessage: GitHubError? = null,
 ) {
     val hasUnsavedChanges: Boolean
-        get() = isOpen &&
-            (
-                path != initialPath ||
-                    content != initialContent ||
-                    commitMessage != initialCommitMessage ||
-                    prTitle != initialPrTitle ||
-                    prBody != initialPrBody
+        get() =
+            isOpen &&
+                (
+                    path != initialPath ||
+                        content != initialContent ||
+                        commitMessage != initialCommitMessage ||
+                        prTitle != initialPrTitle ||
+                        prBody != initialPrBody
                 )
 }
 
 @Immutable
-internal data class IndexedFilePath(val path: String, val pathLower: String, val fileNameLower: String)
+internal data class IndexedFilePath(
+    val path: String,
+    val pathLower: String,
+    val fileNameLower: String,
+)
 
 @Immutable
 internal data class RepoCodePowerUiState(
@@ -93,12 +98,10 @@ internal data class RepoCodePowerUiState(
     val isSearchingCode: Boolean = false,
     val hasSearchedCode: Boolean = false,
     val codeSearchError: GitHubError? = null,
-
     // B3: File Edit / Create / Delete
     val editSheet: FileEditSheetState = FileEditSheetState(),
     val actionMessage: String? = null,
     val actionError: GitHubError? = null,
-
     // B4: Single-File Commit History
     val isFileHistoryOpen: Boolean = false,
     val fileHistoryPath: String = "",
@@ -109,7 +112,6 @@ internal data class RepoCodePowerUiState(
     val fileHistoryPage: Int = 1,
     val fileHistoryHasMore: Boolean = false,
     val isLoadingMoreFileHistory: Boolean = false,
-
     // B4: Commit Comments
     val commitCommentsKey: String? = null,
     val commitComments: ImmutableList<CommitCommentItem> = persistentListOf(),
@@ -121,745 +123,845 @@ internal data class RepoCodePowerUiState(
 )
 
 @HiltViewModel
-class RepoCodePowerViewModel @VisibleForTesting internal constructor(
-    private val repository: LitHubRepository,
-    private val customScope: CoroutineScope?,
-) : ViewModel() {
+class RepoCodePowerViewModel
+    @VisibleForTesting
+    internal constructor(
+        private val repository: LitHubRepository,
+        private val customScope: CoroutineScope?,
+    ) : ViewModel() {
+        @Inject
+        constructor(repository: LitHubRepository) : this(
+            repository = repository,
+            customScope = null,
+        )
 
-    @Inject
-    constructor(repository: LitHubRepository) : this(
-        repository = repository,
-        customScope = null,
-    )
+        private val scope: CoroutineScope
+            get() = customScope ?: viewModelScope
 
-    private val scope: CoroutineScope
-        get() = customScope ?: viewModelScope
+        private val mutableUiState = MutableStateFlow(RepoCodePowerUiState())
+        internal val uiState: StateFlow<RepoCodePowerUiState> = mutableUiState.asStateFlow()
 
-    private val mutableUiState = MutableStateFlow(RepoCodePowerUiState())
-    internal val uiState: StateFlow<RepoCodePowerUiState> = mutableUiState.asStateFlow()
+        private var treeLoadJob: Job? = null
+        private var codeSearchJob: Job? = null
+        private var fileHistoryJob: Job? = null
+        private var commitCommentsJob: Job? = null
 
-    private var treeLoadJob: Job? = null
-    private var codeSearchJob: Job? = null
-    private var fileHistoryJob: Job? = null
-    private var commitCommentsJob: Job? = null
+        // --- B2: File Jump & Repo Code Search ---
 
-    // --- B2: File Jump & Repo Code Search ---
-
-    internal fun openFinder(
-        owner: String,
-        repo: String,
-        ref: String,
-        initialMode: CodeFinderMode = CodeFinderMode.FILES,
-    ) {
-        mutableUiState.update {
-            it.copy(
-                isFinderOpen = true,
-                finderMode = initialMode,
-            )
-        }
-        if (initialMode == CodeFinderMode.FILES) {
-            ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
-        }
-    }
-
-    internal fun closeFinder() {
-        mutableUiState.update { it.copy(isFinderOpen = false) }
-    }
-
-    internal fun setFinderMode(mode: CodeFinderMode, owner: String, repo: String, ref: String) {
-        mutableUiState.update { it.copy(finderMode = mode) }
-        if (mode == CodeFinderMode.FILES) {
-            ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
-        }
-    }
-
-    internal fun setFileQuery(query: String) {
-        mutableUiState.update { it.copy(fileQuery = query) }
-    }
-
-    internal fun setCodeQuery(query: String) {
-        mutableUiState.update { it.copy(codeQuery = query) }
-    }
-
-    internal fun ensureFileTreeLoaded(owner: String, repo: String, ref: String, force: Boolean = false) {
-        val cleanRef = ref.ifBlank { "HEAD" }
-        val key = "$owner/$repo@$cleanRef"
-        val current = mutableUiState.value
-        if (!force && current.treeLoadedKey == key && current.allFilePaths.isNotEmpty()) {
-            return
-        }
-        treeLoadJob?.cancel()
-        treeLoadJob = scope.launch {
+        internal fun openFinder(
+            owner: String,
+            repo: String,
+            ref: String,
+            initialMode: CodeFinderMode = CodeFinderMode.FILES,
+        ) {
             mutableUiState.update {
                 it.copy(
-                    isLoadingTree = true,
-                    treeError = null,
+                    isFinderOpen = true,
+                    finderMode = initialMode,
                 )
             }
-            repository.getRepoFileTree(
-                owner = owner,
-                repo = repo,
-                ref = cleanRef,
-            ).onSuccess { paths ->
-                val (immutablePaths, indexedPaths) = withContext(Dispatchers.Default) {
-                    paths.toImmutableList() to indexFilePaths(paths)
-                }
-                mutableUiState.update {
-                    it.copy(
-                        treeLoadedKey = key,
-                        allFilePaths = immutablePaths,
-                        indexedFilePaths = indexedPaths,
-                        isLoadingTree = false,
-                        treeError = null,
-                    )
-                }
-            }.onFailure { error ->
-                mutableUiState.update {
-                    it.copy(
-                        isLoadingTree = false,
-                        treeError = GitHubErrorFormatter.classify(error),
-                    )
-                }
+            if (initialMode == CodeFinderMode.FILES) {
+                ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
             }
         }
-    }
 
-    internal fun searchCodeInRepo(owner: String, repo: String) {
-        val query = mutableUiState.value.codeQuery.trim()
-        if (query.isBlank()) {
-            codeSearchJob?.cancel()
-            mutableUiState.update {
-                it.copy(
-                    codeMatches = persistentListOf(),
-                    isSearchingCode = false,
-                    hasSearchedCode = false,
-                    codeSearchError = null,
-                )
-            }
-            return
+        internal fun closeFinder() {
+            mutableUiState.update { it.copy(isFinderOpen = false) }
         }
-        codeSearchJob?.cancel()
-        codeSearchJob = viewModelScope.launch {
-            mutableUiState.update {
-                it.copy(
-                    isSearchingCode = true,
-                    codeSearchError = null,
-                )
+
+        internal fun setFinderMode(
+            mode: CodeFinderMode,
+            owner: String,
+            repo: String,
+            ref: String,
+        ) {
+            mutableUiState.update { it.copy(finderMode = mode) }
+            if (mode == CodeFinderMode.FILES) {
+                ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
             }
-            repository.searchCodePaged(
-                query = "$query repo:$owner/$repo",
-                page = 1,
-            ).onSuccess { paged ->
+        }
+
+        internal fun setFileQuery(query: String) {
+            mutableUiState.update { it.copy(fileQuery = query) }
+        }
+
+        internal fun setCodeQuery(query: String) {
+            mutableUiState.update { it.copy(codeQuery = query) }
+        }
+
+        internal fun ensureFileTreeLoaded(
+            owner: String,
+            repo: String,
+            ref: String,
+            force: Boolean = false,
+        ) {
+            val cleanRef = ref.ifBlank { "HEAD" }
+            val key = "$owner/$repo@$cleanRef"
+            val current = mutableUiState.value
+            if (!force && current.treeLoadedKey == key && current.allFilePaths.isNotEmpty()) {
+                return
+            }
+            treeLoadJob?.cancel()
+            treeLoadJob =
+                scope.launch {
+                    mutableUiState.update {
+                        it.copy(
+                            isLoadingTree = true,
+                            treeError = null,
+                        )
+                    }
+                    repository
+                        .getRepoFileTree(
+                            owner = owner,
+                            repo = repo,
+                            ref = cleanRef,
+                        ).onSuccess { paths ->
+                            val (immutablePaths, indexedPaths) =
+                                withContext(Dispatchers.Default) {
+                                    paths.toImmutableList() to indexFilePaths(paths)
+                                }
+                            mutableUiState.update {
+                                it.copy(
+                                    treeLoadedKey = key,
+                                    allFilePaths = immutablePaths,
+                                    indexedFilePaths = indexedPaths,
+                                    isLoadingTree = false,
+                                    treeError = null,
+                                )
+                            }
+                        }.onFailure { error ->
+                            mutableUiState.update {
+                                it.copy(
+                                    isLoadingTree = false,
+                                    treeError = GitHubErrorFormatter.classify(error),
+                                )
+                            }
+                        }
+                }
+        }
+
+        internal fun searchCodeInRepo(
+            owner: String,
+            repo: String,
+        ) {
+            val query = mutableUiState.value.codeQuery.trim()
+            if (query.isBlank()) {
+                codeSearchJob?.cancel()
                 mutableUiState.update {
                     it.copy(
-                        codeMatches = paged.items.toImmutableList(),
+                        codeMatches = persistentListOf(),
                         isSearchingCode = false,
-                        hasSearchedCode = true,
+                        hasSearchedCode = false,
                         codeSearchError = null,
                     )
                 }
-            }.onFailure { error ->
-                mutableUiState.update {
-                    it.copy(
-                        isSearchingCode = false,
-                        hasSearchedCode = true,
-                        codeSearchError = GitHubErrorFormatter.classify(error),
-                    )
-                }
+                return
             }
-        }
-    }
-
-    // --- B3: Quick File Create / Edit / Delete + Commit / PR ---
-
-    internal fun openCreateFileSheet(currentDirectory: String) {
-        val prefix = currentDirectory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
-        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
-        mutableUiState.update {
-            it.copy(
-                editSheet = FileEditSheetState(
-                    isOpen = true,
-                    mode = FileEditMode.CREATE,
-                    path = prefix,
-                    content = "",
-                    originalSha = null,
-                    commitMessage = "",
-                    commitTarget = FileCommitTarget.DIRECT,
-                    newBranchName = "patch-$suffix",
-                    prTitle = "",
-                    prBody = "",
-                    initialPath = prefix,
-                    initialContent = "",
-                    initialCommitMessage = "",
-                    initialPrTitle = "",
-                    initialPrBody = "",
-                    showDiscardDialog = false,
-                    isSubmitting = false,
-                    errorMessage = null,
-                ),
-            )
-        }
-    }
-
-    internal fun openEditFileSheet(path: String, content: String, knownSha: String? = null) {
-        val fileName = path.substringAfterLast('/')
-        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
-        val defaultMessage = "Update $fileName"
-        mutableUiState.update {
-            it.copy(
-                editSheet = FileEditSheetState(
-                    isOpen = true,
-                    mode = FileEditMode.EDIT,
-                    path = path,
-                    content = content,
-                    originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
-                    commitMessage = defaultMessage,
-                    commitTarget = FileCommitTarget.DIRECT,
-                    newBranchName = "patch-$suffix",
-                    prTitle = defaultMessage,
-                    prBody = "",
-                    initialPath = path,
-                    initialContent = content,
-                    initialCommitMessage = defaultMessage,
-                    initialPrTitle = defaultMessage,
-                    initialPrBody = "",
-                    showDiscardDialog = false,
-                    isSubmitting = false,
-                    errorMessage = null,
-                ),
-            )
-        }
-    }
-
-    internal fun openDeleteFileSheet(path: String, knownSha: String? = null) {
-        val fileName = path.substringAfterLast('/')
-        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
-        val defaultMessage = "Delete $fileName"
-        mutableUiState.update {
-            it.copy(
-                editSheet = FileEditSheetState(
-                    isOpen = true,
-                    mode = FileEditMode.DELETE,
-                    path = path,
-                    content = "",
-                    originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
-                    commitMessage = defaultMessage,
-                    commitTarget = FileCommitTarget.DIRECT,
-                    newBranchName = "patch-$suffix",
-                    prTitle = defaultMessage,
-                    prBody = "",
-                    initialPath = path,
-                    initialContent = "",
-                    initialCommitMessage = defaultMessage,
-                    initialPrTitle = defaultMessage,
-                    initialPrBody = "",
-                    showDiscardDialog = false,
-                    isSubmitting = false,
-                    errorMessage = null,
-                ),
-            )
-        }
-    }
-
-    internal fun requestDismissEditSheet() {
-        val sheet = mutableUiState.value.editSheet
-        if (!sheet.isOpen || sheet.isSubmitting) return
-        if (sheet.hasUnsavedChanges) {
-            mutableUiState.update {
-                it.copy(editSheet = it.editSheet.copy(showDiscardDialog = true))
-            }
-        } else {
-            dismissEditSheet()
-        }
-    }
-
-    internal fun keepEditingEditSheet() {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(showDiscardDialog = false))
-        }
-    }
-
-    internal fun dismissEditSheet() {
-        if (mutableUiState.value.editSheet.isSubmitting) return
-        mutableUiState.update {
-            it.copy(editSheet = FileEditSheetState())
-        }
-    }
-
-    internal fun updateEditPath(path: String) {
-        mutableUiState.update { state ->
-            val current = state.editSheet
-            val cleanName = path.trim().substringAfterLast('/')
-            val autoMsg = if (current.mode == FileEditMode.CREATE &&
-                (current.commitMessage.isBlank() || current.commitMessage.startsWith("Create "))
-            ) {
-                if (cleanName.isNotBlank()) "Create $cleanName" else ""
-            } else {
-                current.commitMessage
-            }
-            val autoPrTitle = if (current.mode == FileEditMode.CREATE &&
-                (current.prTitle.isBlank() || current.prTitle.startsWith("Create "))
-            ) {
-                autoMsg
-            } else {
-                current.prTitle
-            }
-            state.copy(
-                editSheet = current.copy(
-                    path = path,
-                    commitMessage = autoMsg,
-                    prTitle = autoPrTitle,
-                    errorMessage = null,
-                ),
-            )
-        }
-    }
-
-    internal fun updateEditContent(content: String) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(content = content, errorMessage = null))
-        }
-    }
-
-    internal fun updateEditCommitMessage(message: String) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(commitMessage = message, errorMessage = null))
-        }
-    }
-
-    internal fun updateEditCommitTarget(target: FileCommitTarget) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(commitTarget = target, errorMessage = null))
-        }
-    }
-
-    internal fun updateEditNewBranchName(branchName: String) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(newBranchName = branchName, errorMessage = null))
-        }
-    }
-
-    internal fun updateEditPrTitle(title: String) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(prTitle = title, errorMessage = null))
-        }
-    }
-
-    internal fun updateEditPrBody(body: String) {
-        mutableUiState.update {
-            it.copy(editSheet = it.editSheet.copy(prBody = body, errorMessage = null))
-        }
-    }
-
-    internal fun submitFileEdit(
-        owner: String,
-        repo: String,
-        baseBranch: String,
-        onCompleted: (mode: FileEditMode, path: String, committedDirectly: Boolean) -> Unit,
-    ) {
-        val sheet = mutableUiState.value.editSheet
-        if (sheet.isSubmitting) return
-
-        val cleanPath = sheet.path.trim().trimStart('/')
-        if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        errorMessage = GitHubError.CustomMessage("Please enter a valid file path."),
-                    ),
-                )
-            }
-            return
-        }
-        val fileName = cleanPath.substringAfterLast('/')
-        val commitMessage = sheet.commitMessage.trim().ifBlank {
-            when (sheet.mode) {
-                FileEditMode.CREATE -> "Create $fileName"
-                FileEditMode.EDIT -> "Update $fileName"
-                FileEditMode.DELETE -> "Delete $fileName"
-            }
-        }
-        val createPr = sheet.commitTarget == FileCommitTarget.NEW_BRANCH_PR
-        val targetBranch = if (createPr) {
-            sheet.newBranchName.trim().removePrefix("refs/heads/")
-        } else {
-            baseBranch.trim()
-        }
-        if (createPr && targetBranch.isBlank()) {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        errorMessage = GitHubError.CustomMessage("Please enter a new branch name."),
-                    ),
-                )
-            }
-            return
-        }
-        if (createPr && targetBranch == baseBranch.trim()) {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        errorMessage = GitHubError.CustomMessage("New branch name must differ from $baseBranch."),
-                    ),
-                )
-            }
-            return
-        }
-
-        scope.launch {
-            mutableUiState.update {
-                it.copy(
-                    editSheet = it.editSheet.copy(
-                        isSubmitting = true,
-                        showDiscardDialog = false,
-                        errorMessage = null,
-                    ),
-                )
-            }
-
-            // Resolve file SHA if editing or deleting an existing file
-            val resolvedSha: String? = when (sheet.mode) {
-                FileEditMode.CREATE -> null
-                FileEditMode.EDIT, FileEditMode.DELETE -> {
-                    sheet.originalSha?.takeIf { it.isNotBlank() }
-                        ?: resolveFileSha(owner = owner, repo = repo, path = cleanPath, ref = baseBranch)
-                }
-            }
-
-            if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
-                mutableUiState.update {
-                    it.copy(
-                        editSheet = it.editSheet.copy(
-                            isSubmitting = false,
-                            errorMessage = GitHubError.CustomMessage(
-                                "Could not resolve current file SHA on $baseBranch.",
-                            ),
-                        ),
-                    )
-                }
-                return@launch
-            }
-
-            // Step 1 (optional): Create new branch
-            if (createPr) {
-                val branchResult = repository.createBranch(
-                    owner = owner,
-                    repo = repo,
-                    newBranchName = targetBranch,
-                    fromBranch = baseBranch,
-                )
-                if (branchResult.isFailure) {
+            codeSearchJob?.cancel()
+            codeSearchJob =
+                viewModelScope.launch {
                     mutableUiState.update {
                         it.copy(
-                            editSheet = it.editSheet.copy(
-                                isSubmitting = false,
-                                errorMessage = GitHubErrorFormatter.classify(
-                                    branchResult.exceptionOrNull()
-                                        ?: IllegalStateException("Failed to create branch"),
-                                ),
+                            isSearchingCode = true,
+                            codeSearchError = null,
+                        )
+                    }
+                    repository
+                        .searchCodePaged(
+                            query = "$query repo:$owner/$repo",
+                            page = 1,
+                        ).onSuccess { paged ->
+                            mutableUiState.update {
+                                it.copy(
+                                    codeMatches = paged.items.toImmutableList(),
+                                    isSearchingCode = false,
+                                    hasSearchedCode = true,
+                                    codeSearchError = null,
+                                )
+                            }
+                        }.onFailure { error ->
+                            mutableUiState.update {
+                                it.copy(
+                                    isSearchingCode = false,
+                                    hasSearchedCode = true,
+                                    codeSearchError = GitHubErrorFormatter.classify(error),
+                                )
+                            }
+                        }
+                }
+        }
+
+        // --- B3: Quick File Create / Edit / Delete + Commit / PR ---
+
+        internal fun openCreateFileSheet(currentDirectory: String) {
+            val prefix = currentDirectory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
+            val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+            mutableUiState.update {
+                it.copy(
+                    editSheet =
+                        FileEditSheetState(
+                            isOpen = true,
+                            mode = FileEditMode.CREATE,
+                            path = prefix,
+                            content = "",
+                            originalSha = null,
+                            commitMessage = "",
+                            commitTarget = FileCommitTarget.DIRECT,
+                            newBranchName = "patch-$suffix",
+                            prTitle = "",
+                            prBody = "",
+                            initialPath = prefix,
+                            initialContent = "",
+                            initialCommitMessage = "",
+                            initialPrTitle = "",
+                            initialPrBody = "",
+                            showDiscardDialog = false,
+                            isSubmitting = false,
+                            errorMessage = null,
+                        ),
+                )
+            }
+        }
+
+        internal fun openEditFileSheet(
+            path: String,
+            content: String,
+            knownSha: String? = null,
+        ) {
+            val fileName = path.substringAfterLast('/')
+            val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+            val defaultMessage = "Update $fileName"
+            mutableUiState.update {
+                it.copy(
+                    editSheet =
+                        FileEditSheetState(
+                            isOpen = true,
+                            mode = FileEditMode.EDIT,
+                            path = path,
+                            content = content,
+                            originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
+                            commitMessage = defaultMessage,
+                            commitTarget = FileCommitTarget.DIRECT,
+                            newBranchName = "patch-$suffix",
+                            prTitle = defaultMessage,
+                            prBody = "",
+                            initialPath = path,
+                            initialContent = content,
+                            initialCommitMessage = defaultMessage,
+                            initialPrTitle = defaultMessage,
+                            initialPrBody = "",
+                            showDiscardDialog = false,
+                            isSubmitting = false,
+                            errorMessage = null,
+                        ),
+                )
+            }
+        }
+
+        internal fun openDeleteFileSheet(
+            path: String,
+            knownSha: String? = null,
+        ) {
+            val fileName = path.substringAfterLast('/')
+            val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+            val defaultMessage = "Delete $fileName"
+            mutableUiState.update {
+                it.copy(
+                    editSheet =
+                        FileEditSheetState(
+                            isOpen = true,
+                            mode = FileEditMode.DELETE,
+                            path = path,
+                            content = "",
+                            originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
+                            commitMessage = defaultMessage,
+                            commitTarget = FileCommitTarget.DIRECT,
+                            newBranchName = "patch-$suffix",
+                            prTitle = defaultMessage,
+                            prBody = "",
+                            initialPath = path,
+                            initialContent = "",
+                            initialCommitMessage = defaultMessage,
+                            initialPrTitle = defaultMessage,
+                            initialPrBody = "",
+                            showDiscardDialog = false,
+                            isSubmitting = false,
+                            errorMessage = null,
+                        ),
+                )
+            }
+        }
+
+        internal fun requestDismissEditSheet() {
+            val sheet = mutableUiState.value.editSheet
+            if (!sheet.isOpen || sheet.isSubmitting) return
+            if (sheet.hasUnsavedChanges) {
+                mutableUiState.update {
+                    it.copy(editSheet = it.editSheet.copy(showDiscardDialog = true))
+                }
+            } else {
+                dismissEditSheet()
+            }
+        }
+
+        internal fun keepEditingEditSheet() {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(showDiscardDialog = false))
+            }
+        }
+
+        internal fun dismissEditSheet() {
+            if (mutableUiState.value.editSheet.isSubmitting) return
+            mutableUiState.update {
+                it.copy(editSheet = FileEditSheetState())
+            }
+        }
+
+        internal fun updateEditPath(path: String) {
+            mutableUiState.update { state ->
+                val current = state.editSheet
+                val cleanName = path.trim().substringAfterLast('/')
+                val autoMsg =
+                    if (current.mode == FileEditMode.CREATE &&
+                        (current.commitMessage.isBlank() || current.commitMessage.startsWith("Create "))
+                    ) {
+                        if (cleanName.isNotBlank()) "Create $cleanName" else ""
+                    } else {
+                        current.commitMessage
+                    }
+                val autoPrTitle =
+                    if (current.mode == FileEditMode.CREATE &&
+                        (current.prTitle.isBlank() || current.prTitle.startsWith("Create "))
+                    ) {
+                        autoMsg
+                    } else {
+                        current.prTitle
+                    }
+                state.copy(
+                    editSheet =
+                        current.copy(
+                            path = path,
+                            commitMessage = autoMsg,
+                            prTitle = autoPrTitle,
+                            errorMessage = null,
+                        ),
+                )
+            }
+        }
+
+        internal fun updateEditContent(content: String) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(content = content, errorMessage = null))
+            }
+        }
+
+        internal fun updateEditCommitMessage(message: String) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(commitMessage = message, errorMessage = null))
+            }
+        }
+
+        internal fun updateEditCommitTarget(target: FileCommitTarget) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(commitTarget = target, errorMessage = null))
+            }
+        }
+
+        internal fun updateEditNewBranchName(branchName: String) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(newBranchName = branchName, errorMessage = null))
+            }
+        }
+
+        internal fun updateEditPrTitle(title: String) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(prTitle = title, errorMessage = null))
+            }
+        }
+
+        internal fun updateEditPrBody(body: String) {
+            mutableUiState.update {
+                it.copy(editSheet = it.editSheet.copy(prBody = body, errorMessage = null))
+            }
+        }
+
+        internal fun submitFileEdit(
+            owner: String,
+            repo: String,
+            baseBranch: String,
+            onCompleted: (mode: FileEditMode, path: String, committedDirectly: Boolean) -> Unit,
+        ) {
+            val sheet = mutableUiState.value.editSheet
+            if (sheet.isSubmitting) return
+
+            val cleanPath = sheet.path.trim().trimStart('/')
+            if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
+                mutableUiState.update {
+                    it.copy(
+                        editSheet =
+                            it.editSheet.copy(
+                                errorMessage = GitHubError.CustomMessage("Please enter a valid file path."),
                             ),
+                    )
+                }
+                return
+            }
+            val fileName = cleanPath.substringAfterLast('/')
+            val commitMessage =
+                sheet.commitMessage.trim().ifBlank {
+                    when (sheet.mode) {
+                        FileEditMode.CREATE -> "Create $fileName"
+                        FileEditMode.EDIT -> "Update $fileName"
+                        FileEditMode.DELETE -> "Delete $fileName"
+                    }
+                }
+            val createPr = sheet.commitTarget == FileCommitTarget.NEW_BRANCH_PR
+            val targetBranch =
+                if (createPr) {
+                    sheet.newBranchName.trim().removePrefix("refs/heads/")
+                } else {
+                    baseBranch.trim()
+                }
+            if (createPr && targetBranch.isBlank()) {
+                mutableUiState.update {
+                    it.copy(
+                        editSheet =
+                            it.editSheet.copy(
+                                errorMessage = GitHubError.CustomMessage("Please enter a new branch name."),
+                            ),
+                    )
+                }
+                return
+            }
+            if (createPr && targetBranch == baseBranch.trim()) {
+                mutableUiState.update {
+                    it.copy(
+                        editSheet =
+                            it.editSheet.copy(
+                                errorMessage =
+                                    GitHubError.CustomMessage(
+                                        "New branch name must differ from $baseBranch.",
+                                    ),
+                            ),
+                    )
+                }
+                return
+            }
+
+            scope.launch {
+                mutableUiState.update {
+                    it.copy(
+                        editSheet =
+                            it.editSheet.copy(
+                                isSubmitting = true,
+                                showDiscardDialog = false,
+                                errorMessage = null,
+                            ),
+                    )
+                }
+
+                // Resolve file SHA if editing or deleting an existing file
+                val resolvedSha: String? =
+                    when (sheet.mode) {
+                        FileEditMode.CREATE -> null
+                        FileEditMode.EDIT, FileEditMode.DELETE -> {
+                            sheet.originalSha?.takeIf { it.isNotBlank() }
+                                ?: resolveFileSha(owner = owner, repo = repo, path = cleanPath, ref = baseBranch)
+                        }
+                    }
+
+                if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
+                    mutableUiState.update {
+                        it.copy(
+                            editSheet =
+                                it.editSheet.copy(
+                                    isSubmitting = false,
+                                    errorMessage =
+                                        GitHubError.CustomMessage(
+                                            "Could not resolve current file SHA on $baseBranch.",
+                                        ),
+                                ),
                         )
                     }
                     return@launch
                 }
-            }
 
-            // Step 2: Upsert or Delete file on targetBranch
-            val fileOpError: Throwable? = when (sheet.mode) {
-                FileEditMode.CREATE, FileEditMode.EDIT -> {
-                    repository.upsertRepoFile(
-                        owner = owner,
-                        repo = repo,
-                        path = cleanPath,
-                        contentUtf8 = sheet.content,
-                        commitMessage = commitMessage,
-                        branch = targetBranch,
-                        sha = resolvedSha,
-                    ).exceptionOrNull()
+                // Step 1 (optional): Create new branch
+                if (createPr) {
+                    val branchResult =
+                        repository.createBranch(
+                            owner = owner,
+                            repo = repo,
+                            newBranchName = targetBranch,
+                            fromBranch = baseBranch,
+                        )
+                    if (branchResult.isFailure) {
+                        mutableUiState.update {
+                            it.copy(
+                                editSheet =
+                                    it.editSheet.copy(
+                                        isSubmitting = false,
+                                        errorMessage =
+                                            GitHubErrorFormatter.classify(
+                                                branchResult.exceptionOrNull()
+                                                    ?: IllegalStateException("Failed to create branch"),
+                                            ),
+                                    ),
+                            )
+                        }
+                        return@launch
+                    }
                 }
-                FileEditMode.DELETE -> {
-                    repository.deleteRepoFile(
-                        owner = owner,
-                        repo = repo,
-                        path = cleanPath,
-                        commitMessage = commitMessage,
-                        branch = targetBranch,
-                        sha = requireNotNull(resolvedSha),
-                    ).exceptionOrNull()
-                }
-            }
 
-            if (fileOpError != null) {
+                // Step 2: Upsert or Delete file on targetBranch
+                val fileOpError: Throwable? =
+                    when (sheet.mode) {
+                        FileEditMode.CREATE, FileEditMode.EDIT -> {
+                            repository
+                                .upsertRepoFile(
+                                    owner = owner,
+                                    repo = repo,
+                                    path = cleanPath,
+                                    contentUtf8 = sheet.content,
+                                    commitMessage = commitMessage,
+                                    branch = targetBranch,
+                                    sha = resolvedSha,
+                                ).exceptionOrNull()
+                        }
+                        FileEditMode.DELETE -> {
+                            repository
+                                .deleteRepoFile(
+                                    owner = owner,
+                                    repo = repo,
+                                    path = cleanPath,
+                                    commitMessage = commitMessage,
+                                    branch = targetBranch,
+                                    sha = requireNotNull(resolvedSha),
+                                ).exceptionOrNull()
+                        }
+                    }
+
+                if (fileOpError != null) {
+                    mutableUiState.update {
+                        it.copy(
+                            editSheet =
+                                it.editSheet.copy(
+                                    isSubmitting = false,
+                                    errorMessage = GitHubErrorFormatter.classify(fileOpError),
+                                ),
+                        )
+                    }
+                    return@launch
+                }
+
+                // Step 3 (optional): Open Pull Request
+                var feedbackMessage: String? = null
+                var feedbackError: GitHubError? = null
+                if (createPr) {
+                    val prTitle = sheet.prTitle.trim().ifBlank { commitMessage }
+                    val prBody = sheet.prBody.trim().ifBlank { null }
+                    val prResult =
+                        repository.createPullRequest(
+                            owner = owner,
+                            repo = repo,
+                            title = prTitle,
+                            body = prBody,
+                            head = targetBranch,
+                            base = baseBranch,
+                        )
+                    prResult.fold(
+                        onSuccess = { pr ->
+                            feedbackMessage = "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
+                        },
+                        onFailure = { error ->
+                            feedbackError = GitHubErrorFormatter.classify(error)
+                        },
+                    )
+                } else {
+                    feedbackMessage =
+                        when (sheet.mode) {
+                            FileEditMode.CREATE -> "Created $cleanPath on $targetBranch"
+                            FileEditMode.EDIT -> "Committed changes to $fileName on $targetBranch"
+                            FileEditMode.DELETE -> "Deleted $cleanPath from $targetBranch"
+                        }
+                }
+
                 mutableUiState.update {
                     it.copy(
-                        editSheet = it.editSheet.copy(
-                            isSubmitting = false,
-                            errorMessage = GitHubErrorFormatter.classify(fileOpError),
-                        ),
+                        treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
+                        editSheet = FileEditSheetState(),
+                        actionMessage = feedbackMessage,
+                        actionError = feedbackError,
                     )
                 }
-                return@launch
+                onCompleted(sheet.mode, cleanPath, !createPr)
             }
+        }
 
-            // Step 3 (optional): Open Pull Request
-            var feedbackMessage: String? = null
-            var feedbackError: GitHubError? = null
-            if (createPr) {
-                val prTitle = sheet.prTitle.trim().ifBlank { commitMessage }
-                val prBody = sheet.prBody.trim().ifBlank { null }
-                val prResult = repository.createPullRequest(
-                    owner = owner,
-                    repo = repo,
-                    title = prTitle,
-                    body = prBody,
-                    head = targetBranch,
-                    base = baseBranch,
-                )
-                prResult.fold(
-                    onSuccess = { pr ->
-                        feedbackMessage = "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
-                    },
-                    onFailure = { error ->
-                        feedbackError = GitHubErrorFormatter.classify(error)
-                    },
-                )
-            } else {
-                feedbackMessage = when (sheet.mode) {
-                    FileEditMode.CREATE -> "Created $cleanPath on $targetBranch"
-                    FileEditMode.EDIT -> "Committed changes to $fileName on $targetBranch"
-                    FileEditMode.DELETE -> "Deleted $cleanPath from $targetBranch"
-                }
-            }
+        private suspend fun resolveFileSha(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String,
+        ): String? {
+            val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
+            val entries =
+                repository
+                    .getRepoDirectoryContents(
+                        owner = owner,
+                        repo = repo,
+                        path = parentDir,
+                        ref = ref.ifBlank { null },
+                    ).getOrNull() ?: return null
+            return entries.firstOrNull { it.path == path }?.sha?.takeIf { it.isNotBlank() }
+        }
 
+        internal fun consumeActionMessage() {
+            mutableUiState.update { it.copy(actionMessage = null, actionError = null) }
+        }
+
+        // --- B4: Single-File Commit History ---
+
+        internal fun openFileHistory(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String,
+        ) {
             mutableUiState.update {
                 it.copy(
-                    treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
-                    editSheet = FileEditSheetState(),
-                    actionMessage = feedbackMessage,
-                    actionError = feedbackError,
+                    isFileHistoryOpen = true,
+                    fileHistoryPath = path,
+                    fileHistoryCommits = persistentListOf(),
+                    isLoadingFileHistory = true,
+                    fileHistoryError = null,
+                    fileHistoryLoadMoreError = null,
+                    fileHistoryPage = 1,
+                    fileHistoryHasMore = false,
+                    isLoadingMoreFileHistory = false,
                 )
             }
-            onCompleted(sheet.mode, cleanPath, !createPr)
+            loadFileHistoryPage(owner = owner, repo = repo, path = path, ref = ref, page = 1, append = false)
         }
-    }
 
-    private suspend fun resolveFileSha(owner: String, repo: String, path: String, ref: String): String? {
-        val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
-        val entries = repository.getRepoDirectoryContents(
-            owner = owner,
-            repo = repo,
-            path = parentDir,
-            ref = ref.ifBlank { null },
-        ).getOrNull() ?: return null
-        return entries.firstOrNull { it.path == path }?.sha?.takeIf { it.isNotBlank() }
-    }
-
-    internal fun consumeActionMessage() {
-        mutableUiState.update { it.copy(actionMessage = null, actionError = null) }
-    }
-
-    // --- B4: Single-File Commit History ---
-
-    internal fun openFileHistory(owner: String, repo: String, path: String, ref: String) {
-        mutableUiState.update {
-            it.copy(
-                isFileHistoryOpen = true,
-                fileHistoryPath = path,
-                fileHistoryCommits = persistentListOf(),
-                isLoadingFileHistory = true,
-                fileHistoryError = null,
-                fileHistoryLoadMoreError = null,
-                fileHistoryPage = 1,
-                fileHistoryHasMore = false,
-                isLoadingMoreFileHistory = false,
+        internal fun loadMoreFileHistory(
+            owner: String,
+            repo: String,
+            ref: String,
+        ) {
+            val state = mutableUiState.value
+            if (state.isLoadingFileHistory || state.isLoadingMoreFileHistory || !state.fileHistoryHasMore) return
+            val nextPage = state.fileHistoryPage + 1
+            mutableUiState.update { it.copy(isLoadingMoreFileHistory = true, fileHistoryLoadMoreError = null) }
+            loadFileHistoryPage(
+                owner = owner,
+                repo = repo,
+                path = state.fileHistoryPath,
+                ref = ref,
+                page = nextPage,
+                append = true,
             )
         }
-        loadFileHistoryPage(owner = owner, repo = repo, path = path, ref = ref, page = 1, append = false)
-    }
 
-    internal fun loadMoreFileHistory(owner: String, repo: String, ref: String) {
-        val state = mutableUiState.value
-        if (state.isLoadingFileHistory || state.isLoadingMoreFileHistory || !state.fileHistoryHasMore) return
-        val nextPage = state.fileHistoryPage + 1
-        mutableUiState.update { it.copy(isLoadingMoreFileHistory = true, fileHistoryLoadMoreError = null) }
-        loadFileHistoryPage(
-            owner = owner,
-            repo = repo,
-            path = state.fileHistoryPath,
-            ref = ref,
-            page = nextPage,
-            append = true,
-        )
-    }
-
-    internal fun retryFileHistory(owner: String, repo: String, ref: String) {
-        val path = mutableUiState.value.fileHistoryPath
-        if (path.isBlank()) return
-        openFileHistory(owner = owner, repo = repo, path = path, ref = ref)
-    }
-
-    internal fun closeFileHistory() {
-        mutableUiState.update { it.copy(isFileHistoryOpen = false) }
-    }
-
-    private fun loadFileHistoryPage(
-        owner: String,
-        repo: String,
-        path: String,
-        ref: String,
-        page: Int,
-        append: Boolean,
-    ) {
-        fileHistoryJob?.cancel()
-        fileHistoryJob = scope.launch {
-            repository.getRepoFileCommitsPaged(
-                owner = owner,
-                repo = repo,
-                path = path,
-                ref = ref.ifBlank { null },
-                page = page,
-            ).onSuccess { paged ->
-                mutableUiState.update { state ->
-                    val merged = if (append) {
-                        (state.fileHistoryCommits + paged.items).distinctBy { it.sha }
-                    } else {
-                        paged.items
-                    }
-                    state.copy(
-                        fileHistoryCommits = merged.toImmutableList(),
-                        isLoadingFileHistory = false,
-                        isLoadingMoreFileHistory = false,
-                        fileHistoryError = null,
-                        fileHistoryLoadMoreError = null,
-                        fileHistoryPage = page,
-                        fileHistoryHasMore = paged.hasNextPage,
-                    )
-                }
-            }.onFailure { error ->
-                val classified = GitHubErrorFormatter.classify(error)
-                mutableUiState.update { state ->
-                    if (append) {
-                        state.copy(
-                            isLoadingFileHistory = false,
-                            isLoadingMoreFileHistory = false,
-                            fileHistoryLoadMoreError = classified,
-                        )
-                    } else {
-                        state.copy(
-                            isLoadingFileHistory = false,
-                            isLoadingMoreFileHistory = false,
-                            fileHistoryError = classified,
-                            fileHistoryLoadMoreError = null,
-                        )
-                    }
-                }
-            }
+        internal fun retryFileHistory(
+            owner: String,
+            repo: String,
+            ref: String,
+        ) {
+            val path = mutableUiState.value.fileHistoryPath
+            if (path.isBlank()) return
+            openFileHistory(owner = owner, repo = repo, path = path, ref = ref)
         }
-    }
 
-    // --- B4: Commit Comments ---
-
-    internal fun loadCommitComments(owner: String, repo: String, sha: String, force: Boolean = false) {
-        if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
-        val key = "$owner/$repo@$sha"
-        if (!force && mutableUiState.value.commitCommentsKey == key && !mutableUiState.value.isLoadingCommitComments) {
-            return
+        internal fun closeFileHistory() {
+            mutableUiState.update { it.copy(isFileHistoryOpen = false) }
         }
-        commitCommentsJob?.cancel()
-        commitCommentsJob = viewModelScope.launch {
-            mutableUiState.update {
-                it.copy(
-                    commitCommentsKey = key,
-                    commitComments = if (it.commitCommentsKey == key) it.commitComments else persistentListOf(),
-                    isLoadingCommitComments = true,
-                    commitCommentsError = null,
-                    commitCommentError = null,
-                )
+
+        private fun loadFileHistoryPage(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String,
+            page: Int,
+            append: Boolean,
+        ) {
+            fileHistoryJob?.cancel()
+            fileHistoryJob =
+                scope.launch {
+                    repository
+                        .getRepoFileCommitsPaged(
+                            owner = owner,
+                            repo = repo,
+                            path = path,
+                            ref = ref.ifBlank { null },
+                            page = page,
+                        ).onSuccess { paged ->
+                            mutableUiState.update { state ->
+                                val merged =
+                                    if (append) {
+                                        (state.fileHistoryCommits + paged.items).distinctBy { it.sha }
+                                    } else {
+                                        paged.items
+                                    }
+                                state.copy(
+                                    fileHistoryCommits = merged.toImmutableList(),
+                                    isLoadingFileHistory = false,
+                                    isLoadingMoreFileHistory = false,
+                                    fileHistoryError = null,
+                                    fileHistoryLoadMoreError = null,
+                                    fileHistoryPage = page,
+                                    fileHistoryHasMore = paged.hasNextPage,
+                                )
+                            }
+                        }.onFailure { error ->
+                            val classified = GitHubErrorFormatter.classify(error)
+                            mutableUiState.update { state ->
+                                if (append) {
+                                    state.copy(
+                                        isLoadingFileHistory = false,
+                                        isLoadingMoreFileHistory = false,
+                                        fileHistoryLoadMoreError = classified,
+                                    )
+                                } else {
+                                    state.copy(
+                                        isLoadingFileHistory = false,
+                                        isLoadingMoreFileHistory = false,
+                                        fileHistoryError = classified,
+                                        fileHistoryLoadMoreError = null,
+                                    )
+                                }
+                            }
+                        }
+                }
+        }
+
+        // --- B4: Commit Comments ---
+
+        internal fun loadCommitComments(
+            owner: String,
+            repo: String,
+            sha: String,
+            force: Boolean = false,
+        ) {
+            if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
+            val key = "$owner/$repo@$sha"
+            if (!force &&
+                mutableUiState.value.commitCommentsKey == key &&
+                !mutableUiState.value.isLoadingCommitComments
+            ) {
+                return
             }
-            repository.getCommitComments(
-                owner = owner,
-                repo = repo,
-                sha = sha,
-            ).onSuccess { comments ->
+            commitCommentsJob?.cancel()
+            commitCommentsJob =
+                viewModelScope.launch {
+                    mutableUiState.update {
+                        it.copy(
+                            commitCommentsKey = key,
+                            commitComments = if (it.commitCommentsKey == key) it.commitComments else persistentListOf(),
+                            isLoadingCommitComments = true,
+                            commitCommentsError = null,
+                            commitCommentError = null,
+                        )
+                    }
+                    repository
+                        .getCommitComments(
+                            owner = owner,
+                            repo = repo,
+                            sha = sha,
+                        ).onSuccess { comments ->
+                            mutableUiState.update {
+                                it.copy(
+                                    commitCommentsKey = key,
+                                    commitComments = comments.toImmutableList(),
+                                    isLoadingCommitComments = false,
+                                    commitCommentsError = null,
+                                )
+                            }
+                        }.onFailure { error ->
+                            mutableUiState.update {
+                                it.copy(
+                                    isLoadingCommitComments = false,
+                                    commitCommentsError = GitHubErrorFormatter.classify(error),
+                                )
+                            }
+                        }
+                }
+        }
+
+        internal fun updateCommitCommentDraft(draft: String) {
+            mutableUiState.update { it.copy(commitCommentDraft = draft, commitCommentError = null) }
+        }
+
+        internal fun submitCommitComment(
+            owner: String,
+            repo: String,
+            sha: String,
+        ) {
+            val body = mutableUiState.value.commitCommentDraft.trim()
+            if (body.isBlank() || mutableUiState.value.isPostingCommitComment) return
+            if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
+
+            val key = "$owner/$repo@$sha"
+            viewModelScope.launch {
                 mutableUiState.update {
                     it.copy(
-                        commitCommentsKey = key,
-                        commitComments = comments.toImmutableList(),
-                        isLoadingCommitComments = false,
-                        commitCommentsError = null,
-                    )
-                }
-            }.onFailure { error ->
-                mutableUiState.update {
-                    it.copy(
-                        isLoadingCommitComments = false,
-                        commitCommentsError = GitHubErrorFormatter.classify(error),
-                    )
-                }
-            }
-        }
-    }
-
-    internal fun updateCommitCommentDraft(draft: String) {
-        mutableUiState.update { it.copy(commitCommentDraft = draft, commitCommentError = null) }
-    }
-
-    internal fun submitCommitComment(owner: String, repo: String, sha: String) {
-        val body = mutableUiState.value.commitCommentDraft.trim()
-        if (body.isBlank() || mutableUiState.value.isPostingCommitComment) return
-        if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
-
-        val key = "$owner/$repo@$sha"
-        viewModelScope.launch {
-            mutableUiState.update {
-                it.copy(
-                    isPostingCommitComment = true,
-                    commitCommentError = null,
-                )
-            }
-            repository.addCommitComment(
-                owner = owner,
-                repo = repo,
-                sha = sha,
-                body = body,
-            ).onSuccess { created ->
-                if (mutableUiState.value.commitCommentsKey != key) return@onSuccess
-                mutableUiState.update { state ->
-                    state.copy(
-                        commitComments = (state.commitComments + created).toImmutableList(),
-                        commitCommentDraft = "",
-                        isPostingCommitComment = false,
+                        isPostingCommitComment = true,
                         commitCommentError = null,
                     )
                 }
-            }.onFailure { error ->
-                if (mutableUiState.value.commitCommentsKey != key) return@onFailure
-                mutableUiState.update {
-                    it.copy(
-                        isPostingCommitComment = false,
-                        commitCommentError = GitHubErrorFormatter.classify(error),
-                    )
-                }
+                repository
+                    .addCommitComment(
+                        owner = owner,
+                        repo = repo,
+                        sha = sha,
+                        body = body,
+                    ).onSuccess { created ->
+                        if (mutableUiState.value.commitCommentsKey != key) return@onSuccess
+                        mutableUiState.update { state ->
+                            state.copy(
+                                commitComments = (state.commitComments + created).toImmutableList(),
+                                commitCommentDraft = "",
+                                isPostingCommitComment = false,
+                                commitCommentError = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        if (mutableUiState.value.commitCommentsKey != key) return@onFailure
+                        mutableUiState.update {
+                            it.copy(
+                                isPostingCommitComment = false,
+                                commitCommentError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
             }
         }
     }
-}
 
 internal fun indexFilePaths(paths: List<String>): ImmutableList<IndexedFilePath> {
     if (paths.isEmpty()) return persistentListOf()
-    return paths.map { path ->
-        val pathLower = path.lowercase()
-        IndexedFilePath(
-            path = path,
-            pathLower = pathLower,
-            fileNameLower = pathLower.substringAfterLast('/'),
-        )
-    }.toImmutableList()
+    return paths
+        .map { path ->
+            val pathLower = path.lowercase()
+            IndexedFilePath(
+                path = path,
+                pathLower = pathLower,
+                fileNameLower = pathLower.substringAfterLast('/'),
+            )
+        }.toImmutableList()
 }
 
-private class ScoredFilePath(val score: Int, val path: String)
+private class ScoredFilePath(
+    val score: Int,
+    val path: String,
+)
 
-private fun compareRankAsc(scoreA: Int, pathA: String, scoreB: Int, pathB: String): Int {
+private fun compareRankAsc(
+    scoreA: Int,
+    pathA: String,
+    scoreB: Int,
+    pathB: String,
+): Int {
     val scoreCmp = scoreA.compareTo(scoreB)
     if (scoreCmp != 0) return scoreCmp
     val lengthCmp = pathA.length.compareTo(pathB.length)
@@ -875,7 +977,11 @@ private fun compareRankAsc(scoreA: Int, pathA: String, scoreB: Int, pathB: Strin
  * 4. Full path substring match
  * 5. Ordered character subsequence match (fuzzy)
  */
-internal fun filterAndRankFilePaths(paths: List<IndexedFilePath>, rawQuery: String, limit: Int = 100): List<String> {
+internal fun filterAndRankFilePaths(
+    paths: List<IndexedFilePath>,
+    rawQuery: String,
+    limit: Int = 100,
+): List<String> {
     if (limit <= 0 || paths.isEmpty()) return emptyList()
     val query = rawQuery.trim().lowercase()
     if (query.isEmpty()) {
@@ -884,9 +990,10 @@ internal fun filterAndRankFilePaths(paths: List<IndexedFilePath>, rawQuery: Stri
     }
 
     // Bounded max-heap of size `limit`: worst of the current top-K stays at the head.
-    val topK = PriorityQueue<ScoredFilePath>(limit) { a, b ->
-        compareRankAsc(b.score, b.path, a.score, a.path)
-    }
+    val topK =
+        PriorityQueue<ScoredFilePath>(limit) { a, b ->
+            compareRankAsc(b.score, b.path, a.score, a.path)
+        }
 
     for (i in paths.indices) {
         val entry = paths[i]
@@ -913,7 +1020,10 @@ internal fun filterAndRankFilePaths(paths: List<IndexedFilePath>, rawQuery: Stri
     return result
 }
 
-private fun fuzzyPathScore(entry: IndexedFilePath, queryLower: String): Int {
+private fun fuzzyPathScore(
+    entry: IndexedFilePath,
+    queryLower: String,
+): Int {
     val fileNameLower = entry.fileNameLower
     if (fileNameLower == queryLower) return 0
     if (fileNameLower.startsWith(queryLower)) {

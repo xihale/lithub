@@ -269,9 +269,10 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
         findingsByFile.forEach { (relPath, findings) ->
             val allowed = baseline[relPath] ?: 0
             if (findings.size > allowed) {
-                val preview = findings.take(5).joinToString("\n") { (line, snippet) ->
-                    "    L$line: $snippet"
-                }
+                val preview =
+                    findings.take(5).joinToString("\n") { (line, snippet) ->
+                        "    L$line: $snippet"
+                    }
                 violations += "$relPath: found ${findings.size} hardcoded Compose Text literal(s), " +
                     "baseline allows $allowed\n$preview"
             }
@@ -293,7 +294,8 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
 
     private fun loadBaseline(file: java.io.File): Map<String, Int> {
         if (!file.isFile) return emptyMap()
-        return file.readLines()
+        return file
+            .readLines()
             .asSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -303,8 +305,7 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                 val path = line.substring(0, idx).trim()
                 val count = line.substring(idx + 1).trim().toIntOrNull() ?: return@mapNotNull null
                 path to count
-            }
-            .toMap()
+            }.toMap()
     }
 
     private fun findHardcodedComposeTexts(source: String): List<Pair<Int, String>> {

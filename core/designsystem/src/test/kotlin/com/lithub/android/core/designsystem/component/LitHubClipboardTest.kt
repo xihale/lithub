@@ -192,11 +192,11 @@ class LitHubClipboardTest {
         deliverClipboardFeedback(
             result = ClipboardCopyResult(copied = true, truncated = false),
             messages =
-            ClipboardFeedbackMessages(
-                copied = "Copied URL",
-                truncated = "Copied URL (truncated)",
-                failed = "Failed to copy",
-            ),
+                ClipboardFeedbackMessages(
+                    copied = "Copied URL",
+                    truncated = "Copied URL (truncated)",
+                    failed = "Failed to copy",
+                ),
             onSuccessHaptic = { hapticCount++ },
             onShowMessage = { messages += it },
         )
@@ -213,11 +213,11 @@ class LitHubClipboardTest {
         deliverClipboardFeedback(
             result = ClipboardCopyResult(copied = true, truncated = true),
             messages =
-            ClipboardFeedbackMessages(
-                copied = "Copied job logs",
-                truncated = "Copied job logs (truncated to 256 KB)",
-                failed = "Failed to copy job logs",
-            ),
+                ClipboardFeedbackMessages(
+                    copied = "Copied job logs",
+                    truncated = "Copied job logs (truncated to 256 KB)",
+                    failed = "Failed to copy job logs",
+                ),
             onSuccessHaptic = { hapticCount++ },
             onShowMessage = { messages += it },
         )
@@ -234,11 +234,11 @@ class LitHubClipboardTest {
         deliverClipboardFeedback(
             result = ClipboardCopyResult(copied = false, truncated = false),
             messages =
-            ClipboardFeedbackMessages(
-                copied = "Copied URL",
-                truncated = "Copied URL (truncated)",
-                failed = "Failed to copy to clipboard",
-            ),
+                ClipboardFeedbackMessages(
+                    copied = "Copied URL",
+                    truncated = "Copied URL (truncated)",
+                    failed = "Failed to copy to clipboard",
+                ),
             onSuccessHaptic = { hapticCount++ },
             onShowMessage = { messages += it },
         )

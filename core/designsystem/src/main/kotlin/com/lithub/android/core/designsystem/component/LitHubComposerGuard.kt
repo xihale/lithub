@@ -76,14 +76,15 @@ fun rememberLitHubUnsavedChangesGuardState(
     onDiscard: () -> Unit,
 ): LitHubUnsavedChangesGuardState {
     val showDiscardDialogState = rememberSaveable { mutableStateOf(false) }
-    val state = remember(showDiscardDialogState) {
-        LitHubUnsavedChangesGuardState(
-            hasUnsavedChanges = hasUnsavedChanges,
-            isSubmitting = isSubmitting,
-            onDiscard = onDiscard,
-            showDiscardDialogState = showDiscardDialogState,
-        )
-    }
+    val state =
+        remember(showDiscardDialogState) {
+            LitHubUnsavedChangesGuardState(
+                hasUnsavedChanges = hasUnsavedChanges,
+                isSubmitting = isSubmitting,
+                onDiscard = onDiscard,
+                showDiscardDialogState = showDiscardDialogState,
+            )
+        }
     state.hasUnsavedChanges = hasUnsavedChanges
     state.isSubmitting = isSubmitting
     state.onDiscardCallback = onDiscard

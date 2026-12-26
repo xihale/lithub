@@ -8,11 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubPullToRefreshStateTest {
-    private fun newState() = LitHubPullToRefreshState(
-        thresholdPx = 200f,
-        maxPullPx = 290f,
-        refreshingOffsetPx = 140f,
-    )
+    private fun newState() =
+        LitHubPullToRefreshState(
+            thresholdPx = 200f,
+            maxPullPx = 290f,
+            refreshingOffsetPx = 140f,
+        )
 
     @Test
     fun `pull delta updates offset synchronously and clamps to maxPullPx`() {

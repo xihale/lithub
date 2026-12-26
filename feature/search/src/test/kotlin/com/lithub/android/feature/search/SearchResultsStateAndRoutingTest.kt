@@ -25,15 +25,17 @@ class SearchResultsStateAndRoutingTest {
 
     @Test
     fun activeSearchResultsPane_preservesCachedResultsDuringReload() {
-        val uiState = SearchUiState(
-            query = "lithub",
-            activeScope = SearchScope.REPOSITORIES,
-            isLoading = true,
-            hasSearched = true,
-            repos = persistentListOf(
-                sampleSearchRepo(id = "1", owner = "xihale", name = "lithub"),
-            ),
-        )
+        val uiState =
+            SearchUiState(
+                query = "lithub",
+                activeScope = SearchScope.REPOSITORIES,
+                isLoading = true,
+                hasSearched = true,
+                repos =
+                    persistentListOf(
+                        sampleSearchRepo(id = "1", owner = "xihale", name = "lithub"),
+                    ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -60,16 +62,18 @@ class SearchResultsStateAndRoutingTest {
     @Test
     fun activeSearchResultsPane_showsInlineStatusPillAndPreservesResultsOnRefreshError() {
         var retryClicks = 0
-        val uiState = SearchUiState(
-            query = "lithub",
-            activeScope = SearchScope.REPOSITORIES,
-            isLoading = false,
-            hasSearched = true,
-            error = GitHubError.CustomMessage("Search refresh failed"),
-            repos = persistentListOf(
-                sampleSearchRepo(id = "1", owner = "xihale", name = "lithub"),
-            ),
-        )
+        val uiState =
+            SearchUiState(
+                query = "lithub",
+                activeScope = SearchScope.REPOSITORIES,
+                isLoading = false,
+                hasSearched = true,
+                error = GitHubError.CustomMessage("Search refresh failed"),
+                repos =
+                    persistentListOf(
+                        sampleSearchRepo(id = "1", owner = "xihale", name = "lithub"),
+                    ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -100,32 +104,34 @@ class SearchResultsStateAndRoutingTest {
     fun activeSearchResultsPane_codeMatchClick_routesToCodeViewerWithPathAndPositiveLineNumber() {
         val openedCodeFiles = mutableListOf<OpenedCodeFile>()
         val openedRepos = mutableListOf<Pair<String, String>>()
-        val uiState = SearchUiState(
-            query = "LitHubInlineStatusPill",
-            activeScope = SearchScope.CODE,
-            isLoading = false,
-            hasSearched = true,
-            codeMatches = persistentListOf(
-                CodeSearchMatch(
-                    id = "match-1",
-                    repoFullName = "xihale/lithub",
-                    filePath = "src/main/App.kt",
-                    lineNumber = 42,
-                    matchedLine = "LitHubInlineStatusPill()",
-                    matchToken = "LitHubInlineStatusPill",
-                    language = "Kotlin",
-                ),
-                CodeSearchMatch(
-                    id = "match-2",
-                    repoFullName = "xihale/lithub",
-                    filePath = "README.md",
-                    lineNumber = 0,
-                    matchedLine = "Status pill docs",
-                    matchToken = "Status",
-                    language = "Markdown",
-                ),
-            ),
-        )
+        val uiState =
+            SearchUiState(
+                query = "LitHubInlineStatusPill",
+                activeScope = SearchScope.CODE,
+                isLoading = false,
+                hasSearched = true,
+                codeMatches =
+                    persistentListOf(
+                        CodeSearchMatch(
+                            id = "match-1",
+                            repoFullName = "xihale/lithub",
+                            filePath = "src/main/App.kt",
+                            lineNumber = 42,
+                            matchedLine = "LitHubInlineStatusPill()",
+                            matchToken = "LitHubInlineStatusPill",
+                            language = "Kotlin",
+                        ),
+                        CodeSearchMatch(
+                            id = "match-2",
+                            repoFullName = "xihale/lithub",
+                            filePath = "README.md",
+                            lineNumber = 0,
+                            matchedLine = "Status pill docs",
+                            matchToken = "Status",
+                            language = "Markdown",
+                        ),
+                    ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -146,12 +152,13 @@ class SearchResultsStateAndRoutingTest {
                     onOpenCommit = {},
                     onOpenCodeMatch = { match ->
                         val parts = match.repoFullName.split("/")
-                        openedCodeFiles += OpenedCodeFile(
-                            parts[0],
-                            parts[1],
-                            match.filePath,
-                            match.lineNumber.takeIf { it > 0 },
-                        )
+                        openedCodeFiles +=
+                            OpenedCodeFile(
+                                parts[0],
+                                parts[1],
+                                match.filePath,
+                                match.lineNumber.takeIf { it > 0 },
+                            )
                     },
                 )
             }
@@ -170,18 +177,28 @@ class SearchResultsStateAndRoutingTest {
         )
     }
 
-    private fun sampleSearchRepo(id: String, owner: String, name: String): RepoSummary = RepoSummary(
-        id = id,
-        owner = owner,
-        name = name,
-        description = "GitHub Android client",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFFA97BFFL,
-        starsCount = 42,
-        forksCount = 7,
-        openIssuesCount = 3,
-        openPrsCount = 1,
-    )
+    private fun sampleSearchRepo(
+        id: String,
+        owner: String,
+        name: String,
+    ): RepoSummary =
+        RepoSummary(
+            id = id,
+            owner = owner,
+            name = name,
+            description = "GitHub Android client",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFFA97BFFL,
+            starsCount = 42,
+            forksCount = 7,
+            openIssuesCount = 3,
+            openPrsCount = 1,
+        )
 
-    private data class OpenedCodeFile(val owner: String, val repo: String, val path: String, val lineNumber: Int?)
+    private data class OpenedCodeFile(
+        val owner: String,
+        val repo: String,
+        val path: String,
+        val lineNumber: Int?,
+    )
 }

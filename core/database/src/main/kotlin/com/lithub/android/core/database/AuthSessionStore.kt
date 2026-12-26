@@ -48,8 +48,10 @@ data class StoredAccount(
         fun normalizeHostKey(host: String?): String =
             host?.trim()?.lowercase(Locale.ROOT)?.ifEmpty { DEFAULT_HOST } ?: DEFAULT_HOST
 
-        fun buildAccountKey(host: String?, login: String): String =
-            "${normalizeHostKey(host)}/${login.trim().lowercase(Locale.ROOT)}"
+        fun buildAccountKey(
+            host: String?,
+            login: String,
+        ): String = "${normalizeHostKey(host)}/${login.trim().lowercase(Locale.ROOT)}"
 
         /**
          * Parses a composite account key `"host/login"` or legacy `"login"` into `(normalizedHost?, login)`.
@@ -153,7 +155,10 @@ object MultiAccountStoreLogic {
         )
     }
 
-    fun addOrUpdate(state: MultiAccountState, account: StoredAccount): MultiAccountState {
+    fun addOrUpdate(
+        state: MultiAccountState,
+        account: StoredAccount,
+    ): MultiAccountState {
         val login = account.login.trim()
         val token = account.accessToken.trim()
         if (login.isEmpty() || token.isEmpty()) return state
@@ -335,12 +340,16 @@ object MultiAccountStoreLogic {
     private fun b64Encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
 
-    private fun b64Decode(encoded: String): String? = runCatching {
-        String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
-    }.getOrNull()
+    private fun b64Decode(encoded: String): String? =
+        runCatching {
+            String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
+        }.getOrNull()
 }
 
-data class FastSessionSnapshot(val hasStoredCredentials: Boolean, val cachedUser: GitHubUser?)
+data class FastSessionSnapshot(
+    val hasStoredCredentials: Boolean,
+    val cachedUser: GitHubUser?,
+)
 
 data class RootThemeSnapshot(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -389,11 +398,15 @@ data class ProfilePrefsSnapshot(
 )
 
 sealed interface TokenReadResult {
-    data class Present(val token: String) : TokenReadResult
+    data class Present(
+        val token: String,
+    ) : TokenReadResult
 
     data object Missing : TokenReadResult
 
-    data class TransientError(val cause: Throwable? = null) : TokenReadResult
+    data class TransientError(
+        val cause: Throwable? = null,
+    ) : TokenReadResult
 }
 
 interface AuthSessionStore {
@@ -445,7 +458,10 @@ interface AuthSessionStore {
      * Atomically commits a validated sign-in (account registry + active endpoint/token + cached user)
      * in a single DataStore transaction.
      */
-    suspend fun commitSignedInAccount(account: StoredAccount, user: GitHubUser) {
+    suspend fun commitSignedInAccount(
+        account: StoredAccount,
+        user: GitHubUser,
+    ) {
         setActiveEndpoint(
             host = account.host,
             apiBaseUrl = account.apiBaseUrl,
@@ -458,13 +474,17 @@ interface AuthSessionStore {
 
     suspend fun switchAccount(login: String): Boolean = false
 
-    suspend fun switchAccount(login: String, host: String?): Boolean =
-        switchAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
+    suspend fun switchAccount(
+        login: String,
+        host: String?,
+    ): Boolean = switchAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
 
     suspend fun removeAccount(login: String): StoredAccount? = null
 
-    suspend fun removeAccount(login: String, host: String?): StoredAccount? =
-        removeAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
+    suspend fun removeAccount(
+        login: String,
+        host: String?,
+    ): StoredAccount? = removeAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
 
     suspend fun setActiveEndpoint(
         host: String = StoredAccount.DEFAULT_HOST,
@@ -583,7 +603,10 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun getWidgetRepo(widgetId: Int): String? = null
 
-    suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
+    suspend fun setWidgetRepo(
+        widgetId: Int,
+        repoFullName: String?,
+    ) {}
 
     suspend fun getViewerStarListsCacheJson(): String? = null
 
@@ -614,7 +637,10 @@ interface UserPreferencesStore : AuthSessionStore {
         setWidgetRepo(appWidgetId, null)
     }
 
-    suspend fun getWidgetSpotlightCache(appWidgetId: Int, accountKey: String): WidgetSpotlightCacheEntry? = null
+    suspend fun getWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetSpotlightCacheEntry? = null
 
     suspend fun saveWidgetSpotlightCache(
         appWidgetId: Int,
@@ -706,20 +732,32 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun getWidgetTrackedFilter(widgetId: Int): com.lithub.android.core.model.TrackedFilter? = null
 
-    suspend fun setWidgetTrackedFilter(widgetId: Int, filter: com.lithub.android.core.model.TrackedFilter?) {}
+    suspend fun setWidgetTrackedFilter(
+        widgetId: Int,
+        filter: com.lithub.android.core.model.TrackedFilter?,
+    ) {}
 
     suspend fun getWidgetTrackedKind(widgetId: Int): com.lithub.android.core.model.TrackedItemKind? = null
 
-    suspend fun setWidgetTrackedKind(widgetId: Int, kind: com.lithub.android.core.model.TrackedItemKind?) {}
+    suspend fun setWidgetTrackedKind(
+        widgetId: Int,
+        kind: com.lithub.android.core.model.TrackedItemKind?,
+    ) {}
 
     suspend fun getWidgetTrackedRepos(appWidgetId: Int): List<String>? = null
 
-    suspend fun saveWidgetTrackedRepos(appWidgetId: Int, repos: List<String>?) {}
+    suspend fun saveWidgetTrackedRepos(
+        appWidgetId: Int,
+        repos: List<String>?,
+    ) {}
 
     suspend fun getWidgetTrackedCache(appWidgetId: Int): List<com.lithub.android.core.model.TrackedItemSummary> =
         emptyList()
 
-    suspend fun getWidgetTrackedCache(appWidgetId: Int, accountKey: String): WidgetTrackedCacheEntry? = null
+    suspend fun getWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetTrackedCacheEntry? = null
 
     suspend fun saveWidgetTrackedCache(
         appWidgetId: Int,
@@ -782,8 +820,10 @@ data class MaintainedReposCacheEntry(
     val updatedAtEpochMs: Long,
     val repos: List<com.lithub.android.core.model.RepoSummary>,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 10L * 60_000L
@@ -799,8 +839,10 @@ data class TrackedItemsCacheEntry(
     val updatedAtEpochMs: Long,
     val items: List<com.lithub.android.core.model.TrackedItemSummary>,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 2L * 60_000L
@@ -813,8 +855,10 @@ data class WidgetTrackedCacheEntry(
     val updatedAtEpochMs: Long,
     val items: List<com.lithub.android.core.model.TrackedItemSummary>,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 15L * 60_000L
@@ -826,8 +870,10 @@ data class PendingTrackedWidgetPreset(
     val kind: com.lithub.android.core.model.TrackedItemKind,
     val createdAtEpochMs: Long,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        createdAtEpochMs > 0L && (nowMs - createdAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = createdAtEpochMs > 0L && (nowMs - createdAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 2L * 60_000L
@@ -839,8 +885,10 @@ data class WidgetSpotlightCacheEntry(
     val updatedAtEpochMs: Long,
     val repo: com.lithub.android.core.model.RepoSummary,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 30L * 60_000L
@@ -852,8 +900,10 @@ data class ContributionCalendarCacheEntry(
     val updatedAtEpochMs: Long,
     val calendar: com.lithub.android.core.model.ContributionCalendar,
 ) {
-    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
-        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+    fun isFresh(
+        ttlMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
 
     companion object {
         const val DEFAULT_TTL_MS = 60L * 60_000L
@@ -861,17 +911,18 @@ data class ContributionCalendarCacheEntry(
 }
 
 object CacheKeyBuilders {
-    fun normalizeWatchedRepos(repos: List<String>): List<String> = repos
-        .asSequence()
-        .map { it.trim() }
-        .filter { entry ->
-            val slash = entry.indexOf('/')
-            slash > 0 &&
-                slash < entry.lastIndex &&
-                entry.indexOf('/', slash + 1) == -1 &&
-                entry.none(Char::isWhitespace)
-        }.distinctBy { it.lowercase(Locale.ROOT) }
-        .toList()
+    fun normalizeWatchedRepos(repos: List<String>): List<String> =
+        repos
+            .asSequence()
+            .map { it.trim() }
+            .filter { entry ->
+                val slash = entry.indexOf('/')
+                slash > 0 &&
+                    slash < entry.lastIndex &&
+                    entry.indexOf('/', slash + 1) == -1 &&
+                    entry.none(Char::isWhitespace)
+            }.distinctBy { it.lowercase(Locale.ROOT) }
+            .toList()
 
     fun watchedReposHash(repos: List<String>): String {
         val normalized =

@@ -102,8 +102,9 @@ class InboxViewModelBenchmarkTest {
         }
     }
 
-    private class BenchmarkInboxRepository(initialItems: List<NotificationItem>) :
-        LitHubRepository by unimplementedRepo {
+    private class BenchmarkInboxRepository(
+        initialItems: List<NotificationItem>,
+    ) : LitHubRepository by unimplementedRepo {
         private val itemsFlow = MutableStateFlow(initialItems)
         private val promptDismissedFlow = MutableStateFlow(false)
         private val savedFiltersFlow = MutableStateFlow<List<SavedInboxFilter>>(emptyList())

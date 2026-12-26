@@ -42,28 +42,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubMappersTest {
-
     @Test
     fun `maps user dto to profile detail with fallback name and flags`() {
-        val dto = GitHubUserDto(
-            id = 42,
-            login = "octocat",
-            name = null,
-            avatarUrl = "https://avatars.example/octocat.png",
-            bio = "GitHub mascot",
-            type = "Organization",
-            company = "@github",
-            location = "San Francisco",
-            blog = "https://github.blog",
-            email = "octo@github.com",
-            twitterUsername = "github",
-            publicRepos = 12,
-            publicGists = 5,
-            privateGists = 3,
-            followers = 999,
-            following = 10,
-            createdAt = "2011-01-25T18:44:36Z",
-        )
+        val dto =
+            GitHubUserDto(
+                id = 42,
+                login = "octocat",
+                name = null,
+                avatarUrl = "https://avatars.example/octocat.png",
+                bio = "GitHub mascot",
+                type = "Organization",
+                company = "@github",
+                location = "San Francisco",
+                blog = "https://github.blog",
+                email = "octo@github.com",
+                twitterUsername = "github",
+                publicRepos = 12,
+                publicGists = 5,
+                privateGists = 3,
+                followers = 999,
+                following = 10,
+                createdAt = "2011-01-25T18:44:36Z",
+            )
 
         val profile = dto.toUserProfileDetail(isFollowing = true, isCurrentUser = false)
         assertEquals("octocat", profile.login)
@@ -83,14 +83,16 @@ class GitHubMappersTest {
 
     @Test
     fun `splits commit message into headline and body with 7-char short sha`() {
-        val dto = GitHubCommitDto(
-            sha = "abcdef1234567890",
-            commit = GitHubCommitInnerDto(
-                message = "feat: add commit viewer\n\nSupports unified diff hunks.\nIncludes stats.",
-                author = GitHubCommitAuthorDto(name = "Ada", date = "2026-01-01T00:00:00Z"),
-            ),
-            author = GitHubOwnerDto(login = "ada", avatarUrl = "https://avatars.example/ada.png"),
-        )
+        val dto =
+            GitHubCommitDto(
+                sha = "abcdef1234567890",
+                commit =
+                    GitHubCommitInnerDto(
+                        message = "feat: add commit viewer\n\nSupports unified diff hunks.\nIncludes stats.",
+                        author = GitHubCommitAuthorDto(name = "Ada", date = "2026-01-01T00:00:00Z"),
+                    ),
+                author = GitHubOwnerDto(login = "ada", avatarUrl = "https://avatars.example/ada.png"),
+            )
 
         val summary = dto.toCommitSummary()
         assertEquals("abcdef1", summary.shortSha)
@@ -102,20 +104,21 @@ class GitHubMappersTest {
 
     @Test
     fun `maps issue dto and non-zero reactions cleanly`() {
-        val dto = GitHubIssueDto(
-            id = 101,
-            number = 7,
-            title = "Fix dark mode contrast",
-            body = "Details here",
-            state = "closed",
-            user = GitHubOwnerDto(login = "dev", avatarUrl = "https://avatars.example/dev.png"),
-            labels = listOf(GitHubLabelDto(name = "bug"), GitHubLabelDto(name = "ui")),
-            assignees = listOf(GitHubOwnerDto(login = "maintainer")),
-            milestone = GitHubMilestoneDto(title = "v1.2"),
-            comments = 3,
-            pullRequest = JsonObject(emptyMap()),
-            reactions = GitHubReactionsDto(plusOne = 4, heart = 2, rocket = 0),
-        )
+        val dto =
+            GitHubIssueDto(
+                id = 101,
+                number = 7,
+                title = "Fix dark mode contrast",
+                body = "Details here",
+                state = "closed",
+                user = GitHubOwnerDto(login = "dev", avatarUrl = "https://avatars.example/dev.png"),
+                labels = listOf(GitHubLabelDto(name = "bug"), GitHubLabelDto(name = "ui")),
+                assignees = listOf(GitHubOwnerDto(login = "maintainer")),
+                milestone = GitHubMilestoneDto(title = "v1.2"),
+                comments = 3,
+                pullRequest = JsonObject(emptyMap()),
+                reactions = GitHubReactionsDto(plusOne = 4, heart = 2, rocket = 0),
+            )
 
         val summary = dto.toIssueSummary(owner = "org", repo = "app")
         assertEquals("CLOSED", summary.state)
@@ -131,58 +134,69 @@ class GitHubMappersTest {
 
     @Test
     fun `plumbs authorAvatarUrl into PR detail, PR summary, and timeline comments`() {
-        val prDetail = GitHubPullRequestDto(
-            id = 55,
-            number = 12,
-            title = "Add avatar support",
-            user = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/alice.png"),
-        ).toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
-        )
+        val prDetail =
+            GitHubPullRequestDto(
+                id = 55,
+                number = 12,
+                title = "Add avatar support",
+                user = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/alice.png"),
+            ).toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+            )
         assertEquals("https://avatars.example/alice.png", prDetail.authorAvatarUrl)
 
-        val prSummary = GitHubSearchIssueItemDto(
-            id = 56,
-            number = 13,
-            title = "Fix 401 loop",
-            user = GitHubOwnerDto(login = "bob", avatarUrl = "https://avatars.example/bob.png"),
-            repositoryUrl = "https://api.github.com/repos/org/repo",
-        ).toPullRequestSummary()
+        val prSummary =
+            GitHubSearchIssueItemDto(
+                id = 56,
+                number = 13,
+                title = "Fix 401 loop",
+                user = GitHubOwnerDto(login = "bob", avatarUrl = "https://avatars.example/bob.png"),
+                repositoryUrl = "https://api.github.com/repos/org/repo",
+            ).toPullRequestSummary()
         assertEquals("https://avatars.example/bob.png", prSummary.authorAvatarUrl)
 
-        val comment = GitHubIssueCommentDto(
-            id = 77,
-            user = GitHubOwnerDto(login = "carol", avatarUrl = "https://avatars.example/carol.png"),
-            authorAssociation = "MEMBER",
-            body = "LGTM!",
-        ).toTimelineComment()
+        val comment =
+            GitHubIssueCommentDto(
+                id = 77,
+                user = GitHubOwnerDto(login = "carol", avatarUrl = "https://avatars.example/carol.png"),
+                authorAssociation = "MEMBER",
+                body = "LGTM!",
+            ).toTimelineComment()
         assertEquals("https://avatars.example/carol.png", comment.authorAvatarUrl)
     }
 
     @Test
     fun `maps event, gist, and release dtos`() {
-        val event = GitHubEventDto(
-            id = "e1",
-            type = "PullRequestEvent",
-            actor = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/a.png"),
-            repo = GitHubEventRepoDto(name = "org/repo"),
-            payload = GitHubEventPayloadDto(action = "opened", pullRequest = GitHubEventNumberRefDto(number = 15)),
-        ).toGitHubEventItem()
+        val event =
+            GitHubEventDto(
+                id = "e1",
+                type = "PullRequestEvent",
+                actor = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/a.png"),
+                repo = GitHubEventRepoDto(name = "org/repo"),
+                payload = GitHubEventPayloadDto(action = "opened", pullRequest = GitHubEventNumberRefDto(number = 15)),
+            ).toGitHubEventItem()
         assertEquals("opened pull request #15 in org/repo", event.summary)
 
-        val gist = GitHubGistDto(
-            id = "g1",
-            owner = GitHubOwnerDto(login = "octocat"),
-            description = "Snippet",
-            public = false,
-            comments = 2,
-            files = mapOf(
-                "Main.kt" to
-                    GitHubGistFileDto(filename = "Main.kt", language = "Kotlin", size = 42, content = "fun main() {}"),
-            ),
-        ).toGistSummary()
+        val gist =
+            GitHubGistDto(
+                id = "g1",
+                owner = GitHubOwnerDto(login = "octocat"),
+                description = "Snippet",
+                public = false,
+                comments = 2,
+                files =
+                    mapOf(
+                        "Main.kt" to
+                            GitHubGistFileDto(
+                                filename = "Main.kt",
+                                language = "Kotlin",
+                                size = 42,
+                                content = "fun main() {}",
+                            ),
+                    ),
+            ).toGistSummary()
         assertEquals("octocat", gist.ownerLogin)
         assertFalse(gist.isPublic)
         assertEquals(1, gist.files.size)
@@ -191,20 +205,22 @@ class GitHubMappersTest {
         val ownerlessGist = GitHubGistDto(id = "g2").toGistSummary()
         assertEquals("", ownerlessGist.ownerLogin)
 
-        val release = GitHubReleaseDto(
-            id = 9,
-            tagName = "v2.0.0",
-            name = "",
-            prerelease = true,
-            assets = listOf(
-                GitHubReleaseAssetDto(
-                    name = "app.apk",
-                    size = 1024,
-                    downloadCount = 50,
-                    browserDownloadUrl = "https://example/app.apk",
-                ),
-            ),
-        ).toReleaseItem()
+        val release =
+            GitHubReleaseDto(
+                id = 9,
+                tagName = "v2.0.0",
+                name = "",
+                prerelease = true,
+                assets =
+                    listOf(
+                        GitHubReleaseAssetDto(
+                            name = "app.apk",
+                            size = 1024,
+                            downloadCount = 50,
+                            browserDownloadUrl = "https://example/app.apk",
+                        ),
+                    ),
+            ).toReleaseItem()
         assertEquals("v2.0.0", release.name)
         assertTrue(release.isPrerelease)
         assertEquals("app.apk", release.assets.single().name)
@@ -212,98 +228,107 @@ class GitHubMappersTest {
 
     @Test
     fun `computes PR detail permissions from repo permissions and viewer login`() {
-        val openPr = GitHubPullRequestDto(
-            id = 200,
-            number = 42,
-            title = "Refactor parser",
-            state = "open",
-            user = GitHubOwnerDto(login = "alice"),
-        )
+        val openPr =
+            GitHubPullRequestDto(
+                id = 200,
+                number = 42,
+                title = "Refactor parser",
+                state = "open",
+                user = GitHubOwnerDto(login = "alice"),
+            )
         val checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
 
-        val maintainerView = openPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(push = true, pull = true),
-            viewerLogin = "bob",
-        )
+        val maintainerView =
+            openPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(push = true, pull = true),
+                viewerLogin = "bob",
+            )
         assertTrue(maintainerView.viewerCanMerge)
         assertTrue(maintainerView.viewerCanClose)
         assertTrue(maintainerView.viewerCanReview)
         assertFalse(maintainerView.isViewerAuthor)
 
-        val authorReadOnlyView = openPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(pull = true),
-            viewerLogin = "ALICE",
-        )
+        val authorReadOnlyView =
+            openPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "ALICE",
+            )
         assertFalse(authorReadOnlyView.viewerCanMerge)
         assertTrue(authorReadOnlyView.viewerCanClose)
         assertFalse(authorReadOnlyView.viewerCanReview)
         assertTrue(authorReadOnlyView.isViewerAuthor)
 
         val closedPr = openPr.copy(state = "closed")
-        val closedMaintainerView = closedPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(admin = true),
-            viewerLogin = "bob",
-        )
+        val closedMaintainerView =
+            closedPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(admin = true),
+                viewerLogin = "bob",
+            )
         assertFalse(closedMaintainerView.viewerCanMerge)
         assertTrue(closedMaintainerView.viewerCanClose)
         assertFalse(closedMaintainerView.viewerCanReview)
         assertFalse(closedMaintainerView.isViewerAuthor)
 
-        val signedOutView = openPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = null,
-            viewerLogin = null,
-        )
+        val signedOutView =
+            openPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = null,
+                viewerLogin = null,
+            )
         assertFalse(signedOutView.viewerCanMerge)
         assertFalse(signedOutView.viewerCanClose)
         assertFalse(signedOutView.viewerCanReview)
         assertFalse(signedOutView.isViewerAuthor)
 
-        val externalViewerView = openPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(pull = true),
-            viewerLogin = "charlie",
-        )
+        val externalViewerView =
+            openPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "charlie",
+            )
         assertFalse(externalViewerView.viewerCanMerge)
         assertFalse(externalViewerView.viewerCanClose)
         assertFalse(externalViewerView.viewerCanReview)
         assertFalse(externalViewerView.isViewerAuthor)
 
-        val triageCollaboratorView = openPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(triage = true, pull = true),
-            viewerLogin = "charlie",
-        )
+        val triageCollaboratorView =
+            openPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(triage = true, pull = true),
+                viewerLogin = "charlie",
+            )
         assertFalse(triageCollaboratorView.viewerCanMerge)
         assertFalse(triageCollaboratorView.viewerCanClose)
         assertTrue(triageCollaboratorView.viewerCanReview)
         assertFalse(triageCollaboratorView.isViewerAuthor)
 
-        val requestedReviewerPr = openPr.copy(
-            requestedReviewers = listOf(GitHubUserDto(login = "Charlie")),
-        )
-        val requestedReviewerView = requestedReviewerPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(pull = true),
-            viewerLogin = "charlie",
-        )
+        val requestedReviewerPr =
+            openPr.copy(
+                requestedReviewers = listOf(GitHubUserDto(login = "Charlie")),
+            )
+        val requestedReviewerView =
+            requestedReviewerPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "charlie",
+            )
         assertFalse(requestedReviewerView.viewerCanMerge)
         assertFalse(requestedReviewerView.viewerCanClose)
         assertTrue(requestedReviewerView.viewerCanReview)
@@ -314,116 +339,132 @@ class GitHubMappersTest {
     @Test
     fun `maps headRepoFullName and viewerCanWrite on merged PR details`() {
         val checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
-        val mergedSameRepoPr = GitHubPullRequestDto(
-            id = 201,
-            number = 43,
-            title = "Merge feature",
-            state = "closed",
-            merged = true,
-            user = GitHubOwnerDto(login = "alice"),
-            head = GitHubPullRequestBranchDto(
-                ref = "feat/cleanup",
-                sha = "sha1",
-                repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
-            ),
-            base = GitHubPullRequestBranchDto(
-                ref = "main",
-                sha = "sha0",
-                repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
-            ),
-        )
+        val mergedSameRepoPr =
+            GitHubPullRequestDto(
+                id = 201,
+                number = 43,
+                title = "Merge feature",
+                state = "closed",
+                merged = true,
+                user = GitHubOwnerDto(login = "alice"),
+                head =
+                    GitHubPullRequestBranchDto(
+                        ref = "feat/cleanup",
+                        sha = "sha1",
+                        repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
+                    ),
+                base =
+                    GitHubPullRequestBranchDto(
+                        ref = "main",
+                        sha = "sha0",
+                        repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
+                    ),
+            )
 
-        val mergedMaintainerView = mergedSameRepoPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(push = true, pull = true),
-            viewerLogin = "bob",
-        )
+        val mergedMaintainerView =
+            mergedSameRepoPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(push = true, pull = true),
+                viewerLogin = "bob",
+            )
         assertEquals("org/repo", mergedMaintainerView.headRepoFullName)
         assertFalse(mergedMaintainerView.viewerCanMerge)
         assertTrue(mergedMaintainerView.viewerCanWrite)
 
-        val mergedForkPr = mergedSameRepoPr.copy(
-            head = GitHubPullRequestBranchDto(
-                ref = "feat/external",
-                sha = "sha2",
-                repo = GitHubPullRequestBranchRepoDto(fullName = "external/repo"),
-            ),
-        )
-        val forkView = mergedForkPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-            repoPermissions = RepoPermissionsDto(pull = true),
-            viewerLogin = "charlie",
-        )
+        val mergedForkPr =
+            mergedSameRepoPr.copy(
+                head =
+                    GitHubPullRequestBranchDto(
+                        ref = "feat/external",
+                        sha = "sha2",
+                        repo = GitHubPullRequestBranchRepoDto(fullName = "external/repo"),
+                    ),
+            )
+        val forkView =
+            mergedForkPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "charlie",
+            )
         assertEquals("external/repo", forkView.headRepoFullName)
         assertFalse(forkView.viewerCanWrite)
 
-        val deletedForkPr = mergedSameRepoPr.copy(
-            head = GitHubPullRequestBranchDto(ref = "feat/gone", sha = "sha3", repo = null),
-        )
-        val deletedForkView = deletedForkPr.toPullRequestDetail(
-            repoFullName = "org/repo",
-            comments = emptyList(),
-            checks = checks,
-        )
+        val deletedForkPr =
+            mergedSameRepoPr.copy(
+                head = GitHubPullRequestBranchDto(ref = "feat/gone", sha = "sha3", repo = null),
+            )
+        val deletedForkView =
+            deletedForkPr.toPullRequestDetail(
+                repoFullName = "org/repo",
+                comments = emptyList(),
+                checks = checks,
+            )
         assertEquals(null, deletedForkView.headRepoFullName)
     }
 
     @Test
     fun `computes issue detail viewerCanEdit from author or triage-write permissions`() {
-        val issue = GitHubIssueDto(
-            id = 300,
-            number = 99,
-            title = "Crash on launch",
-            state = "open",
-            user = GitHubOwnerDto(login = "alice"),
-        )
+        val issue =
+            GitHubIssueDto(
+                id = 300,
+                number = 99,
+                title = "Crash on launch",
+                state = "open",
+                user = GitHubOwnerDto(login = "alice"),
+            )
 
         assertTrue(
-            issue.toIssueDetail(
-                owner = "org",
-                repo = "repo",
-                repoPermissions = RepoPermissionsDto(pull = true),
-                viewerLogin = "alice",
-            ).viewerCanEdit,
+            issue
+                .toIssueDetail(
+                    owner = "org",
+                    repo = "repo",
+                    repoPermissions = RepoPermissionsDto(pull = true),
+                    viewerLogin = "alice",
+                ).viewerCanEdit,
         )
         assertTrue(
-            issue.toIssueDetail(
-                owner = "org",
-                repo = "repo",
-                repoPermissions = RepoPermissionsDto(triage = true, pull = true),
-                viewerLogin = "bob",
-            ).viewerCanEdit,
+            issue
+                .toIssueDetail(
+                    owner = "org",
+                    repo = "repo",
+                    repoPermissions = RepoPermissionsDto(triage = true, pull = true),
+                    viewerLogin = "bob",
+                ).viewerCanEdit,
         )
         assertFalse(
-            issue.toIssueDetail(
-                owner = "org",
-                repo = "repo",
-                repoPermissions = RepoPermissionsDto(pull = true),
-                viewerLogin = "bob",
-            ).viewerCanEdit,
+            issue
+                .toIssueDetail(
+                    owner = "org",
+                    repo = "repo",
+                    repoPermissions = RepoPermissionsDto(pull = true),
+                    viewerLogin = "bob",
+                ).viewerCanEdit,
         )
         assertFalse(
-            issue.toIssueDetail(
-                owner = "org",
-                repo = "repo",
-                repoPermissions = null,
-                viewerLogin = null,
-            ).viewerCanEdit,
+            issue
+                .toIssueDetail(
+                    owner = "org",
+                    repo = "repo",
+                    repoPermissions = null,
+                    viewerLogin = null,
+                ).viewerCanEdit,
         )
     }
 
     @Test
     fun `deserializes real github actions json with null fields and maps workflow runs cleanly`() {
-        val json = Json {
-            ignoreUnknownKeys = true
-            coerceInputValues = true
-            isLenient = true
-        }
-        val rawPayload = """
+        val json =
+            Json {
+                ignoreUnknownKeys = true
+                coerceInputValues = true
+                isLenient = true
+            }
+        val rawPayload =
+            """
             {
               "total_count": 4,
               "workflow_runs": [
@@ -484,7 +525,7 @@ class GitHubMappersTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val decoded = json.decodeFromString<GitHubWorkflowRunsResponseDto>(rawPayload)
         assertEquals(4, decoded.totalCount)
@@ -520,12 +561,14 @@ class GitHubMappersTest {
 
     @Test
     fun `deserializes real github actions jobs and steps json with duration calculation and nulls`() {
-        val json = Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
-        val rawPayload = """
+        val json =
+            Json {
+                ignoreUnknownKeys = true
+                isLenient = true
+                coerceInputValues = true
+            }
+        val rawPayload =
+            """
             {
               "total_count": 2,
               "jobs": [
@@ -581,7 +624,7 @@ class GitHubMappersTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val decoded = json.decodeFromString<GitHubWorkflowJobsResponseDto>(rawPayload)
         assertEquals(2, decoded.totalCount)
@@ -622,8 +665,9 @@ class GitHubMappersTest {
 
     @Test
     fun `strips ansi escape sequences and keeps tail when job logs exceed byte cap`() {
-        val rawLog = "2026-12-17T10:01:00Z \u001B[31;1m##[error]Test failed\u001B[0m\n" +
-            "2026-12-17T10:01:01Z \u001B[32mDone\u001B[0m"
+        val rawLog =
+            "2026-12-17T10:01:00Z \u001B[31;1m##[error]Test failed\u001B[0m\n" +
+                "2026-12-17T10:01:01Z \u001B[32mDone\u001B[0m"
         val cleaned = stripAnsiEscapeSequences(rawLog)
         assertEquals(
             "2026-12-17T10:01:00Z ##[error]Test failed\n2026-12-17T10:01:01Z Done",
@@ -639,28 +683,29 @@ class GitHubMappersTest {
 
     @Test
     fun `maps GitHubRepoDto to RepoSettings and RepoSummary admin flag`() {
-        val dto = GitHubRepoDto(
-            id = 42L,
-            name = "lithub",
-            fullName = "octocat/lithub",
-            owner = GitHubOwnerDto(login = "octocat"),
-            description = "Android GitHub client",
-            homepage = "https://lithub.dev",
-            defaultBranch = "develop",
-            private = true,
-            permissions = RepoPermissionsDto(admin = true, push = true, pull = true),
-            hasIssues = true,
-            hasProjects = false,
-            hasWiki = false,
-            hasDiscussions = true,
-            isTemplate = true,
-            allowMergeCommit = false,
-            allowSquashMerge = true,
-            allowRebaseMerge = true,
-            deleteBranchOnMerge = true,
-            archived = true,
-            topics = listOf("android", "compose"),
-        )
+        val dto =
+            GitHubRepoDto(
+                id = 42L,
+                name = "lithub",
+                fullName = "octocat/lithub",
+                owner = GitHubOwnerDto(login = "octocat"),
+                description = "Android GitHub client",
+                homepage = "https://lithub.dev",
+                defaultBranch = "develop",
+                private = true,
+                permissions = RepoPermissionsDto(admin = true, push = true, pull = true),
+                hasIssues = true,
+                hasProjects = false,
+                hasWiki = false,
+                hasDiscussions = true,
+                isTemplate = true,
+                allowMergeCommit = false,
+                allowSquashMerge = true,
+                allowRebaseMerge = true,
+                deleteBranchOnMerge = true,
+                archived = true,
+                topics = listOf("android", "compose"),
+            )
 
         val summary = dto.toSummary(isPinned = false, isStarred = false)
         assertEquals(true, summary.viewerIsAdmin)
@@ -690,24 +735,25 @@ class GitHubMappersTest {
 
     @Test
     fun `maps timeline events with references, issue types, commits, and state reasons`() {
-        val crossRef = Json.parseToJsonElement(
-            """
-            {
-              "event": "cross-referenced",
-              "actor": { "login": "xihale" },
-              "created_at": "2026-12-14T08:03:19Z",
-              "source": {
-                "issue": {
-                  "number": 511,
-                  "title": "fix: Shizuku workaround",
-                  "state": "closed",
-                  "html_url": "https://github.com/D4vidDf/HyperBridge/pull/511",
-                  "pull_request": {}
+        val crossRef =
+            Json.parseToJsonElement(
+                """
+                {
+                  "event": "cross-referenced",
+                  "actor": { "login": "xihale" },
+                  "created_at": "2026-12-14T08:03:19Z",
+                  "source": {
+                    "issue": {
+                      "number": 511,
+                      "title": "fix: Shizuku workaround",
+                      "state": "closed",
+                      "html_url": "https://github.com/D4vidDf/HyperBridge/pull/511",
+                      "pull_request": {}
+                    }
+                  }
                 }
-              }
-            }
-            """.trimIndent(),
-        ) as JsonObject
+                """.trimIndent(),
+            ) as JsonObject
         val mappedCrossRef = crossRef.toPrTimelineEvent(0)!!
         assertEquals("cross-referenced", mappedCrossRef.eventType)
         assertEquals("xihale", mappedCrossRef.actorLogin)
@@ -718,16 +764,17 @@ class GitHubMappersTest {
         assertEquals("closed", mappedCrossRef.referenceState)
 
         val sha = "dac2c24fc1f51df9e6facb11170a6d9f269b34d8"
-        val referenced = Json.parseToJsonElement(
-            """
-            {
-              "event": "referenced",
-              "actor": { "login": "D4vidDf" },
-              "commit_id": "$sha",
-              "commit_url": "https://api.github.com/repos/D4vidDf/HyperBridge/commits/$sha"
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val referenced =
+            Json.parseToJsonElement(
+                """
+                {
+                  "event": "referenced",
+                  "actor": { "login": "D4vidDf" },
+                  "commit_id": "$sha",
+                  "commit_url": "https://api.github.com/repos/D4vidDf/HyperBridge/commits/$sha"
+                }
+                """.trimIndent(),
+            ) as JsonObject
         val mappedRef = referenced.toPrTimelineEvent(1)!!
         assertEquals("dac2c24fc1f51df9e6facb11170a6d9f269b34d8", mappedRef.commitSha)
         assertEquals(
@@ -735,50 +782,53 @@ class GitHubMappersTest {
             mappedRef.commitUrl,
         )
 
-        val issueType = Json.parseToJsonElement(
-            """
-            {
-              "event": "issue_type_added",
-              "actor": { "login": "D4vidDf" },
-              "issue_type": { "name": "Bug", "color": "red" }
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val issueType =
+            Json.parseToJsonElement(
+                """
+                {
+                  "event": "issue_type_added",
+                  "actor": { "login": "D4vidDf" },
+                  "issue_type": { "name": "Bug", "color": "red" }
+                }
+                """.trimIndent(),
+            ) as JsonObject
         val mappedType = issueType.toPrTimelineEvent(2)!!
         assertEquals("Bug", mappedType.issueTypeName)
         assertEquals("red", mappedType.issueTypeColor)
 
-        val connected = Json.parseToJsonElement(
-            """
-            {
-              "event": "connected",
-              "actor": { "login": "D4vidDf" },
-              "subject": {
-                "type": "pull_request",
-                "number": 511,
-                "title": "fix: Shizuku workaround",
-                "state": "merged",
-                "repository": { "full_name": "D4vidDf/HyperBridge" },
-                "url": "https://github.com/D4vidDf/HyperBridge/pulls/511"
-              }
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val connected =
+            Json.parseToJsonElement(
+                """
+                {
+                  "event": "connected",
+                  "actor": { "login": "D4vidDf" },
+                  "subject": {
+                    "type": "pull_request",
+                    "number": 511,
+                    "title": "fix: Shizuku workaround",
+                    "state": "merged",
+                    "repository": { "full_name": "D4vidDf/HyperBridge" },
+                    "url": "https://github.com/D4vidDf/HyperBridge/pulls/511"
+                  }
+                }
+                """.trimIndent(),
+            ) as JsonObject
         val mappedConnected = connected.toPrTimelineEvent(3)!!
         assertEquals("https://github.com/D4vidDf/HyperBridge/pull/511", mappedConnected.referenceUrl)
         assertEquals("D4vidDf/HyperBridge", mappedConnected.referenceRepoFullName)
         assertTrue(mappedConnected.referenceIsPullRequest)
         assertEquals("merged", mappedConnected.referenceState)
 
-        val closed = Json.parseToJsonElement(
-            """
-            {
-              "event": "closed",
-              "actor": { "login": "D4vidDf" },
-              "state_reason": "completed"
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val closed =
+            Json.parseToJsonElement(
+                """
+                {
+                  "event": "closed",
+                  "actor": { "login": "D4vidDf" },
+                  "state_reason": "completed"
+                }
+                """.trimIndent(),
+            ) as JsonObject
         assertEquals("completed", closed.toPrTimelineEvent(4)!!.stateReason)
     }
 
@@ -810,20 +860,21 @@ class GitHubMappersTest {
 
     @Test
     fun `NotificationEntity toModel preserves known reasons and falls back to OTHER on unknown value`() {
-        val baseEntity = NotificationEntity(
-            id = "n1",
-            repoFullName = "octocat/hello-world",
-            title = "Watched repo update",
-            subjectType = "Issue",
-            subjectNumber = 42,
-            reason = NotificationReason.SUBSCRIBED.name,
-            authorLogin = "octocat",
-            updatedAtRelative = "5m ago",
-            isUnread = true,
-            isSaved = false,
-            isDone = false,
-            groupSection = "TODAY",
-        )
+        val baseEntity =
+            NotificationEntity(
+                id = "n1",
+                repoFullName = "octocat/hello-world",
+                title = "Watched repo update",
+                subjectType = "Issue",
+                subjectNumber = 42,
+                reason = NotificationReason.SUBSCRIBED.name,
+                authorLogin = "octocat",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+                groupSection = "TODAY",
+            )
 
         assertEquals(NotificationReason.SUBSCRIBED, baseEntity.toModel().reason)
         assertEquals(
@@ -849,56 +900,64 @@ class GitHubMappersTest {
         val repo = GitHubEventRepoDto(id = 1L, name = "octocat/hello-world")
         val actor = GitHubOwnerDto(login = "octocat")
 
-        val issuesEvent = GitHubEventDto(
-            id = "e-issue",
-            type = "IssuesEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(
-                action = "opened",
-                issue = GitHubEventNumberRefDto(number = 12),
-            ),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val issuesEvent =
+            GitHubEventDto(
+                id = "e-issue",
+                type = "IssuesEvent",
+                actor = actor,
+                repo = repo,
+                payload =
+                    GitHubEventPayloadDto(
+                        action = "opened",
+                        issue = GitHubEventNumberRefDto(number = 12),
+                    ),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.ISSUE, issuesEvent.targetKind)
         assertEquals("#12", issuesEvent.targetRef)
 
-        val issueCommentEvent = GitHubEventDto(
-            id = "e-issue-comment",
-            type = "IssueCommentEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(
-                issue = GitHubEventNumberRefDto(number = 15, pullRequest = null),
-            ),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val issueCommentEvent =
+            GitHubEventDto(
+                id = "e-issue-comment",
+                type = "IssueCommentEvent",
+                actor = actor,
+                repo = repo,
+                payload =
+                    GitHubEventPayloadDto(
+                        issue = GitHubEventNumberRefDto(number = 15, pullRequest = null),
+                    ),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.ISSUE, issueCommentEvent.targetKind)
         assertEquals("#15", issueCommentEvent.targetRef)
 
-        val issueCommentJsonNullEvent = GitHubEventDto(
-            id = "e-issue-comment-null",
-            type = "IssueCommentEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(
-                issue = GitHubEventNumberRefDto(number = 16, pullRequest = JsonNull),
-            ),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val issueCommentJsonNullEvent =
+            GitHubEventDto(
+                id = "e-issue-comment-null",
+                type = "IssueCommentEvent",
+                actor = actor,
+                repo = repo,
+                payload =
+                    GitHubEventPayloadDto(
+                        issue = GitHubEventNumberRefDto(number = 16, pullRequest = JsonNull),
+                    ),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.ISSUE, issueCommentJsonNullEvent.targetKind)
         assertEquals("#16", issueCommentJsonNullEvent.targetRef)
 
-        val prIssueCommentEvent = GitHubEventDto(
-            id = "e-pr-comment",
-            type = "IssueCommentEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(
-                issue = GitHubEventNumberRefDto(number = 18, pullRequest = JsonObject(emptyMap())),
-            ),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val prIssueCommentEvent =
+            GitHubEventDto(
+                id = "e-pr-comment",
+                type = "IssueCommentEvent",
+                actor = actor,
+                repo = repo,
+                payload =
+                    GitHubEventPayloadDto(
+                        issue = GitHubEventNumberRefDto(number = 18, pullRequest = JsonObject(emptyMap())),
+                    ),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.PULL_REQUEST, prIssueCommentEvent.targetKind)
         assertEquals("#18", prIssueCommentEvent.targetRef)
     }
@@ -908,48 +967,53 @@ class GitHubMappersTest {
         val repo = GitHubEventRepoDto(id = 1L, name = "octocat/hello-world")
         val actor = GitHubOwnerDto(login = "octocat")
 
-        val prEvent = GitHubEventDto(
-            id = "e-pr",
-            type = "PullRequestEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(
-                action = "opened",
-                pullRequest = GitHubEventNumberRefDto(number = 21),
-            ),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val prEvent =
+            GitHubEventDto(
+                id = "e-pr",
+                type = "PullRequestEvent",
+                actor = actor,
+                repo = repo,
+                payload =
+                    GitHubEventPayloadDto(
+                        action = "opened",
+                        pullRequest = GitHubEventNumberRefDto(number = 21),
+                    ),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.PULL_REQUEST, prEvent.targetKind)
         assertEquals("#21", prEvent.targetRef)
 
-        val prReviewEvent = GitHubEventDto(
-            id = "e-pr-review",
-            type = "PullRequestReviewEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 22)),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val prReviewEvent =
+            GitHubEventDto(
+                id = "e-pr-review",
+                type = "PullRequestReviewEvent",
+                actor = actor,
+                repo = repo,
+                payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 22)),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.PULL_REQUEST, prReviewEvent.targetKind)
 
-        val prReviewCommentEvent = GitHubEventDto(
-            id = "e-pr-review-comment",
-            type = "PullRequestReviewCommentEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 23)),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val prReviewCommentEvent =
+            GitHubEventDto(
+                id = "e-pr-review-comment",
+                type = "PullRequestReviewCommentEvent",
+                actor = actor,
+                repo = repo,
+                payload = GitHubEventPayloadDto(pullRequest = GitHubEventNumberRefDto(number = 23)),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.PULL_REQUEST, prReviewCommentEvent.targetKind)
 
-        val pushEvent = GitHubEventDto(
-            id = "e-push",
-            type = "PushEvent",
-            actor = actor,
-            repo = repo,
-            payload = GitHubEventPayloadDto(ref = "refs/heads/main"),
-            createdAt = "2026-01-01T00:00:00Z",
-        ).toActivityEvent()
+        val pushEvent =
+            GitHubEventDto(
+                id = "e-push",
+                type = "PushEvent",
+                actor = actor,
+                repo = repo,
+                payload = GitHubEventPayloadDto(ref = "refs/heads/main"),
+                createdAt = "2026-01-01T00:00:00Z",
+            ).toActivityEvent()
         assertEquals(ActivityTargetKind.REPOSITORY, pushEvent.targetKind)
         assertEquals("main", pushEvent.targetRef)
     }
@@ -958,39 +1022,41 @@ class GitHubMappersTest {
     fun `GitHubEventDto json decoding distinguishes PR-backed IssueCommentEvent from issue comment`() {
         val json = Json { ignoreUnknownKeys = true }
 
-        val prCommentDto = json.decodeFromString<GitHubEventDto>(
-            """
-            {
-              "id": "100",
-              "type": "IssueCommentEvent",
-              "actor": { "login": "octocat" },
-              "repo": { "id": 1, "name": "octocat/hello-world" },
-              "payload": {
-                "issue": {
-                  "number": 77,
-                  "pull_request": { "url": "https://api.github.com/repos/octocat/hello-world/pulls/77" }
+        val prCommentDto =
+            json.decodeFromString<GitHubEventDto>(
+                """
+                {
+                  "id": "100",
+                  "type": "IssueCommentEvent",
+                  "actor": { "login": "octocat" },
+                  "repo": { "id": 1, "name": "octocat/hello-world" },
+                  "payload": {
+                    "issue": {
+                      "number": 77,
+                      "pull_request": { "url": "https://api.github.com/repos/octocat/hello-world/pulls/77" }
+                    }
+                  },
+                  "created_at": "2026-01-01T00:00:00Z"
                 }
-              },
-              "created_at": "2026-01-01T00:00:00Z"
-            }
-            """.trimIndent(),
-        )
-        val issueCommentDto = json.decodeFromString<GitHubEventDto>(
-            """
-            {
-              "id": "101",
-              "type": "IssueCommentEvent",
-              "actor": { "login": "octocat" },
-              "repo": { "id": 1, "name": "octocat/hello-world" },
-              "payload": {
-                "issue": {
-                  "number": 78
+                """.trimIndent(),
+            )
+        val issueCommentDto =
+            json.decodeFromString<GitHubEventDto>(
+                """
+                {
+                  "id": "101",
+                  "type": "IssueCommentEvent",
+                  "actor": { "login": "octocat" },
+                  "repo": { "id": 1, "name": "octocat/hello-world" },
+                  "payload": {
+                    "issue": {
+                      "number": 78
+                    }
+                  },
+                  "created_at": "2026-01-01T00:00:00Z"
                 }
-              },
-              "created_at": "2026-01-01T00:00:00Z"
-            }
-            """.trimIndent(),
-        )
+                """.trimIndent(),
+            )
 
         assertEquals(ActivityTargetKind.PULL_REQUEST, prCommentDto.toActivityEvent().targetKind)
         assertEquals("#77", prCommentDto.toActivityEvent().targetRef)
@@ -1001,62 +1067,65 @@ class GitHubMappersTest {
     @Test
     fun `ActivityEvent entity round-trip preserves targetKind and falls back to REPOSITORY on unknown value`() {
         for (kind in ActivityTargetKind.entries) {
-            val model = ActivityEvent(
-                id = "evt-${kind.name}",
-                actorLogin = "octocat",
-                actionSummary = "updated",
-                repoFullName = "octocat/hello-world",
-                targetRef = "#42",
-                timestampRelative = "5m ago",
-                targetKind = kind,
-            )
+            val model =
+                ActivityEvent(
+                    id = "evt-${kind.name}",
+                    actorLogin = "octocat",
+                    actionSummary = "updated",
+                    repoFullName = "octocat/hello-world",
+                    targetRef = "#42",
+                    timestampRelative = "5m ago",
+                    targetKind = kind,
+                )
             val entity = model.toEntity(orderIndex = 0)
             assertEquals(kind.name, entity.targetKind)
             assertEquals(model, entity.toModel())
         }
 
-        val unknownEntity = ActivityEventEntity(
-            id = "evt-unknown",
-            actorLogin = "octocat",
-            actionSummary = "updated",
-            repoFullName = "octocat/hello-world",
-            targetRef = "#42",
-            timestampRelative = "5m ago",
-            orderIndex = 1,
-            targetKind = "FUTURE_KIND",
-        )
+        val unknownEntity =
+            ActivityEventEntity(
+                id = "evt-unknown",
+                actorLogin = "octocat",
+                actionSummary = "updated",
+                repoFullName = "octocat/hello-world",
+                targetRef = "#42",
+                timestampRelative = "5m ago",
+                orderIndex = 1,
+                targetKind = "FUTURE_KIND",
+            )
         assertEquals(ActivityTargetKind.REPOSITORY, unknownEntity.toModel().targetKind)
     }
 
     @Test
     fun `toPrTimelineEvent parses authorRole and reactions on commented items matching toTimelineComment`() {
-        val commented = Json.parseToJsonElement(
-            """
-            {
-              "id": 987654,
-              "event": "commented",
-              "actor": {
-                "login": "xihale",
-                "avatar_url": "https://avatars.example/xihale.png"
-              },
-              "created_at": "2026-04-01T12:00:00Z",
-              "body": "Looks good to me!",
-              "author_association": "OWNER",
-              "reactions": {
-                "url": "https://api.github.com/repos/xihale/lithub/issues/comments/987654/reactions",
-                "total_count": 7,
-                "+1": 3,
-                "-1": 0,
-                "laugh": 1,
-                "hooray": 0,
-                "confused": 0,
-                "heart": 2,
-                "rocket": 1,
-                "eyes": 0
-              }
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val commented =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": 987654,
+                  "event": "commented",
+                  "actor": {
+                    "login": "xihale",
+                    "avatar_url": "https://avatars.example/xihale.png"
+                  },
+                  "created_at": "2026-04-01T12:00:00Z",
+                  "body": "Looks good to me!",
+                  "author_association": "OWNER",
+                  "reactions": {
+                    "url": "https://api.github.com/repos/xihale/lithub/issues/comments/987654/reactions",
+                    "total_count": 7,
+                    "+1": 3,
+                    "-1": 0,
+                    "laugh": 1,
+                    "hooray": 0,
+                    "confused": 0,
+                    "heart": 2,
+                    "rocket": 1,
+                    "eyes": 0
+                  }
+                }
+                """.trimIndent(),
+            ) as JsonObject
 
         val mapped = commented.toPrTimelineEvent(0)!!
         assertEquals("987654", mapped.id)
@@ -1067,32 +1136,34 @@ class GitHubMappersTest {
         assertEquals("Looks good to me!", mapped.body)
         assertEquals(mapOf("+1" to 3, "laugh" to 1, "heart" to 2, "rocket" to 1), mapped.reactions)
 
-        val noneRole = Json.parseToJsonElement(
-            """
-            {
-              "id": 111,
-              "event": "commented",
-              "actor": { "login": "guest" },
-              "body": "Hi",
-              "author_association": "NONE"
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val noneRole =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": 111,
+                  "event": "commented",
+                  "actor": { "login": "guest" },
+                  "body": "Hi",
+                  "author_association": "NONE"
+                }
+                """.trimIndent(),
+            ) as JsonObject
         val mappedNone = noneRole.toPrTimelineEvent(1)!!
         assertEquals("", mappedNone.authorRole)
         assertEquals(emptyMap<String, Int>(), mappedNone.reactions)
 
-        val nonCommented = Json.parseToJsonElement(
-            """
-            {
-              "id": 222,
-              "event": "labeled",
-              "actor": { "login": "xihale" },
-              "author_association": "OWNER",
-              "reactions": { "+1": 5 }
-            }
-            """.trimIndent(),
-        ) as JsonObject
+        val nonCommented =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": 222,
+                  "event": "labeled",
+                  "actor": { "login": "xihale" },
+                  "author_association": "OWNER",
+                  "reactions": { "+1": 5 }
+                }
+                """.trimIndent(),
+            ) as JsonObject
         val mappedNonCommented = nonCommented.toPrTimelineEvent(2)!!
         assertEquals("", mappedNonCommented.authorRole)
         assertEquals(emptyMap<String, Int>(), mappedNonCommented.reactions)

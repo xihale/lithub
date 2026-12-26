@@ -16,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubUser
@@ -76,7 +77,6 @@ class UserPreferencesDataStore internal constructor(
     GitHubEndpointProvider,
     NetworkAccelerationConfigProvider,
     UserPreferencesStore {
-
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -140,8 +140,9 @@ class UserPreferencesDataStore internal constructor(
         get() = cachedWebBaseUrl
 
     override val allowedApiHost: String
-        get() = GitHubEndpointProvider.extractAllowedHttpsHost(cachedApiBaseUrl)
-            ?: GitHubEndpointProvider.DEFAULT_API_HOST
+        get() =
+            GitHubEndpointProvider.extractAllowedHttpsHost(cachedApiBaseUrl)
+                ?: GitHubEndpointProvider.DEFAULT_API_HOST
 
     private val _accounts = MutableStateFlow<List<StoredAccount>>(emptyList())
     override val accounts: StateFlow<List<StoredAccount>> = _accounts.asStateFlow()
@@ -237,41 +238,55 @@ class UserPreferencesDataStore internal constructor(
             stringPreferencesKey("inbox_last_selected_filter")
         const val WIDGET_TRACKED_CACHE_PREFIX = "widget_tracked_cache_"
         const val WIDGET_SPOTLIGHT_CACHE_PREFIX = "widget_spotlight_cache_"
+
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
+
         fun widgetSpotlightCacheKey(widgetId: Int) = stringPreferencesKey("$WIDGET_SPOTLIGHT_CACHE_PREFIX$widgetId")
+
         fun widgetTrackedFilterKey(widgetId: Int) = stringPreferencesKey("widget_tracked_filter_$widgetId")
+
         fun widgetTrackedKindKey(widgetId: Int) = stringPreferencesKey("widget_tracked_kind_$widgetId")
+
         fun widgetTrackedReposKey(widgetId: Int) = stringPreferencesKey("widget_tracked_repos_$widgetId")
+
         fun widgetTrackedCacheKey(widgetId: Int) = stringPreferencesKey("$WIDGET_TRACKED_CACHE_PREFIX$widgetId")
     }
 
-    override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
-        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
-        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
-    }.distinctUntilChanged()
+    override val themeMode: Flow<ThemeMode> =
+        dataStore.data
+            .map { prefs ->
+                val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+                runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
+            }.distinctUntilChanged()
 
-    val codeTheme: Flow<CodeTheme> = dataStore.data.map { prefs ->
-        val raw = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
-        runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
-    }.distinctUntilChanged()
+    val codeTheme: Flow<CodeTheme> =
+        dataStore.data
+            .map { prefs ->
+                val raw = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
+                runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
+            }.distinctUntilChanged()
 
     override fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
 
-    val dynamicColor: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.DYNAMIC_COLOR] ?: false
-    }.distinctUntilChanged()
+    val dynamicColor: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.DYNAMIC_COLOR] ?: false
+            }.distinctUntilChanged()
 
     override fun observeDynamicColor(): Flow<Boolean> = dynamicColor
 
-    override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = dataStore.data.map { prefs ->
-        FollowingFeedPreferences(
-            mutedOrgs = prefs[Keys.FOLLOWING_MUTED_ORGS] ?: emptySet(),
-            mutedRepos = prefs[Keys.FOLLOWING_MUTED_REPOS] ?: emptySet(),
-            mutedActors = prefs[Keys.FOLLOWING_MUTED_ACTORS] ?: emptySet(),
-            hideStarForkNoise = prefs[Keys.FOLLOWING_HIDE_STAR_FORK_NOISE] ?: true,
-            collapseRepeatedEvents = prefs[Keys.FOLLOWING_COLLAPSE_REPEATED] ?: true,
-        ).normalized()
-    }.distinctUntilChanged()
+    override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> =
+        dataStore.data
+            .map { prefs ->
+                FollowingFeedPreferences(
+                    mutedOrgs = prefs[Keys.FOLLOWING_MUTED_ORGS] ?: emptySet(),
+                    mutedRepos = prefs[Keys.FOLLOWING_MUTED_REPOS] ?: emptySet(),
+                    mutedActors = prefs[Keys.FOLLOWING_MUTED_ACTORS] ?: emptySet(),
+                    hideStarForkNoise = prefs[Keys.FOLLOWING_HIDE_STAR_FORK_NOISE] ?: true,
+                    collapseRepeatedEvents = prefs[Keys.FOLLOWING_COLLAPSE_REPEATED] ?: true,
+                ).normalized()
+            }.distinctUntilChanged()
 
     override suspend fun setFollowingFeedPreferences(prefs: FollowingFeedPreferences) {
         val normalized = prefs.normalized()
@@ -284,25 +299,30 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override fun observePinnedRepoIds(): Flow<List<String>> = dataStore.data.map { prefs ->
-        val raw = prefs[Keys.PINNED_REPO_IDS].orEmpty()
-        if (raw.isBlank()) {
-            emptyList()
-        } else {
-            raw.lineSequence()
+    override fun observePinnedRepoIds(): Flow<List<String>> =
+        dataStore.data
+            .map { prefs ->
+                val raw = prefs[Keys.PINNED_REPO_IDS].orEmpty()
+                if (raw.isBlank()) {
+                    emptyList()
+                } else {
+                    raw
+                        .lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .toList()
+                }
+            }.distinctUntilChanged()
+
+    override suspend fun setPinnedRepoIds(ids: List<String>) {
+        val normalized =
+            ids
+                .asSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .toList()
-        }
-    }.distinctUntilChanged()
-
-    override suspend fun setPinnedRepoIds(ids: List<String>) {
-        val normalized = ids.asSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .toList()
         dataStore.edit { store ->
             if (normalized.isEmpty()) {
                 store.remove(Keys.PINNED_REPO_IDS)
@@ -313,9 +333,11 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override fun observeTrackedFilter(): Flow<com.lithub.android.core.model.TrackedFilter> =
-        dataStore.data.map { prefs ->
-            com.lithub.android.core.model.TrackedFilter.fromStorageKey(prefs[Keys.TRACKED_FILTER])
-        }.distinctUntilChanged()
+        dataStore.data
+            .map { prefs ->
+                com.lithub.android.core.model.TrackedFilter
+                    .fromStorageKey(prefs[Keys.TRACKED_FILTER])
+            }.distinctUntilChanged()
 
     override suspend fun setTrackedFilter(filter: com.lithub.android.core.model.TrackedFilter) {
         dataStore.edit { store ->
@@ -324,9 +346,11 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override fun observeTrackedKind(): Flow<com.lithub.android.core.model.TrackedItemKind> =
-        dataStore.data.map { prefs ->
-            com.lithub.android.core.model.TrackedItemKind.fromStorageKey(prefs[Keys.TRACKED_KIND])
-        }.distinctUntilChanged()
+        dataStore.data
+            .map { prefs ->
+                com.lithub.android.core.model.TrackedItemKind
+                    .fromStorageKey(prefs[Keys.TRACKED_KIND])
+            }.distinctUntilChanged()
 
     override suspend fun setTrackedKind(kind: com.lithub.android.core.model.TrackedItemKind) {
         dataStore.edit { store ->
@@ -334,21 +358,21 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> = dataStore.data
-        .map { prefs -> prefs[Keys.MANUAL_TRACKED_ITEMS_JSON] }
-        .distinctUntilChanged()
-        .map { raw ->
-            if (raw.isNullOrBlank()) {
-                emptyList()
-            } else {
-                decodeObservers.onDecodeManualTrackedItems()
-                runCatching {
-                    trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
-                }.getOrDefault(emptyList())
-            }
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+    override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> =
+        dataStore.data
+            .map { prefs -> prefs[Keys.MANUAL_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { raw ->
+                if (raw.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    decodeObservers.onDecodeManualTrackedItems()
+                    runCatching {
+                        trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
+                    }.getOrDefault(emptyList())
+                }
+            }.distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {
         val deduped = items.distinctBy { it.stableKey }
@@ -361,9 +385,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    private fun effectiveAccountKey(explicit: String?): String = explicit?.trim()?.takeIf { it.isNotBlank() }
-        ?: _activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }
-        ?: "default"
+    private fun effectiveAccountKey(explicit: String?): String =
+        explicit?.trim()?.takeIf { it.isNotBlank() }
+            ?: _activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }
+            ?: "default"
 
     override suspend fun getMaintainedReposCache(accountKey: String): MaintainedReposCacheEntry? {
         val targetAccountKey = effectiveAccountKey(accountKey)
@@ -377,13 +402,14 @@ class UserPreferencesDataStore internal constructor(
         updatedAtEpochMs: Long,
     ) {
         val targetAccountKey = effectiveAccountKey(accountKey)
-        val encoded = CacheEnvelopeCodecs.encodeMaintainedRepos(
-            MaintainedReposCacheEntry(
-                accountKey = targetAccountKey,
-                updatedAtEpochMs = updatedAtEpochMs,
-                repos = repos,
-            ),
-        )
+        val encoded =
+            CacheEnvelopeCodecs.encodeMaintainedRepos(
+                MaintainedReposCacheEntry(
+                    accountKey = targetAccountKey,
+                    updatedAtEpochMs = updatedAtEpochMs,
+                    repos = repos,
+                ),
+            )
         dataStore.edit { store ->
             store[Keys.MAINTAINED_REPOS_CACHE_JSON] = encoded
         }
@@ -401,8 +427,7 @@ class UserPreferencesDataStore internal constructor(
                     .maxByOrNull { it.updatedAtEpochMs }
                     ?.items
                     .orEmpty()
-            }
-            .distinctUntilChanged()
+            }.distinctUntilChanged()
             .flowOn(Dispatchers.Default)
 
     override fun observeCachedTrackedItems(
@@ -411,14 +436,15 @@ class UserPreferencesDataStore internal constructor(
         watchedRepos: List<String>,
         perPage: Int,
         accountKey: String?,
-    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> = observeCachedTrackedItemsEntry(
-        filter = filter,
-        kind = kind,
-        watchedRepos = watchedRepos,
-        perPage = perPage,
-        accountKey = accountKey,
-    ).map { it?.items.orEmpty() }
-        .distinctUntilChanged()
+    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        observeCachedTrackedItemsEntry(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+            accountKey = accountKey,
+        ).map { it?.items.orEmpty() }
+            .distinctUntilChanged()
 
     override fun observeCachedTrackedItemsEntry(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -426,23 +452,24 @@ class UserPreferencesDataStore internal constructor(
         watchedRepos: List<String>,
         perPage: Int,
         accountKey: String?,
-    ): Flow<TrackedItemsCacheEntry?> = dataStore.data
-        .map { prefs -> effectiveAccountKey(accountKey) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
-        .distinctUntilChanged()
-        .map { (targetAccount, raw) ->
-            val key = CacheKeyBuilders.trackedItemsKey(
-                accountKey = targetAccount,
-                filter = filter,
-                kind = kind,
-                watchedRepos = watchedRepos,
-                perPage = perPage,
-            )
-            decodeObservers.onDecodeTrackedItemsMap()
-            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
-            entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+    ): Flow<TrackedItemsCacheEntry?> =
+        dataStore.data
+            .map { prefs -> effectiveAccountKey(accountKey) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { (targetAccount, raw) ->
+                val key =
+                    CacheKeyBuilders.trackedItemsKey(
+                        accountKey = targetAccount,
+                        filter = filter,
+                        kind = kind,
+                        watchedRepos = watchedRepos,
+                        perPage = perPage,
+                    )
+                decodeObservers.onDecodeTrackedItemsMap()
+                val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
+                entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
+            }.distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getCachedTrackedItems(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -452,26 +479,32 @@ class UserPreferencesDataStore internal constructor(
         accountKey: String?,
     ): TrackedItemsCacheEntry? {
         val targetAccount = effectiveAccountKey(accountKey)
-        val key = CacheKeyBuilders.trackedItemsKey(
-            accountKey = targetAccount,
-            filter = filter,
-            kind = kind,
-            watchedRepos = watchedRepos,
-            perPage = perPage,
-        )
+        val key =
+            CacheKeyBuilders.trackedItemsKey(
+                accountKey = targetAccount,
+                filter = filter,
+                kind = kind,
+                watchedRepos = watchedRepos,
+                perPage = perPage,
+            )
         val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(dataStore.data.first()[Keys.CACHED_TRACKED_ITEMS_JSON])
         return entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
     }
 
     override suspend fun saveCachedTrackedItems(items: List<com.lithub.android.core.model.TrackedItemSummary>) {
         val prefs = dataStore.data.first()
-        val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(prefs[Keys.TRACKED_FILTER])
-        val kind = com.lithub.android.core.model.TrackedItemKind.fromStorageKey(prefs[Keys.TRACKED_KIND])
-        val watchedRepos = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
-            decodeWatchedRepos(prefs[Keys.TRACKED_WATCHED_REPOS_JSON])
-        } else {
-            emptyList()
-        }
+        val filter =
+            com.lithub.android.core.model.TrackedFilter
+                .fromStorageKey(prefs[Keys.TRACKED_FILTER])
+        val kind =
+            com.lithub.android.core.model.TrackedItemKind
+                .fromStorageKey(prefs[Keys.TRACKED_KIND])
+        val watchedRepos =
+            if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+                decodeWatchedRepos(prefs[Keys.TRACKED_WATCHED_REPOS_JSON])
+            } else {
+                emptyList()
+            }
         saveCachedTrackedItems(
             filter = filter,
             kind = kind,
@@ -492,59 +525,67 @@ class UserPreferencesDataStore internal constructor(
         updatedAtEpochMs: Long,
     ) {
         val targetAccount = effectiveAccountKey(accountKey)
-        val normalizedWatched = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
-            CacheKeyBuilders.normalizeWatchedRepos(watchedRepos)
-        } else {
-            emptyList()
-        }
-        val key = CacheKeyBuilders.trackedItemsKey(
-            accountKey = targetAccount,
-            filter = filter,
-            kind = kind,
-            watchedRepos = normalizedWatched,
-            perPage = perPage,
-        )
-        val watchedReposKey = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
-            CacheKeyBuilders.watchedReposHash(normalizedWatched)
-        } else {
-            "none"
-        }
-        val entry = TrackedItemsCacheEntry(
-            accountKey = targetAccount,
-            filter = filter,
-            kind = kind,
-            watchedReposKey = watchedReposKey,
-            perPage = perPage.coerceIn(1, 50),
-            updatedAtEpochMs = updatedAtEpochMs,
-            items = items,
-        )
-        dataStore.edit { store ->
-            val current = CacheEnvelopeCodecs.decodeTrackedItemsMap(store[Keys.CACHED_TRACKED_ITEMS_JSON])
-                .toMutableMap()
-            current[key] = entry
-            val bounded = if (current.size > TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES) {
-                current.entries
-                    .sortedByDescending { it.value.updatedAtEpochMs }
-                    .take(TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES)
-                    .associate { it.key to it.value }
+        val normalizedWatched =
+            if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+                CacheKeyBuilders.normalizeWatchedRepos(watchedRepos)
             } else {
-                current
+                emptyList()
             }
+        val key =
+            CacheKeyBuilders.trackedItemsKey(
+                accountKey = targetAccount,
+                filter = filter,
+                kind = kind,
+                watchedRepos = normalizedWatched,
+                perPage = perPage,
+            )
+        val watchedReposKey =
+            if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+                CacheKeyBuilders.watchedReposHash(normalizedWatched)
+            } else {
+                "none"
+            }
+        val entry =
+            TrackedItemsCacheEntry(
+                accountKey = targetAccount,
+                filter = filter,
+                kind = kind,
+                watchedReposKey = watchedReposKey,
+                perPage = perPage.coerceIn(1, 50),
+                updatedAtEpochMs = updatedAtEpochMs,
+                items = items,
+            )
+        dataStore.edit { store ->
+            val current =
+                CacheEnvelopeCodecs
+                    .decodeTrackedItemsMap(store[Keys.CACHED_TRACKED_ITEMS_JSON])
+                    .toMutableMap()
+            current[key] = entry
+            val bounded =
+                if (current.size > TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES) {
+                    current.entries
+                        .sortedByDescending { it.value.updatedAtEpochMs }
+                        .take(TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES)
+                        .associate { it.key to it.value }
+                } else {
+                    current
+                }
             store[Keys.CACHED_TRACKED_ITEMS_JSON] = CacheEnvelopeCodecs.encodeTrackedItemsMap(bounded)
         }
     }
 
-    private fun normalizeWatchedRepos(repos: List<String>): List<String> = repos.asSequence()
-        .map { it.trim() }
-        .filter { entry ->
-            val slash = entry.indexOf('/')
-            slash > 0 &&
-                slash < entry.lastIndex &&
-                entry.indexOf('/', slash + 1) == -1 &&
-                entry.none(Char::isWhitespace)
-        }
-        .distinctBy { it.lowercase() }
-        .toList()
+    private fun normalizeWatchedRepos(repos: List<String>): List<String> =
+        repos
+            .asSequence()
+            .map { it.trim() }
+            .filter { entry ->
+                val slash = entry.indexOf('/')
+                slash > 0 &&
+                    slash < entry.lastIndex &&
+                    entry.indexOf('/', slash + 1) == -1 &&
+                    entry.none(Char::isWhitespace)
+            }.distinctBy { it.lowercase() }
+            .toList()
 
     private fun decodeWatchedRepos(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -553,15 +594,15 @@ class UserPreferencesDataStore internal constructor(
         }.getOrDefault(emptyList())
     }
 
-    override val trackedWatchedReposFlow: Flow<List<String>> = dataStore.data
-        .map { prefs -> prefs[Keys.TRACKED_WATCHED_REPOS_JSON] }
-        .distinctUntilChanged()
-        .map { raw ->
-            decodeObservers.onDecodeWatchedRepos()
-            decodeWatchedRepos(raw)
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+    override val trackedWatchedReposFlow: Flow<List<String>> =
+        dataStore.data
+            .map { prefs -> prefs[Keys.TRACKED_WATCHED_REPOS_JSON] }
+            .distinctUntilChanged()
+            .map { raw ->
+                decodeObservers.onDecodeWatchedRepos()
+                decodeWatchedRepos(raw)
+            }.distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getTrackedWatchedRepos(): List<String> = trackedWatchedReposFlow.first()
 
@@ -578,10 +619,18 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun getWidgetTrackedFilter(widgetId: Int): com.lithub.android.core.model.TrackedFilter? {
         val raw = dataStore.data.first()[Keys.widgetTrackedFilterKey(widgetId)]
-        return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedFilter.fromStorageKey(raw)
+        return if (raw.isNullOrBlank()) {
+            null
+        } else {
+            com.lithub.android.core.model.TrackedFilter
+                .fromStorageKey(raw)
+        }
     }
 
-    override suspend fun setWidgetTrackedFilter(widgetId: Int, filter: com.lithub.android.core.model.TrackedFilter?) {
+    override suspend fun setWidgetTrackedFilter(
+        widgetId: Int,
+        filter: com.lithub.android.core.model.TrackedFilter?,
+    ) {
         dataStore.edit { prefs ->
             val key = Keys.widgetTrackedFilterKey(widgetId)
             if (filter == null) {
@@ -594,10 +643,18 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun getWidgetTrackedKind(widgetId: Int): com.lithub.android.core.model.TrackedItemKind? {
         val raw = dataStore.data.first()[Keys.widgetTrackedKindKey(widgetId)]
-        return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedItemKind.fromStorageKey(raw)
+        return if (raw.isNullOrBlank()) {
+            null
+        } else {
+            com.lithub.android.core.model.TrackedItemKind
+                .fromStorageKey(raw)
+        }
     }
 
-    override suspend fun setWidgetTrackedKind(widgetId: Int, kind: com.lithub.android.core.model.TrackedItemKind?) {
+    override suspend fun setWidgetTrackedKind(
+        widgetId: Int,
+        kind: com.lithub.android.core.model.TrackedItemKind?,
+    ) {
         dataStore.edit { prefs ->
             val key = Keys.widgetTrackedKindKey(widgetId)
             if (kind == null) {
@@ -614,7 +671,10 @@ class UserPreferencesDataStore internal constructor(
         return decodeWatchedRepos(raw).takeIf { it.isNotEmpty() }
     }
 
-    override suspend fun saveWidgetTrackedRepos(appWidgetId: Int, repos: List<String>?) {
+    override suspend fun saveWidgetTrackedRepos(
+        appWidgetId: Int,
+        repos: List<String>?,
+    ) {
         val normalized = repos?.let(::normalizeWatchedRepos).orEmpty()
         dataStore.edit { prefs ->
             val key = Keys.widgetTrackedReposKey(appWidgetId)
@@ -631,7 +691,10 @@ class UserPreferencesDataStore internal constructor(
     ): List<com.lithub.android.core.model.TrackedItemSummary> =
         getWidgetTrackedCache(appWidgetId, effectiveAccountKey(null))?.items.orEmpty()
 
-    override suspend fun getWidgetTrackedCache(appWidgetId: Int, accountKey: String): WidgetTrackedCacheEntry? {
+    override suspend fun getWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetTrackedCacheEntry? {
         val targetAccount = effectiveAccountKey(accountKey)
         val raw = dataStore.data.first()[Keys.widgetTrackedCacheKey(appWidgetId)].orEmpty()
         return CacheEnvelopeCodecs.decodeWidgetTracked(raw, targetAccount)
@@ -656,13 +719,14 @@ class UserPreferencesDataStore internal constructor(
             if (items.isEmpty()) {
                 prefs.remove(key)
             } else {
-                prefs[key] = CacheEnvelopeCodecs.encodeWidgetTracked(
-                    WidgetTrackedCacheEntry(
-                        accountKey = targetAccount,
-                        updatedAtEpochMs = updatedAtEpochMs,
-                        items = items,
-                    ),
-                )
+                prefs[key] =
+                    CacheEnvelopeCodecs.encodeWidgetTracked(
+                        WidgetTrackedCacheEntry(
+                            accountKey = targetAccount,
+                            updatedAtEpochMs = updatedAtEpochMs,
+                            items = items,
+                        ),
+                    )
             }
         }
     }
@@ -694,7 +758,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun consumePendingTrackedWidgetPreset(ttlMs: Long, nowMs: Long): PendingTrackedWidgetPreset? {
+    override suspend fun consumePendingTrackedWidgetPreset(
+        ttlMs: Long,
+        nowMs: Long,
+    ): PendingTrackedWidgetPreset? {
         var result: PendingTrackedWidgetPreset? = null
         dataStore.edit { prefs ->
             val rawFilter = prefs[Keys.WIDGET_PENDING_TRACKED_FILTER]
@@ -704,12 +771,15 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.WIDGET_PENDING_TRACKED_KIND)
             prefs.remove(Keys.WIDGET_PENDING_TRACKED_CREATED_AT_MS)
             if (!rawFilter.isNullOrBlank() && !rawKind.isNullOrBlank() && createdAt > 0L) {
-                val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(rawFilter)
+                val filter =
+                    com.lithub.android.core.model.TrackedFilter
+                        .fromStorageKey(rawFilter)
                 val kind =
                     if (filter == com.lithub.android.core.model.TrackedFilter.REVIEW_REQUESTED) {
                         com.lithub.android.core.model.TrackedItemKind.PR
                     } else {
-                        com.lithub.android.core.model.TrackedItemKind.fromStorageKey(rawKind)
+                        com.lithub.android.core.model.TrackedItemKind
+                            .fromStorageKey(rawKind)
                     }
                 val candidate =
                     PendingTrackedWidgetPreset(
@@ -733,15 +803,17 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val zenModeConfig: Flow<ZenModeConfig> = dataStore.data.map { prefs ->
-        ZenModeConfig(
-            enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
-            hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
-            minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
-            immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
-            focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
-        )
-    }.distinctUntilChanged()
+    val zenModeConfig: Flow<ZenModeConfig> =
+        dataStore.data
+            .map { prefs ->
+                ZenModeConfig(
+                    enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
+                    hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
+                    minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
+                    immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
+                    focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
+                )
+            }.distinctUntilChanged()
 
     override fun observeZenModeConfig(): Flow<ZenModeConfig> = zenModeConfig
 
@@ -785,27 +857,35 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override val oauthClientIdFlow: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
-    }.distinctUntilChanged()
+    override val oauthClientIdFlow: Flow<String?> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
+            }.distinctUntilChanged()
 
-    override val cachedUserFlow: Flow<GitHubUser?> = dataStore.data.map { prefs ->
-        val login = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() } ?: return@map null
-        GitHubUser(
-            login = login,
-            name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
-            avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
-            bio = prefs[Keys.USER_BIO].orEmpty(),
-            publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
-            followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
-        )
-    }.distinctUntilChanged()
+    override val cachedUserFlow: Flow<GitHubUser?> =
+        dataStore.data
+            .map { prefs ->
+                val login = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() } ?: return@map null
+                GitHubUser(
+                    login = login,
+                    name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+                    avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+                    bio = prefs[Keys.USER_BIO].orEmpty(),
+                    publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+                    followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+                )
+            }.distinctUntilChanged()
 
-    suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
+    suspend fun saveCachedContributionCalendar(
+        login: String,
+        calendar: ContributionCalendar,
+    ) {
         val normalized = login.trim()
         if (normalized.isEmpty()) return
-        val accountKey = _activeAccountKey.value?.takeIf { it.isNotBlank() }
-            ?: StoredAccount.buildAccountKey(cachedHost, normalized)
+        val accountKey =
+            _activeAccountKey.value?.takeIf { it.isNotBlank() }
+                ?: StoredAccount.buildAccountKey(cachedHost, normalized)
         saveCachedContributionCalendarEntry(accountKey, calendar)
     }
 
@@ -831,9 +911,11 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val spotlightRepoIndex: Flow<Int> = dataStore.data.map { prefs ->
-        prefs[Keys.WIDGET_SPOTLIGHT_REPO_INDEX] ?: 0
-    }.distinctUntilChanged()
+    val spotlightRepoIndex: Flow<Int> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.WIDGET_SPOTLIGHT_REPO_INDEX] ?: 0
+            }.distinctUntilChanged()
 
     suspend fun setSpotlightRepoIndex(index: Int) {
         dataStore.edit { prefs ->
@@ -841,21 +923,29 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override val backgroundSyncEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true
-    }.distinctUntilChanged()
+    override val backgroundSyncEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true
+            }.distinctUntilChanged()
 
-    override val backgroundSyncIntervalMinutes: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15)
-    }.distinctUntilChanged()
+    override val backgroundSyncIntervalMinutes: Flow<Int> =
+        dataStore.data
+            .map { prefs ->
+                (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15)
+            }.distinctUntilChanged()
 
-    override val lastNotifiedTimestampMs: Flow<Long> = dataStore.data.map { prefs ->
-        (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
-    }.distinctUntilChanged()
+    override val lastNotifiedTimestampMs: Flow<Long> =
+        dataStore.data
+            .map { prefs ->
+                (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
+            }.distinctUntilChanged()
 
-    override val onboardingCompleted: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.ONBOARDING_COMPLETED] ?: false
-    }.distinctUntilChanged()
+    override val onboardingCompleted: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.ONBOARDING_COMPLETED] ?: false
+            }.distinctUntilChanged()
 
     override suspend fun getOnboardingCompleted(): Boolean = onboardingCompleted.first()
 
@@ -865,9 +955,11 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override val inboxNotificationPromptDismissed: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] ?: false
-    }.distinctUntilChanged()
+    override val inboxNotificationPromptDismissed: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] ?: false
+            }.distinctUntilChanged()
 
     override suspend fun getInboxNotificationPromptDismissed(): Boolean = inboxNotificationPromptDismissed.first()
 
@@ -877,9 +969,11 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override val inboxLastSelectedFilter: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[Keys.INBOX_LAST_SELECTED_FILTER]?.trim()?.takeIf(String::isNotBlank)
-    }.distinctUntilChanged()
+    override val inboxLastSelectedFilter: Flow<String?> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.INBOX_LAST_SELECTED_FILTER]?.trim()?.takeIf(String::isNotBlank)
+            }.distinctUntilChanged()
 
     override suspend fun getInboxLastSelectedFilter(): String? = inboxLastSelectedFilter.first()
 
@@ -918,9 +1012,11 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val workingHoursConfig: Flow<WorkingHoursConfig> = dataStore.data.map { prefs ->
-        extractWorkingHoursConfig(prefs)
-    }.distinctUntilChanged()
+    val workingHoursConfig: Flow<WorkingHoursConfig> =
+        dataStore.data
+            .map { prefs ->
+                extractWorkingHoursConfig(prefs)
+            }.distinctUntilChanged()
 
     override fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> = workingHoursConfig
 
@@ -938,9 +1034,11 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val alertReasons: Flow<Set<NotificationReason>> = dataStore.data.map { prefs ->
-        extractAlertReasons(prefs)
-    }.distinctUntilChanged()
+    val alertReasons: Flow<Set<NotificationReason>> =
+        dataStore.data
+            .map { prefs ->
+                extractAlertReasons(prefs)
+            }.distinctUntilChanged()
 
     override fun observeAlertReasons(): Flow<Set<NotificationReason>> = alertReasons
 
@@ -954,120 +1052,164 @@ class UserPreferencesDataStore internal constructor(
 
     private fun extractWorkingHoursConfig(prefs: Preferences): WorkingHoursConfig {
         val rawDays = prefs[Keys.WORKING_HOURS_ACTIVE_DAYS]
-        val activeDays = if (rawDays == null) {
-            WorkingHoursConfig.DEFAULT_ACTIVE_DAYS
-        } else {
-            rawDays.mapNotNull { token ->
-                runCatching { DayOfWeek.valueOf(token.trim().uppercase()) }.getOrNull()
-            }.toSet()
-        }
+        val activeDays =
+            if (rawDays == null) {
+                WorkingHoursConfig.DEFAULT_ACTIVE_DAYS
+            } else {
+                rawDays
+                    .mapNotNull { token ->
+                        runCatching { DayOfWeek.valueOf(token.trim().uppercase()) }.getOrNull()
+                    }.toSet()
+            }
         return WorkingHoursConfig(
             enabled = prefs[Keys.WORKING_HOURS_ENABLED] ?: false,
             activeDays = activeDays,
-            startMinuteOfDay = (prefs[Keys.WORKING_HOURS_START_MINUTE] ?: WorkingHoursConfig.DEFAULT_START_MINUTE)
-                .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
-            endMinuteOfDay = (prefs[Keys.WORKING_HOURS_END_MINUTE] ?: WorkingHoursConfig.DEFAULT_END_MINUTE)
-                .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+            startMinuteOfDay =
+                (prefs[Keys.WORKING_HOURS_START_MINUTE] ?: WorkingHoursConfig.DEFAULT_START_MINUTE)
+                    .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
+            endMinuteOfDay =
+                (prefs[Keys.WORKING_HOURS_END_MINUTE] ?: WorkingHoursConfig.DEFAULT_END_MINUTE)
+                    .coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY),
             deferredDigestEnabled = prefs[Keys.WORKING_HOURS_DEFERRED_DIGEST] ?: true,
             securityAlertsBypassWorkingHours = prefs[Keys.WORKING_HOURS_SECURITY_BYPASS] ?: false,
         )
     }
 
     private fun extractAlertReasons(prefs: Preferences): Set<NotificationReason> {
-        val rawReasons = prefs[Keys.NOTIFICATION_ALERT_REASONS]
-            ?: return WorkingHoursConfig.DEFAULT_ALERT_REASONS
-        return rawReasons.mapNotNull { token ->
-            runCatching { NotificationReason.valueOf(token.trim().uppercase()) }.getOrNull()
-        }.toSet()
+        val rawReasons =
+            prefs[Keys.NOTIFICATION_ALERT_REASONS]
+                ?: return WorkingHoursConfig.DEFAULT_ALERT_REASONS
+        return rawReasons
+            .mapNotNull { token ->
+                runCatching { NotificationReason.valueOf(token.trim().uppercase()) }.getOrNull()
+            }.toSet()
     }
 
-    override val biometricLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false
-    }.distinctUntilChanged()
+    override val biometricLockEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false
+            }.distinctUntilChanged()
 
-    override val biometricLockTimeoutSeconds: Flow<Int> = dataStore.data.map { prefs ->
-        (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0)
-    }.distinctUntilChanged()
+    override val biometricLockTimeoutSeconds: Flow<Int> =
+        dataStore.data
+            .map { prefs ->
+                (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0)
+            }.distinctUntilChanged()
 
-    override val privacyScreenEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false
-    }.distinctUntilChanged()
+    override val privacyScreenEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false
+            }.distinctUntilChanged()
 
-    override val codeFontSizeSp: Flow<Int> = dataStore.data.map { prefs ->
-        RootThemeSnapshot.clampCodeFontSizeSp(
-            prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
-        )
-    }.distinctUntilChanged()
+    override val codeFontSizeSp: Flow<Int> =
+        dataStore.data
+            .map { prefs ->
+                RootThemeSnapshot.clampCodeFontSizeSp(
+                    prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
+                )
+            }.distinctUntilChanged()
 
-    override val codeWordWrapDefault: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false
-    }.distinctUntilChanged()
+    override val codeWordWrapDefault: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false
+            }.distinctUntilChanged()
 
-    override val appLanguageTag: Flow<String> = dataStore.data.map { prefs ->
-        prefs[Keys.APP_LANGUAGE_TAG].orEmpty()
-    }.distinctUntilChanged()
+    override val appLanguageTag: Flow<String> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.APP_LANGUAGE_TAG].orEmpty()
+            }.distinctUntilChanged()
 
-    override val dohEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        val enabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
-        cachedDohEnabled = enabled
-        enabled
-    }.distinctUntilChanged()
+    override val dohEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                val enabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+                cachedDohEnabled = enabled
+                enabled
+            }.distinctUntilChanged()
 
-    override val sniDisguiseEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        val enabled = prefs[Keys.SNI_DISGUISE_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
-        cachedSniDisguiseEnabled = enabled
-        enabled
-    }.distinctUntilChanged()
+    override val sniDisguiseEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                val enabled =
+                    prefs[Keys.SNI_DISGUISE_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+                cachedSniDisguiseEnabled = enabled
+                enabled
+            }.distinctUntilChanged()
 
-    override val dnsOnlyMode: Flow<Boolean> = dataStore.data.map { prefs ->
-        val enabled = prefs[Keys.DNS_ONLY_MODE] ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
-        cachedDnsOnlyMode = enabled
-        enabled
-    }.distinctUntilChanged()
+    override val dnsOnlyMode: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                val enabled = prefs[Keys.DNS_ONLY_MODE] ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+                cachedDnsOnlyMode = enabled
+                enabled
+            }.distinctUntilChanged()
 
-    override val dnsAutoRefreshEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
-    }.distinctUntilChanged()
+    override val dnsAutoRefreshEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
+            }.distinctUntilChanged()
 
-    override val dnsAutoRefreshIntervalMinutes: Flow<Int> = dataStore.data.map { prefs ->
-        (
-            prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-                ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
-            )
-            .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
-    }.distinctUntilChanged()
+    override val dnsAutoRefreshIntervalMinutes: Flow<Int> =
+        dataStore.data
+            .map { prefs ->
+                (
+                    prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+                        ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
+                ).coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+            }.distinctUntilChanged()
 
-    val pureBlackDarkMode: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.PURE_BLACK_DARK_MODE] ?: false
-    }.distinctUntilChanged()
+    val pureBlackDarkMode: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.PURE_BLACK_DARK_MODE] ?: false
+            }.distinctUntilChanged()
 
-    val hideStatusBar: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.HIDE_STATUS_BAR] ?: false
-    }.distinctUntilChanged()
+    val hideStatusBar: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.HIDE_STATUS_BAR] ?: false
+            }.distinctUntilChanged()
 
-    val svgDarkModeAdaptation: Flow<String> = dataStore.data.map { prefs ->
-        normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION])
-    }.distinctUntilChanged()
+    val svgDarkModeAdaptation: Flow<String> =
+        dataStore.data
+            .map { prefs ->
+                normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION])
+            }.distinctUntilChanged()
 
-    val hapticFeedbackEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true
-    }.distinctUntilChanged()
+    val hapticFeedbackEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true
+            }.distinctUntilChanged()
 
-    val openLinksInCustomTabs: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] ?: true
-    }.distinctUntilChanged()
+    val openLinksInCustomTabs: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] ?: true
+            }.distinctUntilChanged()
 
-    val reducedMotionEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[Keys.REDUCED_MOTION_ENABLED] ?: false
-    }.distinctUntilChanged()
+    val reducedMotionEnabled: Flow<Boolean> =
+        dataStore.data
+            .map { prefs ->
+                prefs[Keys.REDUCED_MOTION_ENABLED] ?: false
+            }.distinctUntilChanged()
 
-    val themeContrast: Flow<String> = dataStore.data.map { prefs ->
-        normalizeThemeContrast(prefs[Keys.THEME_CONTRAST])
-    }.distinctUntilChanged()
+    val themeContrast: Flow<String> =
+        dataStore.data
+            .map { prefs ->
+                normalizeThemeContrast(prefs[Keys.THEME_CONTRAST])
+            }.distinctUntilChanged()
 
-    val defaultStartTab: Flow<String> = dataStore.data.map { prefs ->
-        normalizeStartTab(prefs[Keys.DEFAULT_START_TAB])
-    }.distinctUntilChanged()
+    val defaultStartTab: Flow<String> =
+        dataStore.data
+            .map { prefs ->
+                normalizeStartTab(prefs[Keys.DEFAULT_START_TAB])
+            }.distinctUntilChanged()
 
     override suspend fun setBiometricLockEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
@@ -1138,9 +1280,10 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override suspend fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {
-        val clamped = minutes.coerceAtLeast(
-            com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES,
-        )
+        val clamped =
+            minutes.coerceAtLeast(
+                com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES,
+            )
         dataStore.edit { prefs ->
             prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES] = clamped
         }
@@ -1152,11 +1295,11 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun getDnsAutoRefreshEnabled(): Boolean =
         dataStore.data.first()[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
 
-    override suspend fun getDnsAutoRefreshIntervalMinutes(): Int = (
-        dataStore.data.first()[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
-        )
-        .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+    override suspend fun getDnsAutoRefreshIntervalMinutes(): Int =
+        (
+            dataStore.data.first()[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+                ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
+        ).coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
 
     override suspend fun getDnsOptimizationSnapshotJson(): String? =
         dataStore.data.first()[Keys.DNS_OPTIMIZATION_SNAPSHOT_JSON]?.takeIf { it.isNotBlank() }
@@ -1223,7 +1366,10 @@ class UserPreferencesDataStore internal constructor(
         return prefs[Keys.widgetRepoKey(widgetId)]?.takeIf { it.isNotBlank() }
     }
 
-    override suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {
+    override suspend fun setWidgetRepo(
+        widgetId: Int,
+        repoFullName: String?,
+    ) {
         val trimmed = repoFullName?.trim()
         dataStore.edit { prefs ->
             val key = Keys.widgetRepoKey(widgetId)
@@ -1247,7 +1393,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun getWidgetSpotlightCache(appWidgetId: Int, accountKey: String): WidgetSpotlightCacheEntry? {
+    override suspend fun getWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetSpotlightCacheEntry? {
         val targetAccount = effectiveAccountKey(accountKey)
         val raw = dataStore.data.first()[Keys.widgetSpotlightCacheKey(appWidgetId)].orEmpty()
         return CacheEnvelopeCodecs.decodeWidgetSpotlight(raw, targetAccount)
@@ -1261,13 +1410,14 @@ class UserPreferencesDataStore internal constructor(
     ) {
         val targetAccount = effectiveAccountKey(accountKey)
         dataStore.edit { prefs ->
-            prefs[Keys.widgetSpotlightCacheKey(appWidgetId)] = CacheEnvelopeCodecs.encodeWidgetSpotlight(
-                WidgetSpotlightCacheEntry(
-                    accountKey = targetAccount,
-                    updatedAtEpochMs = updatedAtEpochMs,
-                    repo = repo.copy(readmePreview = ""),
-                ),
-            )
+            prefs[Keys.widgetSpotlightCacheKey(appWidgetId)] =
+                CacheEnvelopeCodecs.encodeWidgetSpotlight(
+                    WidgetSpotlightCacheEntry(
+                        accountKey = targetAccount,
+                        updatedAtEpochMs = updatedAtEpochMs,
+                        repo = repo.copy(readmePreview = ""),
+                    ),
+                )
         }
     }
 
@@ -1317,14 +1467,19 @@ class UserPreferencesDataStore internal constructor(
         remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
         remove(Keys.REPO_NODE_IDS_CACHE_JSON)
         remove(Keys.INBOX_LAST_SELECTED_FILTER)
-        val dynamicKeys = asMap().keys.filter { key ->
-            key.name.startsWith(Keys.WIDGET_TRACKED_CACHE_PREFIX) ||
-                key.name.startsWith(Keys.WIDGET_SPOTLIGHT_CACHE_PREFIX)
-        }
+        val dynamicKeys =
+            asMap().keys.filter { key ->
+                key.name.startsWith(Keys.WIDGET_TRACKED_CACHE_PREFIX) ||
+                    key.name.startsWith(Keys.WIDGET_SPOTLIGHT_CACHE_PREFIX)
+            }
         dynamicKeys.forEach { remove(it) }
     }
 
-    override suspend fun setActiveEndpoint(host: String, apiBaseUrl: String, webBaseUrl: String) {
+    override suspend fun setActiveEndpoint(
+        host: String,
+        apiBaseUrl: String,
+        webBaseUrl: String,
+    ) {
         val normalizedHost = host.trim().ifEmpty { StoredAccount.DEFAULT_HOST }
         val normalizedApiBaseUrl = apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }
         val normalizedWebBaseUrl = webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }
@@ -1364,9 +1519,10 @@ class UserPreferencesDataStore internal constructor(
         val normalized = token?.takeIf { it.isNotBlank() }
         withContext(ioDispatcher) {
             tokenMutex.withLock {
-                val encryptedToken = normalized?.let {
-                    tokenCrypto.encrypt(it, PURPOSE_ACCESS_TOKEN)
-                }
+                val encryptedToken =
+                    normalized?.let {
+                        tokenCrypto.encrypt(it, PURPOSE_ACCESS_TOKEN)
+                    }
                 dataStore.edit { prefs ->
                     prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
                     if (encryptedToken == null) {
@@ -1409,36 +1565,39 @@ class UserPreferencesDataStore internal constructor(
 
                 ensureAccountsLoadedLocked()
                 val activeToken = cachedToken
-                val nextState = if (!activeToken.isNullOrBlank()) {
-                    val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
-                    val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
-                    val account = existing?.copy(
-                        login = user.login,
-                        displayName = user.name.takeIf { it.isNotBlank() },
-                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                        accessToken = activeToken,
-                    ) ?: StoredAccount(
-                        login = user.login,
-                        displayName = user.name.takeIf { it.isNotBlank() },
-                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                        accessToken = activeToken,
-                        authMethod = "token",
-                        host = cachedHost,
-                        apiBaseUrl = cachedApiBaseUrl,
-                        webBaseUrl = cachedWebBaseUrl,
-                    )
-                    MultiAccountStoreLogic.addOrUpdate(
-                        MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),
-                        account,
-                    )
-                } else {
-                    null
-                }
+                val nextState =
+                    if (!activeToken.isNullOrBlank()) {
+                        val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
+                        val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
+                        val account =
+                            existing?.copy(
+                                login = user.login,
+                                displayName = user.name.takeIf { it.isNotBlank() },
+                                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                                accessToken = activeToken,
+                            ) ?: StoredAccount(
+                                login = user.login,
+                                displayName = user.name.takeIf { it.isNotBlank() },
+                                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                                accessToken = activeToken,
+                                authMethod = "token",
+                                host = cachedHost,
+                                apiBaseUrl = cachedApiBaseUrl,
+                                webBaseUrl = cachedWebBaseUrl,
+                            )
+                        MultiAccountStoreLogic.addOrUpdate(
+                            MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),
+                            account,
+                        )
+                    } else {
+                        null
+                    }
 
-                val encryptedAccounts = nextState?.let { state ->
-                    val encoded = MultiAccountStoreLogic.encode(state.accounts)
-                    if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
-                }
+                val encryptedAccounts =
+                    nextState?.let { state ->
+                        val encoded = MultiAccountStoreLogic.encode(state.accounts)
+                        if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+                    }
 
                 dataStore.edit { prefs ->
                     prefs[Keys.USER_LOGIN] = user.login
@@ -1461,29 +1620,33 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun getPendingPkceSession(): PendingPkceSession? = withContext(ioDispatcher) {
-        val prefs = dataStore.data.first()
-        val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val encryptedVerifier = prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val verifier = tokenCrypto.decrypt(encryptedVerifier, PURPOSE_PKCE_VERIFIER)?.takeIf { it.isNotBlank() }
-            ?: return@withContext null
-        val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return@withContext null
-        PendingPkceSession(
-            clientId = clientId,
-            codeVerifier = verifier,
-            state = state,
-            redirectUri = redirectUri,
-            createdAtEpochMs = createdAt,
-        )
-    }
+    override suspend fun getPendingPkceSession(): PendingPkceSession? =
+        withContext(ioDispatcher) {
+            val prefs = dataStore.data.first()
+            val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val encryptedVerifier =
+                prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val verifier =
+                tokenCrypto.decrypt(encryptedVerifier, PURPOSE_PKCE_VERIFIER)?.takeIf { it.isNotBlank() }
+                    ?: return@withContext null
+            val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return@withContext null
+            PendingPkceSession(
+                clientId = clientId,
+                codeVerifier = verifier,
+                state = state,
+                redirectUri = redirectUri,
+                createdAtEpochMs = createdAt,
+            )
+        }
 
     override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
         withContext(ioDispatcher) {
-            val encryptedVerifier = session?.let {
-                tokenCrypto.encrypt(it.codeVerifier, PURPOSE_PKCE_VERIFIER)
-            }
+            val encryptedVerifier =
+                session?.let {
+                    tokenCrypto.encrypt(it.codeVerifier, PURPOSE_PKCE_VERIFIER)
+                }
             dataStore.edit { prefs ->
                 if (session == null) {
                     prefs.remove(Keys.PKCE_CLIENT_ID)
@@ -1555,49 +1718,56 @@ class UserPreferencesDataStore internal constructor(
      * without touching AndroidKeyStore. Safe to call on Dispatchers.IO during Application.onCreate
      * so Activity startup reads hit warm in-memory state.
      */
-    val rootThemeSnapshot: Flow<RootThemeSnapshot> = dataStore.data
-        .map { prefs ->
-            extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
-        }
-        .distinctUntilChanged()
+    val rootThemeSnapshot: Flow<RootThemeSnapshot> =
+        dataStore.data
+            .map { prefs ->
+                extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
+            }.distinctUntilChanged()
 
-    val profilePrefsSnapshot: Flow<ProfilePrefsSnapshot> = dataStore.data
-        .map { prefs ->
-            val doh = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
-            val sni = prefs[Keys.SNI_DISGUISE_ENABLED]
-                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
-            val dnsOnly = prefs[Keys.DNS_ONLY_MODE]
-                ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
-            val dnsAutoEnabled = prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
-            val dnsAutoInterval = (
-                prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
-                    ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
+    val profilePrefsSnapshot: Flow<ProfilePrefsSnapshot> =
+        dataStore.data
+            .map { prefs ->
+                val doh = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+                val sni =
+                    prefs[Keys.SNI_DISGUISE_ENABLED]
+                        ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+                val dnsOnly =
+                    prefs[Keys.DNS_ONLY_MODE]
+                        ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+                val dnsAutoEnabled = prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
+                val dnsAutoInterval =
+                    (
+                        prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+                            ?: DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
+                    ).coerceAtLeast(
+                        DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES,
+                    )
+                cachedDohEnabled = doh
+                cachedSniDisguiseEnabled = sni
+                cachedDnsOnlyMode = dnsOnly
+                val rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
+                ProfilePrefsSnapshot(
+                    rootTheme = rootTheme,
+                    biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+                    biometricLockTimeoutSeconds = (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0),
+                    privacyScreenEnabled = prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false,
+                    backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
+                    backgroundSyncIntervalMinutes =
+                        (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(
+                            15,
+                        ),
+                    appLanguageTag = prefs[Keys.APP_LANGUAGE_TAG].orEmpty(),
+                    codeFontSizeSp = rootTheme.codeFontSizeSp,
+                    codeWordWrapDefault = rootTheme.codeWordWrapDefault,
+                    dohEnabled = doh,
+                    sniDisguiseEnabled = sni,
+                    dnsOnlyMode = dnsOnly,
+                    dnsAutoRefreshEnabled = dnsAutoEnabled,
+                    dnsAutoRefreshIntervalMinutes = dnsAutoInterval,
+                    workingHours = extractWorkingHoursConfig(prefs),
+                    alertReasons = extractAlertReasons(prefs),
                 )
-                .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
-            cachedDohEnabled = doh
-            cachedSniDisguiseEnabled = sni
-            cachedDnsOnlyMode = dnsOnly
-            val rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
-            ProfilePrefsSnapshot(
-                rootTheme = rootTheme,
-                biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
-                biometricLockTimeoutSeconds = (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0),
-                privacyScreenEnabled = prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false,
-                backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
-                backgroundSyncIntervalMinutes = (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15),
-                appLanguageTag = prefs[Keys.APP_LANGUAGE_TAG].orEmpty(),
-                codeFontSizeSp = rootTheme.codeFontSizeSp,
-                codeWordWrapDefault = rootTheme.codeWordWrapDefault,
-                dohEnabled = doh,
-                sniDisguiseEnabled = sni,
-                dnsOnlyMode = dnsOnly,
-                dnsAutoRefreshEnabled = dnsAutoEnabled,
-                dnsAutoRefreshIntervalMinutes = dnsAutoInterval,
-                workingHours = extractWorkingHoursConfig(prefs),
-                alertReasons = extractAlertReasons(prefs),
-            )
-        }
-        .distinctUntilChanged()
+            }.distinctUntilChanged()
 
     fun getCachedRootThemeSnapshot(): RootThemeSnapshot? = cachedRootThemeSnapshot
 
@@ -1609,9 +1779,10 @@ class UserPreferencesDataStore internal constructor(
         return RootThemeSnapshot(
             themeMode = runCatching { ThemeMode.valueOf(rawThemeMode) }.getOrDefault(ThemeMode.SYSTEM),
             codeTheme = runCatching { CodeTheme.valueOf(rawCodeTheme) }.getOrDefault(CodeTheme.VITESSE),
-            codeFontSizeSp = RootThemeSnapshot.clampCodeFontSizeSp(
-                prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
-            ),
+            codeFontSizeSp =
+                RootThemeSnapshot.clampCodeFontSizeSp(
+                    prefs[Keys.CODE_FONT_SIZE_SP] ?: RootThemeSnapshot.DEFAULT_CODE_FONT_SIZE_SP,
+                ),
             codeWordWrapDefault = prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             pureBlackDarkMode = prefs[Keys.PURE_BLACK_DARK_MODE] ?: false,
@@ -1622,31 +1793,34 @@ class UserPreferencesDataStore internal constructor(
             svgDarkModeAdaptation = normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION]),
             openLinksInCustomTabs = prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] ?: true,
             defaultStartTab = normalizeStartTab(prefs[Keys.DEFAULT_START_TAB]),
-            zenMode = ZenModeConfig(
-                enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
-                hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
-                minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
-                immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
-                focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
-            ),
+            zenMode =
+                ZenModeConfig(
+                    enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
+                    hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
+                    minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
+                    immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
+                    focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
+                ),
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
         )
     }
 
     private fun extractFastSessionSnapshot(prefs: Preferences): FastSessionSnapshot {
-        val hasStoredCredentials = !prefs[Keys.ENCRYPTED_ACCESS_TOKEN].isNullOrBlank() ||
-            !prefs[Keys.LEGACY_ACCESS_TOKEN].isNullOrBlank() ||
-            !prefs[Keys.ENCRYPTED_ACCOUNTS].isNullOrBlank()
-        val cachedUser = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
-            GitHubUser(
-                login = login,
-                name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
-                avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
-                bio = prefs[Keys.USER_BIO].orEmpty(),
-                publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
-                followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
-            )
-        }
+        val hasStoredCredentials =
+            !prefs[Keys.ENCRYPTED_ACCESS_TOKEN].isNullOrBlank() ||
+                !prefs[Keys.LEGACY_ACCESS_TOKEN].isNullOrBlank() ||
+                !prefs[Keys.ENCRYPTED_ACCOUNTS].isNullOrBlank()
+        val cachedUser =
+            prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
+                GitHubUser(
+                    login = login,
+                    name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+                    avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+                    bio = prefs[Keys.USER_BIO].orEmpty(),
+                    publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+                    followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+                )
+            }
         return FastSessionSnapshot(
             hasStoredCredentials = hasStoredCredentials,
             cachedUser = cachedUser,
@@ -1680,10 +1854,11 @@ class UserPreferencesDataStore internal constructor(
         return extractFastSessionSnapshot(prefs).also { cachedFastSessionSnapshot = it }
     }
 
-    override suspend fun getAccessToken(): String? = when (val result = readAccessToken()) {
-        is TokenReadResult.Present -> result.token
-        TokenReadResult.Missing, is TokenReadResult.TransientError -> null
-    }
+    override suspend fun getAccessToken(): String? =
+        when (val result = readAccessToken()) {
+            is TokenReadResult.Present -> result.token
+            TokenReadResult.Missing, is TokenReadResult.TransientError -> null
+        }
 
     override suspend fun readAccessToken(): TokenReadResult {
         if (tokenLoaded && accountsLoaded) {
@@ -1745,7 +1920,10 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    override suspend fun commitSignedInAccount(account: StoredAccount, user: GitHubUser) {
+    override suspend fun commitSignedInAccount(
+        account: StoredAccount,
+        user: GitHubUser,
+    ) {
         withContext(ioDispatcher) {
             tokenMutex.withLock {
                 ensureAccountsLoadedLocked()
@@ -1766,7 +1944,10 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun switchAccount(login: String): Boolean = switchAccount(login, host = null)
 
-    override suspend fun switchAccount(login: String, host: String?): Boolean {
+    override suspend fun switchAccount(
+        login: String,
+        host: String?,
+    ): Boolean {
         return withContext(ioDispatcher) {
             tokenMutex.withLock {
                 ensureAccountsLoadedLocked()
@@ -1788,37 +1969,43 @@ class UserPreferencesDataStore internal constructor(
 
     override suspend fun removeAccount(login: String): StoredAccount? = removeAccount(login, host = null)
 
-    override suspend fun removeAccount(login: String, host: String?): StoredAccount? = withContext(ioDispatcher) {
-        tokenMutex.withLock {
-            ensureAccountsLoadedLocked()
-            val currentState =
-                MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
-            val previousActiveKey = currentState.activeAccount?.accountKey
-            val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login, host)
-            val removedWasActive = previousActiveKey != null && nextActive?.accountKey != previousActiveKey
-            when {
-                nextActive == null -> clearAuthSessionLocked()
-                removedWasActive -> persistStateAndActiveAccountLocked(
-                    state = nextState,
-                    active = nextActive,
-                    cachedUser = null,
-                    clearProfileStats = true,
-                )
-                else -> persistAccountRegistryLocked(nextState)
+    override suspend fun removeAccount(
+        login: String,
+        host: String?,
+    ): StoredAccount? =
+        withContext(ioDispatcher) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val currentState =
+                    MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+                val previousActiveKey = currentState.activeAccount?.accountKey
+                val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login, host)
+                val removedWasActive = previousActiveKey != null && nextActive?.accountKey != previousActiveKey
+                when {
+                    nextActive == null -> clearAuthSessionLocked()
+                    removedWasActive ->
+                        persistStateAndActiveAccountLocked(
+                            state = nextState,
+                            active = nextActive,
+                            cachedUser = null,
+                            clearProfileStats = true,
+                        )
+                    else -> persistAccountRegistryLocked(nextState)
+                }
+                nextActive
             }
-            nextActive
         }
-    }
 
     private suspend fun migrateLegacyPlaintextTokenLocked(initialPrefs: Preferences): Preferences {
         if (!initialPrefs.contains(Keys.LEGACY_ACCESS_TOKEN)) return initialPrefs
         val legacyPlaintext = initialPrefs[Keys.LEGACY_ACCESS_TOKEN]?.takeIf { it.isNotBlank() }
         val existingEncrypted = initialPrefs[Keys.ENCRYPTED_ACCESS_TOKEN]?.takeIf { it.isNotBlank() }
-        val encryptedLegacy = if (existingEncrypted == null && legacyPlaintext != null) {
-            runCatching { tokenCrypto.encrypt(legacyPlaintext, PURPOSE_ACCESS_TOKEN) }.getOrNull()
-        } else {
-            null
-        }
+        val encryptedLegacy =
+            if (existingEncrypted == null && legacyPlaintext != null) {
+                runCatching { tokenCrypto.encrypt(legacyPlaintext, PURPOSE_ACCESS_TOKEN) }.getOrNull()
+            } else {
+                null
+            }
         return dataStore.edit { mutablePrefs ->
             if (existingEncrypted == null && encryptedLegacy != null) {
                 mutablePrefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedLegacy
@@ -1831,54 +2018,59 @@ class UserPreferencesDataStore internal constructor(
         if (accountsLoaded) return null
         val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
         val encryptedAccounts = prefs[Keys.ENCRYPTED_ACCOUNTS]
-        val decodedAccounts = if (!encryptedAccounts.isNullOrBlank()) {
-            when (val result = tokenCrypto.decryptResult(encryptedAccounts, PURPOSE_ACCOUNTS)) {
-                is TokenDecryptResult.Success -> MultiAccountStoreLogic.decode(result.plaintext)
-                TokenDecryptResult.PermanentFailure -> emptyList()
-                is TokenDecryptResult.TransientFailure -> return result.cause
+        val decodedAccounts =
+            if (!encryptedAccounts.isNullOrBlank()) {
+                when (val result = tokenCrypto.decryptResult(encryptedAccounts, PURPOSE_ACCOUNTS)) {
+                    is TokenDecryptResult.Success -> MultiAccountStoreLogic.decode(result.plaintext)
+                    TokenDecryptResult.PermanentFailure -> emptyList()
+                    is TokenDecryptResult.TransientFailure -> return result.cause
+                }
+            } else {
+                emptyList()
             }
-        } else {
-            emptyList()
-        }
         val storedActiveLogin = prefs[Keys.ACTIVE_ACCOUNT_LOGIN]?.takeIf { it.isNotBlank() }
         val storedActiveKey = prefs[Keys.ACTIVE_ACCOUNT_KEY]?.takeIf { it.isNotBlank() }
 
         val encryptedToken = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
-        val initialState = MultiAccountState(
-            accounts = decodedAccounts,
-            activeAccountLogin = storedActiveLogin,
-            activeAccountKey = storedActiveKey,
-        )
+        val initialState =
+            MultiAccountState(
+                accounts = decodedAccounts,
+                activeAccountLogin = storedActiveLogin,
+                activeAccountKey = storedActiveKey,
+            )
         // Only decrypt ENCRYPTED_ACCESS_TOKEN if multi-account registry does not already provide
         // an active account token — avoids a redundant AndroidKeyStore TEE IPC on every cold start.
-        val legacyToken = if (initialState.accounts.isEmpty() && !encryptedToken.isNullOrBlank()) {
-            when (val result = tokenCrypto.decryptResult(encryptedToken, PURPOSE_ACCESS_TOKEN)) {
-                is TokenDecryptResult.Success -> result.plaintext
-                TokenDecryptResult.PermanentFailure -> null
-                is TokenDecryptResult.TransientFailure -> return result.cause
+        val legacyToken =
+            if (initialState.accounts.isEmpty() && !encryptedToken.isNullOrBlank()) {
+                when (val result = tokenCrypto.decryptResult(encryptedToken, PURPOSE_ACCESS_TOKEN)) {
+                    is TokenDecryptResult.Success -> result.plaintext
+                    TokenDecryptResult.PermanentFailure -> null
+                    is TokenDecryptResult.TransientFailure -> return result.cause
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
-        val legacyUser = if (initialState.accounts.isEmpty()) {
-            prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
-                GitHubUser(
-                    login = login,
-                    name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
-                    avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
-                    bio = prefs[Keys.USER_BIO].orEmpty(),
-                    publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
-                    followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
-                )
+        val legacyUser =
+            if (initialState.accounts.isEmpty()) {
+                prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
+                    GitHubUser(
+                        login = login,
+                        name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+                        avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+                        bio = prefs[Keys.USER_BIO].orEmpty(),
+                        publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+                        followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+                    )
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
-        val migrated = MultiAccountStoreLogic.migrateLegacyIfNeeded(
-            state = initialState,
-            legacyToken = legacyToken,
-            legacyUser = legacyUser,
-        )
+        val migrated =
+            MultiAccountStoreLogic.migrateLegacyIfNeeded(
+                state = initialState,
+                legacyToken = legacyToken,
+                legacyUser = legacyUser,
+            )
 
         accountsLoaded = true
         _accounts.value = migrated.accounts
@@ -2018,31 +2210,37 @@ class UserPreferencesDataStore internal constructor(
         const val START_TAB_EXPLORE = "EXPLORE"
         const val START_TAB_PROFILE = "PROFILE"
 
-        fun normalizeSvgAdaptationMode(raw: String?): String = when (raw?.trim()?.uppercase()) {
-            SVG_ADAPTATION_SMART_INVERT -> SVG_ADAPTATION_SMART_INVERT
-            SVG_ADAPTATION_OFF -> SVG_ADAPTATION_OFF
-            else -> SVG_ADAPTATION_AUTO
-        }
+        fun normalizeSvgAdaptationMode(raw: String?): String =
+            when (raw?.trim()?.uppercase()) {
+                SVG_ADAPTATION_SMART_INVERT -> SVG_ADAPTATION_SMART_INVERT
+                SVG_ADAPTATION_OFF -> SVG_ADAPTATION_OFF
+                else -> SVG_ADAPTATION_AUTO
+            }
 
-        fun normalizeThemeContrast(raw: String?): String = when (raw?.trim()?.uppercase()) {
-            CONTRAST_MEDIUM -> CONTRAST_MEDIUM
-            CONTRAST_HIGH -> CONTRAST_HIGH
-            else -> CONTRAST_STANDARD
-        }
+        fun normalizeThemeContrast(raw: String?): String =
+            when (raw?.trim()?.uppercase()) {
+                CONTRAST_MEDIUM -> CONTRAST_MEDIUM
+                CONTRAST_HIGH -> CONTRAST_HIGH
+                else -> CONTRAST_STANDARD
+            }
 
-        fun normalizeStartTab(raw: String?): String = when (raw?.trim()?.uppercase()) {
-            START_TAB_INBOX -> START_TAB_INBOX
-            START_TAB_EXPLORE -> START_TAB_EXPLORE
-            START_TAB_PROFILE -> START_TAB_PROFILE
-            else -> START_TAB_TODAY
-        }
+        fun normalizeStartTab(raw: String?): String =
+            when (raw?.trim()?.uppercase()) {
+                START_TAB_INBOX -> START_TAB_INBOX
+                START_TAB_EXPLORE -> START_TAB_EXPLORE
+                START_TAB_PROFILE -> START_TAB_PROFILE
+                else -> START_TAB_TODAY
+            }
     }
 }
 
 object ContributionCalendarCacheCodec {
     private const val VERSION_PREFIX = "v2"
 
-    fun encode(login: String, calendar: ContributionCalendar): String {
+    fun encode(
+        login: String,
+        calendar: ContributionCalendar,
+    ): String {
         val cleanLogin = login.trim().replace("|", "")
         val weeksEncoded = encodeWeeks(calendar)
         return "$cleanLogin|${calendar.totalContributions}|$weeksEncoded"
@@ -2058,7 +2256,10 @@ object ContributionCalendarCacheCodec {
         return "$VERSION_PREFIX|$cleanKey|$updatedAtEpochMs|${calendar.totalContributions}|$weeksEncoded"
     }
 
-    fun decodeEntry(raw: String?, expectedAccountKey: String): ContributionCalendarCacheEntry? {
+    fun decodeEntry(
+        raw: String?,
+        expectedAccountKey: String,
+    ): ContributionCalendarCacheEntry? {
         if (raw.isNullOrBlank()) return null
         if (!raw.startsWith("$VERSION_PREFIX|")) return null
         val parts = raw.split("|", limit = 5)
@@ -2075,7 +2276,10 @@ object ContributionCalendarCacheCodec {
         )
     }
 
-    fun decode(raw: String?, expectedLogin: String): ContributionCalendar? {
+    fun decode(
+        raw: String?,
+        expectedLogin: String,
+    ): ContributionCalendar? {
         if (raw.isNullOrBlank()) return null
         val targetLogin = expectedLogin.trim()
         if (targetLogin.isEmpty()) return null
@@ -2098,11 +2302,12 @@ object ContributionCalendarCacheCodec {
         )
     }
 
-    private fun encodeWeeks(calendar: ContributionCalendar): String = calendar.weeks.joinToString(";") { week ->
-        week.joinToString(",") { day ->
-            "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+    private fun encodeWeeks(calendar: ContributionCalendar): String =
+        calendar.weeks.joinToString(";") { week ->
+            week.joinToString(",") { day ->
+                "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+            }
         }
-    }
 
     private fun decodeWeeks(body: String): List<List<ContributionDay>> {
         if (body.isBlank()) return emptyList()
@@ -2129,15 +2334,19 @@ object ContributionCalendarCacheCodec {
 
 internal object CacheEnvelopeCodecs {
     fun encodeMaintainedRepos(entry: MaintainedReposCacheEntry): String {
-        val obj = buildJsonObject {
-            put("accountKey", entry.accountKey)
-            put("updatedAtEpochMs", entry.updatedAtEpochMs)
-            put("repos", trackedItemsJson.encodeToJsonElement(entry.repos))
-        }
+        val obj =
+            buildJsonObject {
+                put("accountKey", entry.accountKey)
+                put("updatedAtEpochMs", entry.updatedAtEpochMs)
+                put("repos", trackedItemsJson.encodeToJsonElement(entry.repos))
+            }
         return obj.toString()
     }
 
-    fun decodeMaintainedRepos(raw: String?, expectedAccountKey: String): MaintainedReposCacheEntry? {
+    fun decodeMaintainedRepos(
+        raw: String?,
+        expectedAccountKey: String,
+    ): MaintainedReposCacheEntry? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null
@@ -2155,27 +2364,28 @@ internal object CacheEnvelopeCodecs {
     }
 
     fun encodeTrackedItemsMap(entries: Map<String, TrackedItemsCacheEntry>): String {
-        val root = buildJsonObject {
-            put(
-                "entries",
-                buildJsonObject {
-                    entries.forEach { (key, entry) ->
-                        put(
-                            key,
-                            buildJsonObject {
-                                put("accountKey", entry.accountKey)
-                                put("filter", entry.filter.storageKey)
-                                put("kind", entry.kind.storageKey)
-                                put("watchedReposKey", entry.watchedReposKey)
-                                put("perPage", entry.perPage)
-                                put("updatedAtEpochMs", entry.updatedAtEpochMs)
-                                put("items", trackedItemsJson.encodeToJsonElement(entry.items))
-                            },
-                        )
-                    }
-                },
-            )
-        }
+        val root =
+            buildJsonObject {
+                put(
+                    "entries",
+                    buildJsonObject {
+                        entries.forEach { (key, entry) ->
+                            put(
+                                key,
+                                buildJsonObject {
+                                    put("accountKey", entry.accountKey)
+                                    put("filter", entry.filter.storageKey)
+                                    put("kind", entry.kind.storageKey)
+                                    put("watchedReposKey", entry.watchedReposKey)
+                                    put("perPage", entry.perPage)
+                                    put("updatedAtEpochMs", entry.updatedAtEpochMs)
+                                    put("items", trackedItemsJson.encodeToJsonElement(entry.items))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
         return root.toString()
     }
 
@@ -2188,18 +2398,21 @@ internal object CacheEnvelopeCodecs {
                 entriesObj.forEach { (key, value) ->
                     val obj = value as? JsonObject ?: return@forEach
                     val accountKey = obj["accountKey"]?.jsonPrimitive?.content ?: return@forEach
-                    val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(
-                        obj["filter"]?.jsonPrimitive?.content,
-                    )
-                    val kind = com.lithub.android.core.model.TrackedItemKind.fromStorageKey(
-                        obj["kind"]?.jsonPrimitive?.content,
-                    )
+                    val filter =
+                        com.lithub.android.core.model.TrackedFilter.fromStorageKey(
+                            obj["filter"]?.jsonPrimitive?.content,
+                        )
+                    val kind =
+                        com.lithub.android.core.model.TrackedItemKind.fromStorageKey(
+                            obj["kind"]?.jsonPrimitive?.content,
+                        )
                     val watchedReposKey = obj["watchedReposKey"]?.jsonPrimitive?.content ?: "none"
                     val perPage = obj["perPage"]?.jsonPrimitive?.intOrNull ?: 20
                     val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return@forEach
                     val itemsEl = obj["items"] ?: return@forEach
-                    val items = trackedItemsJson
-                        .decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
+                    val items =
+                        trackedItemsJson
+                            .decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
                     put(
                         key,
                         TrackedItemsCacheEntry(
@@ -2218,15 +2431,19 @@ internal object CacheEnvelopeCodecs {
     }
 
     fun encodeWidgetTracked(entry: WidgetTrackedCacheEntry): String {
-        val obj = buildJsonObject {
-            put("accountKey", entry.accountKey)
-            put("updatedAtEpochMs", entry.updatedAtEpochMs)
-            put("items", trackedItemsJson.encodeToJsonElement(entry.items))
-        }
+        val obj =
+            buildJsonObject {
+                put("accountKey", entry.accountKey)
+                put("updatedAtEpochMs", entry.updatedAtEpochMs)
+                put("items", trackedItemsJson.encodeToJsonElement(entry.items))
+            }
         return obj.toString()
     }
 
-    fun decodeWidgetTracked(raw: String?, expectedAccountKey: String): WidgetTrackedCacheEntry? {
+    fun decodeWidgetTracked(
+        raw: String?,
+        expectedAccountKey: String,
+    ): WidgetTrackedCacheEntry? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null
@@ -2234,9 +2451,10 @@ internal object CacheEnvelopeCodecs {
             if (!storedAccount.equals(expectedAccountKey, ignoreCase = true)) return null
             val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return null
             val itemsEl = obj["items"] ?: return null
-            val items = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(
-                itemsEl,
-            )
+            val items =
+                trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(
+                    itemsEl,
+                )
             WidgetTrackedCacheEntry(
                 accountKey = storedAccount,
                 updatedAtEpochMs = updatedAt,
@@ -2246,15 +2464,19 @@ internal object CacheEnvelopeCodecs {
     }
 
     fun encodeWidgetSpotlight(entry: WidgetSpotlightCacheEntry): String {
-        val obj = buildJsonObject {
-            put("accountKey", entry.accountKey)
-            put("updatedAtEpochMs", entry.updatedAtEpochMs)
-            put("repo", trackedItemsJson.encodeToJsonElement(entry.repo))
-        }
+        val obj =
+            buildJsonObject {
+                put("accountKey", entry.accountKey)
+                put("updatedAtEpochMs", entry.updatedAtEpochMs)
+                put("repo", trackedItemsJson.encodeToJsonElement(entry.repo))
+            }
         return obj.toString()
     }
 
-    fun decodeWidgetSpotlight(raw: String?, expectedAccountKey: String): WidgetSpotlightCacheEntry? {
+    fun decodeWidgetSpotlight(
+        raw: String?,
+        expectedAccountKey: String,
+    ): WidgetSpotlightCacheEntry? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null

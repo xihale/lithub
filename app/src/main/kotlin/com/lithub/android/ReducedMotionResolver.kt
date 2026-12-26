@@ -19,8 +19,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 internal fun isSystemAnimatorScaleDisabled(animatorDurationScale: Float): Boolean =
     animatorDurationScale.isFinite() && animatorDurationScale <= 0f
 
-internal fun resolveEffectiveReducedMotion(inAppReducedMotion: Boolean, systemAnimatorScaleZero: Boolean): Boolean =
-    inAppReducedMotion || systemAnimatorScaleZero
+internal fun resolveEffectiveReducedMotion(
+    inAppReducedMotion: Boolean,
+    systemAnimatorScaleZero: Boolean,
+): Boolean = inAppReducedMotion || systemAnimatorScaleZero
 
 internal fun readSystemAnimatorScaleZero(contentResolver: ContentResolver): Boolean {
     val scale =

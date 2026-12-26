@@ -53,7 +53,10 @@ class ContributionStreakWidget : GlanceAppWidget() {
             ),
         )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         val snapshot = loadSnapshot(context)
         provideContent {
             ContributionStreakContent(context = context, snapshot = snapshot)
@@ -88,7 +91,10 @@ class ContributionStreakWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSnapshot) {
+private fun ContributionStreakContent(
+    context: Context,
+    snapshot: StreakWidgetSnapshot,
+) {
     val size = LocalSize.current
     val isWide = size.width >= 200.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
@@ -124,11 +130,11 @@ private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSn
                 text = context.getString(R.string.widget_streak_title),
                 maxLines = 1,
                 style =
-                TextStyle(
-                    color = palette.mutedInk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                    TextStyle(
+                        color = palette.mutedInk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             Image(
@@ -142,9 +148,9 @@ private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSn
         // Center hero streak count
         Box(
             modifier =
-            GlanceModifier
-                .fillMaxWidth()
-                .defaultWeight(),
+                GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -152,11 +158,11 @@ private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSn
                     text = snapshot.currentStreak.toString(),
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.primaryInk,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                        TextStyle(
+                            color = palette.primaryInk,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
                 Spacer(modifier = GlanceModifier.width(4.dp))
                 Text(
@@ -164,11 +170,11 @@ private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSn
                     maxLines = 1,
                     modifier = GlanceModifier.padding(bottom = 6.dp),
                     style =
-                    TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                 )
             }
         }
@@ -186,26 +192,26 @@ private fun ContributionStreakContent(context: Context, snapshot: StreakWidgetSn
             contentDescription = context.getString(R.string.widget_streak_title),
             contentScale = ContentScale.Fit,
             modifier =
-            GlanceModifier
-                .fillMaxWidth()
-                .height(18.dp),
+                GlanceModifier
+                    .fillMaxWidth()
+                    .height(18.dp),
         )
         Spacer(modifier = GlanceModifier.height(6.dp))
         val hasTodayCommits = snapshot.todayCount > 0
         Text(
             text =
-            if (hasTodayCommits) {
-                context.getString(R.string.widget_today_commits, snapshot.todayCount)
-            } else {
-                context.getString(R.string.widget_today_none)
-            },
+                if (hasTodayCommits) {
+                    context.getString(R.string.widget_today_commits, snapshot.todayCount)
+                } else {
+                    context.getString(R.string.widget_today_none)
+                },
             maxLines = 1,
             style =
-            TextStyle(
-                color = if (hasTodayCommits) palette.emerald else palette.mutedInk,
-                fontSize = 11.sp,
-                fontWeight = if (hasTodayCommits) FontWeight.Medium else FontWeight.Normal,
-            ),
+                TextStyle(
+                    color = if (hasTodayCommits) palette.emerald else palette.mutedInk,
+                    fontSize = 11.sp,
+                    fontWeight = if (hasTodayCommits) FontWeight.Medium else FontWeight.Normal,
+                ),
         )
     }
 }

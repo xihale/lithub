@@ -97,16 +97,16 @@ fun SettingsNavigationHost(
                     }
                     Surface(
                         modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .litHubContainerTransformLayer(
-                                progress = { progress },
-                                origin = { origin },
-                                density = density,
-                                cornerRadiusPx = containerCornerPx,
-                                shadowElevationPx = containerShadowPx,
-                                reducedMotion = reducedMotion,
-                            ),
+                            Modifier
+                                .fillMaxSize()
+                                .litHubContainerTransformLayer(
+                                    progress = { progress },
+                                    origin = { origin },
+                                    density = density,
+                                    cornerRadiusPx = containerCornerPx,
+                                    shadowElevationPx = containerShadowPx,
+                                    reducedMotion = reducedMotion,
+                                ),
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         when (category) {

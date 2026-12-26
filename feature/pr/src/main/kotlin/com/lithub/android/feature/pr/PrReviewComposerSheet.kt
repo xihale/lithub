@@ -68,12 +68,13 @@ internal fun canSubmitPrReview(
     option: DiffReviewSubmitOption,
     summaryDraft: String,
     pendingCommentCount: Int,
-): Boolean = when (option) {
-    DiffReviewSubmitOption.APPROVE -> true
-    DiffReviewSubmitOption.COMMENT,
-    DiffReviewSubmitOption.REQUEST_CHANGES,
-    -> summaryDraft.isNotBlank() || pendingCommentCount > 0
-}
+): Boolean =
+    when (option) {
+        DiffReviewSubmitOption.APPROVE -> true
+        DiffReviewSubmitOption.COMMENT,
+        DiffReviewSubmitOption.REQUEST_CHANGES,
+        -> summaryDraft.isNotBlank() || pendingCommentCount > 0
+    }
 
 internal fun reviewSummaryValidationMessage(
     option: DiffReviewSubmitOption,
@@ -88,26 +89,34 @@ internal fun reviewSummaryValidationMessage(
     }
 }
 
-internal fun pendingReviewCommentCountLabel(count: Int): String = when (count) {
-    0 -> "Pending review active"
-    1 -> "1 pending comment"
-    else -> "$count pending comments"
-}
+internal fun pendingReviewCommentCountLabel(count: Int): String =
+    when (count) {
+        0 -> "Pending review active"
+        1 -> "1 pending comment"
+        else -> "$count pending comments"
+    }
 
 @Composable
-internal fun PendingReviewCountBadge(count: Int, modifier: Modifier = Modifier) {
+internal fun PendingReviewCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-            .clip(CircleShape)
-            .background(extended.amber.copy(alpha = 0.22f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                .clip(CircleShape)
+                .background(extended.amber.copy(alpha = 0.22f))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold).tabularNumbers(),
+            style =
+                MaterialTheme.typography.labelSmall
+                    .copy(fontWeight = FontWeight.Bold)
+                    .tabularNumbers(),
             color = extended.amber,
             maxLines = 1,
         )
@@ -122,17 +131,19 @@ internal fun PendingReviewBanner(
 ) {
     val extended = LitHubTheme.extendedColors
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = LitHubControlShape,
         color = extended.amberContainer.copy(alpha = 0.35f),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onOpenReviewSheet)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onOpenReviewSheet)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -204,30 +215,34 @@ internal fun UnifiedReviewComposerBottomSheet(
     val isBusy = isSubmitting || isDiscarding
     val latestIsBusy by rememberUpdatedState(isBusy)
     val latestHasSummaryDraft by rememberUpdatedState(summaryDraft.isNotBlank())
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        confirmValueChange = { targetValue ->
-            !(targetValue == SheetValue.Hidden && (latestIsBusy || latestHasSummaryDraft))
-        },
-    )
-    val canSubmit = canSubmitPrReview(
-        option = selectedOption,
-        summaryDraft = summaryDraft,
-        pendingCommentCount = effectivePendingCount,
-    )
-    val validationHint = reviewSummaryValidationMessage(
-        option = selectedOption,
-        summaryDraft = summaryDraft,
-        pendingCommentCount = effectivePendingCount,
-    )
+    val sheetState =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            confirmValueChange = { targetValue ->
+                !(targetValue == SheetValue.Hidden && (latestIsBusy || latestHasSummaryDraft))
+            },
+        )
+    val canSubmit =
+        canSubmitPrReview(
+            option = selectedOption,
+            summaryDraft = summaryDraft,
+            pendingCommentCount = effectivePendingCount,
+        )
+    val validationHint =
+        reviewSummaryValidationMessage(
+            option = selectedOption,
+            summaryDraft = summaryDraft,
+            pendingCommentCount = effectivePendingCount,
+        )
 
     val submitContainerColor by animateColorAsState(
-        targetValue = when (selectedOption) {
-            DiffReviewSubmitOption.APPROVE -> extended.emerald
-            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
-            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
-        },
+        targetValue =
+            when (selectedOption) {
+                DiffReviewSubmitOption.APPROVE -> extended.emerald
+                DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
+                DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
+            },
         animationSpec = colorSpec,
         label = "submitReviewContainerColor",
     )
@@ -238,13 +253,14 @@ internal fun UnifiedReviewComposerBottomSheet(
         dismissEnabled = !isBusy,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Header: title + optional viewed progress
@@ -269,11 +285,12 @@ internal fun UnifiedReviewComposerBottomSheet(
 
             if (hasPendingReview) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .background(extended.amberContainer.copy(alpha = 0.35f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(LitHubControlShape)
+                            .background(extended.amberContainer.copy(alpha = 0.35f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -283,8 +300,10 @@ internal fun UnifiedReviewComposerBottomSheet(
                     )
                     Text(
                         text = pendingReviewCommentCountLabel(effectivePendingCount),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
-                            .tabularNumbers(),
+                        style =
+                            MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.Medium)
+                                .tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -296,12 +315,13 @@ internal fun UnifiedReviewComposerBottomSheet(
             // Roomy borderless tonal summary input
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 104.dp)
-                        .clip(LitHubControlShape)
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 104.dp)
+                            .clip(LitHubControlShape)
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     if (summaryDraft.isEmpty()) {
                         Text(
@@ -332,16 +352,19 @@ internal fun UnifiedReviewComposerBottomSheet(
                     BasicTextField(
                         state = summaryState,
                         enabled = !isBusy,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                        textStyle =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 80.dp),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 80.dp),
                     )
                 }
                 if (validationHint != null) {
@@ -357,40 +380,44 @@ internal fun UnifiedReviewComposerBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DiffReviewSubmitOption.entries.forEach { option ->
                     val selected = option == selectedOption
-                    val (icon, tint, subtitle) = when (option) {
-                        DiffReviewSubmitOption.COMMENT -> Triple(
-                            LitHubIcons.ChatBubbleOutline,
-                            MaterialTheme.colorScheme.primary,
-                            "General feedback without explicit approval",
-                        )
-                        DiffReviewSubmitOption.APPROVE -> Triple(
-                            LitHubIcons.CheckCircle,
-                            extended.emerald,
-                            "Approve merging these changes",
-                        )
-                        DiffReviewSubmitOption.REQUEST_CHANGES -> Triple(
-                            LitHubIcons.ErrorOutline,
-                            extended.amber,
-                            "Feedback that must be addressed before merging",
-                        )
-                    }
+                    val (icon, tint, subtitle) =
+                        when (option) {
+                            DiffReviewSubmitOption.COMMENT ->
+                                Triple(
+                                    LitHubIcons.ChatBubbleOutline,
+                                    MaterialTheme.colorScheme.primary,
+                                    "General feedback without explicit approval",
+                                )
+                            DiffReviewSubmitOption.APPROVE ->
+                                Triple(
+                                    LitHubIcons.CheckCircle,
+                                    extended.emerald,
+                                    "Approve merging these changes",
+                                )
+                            DiffReviewSubmitOption.REQUEST_CHANGES ->
+                                Triple(
+                                    LitHubIcons.ErrorOutline,
+                                    extended.amber,
+                                    "Feedback that must be addressed before merging",
+                                )
+                        }
                     val rowBg by animateColorAsState(
                         targetValue = if (selected) tint.copy(alpha = 0.12f) else Color.Transparent,
                         animationSpec = colorSpec,
                         label = "reviewOptionRowBg_${option.name}",
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .background(rowBg)
-                            .selectable(
-                                selected = selected,
-                                enabled = !isBusy,
-                                role = Role.RadioButton,
-                                onClick = { onSelectOption(option) },
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(LitHubControlShape)
+                                .background(rowBg)
+                                .selectable(
+                                    selected = selected,
+                                    enabled = !isBusy,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelectOption(option) },
+                                ).padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -406,14 +433,16 @@ internal fun UnifiedReviewComposerBottomSheet(
                         ) {
                             Text(
                                 text = option.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                style =
+                                    MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                color =
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
                             Text(
                                 text = subtitle,
@@ -424,11 +453,12 @@ internal fun UnifiedReviewComposerBottomSheet(
                             )
                         }
                         Icon(
-                            imageVector = if (selected) {
-                                LitHubIcons.CheckCircle
-                            } else {
-                                LitHubIcons.RadioButtonUnchecked
-                            },
+                            imageVector =
+                                if (selected) {
+                                    LitHubIcons.CheckCircle
+                                } else {
+                                    LitHubIcons.RadioButtonUnchecked
+                                },
                             contentDescription = null,
                             tint = if (selected) tint else extended.textTertiary.copy(alpha = 0.5f),
                             modifier = Modifier.size(18.dp),
@@ -439,9 +469,10 @@ internal fun UnifiedReviewComposerBottomSheet(
 
             // Action row
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -487,12 +518,13 @@ internal fun UnifiedReviewComposerBottomSheet(
                         enabled = canSubmit && !isBusy,
                         shape = LitHubControlShape,
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = submitContainerColor,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                            disabledContentColor = extended.textTertiary,
-                        ),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = submitContainerColor,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                                disabledContentColor = extended.textTertiary,
+                            ),
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(
@@ -503,11 +535,12 @@ internal fun UnifiedReviewComposerBottomSheet(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(
-                            text = when (selectedOption) {
-                                DiffReviewSubmitOption.APPROVE -> "Approve"
-                                DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
-                                DiffReviewSubmitOption.COMMENT -> "Submit comment"
-                            },
+                            text =
+                                when (selectedOption) {
+                                    DiffReviewSubmitOption.APPROVE -> "Approve"
+                                    DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
+                                    DiffReviewSubmitOption.COMMENT -> "Submit comment"
+                                },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
@@ -528,12 +561,13 @@ internal fun UnifiedReviewComposerBottomSheet(
             },
             text = {
                 Text(
-                    text = if (effectivePendingCount > 0) {
-                        "This will permanently delete your pending review and its $effectivePendingCount pending " +
-                            "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
-                    } else {
-                        "This will permanently delete your pending review on GitHub."
-                    },
+                    text =
+                        if (effectivePendingCount > 0) {
+                            "This will permanently delete your pending review and its $effectivePendingCount pending " +
+                                "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
+                        } else {
+                            "This will permanently delete your pending review on GitHub."
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

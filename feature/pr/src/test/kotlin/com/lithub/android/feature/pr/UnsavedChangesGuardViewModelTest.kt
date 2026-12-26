@@ -37,7 +37,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class UnsavedChangesGuardViewModelTest {
-
     // --- DiffReviewViewModel tests ---
 
     @Test
@@ -131,11 +130,12 @@ class UnsavedChangesGuardViewModelTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val inlineGate = CompletableDeferred<Result<PrReviewThread>>()
         val replyGate = CompletableDeferred<Result<PrReviewThreadComment>>()
-        val repo = FakePrRepository(
-            diffFiles = sampleDiffFiles(),
-            createThreadDeferred = inlineGate,
-            replyThreadDeferred = replyGate,
-        )
+        val repo =
+            FakePrRepository(
+                diffFiles = sampleDiffFiles(),
+                createThreadDeferred = inlineGate,
+                replyThreadDeferred = replyGate,
+            )
         val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
         val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
@@ -193,32 +193,35 @@ class UnsavedChangesGuardViewModelTest {
     @Test
     fun issueDetail_editIssueAndCommentSheets_guardDirtyAndResetOnSave() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val issue = IssueDetail(
-            owner = "octocat",
-            repo = "hello",
-            number = 7,
-            title = "Original title",
-            body = "Original body",
-            state = "OPEN",
-            author = "alice",
-            viewerCanEdit = true,
-            comments = listOf(
-                TimelineComment(
-                    id = "101",
-                    databaseId = 101L,
-                    authorLogin = "alice",
-                    body = "Original comment",
-                    createdAtRelative = "1m ago",
-                ),
-            ),
-        )
+        val issue =
+            IssueDetail(
+                owner = "octocat",
+                repo = "hello",
+                number = 7,
+                title = "Original title",
+                body = "Original body",
+                state = "OPEN",
+                author = "alice",
+                viewerCanEdit = true,
+                comments =
+                    listOf(
+                        TimelineComment(
+                            id = "101",
+                            databaseId = 101L,
+                            authorLogin = "alice",
+                            body = "Original comment",
+                            createdAtRelative = "1m ago",
+                        ),
+                    ),
+            )
         val updateIssueGate = CompletableDeferred<Result<IssueDetail>>()
         val updateCommentGate = CompletableDeferred<Result<TimelineComment>>()
-        val repo = FakePrRepository(
-            issueDetail = issue,
-            updateIssueDeferred = updateIssueGate,
-            updateCommentDeferred = updateCommentGate,
-        )
+        val repo =
+            FakePrRepository(
+                issueDetail = issue,
+                updateIssueDeferred = updateIssueGate,
+                updateCommentDeferred = updateCommentGate,
+            )
         val vm = IssueDetailViewModel(repo, FakeAuthRepository("alice"), externalScope = scope)
         try {
             vm.bind("octocat", "hello", 7)
@@ -294,41 +297,45 @@ class UnsavedChangesGuardViewModelTest {
     @Test
     fun prDetail_editCommentSheet_guardsDirtyAndResetsOnSave() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val comment = TimelineComment(
-            id = "202",
-            databaseId = 202L,
-            authorLogin = "alice",
-            body = "PR comment",
-            createdAtRelative = "2m ago",
-        )
-        val pr = PullRequestDetail(
-            id = "pr-1",
-            repoFullName = "octocat/hello",
-            number = 42,
-            title = "Feature PR",
-            body = "PR body",
-            authorLogin = "alice",
-            state = PrState.OPEN,
-            sourceBranch = "feat",
-            targetBranch = "main",
-            createdAtRelative = "5m ago",
-            additions = 10,
-            deletions = 2,
-            changedFilesCount = 1,
-            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-            comments = listOf(comment),
-        )
+        val comment =
+            TimelineComment(
+                id = "202",
+                databaseId = 202L,
+                authorLogin = "alice",
+                body = "PR comment",
+                createdAtRelative = "2m ago",
+            )
+        val pr =
+            PullRequestDetail(
+                id = "pr-1",
+                repoFullName = "octocat/hello",
+                number = 42,
+                title = "Feature PR",
+                body = "PR body",
+                authorLogin = "alice",
+                state = PrState.OPEN,
+                sourceBranch = "feat",
+                targetBranch = "main",
+                createdAtRelative = "5m ago",
+                additions = 10,
+                deletions = 2,
+                changedFilesCount = 1,
+                checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+                comments = listOf(comment),
+            )
         val updateCommentGate = CompletableDeferred<Result<TimelineComment>>()
-        val repo = FakePrRepository(
-            prDetail = pr,
-            updateCommentDeferred = updateCommentGate,
-        )
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = FakeAuthRepository("alice"),
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val repo =
+            FakePrRepository(
+                prDetail = pr,
+                updateCommentDeferred = updateCommentGate,
+            )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = FakeAuthRepository("alice"),
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("octocat/hello", 42)
@@ -377,10 +384,11 @@ class UnsavedChangesGuardViewModelTest {
     fun diffReview_reviewSummaryDraft_updatesHasUnsavedDraftAndGuardsDismissReviewSheet() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val submitReviewGate = CompletableDeferred<Result<Unit>>()
-        val repo = FakePrRepository(
-            diffFiles = sampleDiffFiles(),
-            submitReviewDeferred = submitReviewGate,
-        )
+        val repo =
+            FakePrRepository(
+                diffFiles = sampleDiffFiles(),
+                submitReviewDeferred = submitReviewGate,
+            )
         val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
         val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
@@ -443,33 +451,36 @@ class UnsavedChangesGuardViewModelTest {
     fun prDetail_reviewSummaryDraft_guardsDismissReviewSheetAndSubmitLock() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val submitReviewGate = CompletableDeferred<Result<Unit>>()
-        val pr = PullRequestDetail(
-            id = "pr-42",
-            repoFullName = "octocat/hello",
-            number = 42,
-            title = "Guard drafts",
-            body = "PR body",
-            authorLogin = "alice",
-            state = PrState.OPEN,
-            sourceBranch = "feat",
-            targetBranch = "main",
-            createdAtRelative = "5m ago",
-            additions = 10,
-            deletions = 2,
-            changedFilesCount = 1,
-            viewerCanReview = true,
-            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-        )
-        val repo = FakePrRepository(
-            prDetail = pr,
-            submitReviewDeferred = submitReviewGate,
-        )
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = FakeAuthRepository("alice"),
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val pr =
+            PullRequestDetail(
+                id = "pr-42",
+                repoFullName = "octocat/hello",
+                number = 42,
+                title = "Guard drafts",
+                body = "PR body",
+                authorLogin = "alice",
+                state = PrState.OPEN,
+                sourceBranch = "feat",
+                targetBranch = "main",
+                createdAtRelative = "5m ago",
+                additions = 10,
+                deletions = 2,
+                changedFilesCount = 1,
+                viewerCanReview = true,
+                checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+            )
+        val repo =
+            FakePrRepository(
+                prDetail = pr,
+                submitReviewDeferred = submitReviewGate,
+            )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = FakeAuthRepository("alice"),
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("octocat/hello", 42)
@@ -521,27 +532,31 @@ class UnsavedChangesGuardViewModelTest {
         }
     }
 
-    private fun sampleDiffFiles(): List<DiffFile> = listOf(
-        DiffFile(
-            path = "src/A.kt",
-            fileName = "A.kt",
-            status = "modified",
-            additions = 3,
-            deletions = 1,
-        ),
-        DiffFile(
-            path = "src/B.kt",
-            fileName = "B.kt",
-            status = "modified",
-            additions = 5,
-            deletions = 2,
-        ),
-    )
-
-    private class FakeAuthRepository(login: String) : AuthRepository by unimplementedAuthRepo {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+    private fun sampleDiffFiles(): List<DiffFile> =
+        listOf(
+            DiffFile(
+                path = "src/A.kt",
+                fileName = "A.kt",
+                status = "modified",
+                additions = 3,
+                deletions = 1,
+            ),
+            DiffFile(
+                path = "src/B.kt",
+                fileName = "B.kt",
+                status = "modified",
+                additions = 5,
+                deletions = 2,
+            ),
         )
+
+    private class FakeAuthRepository(
+        login: String,
+    ) : AuthRepository by unimplementedAuthRepo {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+            )
     }
 
     private class FakePrRepository(
@@ -554,19 +569,25 @@ class UnsavedChangesGuardViewModelTest {
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
         private val submitReviewDeferred: CompletableDeferred<Result<Unit>>? = null,
     ) : LitHubRepository by unimplementedRepo {
-        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(diffFiles)
+        override fun observeDiffFiles(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<List<DiffFile>> = flowOf(diffFiles)
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
             prNumber: Int,
             page: Int,
             perPage: Int,
-        ): Result<PagedResult<DiffFile>> = Result.success(
-            PagedResult(items = diffFiles, page = page, hasNextPage = false),
-        )
+        ): Result<PagedResult<DiffFile>> =
+            Result.success(
+                PagedResult(items = diffFiles, page = page, hasNextPage = false),
+            )
 
-        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-            Result.success(emptyList())
+        override suspend fun getPullRequestCommits(
+            repoFullName: String,
+            prNumber: Int,
+        ): Result<List<CommitSummary>> = Result.success(emptyList())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -584,14 +605,24 @@ class UnsavedChangesGuardViewModelTest {
             side: String,
             body: String,
             pullRequestReviewId: String?,
-        ): Result<PrReviewThread> = createThreadDeferred?.await()
-            ?: Result.success(PullRequestReviewThread(threadId = "t1", isResolved = false, path = path, line = line))
+        ): Result<PrReviewThread> =
+            createThreadDeferred?.await()
+                ?: Result.success(
+                    PullRequestReviewThread(threadId = "t1", isResolved = false, path = path, line = line),
+                )
 
-        override suspend fun replyToReviewThread(threadId: String, body: String): Result<PrReviewThreadComment> =
+        override suspend fun replyToReviewThread(
+            threadId: String,
+            body: String,
+        ): Result<PrReviewThreadComment> =
             replyThreadDeferred?.await()
                 ?: Result.success(PrReviewThreadComment(id = "r1", body = body))
 
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
 
         override suspend fun getIssueTimeline(
@@ -613,28 +644,36 @@ class UnsavedChangesGuardViewModelTest {
             stateReason: String?,
             assignees: List<String>?,
             milestone: Int?,
-        ): Result<IssueDetail> = updateIssueDeferred?.await()
-            ?: Result.success(requireNotNull(issueDetail))
+        ): Result<IssueDetail> =
+            updateIssueDeferred?.await()
+                ?: Result.success(requireNotNull(issueDetail))
 
         override suspend fun updateIssueComment(
             owner: String,
             repo: String,
             commentId: Long,
             body: String,
-        ): Result<TimelineComment> = updateCommentDeferred?.await()
-            ?: Result.success(
-                TimelineComment(
-                    id = commentId.toString(),
-                    databaseId = commentId,
-                    authorLogin = "alice",
-                    body = body,
-                    createdAtRelative = "just now",
-                ),
-            )
+        ): Result<TimelineComment> =
+            updateCommentDeferred?.await()
+                ?: Result.success(
+                    TimelineComment(
+                        id = commentId.toString(),
+                        databaseId = commentId,
+                        authorLogin = "alice",
+                        body = body,
+                        createdAtRelative = "just now",
+                    ),
+                )
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail? = prDetail
 
         override suspend fun getPullRequestReviews(
             owner: String,
@@ -651,18 +690,20 @@ class UnsavedChangesGuardViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
 
-        private val unimplementedAuthRepo: AuthRepository = Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to AuthRepository.${method.name}")
-        } as AuthRepository
+        private val unimplementedAuthRepo: AuthRepository =
+            Proxy.newProxyInstance(
+                AuthRepository::class.java.classLoader,
+                arrayOf(AuthRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to AuthRepository.${method.name}")
+            } as AuthRepository
     }
 }

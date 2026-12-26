@@ -155,7 +155,8 @@ class SavedInboxFilterDaoTest {
                 )
                 sqlite.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
                 sqlite.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)",
+                    "CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` " +
+                        "ON `repos` (`isPinned`, `starsCount`)",
                 )
                 sqlite.execSQL(
                     "CREATE TABLE IF NOT EXISTS `notifications` (`id` TEXT NOT NULL, `repoFullName` TEXT NOT NULL, `title` TEXT NOT NULL, `subjectType` TEXT NOT NULL, `subjectNumber` INTEGER, `reason` TEXT NOT NULL, `authorLogin` TEXT NOT NULL, `updatedAtRelative` TEXT NOT NULL, `isUnread` INTEGER NOT NULL, `isSaved` INTEGER NOT NULL, `isDone` INTEGER NOT NULL, `groupSection` TEXT NOT NULL, `subjectUrl` TEXT, `latestCommentUrl` TEXT, PRIMARY KEY(`id`))",
@@ -182,7 +183,8 @@ class SavedInboxFilterDaoTest {
                     "CREATE TABLE IF NOT EXISTS `following_events` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `actorLogin` TEXT NOT NULL, `actorAvatarUrl` TEXT NOT NULL, `repoFullName` TEXT NOT NULL, `summary` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                 )
                 sqlite.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` (`orderIndex`)",
+                    "CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` " +
+                        "ON `following_events` (`orderIndex`)",
                 )
                 sqlite.execSQL(
                     "CREATE TABLE IF NOT EXISTS `cache_metadata` (`key` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`key`))",

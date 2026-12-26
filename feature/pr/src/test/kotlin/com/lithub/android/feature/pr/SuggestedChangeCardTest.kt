@@ -17,7 +17,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SuggestedChangeCardTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -49,7 +48,8 @@ class SuggestedChangeCardTest {
             }
         }
 
-        composeRule.onNodeWithText("Commit suggestion")
+        composeRule
+            .onNodeWithText("Commit suggestion")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()

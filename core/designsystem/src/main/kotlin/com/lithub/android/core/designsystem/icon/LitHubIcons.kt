@@ -37,14 +37,17 @@ object LitHubIcons {
         name: String,
         autoMirror: Boolean = false,
         block: ImageVector.Builder.() -> ImageVector.Builder,
-    ): ImageVector = ImageVector.Builder(
-        name = name,
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-        autoMirror = autoMirror,
-    ).block().build()
+    ): ImageVector =
+        ImageVector
+            .Builder(
+                name = name,
+                defaultWidth = 24.dp,
+                defaultHeight = 24.dp,
+                viewportWidth = 24f,
+                viewportHeight = 24f,
+                autoMirror = autoMirror,
+            ).block()
+            .build()
 
     private inline fun ImageVector.Builder.iconPath(pathBuilder: PathBuilder.() -> Unit): ImageVector.Builder =
         path(fill = FillBrush, pathBuilder = pathBuilder)
@@ -52,13 +55,14 @@ object LitHubIcons {
     private inline fun ImageVector.Builder.strokePath(
         strokeWidth: Float = 1.9f,
         pathBuilder: PathBuilder.() -> Unit,
-    ): ImageVector.Builder = path(
-        stroke = FillBrush,
-        strokeLineWidth = strokeWidth,
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Round,
-        pathBuilder = pathBuilder,
-    )
+    ): ImageVector.Builder =
+        path(
+            stroke = FillBrush,
+            strokeLineWidth = strokeWidth,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = pathBuilder,
+        )
 
     val ArrowBack: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
 

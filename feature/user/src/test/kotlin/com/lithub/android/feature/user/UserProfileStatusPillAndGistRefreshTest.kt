@@ -37,20 +37,21 @@ class UserProfileStatusPillAndGistRefreshTest {
     @Test
     fun repositoriesTabItems_contentWithError_showsInlineStatusPillAndPreservesRepos() {
         var retryClicks = 0
-        val repos = persistentListOf(
-            RepoSummary(
-                id = "1",
-                owner = "octocat",
-                name = "hello-world",
-                description = "Sample repository",
-                primaryLanguage = "Kotlin",
-                languageColorHex = 0xFFA97BFFL,
-                starsCount = 12,
-                forksCount = 3,
-                openIssuesCount = 1,
-                openPrsCount = 0,
-            ),
-        )
+        val repos =
+            persistentListOf(
+                RepoSummary(
+                    id = "1",
+                    owner = "octocat",
+                    name = "hello-world",
+                    description = "Sample repository",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 12,
+                    forksCount = 3,
+                    openIssuesCount = 1,
+                    openPrsCount = 0,
+                ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -78,19 +79,21 @@ class UserProfileStatusPillAndGistRefreshTest {
     @Test
     fun gistDetailScreen_contentWithError_preservesLoadedFileAndShowsInlineStatusPill() {
         var retryClicks = 0
-        val loadedGist = GistSummary(
-            id = "gist-1",
-            description = "Sample snippet",
-            isPublic = true,
-            files = listOf(
-                GistFileItem(
-                    filename = "snippet.kt",
-                    language = "Kotlin",
-                    size = 32L,
-                    content = "fun hello() = \"world\"",
-                ),
-            ),
-        )
+        val loadedGist =
+            GistSummary(
+                id = "gist-1",
+                description = "Sample snippet",
+                isPublic = true,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "snippet.kt",
+                            language = "Kotlin",
+                            size = 32L,
+                            content = "fun hello() = \"world\"",
+                        ),
+                    ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -116,27 +119,30 @@ class UserProfileStatusPillAndGistRefreshTest {
     @Test
     fun gistDetailScreen_commentsWithError_preservesCommentsAndShowsInlineStatusPill() {
         var commentRetries = 0
-        val loadedGist = GistSummary(
-            id = "gist-1",
-            description = "Sample snippet",
-            isPublic = true,
-            files = listOf(
-                GistFileItem(
-                    filename = "snippet.kt",
-                    language = "Kotlin",
-                    size = 32L,
-                    content = "val answer = 42",
+        val loadedGist =
+            GistSummary(
+                id = "gist-1",
+                description = "Sample snippet",
+                isPublic = true,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "snippet.kt",
+                            language = "Kotlin",
+                            size = 32L,
+                            content = "val answer = 42",
+                        ),
+                    ),
+            )
+        val comments =
+            persistentListOf(
+                GistCommentItem(
+                    id = 10L,
+                    authorLogin = "octocat",
+                    body = "Looks great!",
+                    createdAt = "2026-01-01T00:00:00Z",
                 ),
-            ),
-        )
-        val comments = persistentListOf(
-            GistCommentItem(
-                id = 10L,
-                authorLogin = "octocat",
-                body = "Looks great!",
-                createdAt = "2026-01-01T00:00:00Z",
-            ),
-        )
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -165,37 +171,47 @@ class UserProfileStatusPillAndGistRefreshTest {
 
     @Test
     fun viewModel_refreshGistDetail_preservesLoadedFilesAndCommentsOnFailure() {
-        val loadedGist = GistSummary(
-            id = "gist-42",
-            description = "Loaded gist",
-            isPublic = true,
-            files = listOf(
-                GistFileItem(
-                    filename = "main.kt",
-                    language = "Kotlin",
-                    size = 24L,
-                    content = "println(\"hello\")",
+        val loadedGist =
+            GistSummary(
+                id = "gist-42",
+                description = "Loaded gist",
+                isPublic = true,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "main.kt",
+                            language = "Kotlin",
+                            size = 24L,
+                            content = "println(\"hello\")",
+                        ),
+                    ),
+            )
+        val loadedComments =
+            listOf(
+                GistCommentItem(
+                    id = 1L,
+                    authorLogin = "alice",
+                    body = "Existing comment",
+                    createdAt = "2026-01-01T00:00:00Z",
                 ),
-            ),
-        )
-        val loadedComments = listOf(
-            GistCommentItem(
-                id = 1L,
-                authorLogin = "alice",
-                body = "Existing comment",
-                createdAt = "2026-01-01T00:00:00Z",
-            ),
-        )
-        val repo = GistRefreshFakeRepository(
-            gistDetail = loadedGist,
-            gistComments = loadedComments,
-        )
+            )
+        val repo =
+            GistRefreshFakeRepository(
+                gistDetail = loadedGist,
+                gistComments = loadedComments,
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val vm = UserProfileViewModel(repo, scope)
             vm.openGist(loadedGist.copy(files = listOf(GistFileItem(filename = "main.kt"))))
 
-            assertEquals("println(\"hello\")", vm.uiState.value.selectedGist?.files?.first()?.content)
+            assertEquals(
+                "println(\"hello\")",
+                vm.uiState.value.selectedGist
+                    ?.files
+                    ?.first()
+                    ?.content,
+            )
             assertEquals(1, vm.uiState.value.gistComments.size)
 
             repo.failNextGistRefresh = true
@@ -205,7 +221,13 @@ class UserProfileStatusPillAndGistRefreshTest {
             assertFalse(afterFailure.isRefreshingGistDetail)
             assertNotNull(afterFailure.gistDetailError)
             assertNotNull(afterFailure.gistCommentsError)
-            assertEquals("println(\"hello\")", afterFailure.selectedGist?.files?.first()?.content)
+            assertEquals(
+                "println(\"hello\")",
+                afterFailure.selectedGist
+                    ?.files
+                    ?.first()
+                    ?.content,
+            )
             assertEquals(1, afterFailure.gistComments.size)
         } finally {
             scope.cancel()
@@ -228,15 +250,17 @@ private class GistRefreshFakeRepository(
 
     override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
-    override suspend fun getGistDetail(gistId: String): Result<GistSummary> = if (failNextGistRefresh) {
-        Result.failure(IOException("offline"))
-    } else {
-        Result.success(gistDetail)
-    }
+    override suspend fun getGistDetail(gistId: String): Result<GistSummary> =
+        if (failNextGistRefresh) {
+            Result.failure(IOException("offline"))
+        } else {
+            Result.success(gistDetail)
+        }
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = if (failNextGistRefresh) {
-        Result.failure(IOException("offline"))
-    } else {
-        Result.success(gistComments)
-    }
+    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
+        if (failNextGistRefresh) {
+            Result.failure(IOException("offline"))
+        } else {
+            Result.success(gistComments)
+        }
 }

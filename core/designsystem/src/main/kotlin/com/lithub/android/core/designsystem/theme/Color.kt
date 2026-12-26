@@ -78,77 +78,79 @@ val AmoledCodeWell = Color(0xFF0A0A0D)
 val AmoledSegmentedTrack = Color(0xFF0A0A0D)
 val AmoledSegmentedActive = Color(0xFF202024)
 
-val LitHubLightColorScheme = lightColorScheme(
-    primary = ThingsBlue,
-    onPrimary = Color.White,
-    primaryContainer = ThingsBlueContainer,
-    onPrimaryContainer = ThingsBlueOnContainer,
-    secondary = ThingsLightSecondaryInk,
-    onSecondary = Color.White,
-    secondaryContainer = ThingsLightSubtlePill,
-    onSecondaryContainer = ThingsLightPrimaryInk,
-    tertiary = LitHubPurpleLight,
-    onTertiary = Color.White,
-    tertiaryContainer = LitHubPurpleContainerLight,
-    onTertiaryContainer = LitHubPurpleLight,
-    error = LitHubCoralLight,
-    onError = Color.White,
-    errorContainer = LitHubCoralContainerLight,
-    onErrorContainer = LitHubCoralLight,
-    background = ThingsLightCanvas,
-    onBackground = ThingsLightPrimaryInk,
-    surface = ThingsLightCanvas,
-    onSurface = ThingsLightPrimaryInk,
-    surfaceVariant = ThingsLightInset,
-    onSurfaceVariant = ThingsLightSecondaryInk,
-    surfaceContainerLowest = ThingsLightCard,
-    surfaceContainerLow = ThingsLightCodeWell,
-    surfaceContainer = ThingsLightContainer,
-    surfaceContainerHigh = ThingsLightInset,
-    surfaceContainerHighest = ThingsLightContainerHighest,
-    outline = ThingsLightMutedInk,
-    outlineVariant = ThingsLightHairline,
-    inverseSurface = ThingsLightPrimaryInk,
-    inverseOnSurface = ThingsLightCanvas,
-    inversePrimary = ThingsBlueDark,
-    surfaceTint = Color.Transparent,
-)
+val LitHubLightColorScheme =
+    lightColorScheme(
+        primary = ThingsBlue,
+        onPrimary = Color.White,
+        primaryContainer = ThingsBlueContainer,
+        onPrimaryContainer = ThingsBlueOnContainer,
+        secondary = ThingsLightSecondaryInk,
+        onSecondary = Color.White,
+        secondaryContainer = ThingsLightSubtlePill,
+        onSecondaryContainer = ThingsLightPrimaryInk,
+        tertiary = LitHubPurpleLight,
+        onTertiary = Color.White,
+        tertiaryContainer = LitHubPurpleContainerLight,
+        onTertiaryContainer = LitHubPurpleLight,
+        error = LitHubCoralLight,
+        onError = Color.White,
+        errorContainer = LitHubCoralContainerLight,
+        onErrorContainer = LitHubCoralLight,
+        background = ThingsLightCanvas,
+        onBackground = ThingsLightPrimaryInk,
+        surface = ThingsLightCanvas,
+        onSurface = ThingsLightPrimaryInk,
+        surfaceVariant = ThingsLightInset,
+        onSurfaceVariant = ThingsLightSecondaryInk,
+        surfaceContainerLowest = ThingsLightCard,
+        surfaceContainerLow = ThingsLightCodeWell,
+        surfaceContainer = ThingsLightContainer,
+        surfaceContainerHigh = ThingsLightInset,
+        surfaceContainerHighest = ThingsLightContainerHighest,
+        outline = ThingsLightMutedInk,
+        outlineVariant = ThingsLightHairline,
+        inverseSurface = ThingsLightPrimaryInk,
+        inverseOnSurface = ThingsLightCanvas,
+        inversePrimary = ThingsBlueDark,
+        surfaceTint = Color.Transparent,
+    )
 
-val LitHubDarkColorScheme = darkColorScheme(
-    primary = ThingsBlueDark,
-    onPrimary = Color(0xFF071B36),
-    primaryContainer = ThingsBlueContainerDark,
-    onPrimaryContainer = ThingsBlueOnContainerDark,
-    secondary = ThingsDarkSecondaryInk,
-    onSecondary = ThingsDarkCanvas,
-    secondaryContainer = ThingsDarkSubtlePill,
-    onSecondaryContainer = ThingsDarkPrimaryInk,
-    tertiary = LitHubPurpleDark,
-    onTertiary = Color(0xFF1B1030),
-    tertiaryContainer = LitHubPurpleContainerDark,
-    onTertiaryContainer = LitHubPurpleDark,
-    error = LitHubCoralDark,
-    onError = Color(0xFF3B0B0E),
-    errorContainer = LitHubCoralContainerDark,
-    onErrorContainer = LitHubCoralDark,
-    background = ThingsDarkCanvas,
-    onBackground = ThingsDarkPrimaryInk,
-    surface = ThingsDarkCanvas,
-    onSurface = ThingsDarkPrimaryInk,
-    surfaceVariant = ThingsDarkInset,
-    onSurfaceVariant = ThingsDarkSecondaryInk,
-    surfaceContainerLowest = ThingsDarkCard,
-    surfaceContainerLow = ThingsDarkCodeWell,
-    surfaceContainer = ThingsDarkContainer,
-    surfaceContainerHigh = ThingsDarkInset,
-    surfaceContainerHighest = ThingsDarkContainerHighest,
-    outline = ThingsDarkMutedInk,
-    outlineVariant = ThingsDarkHairline,
-    inverseSurface = ThingsDarkPrimaryInk,
-    inverseOnSurface = ThingsDarkCanvas,
-    inversePrimary = ThingsBlue,
-    surfaceTint = Color.Transparent,
-)
+val LitHubDarkColorScheme =
+    darkColorScheme(
+        primary = ThingsBlueDark,
+        onPrimary = Color(0xFF071B36),
+        primaryContainer = ThingsBlueContainerDark,
+        onPrimaryContainer = ThingsBlueOnContainerDark,
+        secondary = ThingsDarkSecondaryInk,
+        onSecondary = ThingsDarkCanvas,
+        secondaryContainer = ThingsDarkSubtlePill,
+        onSecondaryContainer = ThingsDarkPrimaryInk,
+        tertiary = LitHubPurpleDark,
+        onTertiary = Color(0xFF1B1030),
+        tertiaryContainer = LitHubPurpleContainerDark,
+        onTertiaryContainer = LitHubPurpleDark,
+        error = LitHubCoralDark,
+        onError = Color(0xFF3B0B0E),
+        errorContainer = LitHubCoralContainerDark,
+        onErrorContainer = LitHubCoralDark,
+        background = ThingsDarkCanvas,
+        onBackground = ThingsDarkPrimaryInk,
+        surface = ThingsDarkCanvas,
+        onSurface = ThingsDarkPrimaryInk,
+        surfaceVariant = ThingsDarkInset,
+        onSurfaceVariant = ThingsDarkSecondaryInk,
+        surfaceContainerLowest = ThingsDarkCard,
+        surfaceContainerLow = ThingsDarkCodeWell,
+        surfaceContainer = ThingsDarkContainer,
+        surfaceContainerHigh = ThingsDarkInset,
+        surfaceContainerHighest = ThingsDarkContainerHighest,
+        outline = ThingsDarkMutedInk,
+        outlineVariant = ThingsDarkHairline,
+        inverseSurface = ThingsDarkPrimaryInk,
+        inverseOnSurface = ThingsDarkCanvas,
+        inversePrimary = ThingsBlue,
+        surfaceTint = Color.Transparent,
+    )
 
 @Immutable
 data class LitHubExtendedColors(
@@ -177,144 +179,153 @@ data class LitHubExtendedColors(
     val isDark: Boolean = false,
 )
 
-val LightLitHubExtendedColors = LitHubExtendedColors(
-    emerald = LitHubEmeraldLight,
-    emeraldContainer = LitHubEmeraldContainerLight,
-    coral = LitHubCoralLight,
-    coralContainer = LitHubCoralContainerLight,
-    amber = LitHubAmberLight,
-    amberContainer = LitHubAmberContainerLight,
-    purple = LitHubPurpleLight,
-    purpleContainer = LitHubPurpleContainerLight,
-    hairline = ThingsLightHairline,
-    codeWell = ThingsLightCodeWell,
-    subtlePill = ThingsLightSubtlePill,
-    cardSurface = ThingsLightCard,
-    diffAddBackground = LitHubEmeraldContainerLight,
-    diffDeleteBackground = LitHubCoralContainerLight,
-    matchHighlightBackground = LitHubAmberContainerLight,
-    surfaceInset = ThingsLightInset,
-    textTertiary = ThingsLightMutedInk,
-    cardBorder = ThingsLightCardBorder,
-    segmentedTrack = ThingsLightSegmentedTrack,
-    segmentedActive = ThingsLightSegmentedActive,
-    shimmerBase = Color(0xFFEAEEF3),
-    shimmerHighlight = Color(0xFFF5F7FA),
-    isDark = false,
-)
+val LightLitHubExtendedColors =
+    LitHubExtendedColors(
+        emerald = LitHubEmeraldLight,
+        emeraldContainer = LitHubEmeraldContainerLight,
+        coral = LitHubCoralLight,
+        coralContainer = LitHubCoralContainerLight,
+        amber = LitHubAmberLight,
+        amberContainer = LitHubAmberContainerLight,
+        purple = LitHubPurpleLight,
+        purpleContainer = LitHubPurpleContainerLight,
+        hairline = ThingsLightHairline,
+        codeWell = ThingsLightCodeWell,
+        subtlePill = ThingsLightSubtlePill,
+        cardSurface = ThingsLightCard,
+        diffAddBackground = LitHubEmeraldContainerLight,
+        diffDeleteBackground = LitHubCoralContainerLight,
+        matchHighlightBackground = LitHubAmberContainerLight,
+        surfaceInset = ThingsLightInset,
+        textTertiary = ThingsLightMutedInk,
+        cardBorder = ThingsLightCardBorder,
+        segmentedTrack = ThingsLightSegmentedTrack,
+        segmentedActive = ThingsLightSegmentedActive,
+        shimmerBase = Color(0xFFEAEEF3),
+        shimmerHighlight = Color(0xFFF5F7FA),
+        isDark = false,
+    )
 
-val DarkLitHubExtendedColors = LitHubExtendedColors(
-    emerald = LitHubEmeraldDark,
-    emeraldContainer = LitHubEmeraldContainerDark,
-    coral = LitHubCoralDark,
-    coralContainer = LitHubCoralContainerDark,
-    amber = LitHubAmberDark,
-    amberContainer = LitHubAmberContainerDark,
-    purple = LitHubPurpleDark,
-    purpleContainer = LitHubPurpleContainerDark,
-    hairline = ThingsDarkHairline,
-    codeWell = ThingsDarkCodeWell,
-    subtlePill = ThingsDarkSubtlePill,
-    cardSurface = ThingsDarkCard,
-    diffAddBackground = LitHubEmeraldContainerDark,
-    diffDeleteBackground = LitHubCoralContainerDark,
-    matchHighlightBackground = LitHubAmberContainerDark,
-    surfaceInset = ThingsDarkInset,
-    textTertiary = ThingsDarkMutedInk,
-    cardBorder = ThingsDarkCardBorder,
-    segmentedTrack = ThingsDarkSegmentedTrack,
-    segmentedActive = ThingsDarkSegmentedActive,
-    shimmerBase = Color(0xFF191E28),
-    shimmerHighlight = Color(0xFF242B38),
-    isDark = true,
-)
+val DarkLitHubExtendedColors =
+    LitHubExtendedColors(
+        emerald = LitHubEmeraldDark,
+        emeraldContainer = LitHubEmeraldContainerDark,
+        coral = LitHubCoralDark,
+        coralContainer = LitHubCoralContainerDark,
+        amber = LitHubAmberDark,
+        amberContainer = LitHubAmberContainerDark,
+        purple = LitHubPurpleDark,
+        purpleContainer = LitHubPurpleContainerDark,
+        hairline = ThingsDarkHairline,
+        codeWell = ThingsDarkCodeWell,
+        subtlePill = ThingsDarkSubtlePill,
+        cardSurface = ThingsDarkCard,
+        diffAddBackground = LitHubEmeraldContainerDark,
+        diffDeleteBackground = LitHubCoralContainerDark,
+        matchHighlightBackground = LitHubAmberContainerDark,
+        surfaceInset = ThingsDarkInset,
+        textTertiary = ThingsDarkMutedInk,
+        cardBorder = ThingsDarkCardBorder,
+        segmentedTrack = ThingsDarkSegmentedTrack,
+        segmentedActive = ThingsDarkSegmentedActive,
+        shimmerBase = Color(0xFF191E28),
+        shimmerHighlight = Color(0xFF242B38),
+        isDark = true,
+    )
 
-val PureBlackLitHubExtendedColors = DarkLitHubExtendedColors.copy(
-    hairline = AmoledHairline,
-    codeWell = AmoledCodeWell,
-    subtlePill = AmoledSurfaceHigh,
-    cardSurface = AmoledCard,
-    surfaceInset = AmoledSurfaceHigh,
-    cardBorder = AmoledCardBorder,
-    segmentedTrack = AmoledSegmentedTrack,
-    segmentedActive = AmoledSegmentedActive,
-    shimmerBase = AmoledSurface,
-    shimmerHighlight = AmoledSurfaceHigh,
-    isDark = true,
-)
+val PureBlackLitHubExtendedColors =
+    DarkLitHubExtendedColors.copy(
+        hairline = AmoledHairline,
+        codeWell = AmoledCodeWell,
+        subtlePill = AmoledSurfaceHigh,
+        cardSurface = AmoledCard,
+        surfaceInset = AmoledSurfaceHigh,
+        cardBorder = AmoledCardBorder,
+        segmentedTrack = AmoledSegmentedTrack,
+        segmentedActive = AmoledSegmentedActive,
+        shimmerBase = AmoledSurface,
+        shimmerHighlight = AmoledSurfaceHigh,
+        isDark = true,
+    )
 
 /**
  * Converts any dark [ColorScheme] (static [LitHubDarkColorScheme] or Material You
  * `dynamicDarkColorScheme`) into a true AMOLED Pure Black flat editorial scheme (`#000000`
  * canvas/cardSurface, `#0A0A0D` recessed codeWell, `#121215` lifted overlay container).
  */
-fun ColorScheme.toPureBlackDarkScheme(): ColorScheme = copy(
-    background = AmoledBlack,
-    surface = AmoledBlack,
-    surfaceDim = AmoledBlack,
-    surfaceBright = AmoledSurfaceHigh,
-    surfaceContainerLowest = AmoledCard,
-    surfaceContainerLow = AmoledCodeWell,
-    surfaceContainer = AmoledSurface,
-    surfaceContainerHigh = AmoledSurfaceHigh,
-    surfaceContainerHighest = AmoledSurfaceHighest,
-    surfaceVariant = AmoledSurfaceHigh,
-    outlineVariant = AmoledHairline,
-    inverseSurface = ThingsDarkPrimaryInk,
-    inverseOnSurface = AmoledBlack,
-    inversePrimary = ThingsBlue,
-    surfaceTint = Color.Transparent,
-)
+fun ColorScheme.toPureBlackDarkScheme(): ColorScheme =
+    copy(
+        background = AmoledBlack,
+        surface = AmoledBlack,
+        surfaceDim = AmoledBlack,
+        surfaceBright = AmoledSurfaceHigh,
+        surfaceContainerLowest = AmoledCard,
+        surfaceContainerLow = AmoledCodeWell,
+        surfaceContainer = AmoledSurface,
+        surfaceContainerHigh = AmoledSurfaceHigh,
+        surfaceContainerHighest = AmoledSurfaceHighest,
+        surfaceVariant = AmoledSurfaceHigh,
+        outlineVariant = AmoledHairline,
+        inverseSurface = ThingsDarkPrimaryInk,
+        inverseOnSurface = AmoledBlack,
+        inversePrimary = ThingsBlue,
+        surfaceTint = Color.Transparent,
+    )
 
 /**
  * Adjusts ink and border contrast for [ThemeContrast.MEDIUM] and [ThemeContrast.HIGH].
  */
-fun ColorScheme.withContrast(contrast: ThemeContrast, darkTheme: Boolean): ColorScheme = when (contrast) {
-    ThemeContrast.STANDARD -> this
-    ThemeContrast.MEDIUM -> {
-        val targetInk = if (darkTheme) Color.White else Color.Black
-        val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
-        copy(
-            onBackground = lerp(onBackground, targetInk, 0.35f),
-            onSurface = lerp(onSurface, targetInk, 0.35f),
-            onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.30f),
-            outline = lerp(outline, targetInk, 0.25f),
-            outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.22f else 0.18f),
-        )
+fun ColorScheme.withContrast(
+    contrast: ThemeContrast,
+    darkTheme: Boolean,
+): ColorScheme =
+    when (contrast) {
+        ThemeContrast.STANDARD -> this
+        ThemeContrast.MEDIUM -> {
+            val targetInk = if (darkTheme) Color.White else Color.Black
+            val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
+            copy(
+                onBackground = lerp(onBackground, targetInk, 0.35f),
+                onSurface = lerp(onSurface, targetInk, 0.35f),
+                onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.30f),
+                outline = lerp(outline, targetInk, 0.25f),
+                outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.22f else 0.18f),
+            )
+        }
+        ThemeContrast.HIGH -> {
+            val targetInk = if (darkTheme) Color.White else Color.Black
+            val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
+            copy(
+                onBackground = targetInk,
+                onSurface = targetInk,
+                onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.65f),
+                outline = lerp(outline, targetInk, 0.55f),
+                outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.36f else 0.32f),
+            )
+        }
     }
-    ThemeContrast.HIGH -> {
-        val targetInk = if (darkTheme) Color.White else Color.Black
-        val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
-        copy(
-            onBackground = targetInk,
-            onSurface = targetInk,
-            onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.65f),
-            outline = lerp(outline, targetInk, 0.55f),
-            outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.36f else 0.32f),
-        )
-    }
-}
 
-fun LitHubExtendedColors.withContrast(contrast: ThemeContrast): LitHubExtendedColors = when (contrast) {
-    ThemeContrast.STANDARD -> this
-    ThemeContrast.MEDIUM -> {
-        val targetInk = if (isDark) Color.White else Color.Black
-        val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
-        copy(
-            hairline = borderBase.copy(alpha = if (isDark) 0.18f else 0.14f),
-            cardBorder = borderBase.copy(alpha = if (isDark) 0.24f else 0.20f),
-            textTertiary = lerp(textTertiary, targetInk, 0.25f),
-        )
+fun LitHubExtendedColors.withContrast(contrast: ThemeContrast): LitHubExtendedColors =
+    when (contrast) {
+        ThemeContrast.STANDARD -> this
+        ThemeContrast.MEDIUM -> {
+            val targetInk = if (isDark) Color.White else Color.Black
+            val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
+            copy(
+                hairline = borderBase.copy(alpha = if (isDark) 0.18f else 0.14f),
+                cardBorder = borderBase.copy(alpha = if (isDark) 0.24f else 0.20f),
+                textTertiary = lerp(textTertiary, targetInk, 0.25f),
+            )
+        }
+        ThemeContrast.HIGH -> {
+            val targetInk = if (isDark) Color.White else Color.Black
+            val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
+            copy(
+                hairline = borderBase.copy(alpha = if (isDark) 0.32f else 0.28f),
+                cardBorder = borderBase.copy(alpha = if (isDark) 0.42f else 0.38f),
+                textTertiary = lerp(textTertiary, targetInk, 0.55f),
+            )
+        }
     }
-    ThemeContrast.HIGH -> {
-        val targetInk = if (isDark) Color.White else Color.Black
-        val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
-        copy(
-            hairline = borderBase.copy(alpha = if (isDark) 0.32f else 0.28f),
-            cardBorder = borderBase.copy(alpha = if (isDark) 0.42f else 0.38f),
-            textTertiary = lerp(textTertiary, targetInk, 0.55f),
-        )
-    }
-}
 
 val LocalLitHubExtendedColors = staticCompositionLocalOf { LightLitHubExtendedColors }

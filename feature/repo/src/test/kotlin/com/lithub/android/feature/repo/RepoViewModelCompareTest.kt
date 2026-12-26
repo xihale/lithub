@@ -44,68 +44,74 @@ class RepoViewModelCompareTest {
                         aheadBy = if (base == head) 0 else 2,
                         behindBy = 0,
                         totalCommits = if (base == head) 0 else 2,
-                        commits = if (base == head) {
-                            emptyList()
-                        } else {
-                            listOf(
-                                CommitSummary(
-                                    sha = "abc1234567890",
-                                    shortSha = "abc1234",
-                                    messageHeadline = "Compare $base...$head",
-                                    authorName = "Alice",
-                                    authorLogin = "alice",
-                                    authoredAt = "2026-01-01T00:00:00Z",
-                                ),
-                            )
-                        },
-                        files = if (base == head) {
-                            emptyList()
-                        } else {
-                            listOf(
-                                DiffFile(
-                                    fileName = "Main.kt",
-                                    path = "app/Main.kt",
-                                    status = "modified",
-                                    additions = 10,
-                                    deletions = 2,
-                                ),
-                            )
-                        },
+                        commits =
+                            if (base == head) {
+                                emptyList()
+                            } else {
+                                listOf(
+                                    CommitSummary(
+                                        sha = "abc1234567890",
+                                        shortSha = "abc1234",
+                                        messageHeadline = "Compare $base...$head",
+                                        authorName = "Alice",
+                                        authorLogin = "alice",
+                                        authoredAt = "2026-01-01T00:00:00Z",
+                                    ),
+                                )
+                            },
+                        files =
+                            if (base == head) {
+                                emptyList()
+                            } else {
+                                listOf(
+                                    DiffFile(
+                                        fileName = "Main.kt",
+                                        path = "app/Main.kt",
+                                        status = "modified",
+                                        additions = 10,
+                                        deletions = 2,
+                                    ),
+                                )
+                            },
                     ),
                 )
             },
-        val branches: List<RepoBranchItem> = listOf(
-            RepoBranchItem(name = defaultBranch, sha = "1111111"),
-            RepoBranchItem(name = "feature/auth", sha = "2222222"),
-        ),
-        val tags: List<RepoBranchItem> = listOf(
-            RepoBranchItem(name = "v1.0.0", sha = "3333333"),
-            RepoBranchItem(name = "v1.1.0", sha = "4444444"),
-        ),
+        val branches: List<RepoBranchItem> =
+            listOf(
+                RepoBranchItem(name = defaultBranch, sha = "1111111"),
+                RepoBranchItem(name = "feature/auth", sha = "2222222"),
+            ),
+        val tags: List<RepoBranchItem> =
+            listOf(
+                RepoBranchItem(name = "v1.0.0", sha = "3333333"),
+                RepoBranchItem(name = "v1.1.0", sha = "4444444"),
+            ),
     ) {
-        val sampleRepo = RepoSummary(
-            id = "1",
-            owner = "xihale",
-            name = "lithub",
-            description = "LitHub Android client",
-            primaryLanguage = "Kotlin",
-            languageColorHex = 0xFFA97BFF,
-            starsCount = 10,
-            forksCount = 2,
-            openIssuesCount = 1,
-            openPrsCount = 0,
-            defaultBranch = defaultBranch,
-            readmePreview = "# LitHub",
-            viewerCanPush = true,
-        )
+        val sampleRepo =
+            RepoSummary(
+                id = "1",
+                owner = "xihale",
+                name = "lithub",
+                description = "LitHub Android client",
+                primaryLanguage = "Kotlin",
+                languageColorHex = 0xFFA97BFF,
+                starsCount = 10,
+                forksCount = 2,
+                openIssuesCount = 1,
+                openPrsCount = 0,
+                defaultBranch = defaultBranch,
+                readmePreview = "# LitHub",
+                viewerCanPush = true,
+            )
 
         val repoFlow = MutableStateFlow<RepoSummary?>(sampleRepo)
         val prsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
-        val authFlow = MutableStateFlow<AuthState>(
-            AuthState.SignedIn(
-                user = GitHubUser(login = "viewer", name = "Viewer", avatarUrl = ""),
-            ),
-        )
+        val authFlow =
+            MutableStateFlow<AuthState>(
+                AuthState.SignedIn(
+                    user = GitHubUser(login = "viewer", name = "Viewer", avatarUrl = ""),
+                ),
+            )
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
         val compareCalls = mutableListOf<Triple<String, String, String>>()
 
@@ -139,14 +145,15 @@ class RepoViewModelCompareTest {
                         unboxResult(
                             Result.success(
                                 CommitDetail(
-                                    summary = CommitSummary(
-                                        sha = sha,
-                                        shortSha = sha.take(7),
-                                        messageHeadline = "Detail for $sha",
-                                        authorName = "Alice",
-                                        authorLogin = "alice",
-                                        authoredAt = "2026-01-01T00:00:00Z",
-                                    ),
+                                    summary =
+                                        CommitSummary(
+                                            sha = sha,
+                                            shortSha = sha.take(7),
+                                            messageHeadline = "Detail for $sha",
+                                            authorName = "Alice",
+                                            authorLogin = "alice",
+                                            authoredAt = "2026-01-01T00:00:00Z",
+                                        ),
                                     additions = 10,
                                     deletions = 2,
                                     files = emptyList(),
@@ -154,14 +161,15 @@ class RepoViewModelCompareTest {
                             ),
                         )
                     }
-                    else -> when (method.returnType) {
-                        Flow::class.java -> flowOf<Any>()
-                        Result::class.java -> unboxResult(Result.success(emptyList<Any>()))
-                        Boolean::class.javaPrimitiveType -> false
-                        Int::class.javaPrimitiveType -> 0
-                        Long::class.javaPrimitiveType -> 0L
-                        else -> null
-                    }
+                    else ->
+                        when (method.returnType) {
+                            Flow::class.java -> flowOf<Any>()
+                            Result::class.java -> unboxResult(Result.success(emptyList<Any>()))
+                            Boolean::class.javaPrimitiveType -> false
+                            Int::class.javaPrimitiveType -> 0
+                            Long::class.javaPrimitiveType -> 0L
+                            else -> null
+                        }
                 }
             } as LitHubRepository
 
@@ -188,18 +196,23 @@ class RepoViewModelCompareTest {
             } as FileDownloadController
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val viewModel = RepoViewModel(
-            repository = repository,
-            authRepository = authRepository,
-            downloadController = downloadController,
-            viewModelScope = scope,
-        )
+        val viewModel =
+            RepoViewModel(
+                repository = repository,
+                authRepository = authRepository,
+                downloadController = downloadController,
+                viewModelScope = scope,
+            )
 
-        fun startCollecting() = scope.launch {
-            viewModel.uiState.collect {}
-        }
+        fun startCollecting() =
+            scope.launch {
+                viewModel.uiState.collect {}
+            }
 
-        suspend fun awaitState(timeoutMs: Long = 2_000L, predicate: (RepoUiState) -> Boolean): RepoUiState {
+        suspend fun awaitState(
+            timeoutMs: Long = 2_000L,
+            predicate: (RepoUiState) -> Boolean,
+        ): RepoUiState {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 val current = viewModel.uiState.value
@@ -215,184 +228,210 @@ class RepoViewModelCompareTest {
     }
 
     @Test
-    fun `initial destination compare loads refs and supports changing and swapping refs`() = runBlocking {
-        val harness = TestHarness()
-        val collector = harness.startCollecting()
-        try {
-            harness.viewModel.loadRepo(
-                owner = "xihale",
-                name = "lithub",
-                initialDestination = RepoInitialDestination.Compare(base = "v1.0.0", head = "v1.1.0"),
-            )
+    fun `initial destination compare loads refs and supports changing and swapping refs`() =
+        runBlocking {
+            val harness = TestHarness()
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Compare(base = "v1.0.0", head = "v1.1.0"),
+                )
 
-            val loaded = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMPARE &&
-                    state.compareSheet.comparison != null &&
-                    state.compareSheet.branches.isNotEmpty()
+                val loaded =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.COMPARE &&
+                            state.compareSheet.comparison != null &&
+                            state.compareSheet.branches.isNotEmpty()
+                    }
+                assertEquals("v1.0.0", loaded.compareSheet.baseRef)
+                assertEquals("v1.1.0", loaded.compareSheet.headRef)
+                assertEquals("ahead", loaded.compareSheet.comparison?.status)
+                assertEquals(2, loaded.compareSheet.comparison?.aheadBy)
+                assertEquals(
+                    1,
+                    loaded.compareSheet.comparison
+                        ?.commits
+                        ?.size,
+                )
+                assertEquals(
+                    1,
+                    loaded.compareSheet.comparison
+                        ?.files
+                        ?.size,
+                )
+
+                harness.viewModel.setCompareBase("main")
+                val updatedBase =
+                    harness.awaitState { state ->
+                        state.compareSheet.baseRef == "main" &&
+                            state.compareSheet.comparison?.baseRef == "main"
+                    }
+                assertEquals("v1.1.0", updatedBase.compareSheet.headRef)
+
+                harness.viewModel.setCompareHead("feature/auth")
+                val updatedHead =
+                    harness.awaitState { state ->
+                        state.compareSheet.headRef == "feature/auth" &&
+                            state.compareSheet.comparison?.headRef == "feature/auth"
+                    }
+                assertEquals("main", updatedHead.compareSheet.baseRef)
+
+                harness.viewModel.swapCompareRefs()
+                val swapped =
+                    harness.awaitState { state ->
+                        state.compareSheet.baseRef == "feature/auth" &&
+                            state.compareSheet.headRef == "main" &&
+                            state.compareSheet.comparison?.baseRef == "feature/auth"
+                    }
+                assertEquals("main", swapped.compareSheet.comparison?.headRef)
+
+                harness.viewModel.selectCompareTab(1)
+                val filesTab = harness.awaitState { state -> state.compareSheet.selectedTab == 1 }
+                assertEquals(1, filesTab.compareSheet.selectedTab)
+            } finally {
+                collector.cancel()
+                harness.close()
             }
-            assertEquals("v1.0.0", loaded.compareSheet.baseRef)
-            assertEquals("v1.1.0", loaded.compareSheet.headRef)
-            assertEquals("ahead", loaded.compareSheet.comparison?.status)
-            assertEquals(2, loaded.compareSheet.comparison?.aheadBy)
-            assertEquals(1, loaded.compareSheet.comparison?.commits?.size)
-            assertEquals(1, loaded.compareSheet.comparison?.files?.size)
-
-            harness.viewModel.setCompareBase("main")
-            val updatedBase = harness.awaitState { state ->
-                state.compareSheet.baseRef == "main" &&
-                    state.compareSheet.comparison?.baseRef == "main"
-            }
-            assertEquals("v1.1.0", updatedBase.compareSheet.headRef)
-
-            harness.viewModel.setCompareHead("feature/auth")
-            val updatedHead = harness.awaitState { state ->
-                state.compareSheet.headRef == "feature/auth" &&
-                    state.compareSheet.comparison?.headRef == "feature/auth"
-            }
-            assertEquals("main", updatedHead.compareSheet.baseRef)
-
-            harness.viewModel.swapCompareRefs()
-            val swapped = harness.awaitState { state ->
-                state.compareSheet.baseRef == "feature/auth" &&
-                    state.compareSheet.headRef == "main" &&
-                    state.compareSheet.comparison?.baseRef == "feature/auth"
-            }
-            assertEquals("main", swapped.compareSheet.comparison?.headRef)
-
-            harness.viewModel.selectCompareTab(1)
-            val filesTab = harness.awaitState { state -> state.compareSheet.selectedTab == 1 }
-            assertEquals(1, filesTab.compareSheet.selectedTab)
-        } finally {
-            collector.cancel()
-            harness.close()
         }
-    }
 
     @Test
-    fun `implicit base ref resolves to repository default branch`() = runBlocking {
-        val harness = TestHarness(defaultBranch = "develop")
-        harness.repoFlow.value = null
-        val collector = harness.startCollecting()
-        try {
-            harness.viewModel.loadRepo(
-                owner = "xihale",
-                name = "lithub",
-                initialDestination = RepoInitialDestination.Compare(base = null, head = "feature/auth"),
-            )
+    fun `implicit base ref resolves to repository default branch`() =
+        runBlocking {
+            val harness = TestHarness(defaultBranch = "develop")
+            harness.repoFlow.value = null
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Compare(base = null, head = "feature/auth"),
+                )
 
-            val resolved = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMPARE &&
-                    state.compareSheet.baseRef == "develop" &&
-                    state.compareSheet.comparison?.baseRef == "develop"
+                val resolved =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.COMPARE &&
+                            state.compareSheet.baseRef == "develop" &&
+                            state.compareSheet.comparison?.baseRef == "develop"
+                    }
+                assertEquals("develop", resolved.compareSheet.baseRef)
+                assertEquals("feature/auth", resolved.compareSheet.headRef)
+                assertTrue(harness.compareCalls.any { it.second == "develop" && it.third == "feature/auth" })
+            } finally {
+                collector.cancel()
+                harness.close()
             }
-            assertEquals("develop", resolved.compareSheet.baseRef)
-            assertEquals("feature/auth", resolved.compareSheet.headRef)
-            assertTrue(harness.compareCalls.any { it.second == "develop" && it.third == "feature/auth" })
-        } finally {
-            collector.cancel()
-            harness.close()
         }
-    }
 
     @Test
-    fun `opening commit detail and pr composer from compare returns to compare on close`() = runBlocking {
-        val harness = TestHarness()
-        val collector = harness.startCollecting()
-        try {
-            harness.viewModel.loadRepo("xihale", "lithub")
-            harness.awaitState { it.repo != null }
+    fun `opening commit detail and pr composer from compare returns to compare on close`() =
+        runBlocking {
+            val harness = TestHarness()
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
 
-            harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
-            harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMPARE && state.compareSheet.comparison != null
-            }
-
-            // Open commit detail from compare
-            harness.viewModel.openCommitDetail("abc1234567890", returnSubpage = RepoActiveSubpage.COMPARE)
-            val commitDetailState = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMMITS &&
-                    state.commitsSheet.selectedCommitSha == "abc1234567890"
-            }
-            assertEquals(RepoActiveSubpage.COMPARE, commitDetailState.commitsSheet.returnSubpage)
-
-            // Closing commit detail returns to compare
-            harness.viewModel.closeCommitDetail()
-            val backToCompare = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMPARE &&
-                    state.commitsSheet.selectedCommitSha == null
-            }
-            assertEquals(RepoActiveSubpage.COMPARE, backToCompare.activeSubpage)
-
-            // Open PR composer with pre-filled base and head
-            harness.viewModel.openPrComposer(
-                initialBase = "main",
-                initialHead = "feature/auth",
-                returnSubpage = RepoActiveSubpage.COMPARE,
-            )
-            val composerState = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.PULL_REQUESTS &&
-                    state.pullRequestsSheet.isComposerOpen
-            }
-            assertEquals("main", composerState.pullRequestsSheet.initialBaseBranch)
-            assertEquals("feature/auth", composerState.pullRequestsSheet.initialHeadBranch)
-            assertEquals(RepoActiveSubpage.COMPARE, composerState.pullRequestsSheet.composerReturnSubpage)
-
-            // Dismissing PR composer returns to compare and clears pre-fill
-            harness.viewModel.dismissPrComposer()
-            val restoredCompare = harness.awaitState { state ->
-                state.activeSubpage == RepoActiveSubpage.COMPARE &&
-                    !state.pullRequestsSheet.isComposerOpen
-            }
-            assertNull(restoredCompare.pullRequestsSheet.initialBaseBranch)
-            assertNull(restoredCompare.pullRequestsSheet.initialHeadBranch)
-            assertFalse(restoredCompare.pullRequestsSheet.isComposerOpen)
-        } finally {
-            collector.cancel()
-            harness.close()
-        }
-    }
-
-    @Test
-    fun `compare failure surfaces error state and retry recovers`() = runBlocking {
-        var shouldFail = true
-        val harness = TestHarness(
-            compareHandler = { _, base, head ->
-                if (shouldFail) {
-                    Result.failure(IllegalStateException("404 Not Found"))
-                } else {
-                    Result.success(
-                        RepoComparison(
-                            baseRef = base,
-                            headRef = head,
-                            status = "ahead",
-                            aheadBy = 1,
-                            totalCommits = 1,
-                        ),
-                    )
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                harness.awaitState { state ->
+                    state.activeSubpage == RepoActiveSubpage.COMPARE && state.compareSheet.comparison != null
                 }
-            },
-        )
-        val collector = harness.startCollecting()
-        try {
-            harness.viewModel.loadRepo("xihale", "lithub")
-            harness.awaitState { it.repo != null }
 
-            harness.viewModel.openCompare(baseRef = "main", headRef = "missing-ref")
-            val failed = harness.awaitState { state ->
-                state.compareSheet.errorMessage != null && !state.compareSheet.isLoading
-            }
-            assertNotNull(failed.compareSheet.errorMessage)
-            assertNull(failed.compareSheet.comparison)
+                // Open commit detail from compare
+                harness.viewModel.openCommitDetail("abc1234567890", returnSubpage = RepoActiveSubpage.COMPARE)
+                val commitDetailState =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.COMMITS &&
+                            state.commitsSheet.selectedCommitSha == "abc1234567890"
+                    }
+                assertEquals(RepoActiveSubpage.COMPARE, commitDetailState.commitsSheet.returnSubpage)
 
-            shouldFail = false
-            harness.viewModel.retryCompare()
-            val recovered = harness.awaitState { state ->
-                state.compareSheet.comparison != null && state.compareSheet.errorMessage == null
+                // Closing commit detail returns to compare
+                harness.viewModel.closeCommitDetail()
+                val backToCompare =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.COMPARE &&
+                            state.commitsSheet.selectedCommitSha == null
+                    }
+                assertEquals(RepoActiveSubpage.COMPARE, backToCompare.activeSubpage)
+
+                // Open PR composer with pre-filled base and head
+                harness.viewModel.openPrComposer(
+                    initialBase = "main",
+                    initialHead = "feature/auth",
+                    returnSubpage = RepoActiveSubpage.COMPARE,
+                )
+                val composerState =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.PULL_REQUESTS &&
+                            state.pullRequestsSheet.isComposerOpen
+                    }
+                assertEquals("main", composerState.pullRequestsSheet.initialBaseBranch)
+                assertEquals("feature/auth", composerState.pullRequestsSheet.initialHeadBranch)
+                assertEquals(RepoActiveSubpage.COMPARE, composerState.pullRequestsSheet.composerReturnSubpage)
+
+                // Dismissing PR composer returns to compare and clears pre-fill
+                harness.viewModel.dismissPrComposer()
+                val restoredCompare =
+                    harness.awaitState { state ->
+                        state.activeSubpage == RepoActiveSubpage.COMPARE &&
+                            !state.pullRequestsSheet.isComposerOpen
+                    }
+                assertNull(restoredCompare.pullRequestsSheet.initialBaseBranch)
+                assertNull(restoredCompare.pullRequestsSheet.initialHeadBranch)
+                assertFalse(restoredCompare.pullRequestsSheet.isComposerOpen)
+            } finally {
+                collector.cancel()
+                harness.close()
             }
-            assertEquals("ahead", recovered.compareSheet.comparison?.status)
-        } finally {
-            collector.cancel()
-            harness.close()
         }
-    }
+
+    @Test
+    fun `compare failure surfaces error state and retry recovers`() =
+        runBlocking {
+            var shouldFail = true
+            val harness =
+                TestHarness(
+                    compareHandler = { _, base, head ->
+                        if (shouldFail) {
+                            Result.failure(IllegalStateException("404 Not Found"))
+                        } else {
+                            Result.success(
+                                RepoComparison(
+                                    baseRef = base,
+                                    headRef = head,
+                                    status = "ahead",
+                                    aheadBy = 1,
+                                    totalCommits = 1,
+                                ),
+                            )
+                        }
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                harness.viewModel.openCompare(baseRef = "main", headRef = "missing-ref")
+                val failed =
+                    harness.awaitState { state ->
+                        state.compareSheet.errorMessage != null && !state.compareSheet.isLoading
+                    }
+                assertNotNull(failed.compareSheet.errorMessage)
+                assertNull(failed.compareSheet.comparison)
+
+                shouldFail = false
+                harness.viewModel.retryCompare()
+                val recovered =
+                    harness.awaitState { state ->
+                        state.compareSheet.comparison != null && state.compareSheet.errorMessage == null
+                    }
+                assertEquals("ahead", recovered.compareSheet.comparison?.status)
+            } finally {
+                collector.cancel()
+                harness.close()
+            }
+        }
 }

@@ -71,19 +71,21 @@ class UserGistComposerGuardTest {
         var succeedNextSubmit = false
         val submittedBodies = mutableListOf<String>()
 
-        val gist = GistSummary(
-            id = "gist-1",
-            description = "Sample gist",
-            isPublic = true,
-            files = listOf(
-                GistFileItem(
-                    filename = "sample.kt",
-                    language = "Kotlin",
-                    size = 32L,
-                    content = "val x = 1\nval y = 2",
-                ),
-            ),
-        )
+        val gist =
+            GistSummary(
+                id = "gist-1",
+                description = "Sample gist",
+                isPublic = true,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "sample.kt",
+                            language = "Kotlin",
+                            size = 32L,
+                            content = "val x = 1\nval y = 2",
+                        ),
+                    ),
+            )
 
         restorationTester.setContent {
             LitHubTheme {

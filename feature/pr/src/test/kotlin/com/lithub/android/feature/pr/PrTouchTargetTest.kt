@@ -96,14 +96,15 @@ class PrTouchTargetTest {
         composeRule.setContent {
             LitHubTheme {
                 DiffStickyHeader(
-                    file = DiffFile(
-                        path = "feature/pr/DiffReviewScreen.kt",
-                        fileName = "DiffReviewScreen.kt",
-                        status = "modified",
-                        additions = 12,
-                        deletions = 4,
-                        isViewed = false,
-                    ),
+                    file =
+                        DiffFile(
+                            path = "feature/pr/DiffReviewScreen.kt",
+                            fileName = "DiffReviewScreen.kt",
+                            status = "modified",
+                            additions = 12,
+                            deletions = 4,
+                            isViewed = false,
+                        ),
                     fileIndex = 0,
                     totalFiles = 3,
                     viewedCount = 1,
@@ -137,17 +138,23 @@ class PrTouchTargetTest {
 
         assertFalse(
             "Immersive toggle and Viewed toggle must not overlap",
-            immersiveNode.fetchSemanticsNode().touchBoundsInRoot
+            immersiveNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(viewedNode.fetchSemanticsNode().touchBoundsInRoot),
         )
         assertFalse(
             "Unified and Split tabs must not overlap",
-            unifiedNode.fetchSemanticsNode().touchBoundsInRoot
+            unifiedNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(splitNode.fetchSemanticsNode().touchBoundsInRoot),
         )
         assertFalse(
             "Range and Wrap controls must not overlap",
-            rangeNode.fetchSemanticsNode().touchBoundsInRoot
+            rangeNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(wrapNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 
@@ -192,12 +199,16 @@ class PrTouchTargetTest {
 
         assertFalse(
             "Previous file and Files trigger must not overlap",
-            prevNode.fetchSemanticsNode().touchBoundsInRoot
+            prevNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(filesNode.fetchSemanticsNode().touchBoundsInRoot),
         )
         assertFalse(
             "Files trigger and Next file must not overlap",
-            filesNode.fetchSemanticsNode().touchBoundsInRoot
+            filesNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(nextNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 
@@ -246,7 +257,9 @@ class PrTouchTargetTest {
 
         assertFalse(
             "PR dock Files counter and Review trigger must not overlap",
-            filesNode.fetchSemanticsNode().touchBoundsInRoot
+            filesNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(reviewActionNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 

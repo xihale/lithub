@@ -24,7 +24,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class SavedInboxFilterRepositoryTest {
-
     private class InMemorySavedInboxFilterDao : SavedInboxFilterDao {
         private var nextId = 1L
         private val items = MutableStateFlow<List<SavedInboxFilterEntity>>(emptyList())
@@ -46,7 +45,11 @@ class SavedInboxFilterRepositoryTest {
             return assignedId
         }
 
-        override suspend fun updateSortOrder(id: Long, sortOrder: Int, updatedAtMs: Long) {
+        override suspend fun updateSortOrder(
+            id: Long,
+            sortOrder: Int,
+            updatedAtMs: Long,
+        ) {
             items.update { current ->
                 current.map { if (it.id == id) it.copy(sortOrder = sortOrder, updatedAtMs = updatedAtMs) else it }
             }
@@ -68,6 +71,7 @@ class SavedInboxFilterRepositoryTest {
         override val inboxLastSelectedFilter: Flow<String?> = lastSelectedFlow
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
 
         override suspend fun getInboxLastSelectedFilter(): String? = lastSelectedFlow.value
@@ -86,12 +90,14 @@ class SavedInboxFilterRepositoryTest {
         prefs: UserPreferencesStore = FakePreferencesStore(),
         clock: () -> Long = { 10_000L },
     ): DefaultLitHubRepository {
-        val repoDao = object : RepoDao by unimplementedProxy(RepoDao::class.java) {
-            override suspend fun deleteAll() = Unit
-        }
-        val notificationDao = object : NotificationDao by unimplementedProxy(NotificationDao::class.java) {
-            override suspend fun deleteAll() = Unit
-        }
+        val repoDao =
+            object : RepoDao by unimplementedProxy(RepoDao::class.java) {
+                override suspend fun deleteAll() = Unit
+            }
+        val notificationDao =
+            object : NotificationDao by unimplementedProxy(NotificationDao::class.java) {
+                override suspend fun deleteAll() = Unit
+            }
         val apiService = unimplementedProxy(GitHubApiService::class.java)
         return DefaultLitHubRepository(
             repoDao = repoDao,
@@ -104,100 +110,112 @@ class SavedInboxFilterRepositoryTest {
     }
 
     @Test
-    fun `saveInboxFilter validates name length, blank names, and active criteria`() = runBlocking {
-        val repo = createRepository()
+    fun `saveInboxFilter validates name length, blank names, and active criteria`() =
+        runBlocking {
+            val repo = createRepository()
 
-        assertTrue(
-            repo.saveInboxFilter(
-                name = "   ",
-                baseFilterKey = "UNREAD",
-            ).isFailure,
-        )
-        assertTrue(
-            repo.saveInboxFilter(
-                name = "a".repeat(SavedInboxFilter.MAX_NAME_LENGTH + 1),
-                baseFilterKey = "UNREAD",
-            ).isFailure,
-        )
-        assertTrue(
-            repo.saveInboxFilter(
-                name = "Default All",
-                baseFilterKey = "ALL",
-                repoFullName = null,
-                reason = null,
-                searchQuery = "   ",
-            ).isFailure,
-        )
-    }
+            assertTrue(
+                repo
+                    .saveInboxFilter(
+                        name = "   ",
+                        baseFilterKey = "UNREAD",
+                    ).isFailure,
+            )
+            assertTrue(
+                repo
+                    .saveInboxFilter(
+                        name = "a".repeat(SavedInboxFilter.MAX_NAME_LENGTH + 1),
+                        baseFilterKey = "UNREAD",
+                    ).isFailure,
+            )
+            assertTrue(
+                repo
+                    .saveInboxFilter(
+                        name = "Default All",
+                        baseFilterKey = "ALL",
+                        repoFullName = null,
+                        reason = null,
+                        searchQuery = "   ",
+                    ).isFailure,
+            )
+        }
 
     @Test
-    fun `create, update, reorder, delete, and clearLocalData work end-to-end`() = runBlocking {
-        var now = 1_000L
-        val dao = InMemorySavedInboxFilterDao()
-        val prefs = FakePreferencesStore()
-        val repo = createRepository(filterDao = dao, prefs = prefs, clock = { now })
+    fun `create, update, reorder, delete, and clearLocalData work end-to-end`() =
+        runBlocking {
+            var now = 1_000L
+            val dao = InMemorySavedInboxFilterDao()
+            val prefs = FakePreferencesStore()
+            val repo = createRepository(filterDao = dao, prefs = prefs, clock = { now })
 
-        val first = repo.saveInboxFilter(
-            name = "  Mobile Reviews  ",
-            baseFilterKey = "unread",
-            repoFullName = " acme/mobile ",
-            reason = NotificationReason.REVIEW_REQUESTED,
-            searchQuery = " crash ",
-        ).getOrThrow()
-        assertEquals("Mobile Reviews", first.name)
-        assertEquals("UNREAD", first.baseFilterKey)
-        assertEquals("acme/mobile", first.repoFullName)
-        assertEquals(NotificationReason.REVIEW_REQUESTED, first.reason)
-        assertEquals("crash", first.searchQuery)
-        assertEquals(0, first.sortOrder)
+            val first =
+                repo
+                    .saveInboxFilter(
+                        name = "  Mobile Reviews  ",
+                        baseFilterKey = "unread",
+                        repoFullName = " acme/mobile ",
+                        reason = NotificationReason.REVIEW_REQUESTED,
+                        searchQuery = " crash ",
+                    ).getOrThrow()
+            assertEquals("Mobile Reviews", first.name)
+            assertEquals("UNREAD", first.baseFilterKey)
+            assertEquals("acme/mobile", first.repoFullName)
+            assertEquals(NotificationReason.REVIEW_REQUESTED, first.reason)
+            assertEquals("crash", first.searchQuery)
+            assertEquals(0, first.sortOrder)
 
-        now = 2_000L
-        val second = repo.saveInboxFilter(
-            name = "Mentions",
-            baseFilterKey = "MENTIONS",
-        ).getOrThrow()
-        assertEquals(1, second.sortOrder)
+            now = 2_000L
+            val second =
+                repo
+                    .saveInboxFilter(
+                        name = "Mentions",
+                        baseFilterKey = "MENTIONS",
+                    ).getOrThrow()
+            assertEquals(1, second.sortOrder)
 
-        // Update preserves sortOrder & createdAtMs
-        now = 3_000L
-        val updatedFirst = repo.saveInboxFilter(
-            name = "Urgent Mobile",
-            baseFilterKey = "REVIEW",
-            repoFullName = "acme/mobile",
-            reason = NotificationReason.REVIEW_REQUESTED,
-            searchQuery = "hotfix",
-            id = first.id,
-        ).getOrThrow()
-        assertEquals(first.id, updatedFirst.id)
-        assertEquals(0, updatedFirst.sortOrder)
-        assertEquals(1_000L, updatedFirst.createdAtMs)
-        assertEquals(3_000L, updatedFirst.updatedAtMs)
+            // Update preserves sortOrder & createdAtMs
+            now = 3_000L
+            val updatedFirst =
+                repo
+                    .saveInboxFilter(
+                        name = "Urgent Mobile",
+                        baseFilterKey = "REVIEW",
+                        repoFullName = "acme/mobile",
+                        reason = NotificationReason.REVIEW_REQUESTED,
+                        searchQuery = "hotfix",
+                        id = first.id,
+                    ).getOrThrow()
+            assertEquals(first.id, updatedFirst.id)
+            assertEquals(0, updatedFirst.sortOrder)
+            assertEquals(1_000L, updatedFirst.createdAtMs)
+            assertEquals(3_000L, updatedFirst.updatedAtMs)
 
-        // Reorder swaps display order
-        now = 4_000L
-        repo.reorderSavedInboxFilters(listOf(second.id, first.id)).getOrThrow()
-        assertEquals(
-            listOf(second.id, first.id),
-            repo.observeSavedInboxFilters().first().map { it.id },
-        )
+            // Reorder swaps display order
+            now = 4_000L
+            repo.reorderSavedInboxFilters(listOf(second.id, first.id)).getOrThrow()
+            assertEquals(
+                listOf(second.id, first.id),
+                repo.observeSavedInboxFilters().first().map { it.id },
+            )
 
-        // Persist last selected preset
-        repo.setLastSelectedInboxFilter(InboxFilterSelection.Preset(first.id))
-        assertEquals(InboxFilterSelection.Preset(first.id), repo.observeLastSelectedInboxFilter().first())
+            // Persist last selected preset
+            repo.setLastSelectedInboxFilter(InboxFilterSelection.Preset(first.id))
+            assertEquals(InboxFilterSelection.Preset(first.id), repo.observeLastSelectedInboxFilter().first())
 
-        // Full sign-out / clearLocalData wipes saved presets and last selected filter
-        repo.clearLocalData()
-        assertTrue(repo.observeSavedInboxFilters().first().isEmpty())
-        assertNull(repo.observeLastSelectedInboxFilter().first())
-    }
+            // Full sign-out / clearLocalData wipes saved presets and last selected filter
+            repo.clearLocalData()
+            assertTrue(repo.observeSavedInboxFilters().first().isEmpty())
+            assertNull(repo.observeLastSelectedInboxFilter().first())
+        }
 
     companion object {
         @Suppress("UNCHECKED_CAST")
-        private fun <T> unimplementedProxy(clazz: Class<T>): T = Proxy.newProxyInstance(
-            clazz.classLoader,
-            arrayOf(clazz),
-        ) { _, method, _ ->
-            error("Unexpected call to ${clazz.simpleName}.${method.name}")
-        } as T
+        private fun <T> unimplementedProxy(clazz: Class<T>): T =
+            Proxy.newProxyInstance(
+                clazz.classLoader,
+                arrayOf(clazz),
+            ) { _, method, _ ->
+                error("Unexpected call to ${clazz.simpleName}.${method.name}")
+            } as T
     }
 }

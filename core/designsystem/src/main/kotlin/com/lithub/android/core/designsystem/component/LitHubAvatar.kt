@@ -56,7 +56,10 @@ private val DarkMonogramPalette =
 
 private val GitHubLoginRegex = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 
-private fun resolveAvatarUrl(avatarUrl: String?, fallbackName: String): String? {
+private fun resolveAvatarUrl(
+    avatarUrl: String?,
+    fallbackName: String,
+): String? {
     val explicit = avatarUrl?.trim()
     if (!explicit.isNullOrEmpty()) return explicit
     val login = fallbackName.trim()
@@ -111,29 +114,29 @@ fun LitHubAvatar(
     val avatarContent: @Composable (Modifier) -> Unit = { visualModifier ->
         Box(
             modifier =
-            visualModifier
-                .size(size)
-                .clip(CircleShape)
-                .background(bgColor),
+                visualModifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(bgColor),
             contentAlignment = Alignment.Center,
         ) {
             if (!imageLoaded) {
                 Text(
                     text = initial,
                     style =
-                    TextStyle(
-                        color = fgColor,
-                        fontFamily = LitHubSansFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = fontSize,
-                        lineHeight = fontSize,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle =
-                        LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
+                        TextStyle(
+                            color = fgColor,
+                            fontFamily = LitHubSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = fontSize,
+                            lineHeight = fontSize,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle =
+                                LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both,
+                                ),
                         ),
-                    ),
                     maxLines = 1,
                 )
             }
@@ -163,15 +166,15 @@ fun LitHubAvatar(
     if (onClick != null) {
         Box(
             modifier =
-            modifier
-                .sizeIn(
-                    minWidth = LitHubMinTouchTargetSize,
-                    minHeight = LitHubMinTouchTargetSize,
-                ).clip(CircleShape)
-                .clickable(
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
+                modifier
+                    .sizeIn(
+                        minWidth = LitHubMinTouchTargetSize,
+                        minHeight = LitHubMinTouchTargetSize,
+                    ).clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClick = onClick,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             avatarContent(Modifier)

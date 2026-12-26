@@ -81,16 +81,26 @@ data class DownloadTask(
 }
 
 sealed interface DownloadEnqueueResult {
-    data class Started(val task: DownloadTask) : DownloadEnqueueResult
+    data class Started(
+        val task: DownloadTask,
+    ) : DownloadEnqueueResult
 
-    data class Resumed(val task: DownloadTask) : DownloadEnqueueResult
+    data class Resumed(
+        val task: DownloadTask,
+    ) : DownloadEnqueueResult
 
-    data class AlreadyRunning(val task: DownloadTask) : DownloadEnqueueResult
+    data class AlreadyRunning(
+        val task: DownloadTask,
+    ) : DownloadEnqueueResult
 
-    data class Conflict(val conflict: ExistingDownloadConflict) : DownloadEnqueueResult
+    data class Conflict(
+        val conflict: ExistingDownloadConflict,
+    ) : DownloadEnqueueResult
 
-    data class Failed(val message: String, val reason: DownloadErrorReason = DownloadErrorReason.UNKNOWN) :
-        DownloadEnqueueResult
+    data class Failed(
+        val message: String,
+        val reason: DownloadErrorReason = DownloadErrorReason.UNKNOWN,
+    ) : DownloadEnqueueResult
 }
 
 object DownloadDigestParser {

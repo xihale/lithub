@@ -26,7 +26,6 @@ import javax.crypto.SecretKey
 import kotlin.coroutines.CoroutineContext
 
 class UserPreferencesDataStoreDispatcherTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -54,18 +53,25 @@ class UserPreferencesDataStoreDispatcherTest {
         }
     }
 
-    private class CountingDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
+    private class CountingDispatcher(
+        private val delegate: CoroutineDispatcher,
+    ) : CoroutineDispatcher() {
         val dispatchCount = AtomicInteger(0)
 
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
             dispatchCount.incrementAndGet()
             delegate.dispatch(context, block)
         }
     }
 
-    private fun newSingleThreadDispatcher(threadName: String) = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, threadName).apply { isDaemon = true }
-    }.asCoroutineDispatcher()
+    private fun newSingleThreadDispatcher(threadName: String) =
+        Executors
+            .newSingleThreadExecutor { runnable ->
+                Thread(runnable, threadName).apply { isDaemon = true }
+            }.asCoroutineDispatcher()
 
     private fun assertCryptoRanOnlyOnIoThread(
         operationName: String,
@@ -96,18 +102,20 @@ class UserPreferencesDataStoreDispatcherTest {
         val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = dataStoreScope,
-                produceFile = { File(tempFolder.root, "dispatcher_isolation.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = dataStoreScope,
+                    produceFile = { File(tempFolder.root, "dispatcher_isolation.preferences_pb") },
+                )
             val keyProvider = ThreadRecordingKeyProvider()
             val crypto = TokenCrypto(keyProvider)
 
-            fun newStore(): UserPreferencesDataStore = UserPreferencesDataStore(
-                dataStore = dataStore,
-                tokenCrypto = crypto,
-                ioDispatcher = ioDispatcher,
-            )
+            fun newStore(): UserPreferencesDataStore =
+                UserPreferencesDataStore(
+                    dataStore = dataStore,
+                    tokenCrypto = crypto,
+                    ioDispatcher = ioDispatcher,
+                )
 
             runBlocking(callerDispatcher) {
                 assertTrue(
@@ -166,13 +174,14 @@ class UserPreferencesDataStoreDispatcherTest {
 
                 // 5. setPendingPkceSession
                 keyProvider.clearRecorded()
-                val pkceSession = PendingPkceSession(
-                    clientId = "client_123",
-                    codeVerifier = "verifier_secret_value",
-                    state = "state_abc",
-                    redirectUri = "lithub://callback",
-                    createdAtEpochMs = 1_700_000_000_000L,
-                )
+                val pkceSession =
+                    PendingPkceSession(
+                        clientId = "client_123",
+                        codeVerifier = "verifier_secret_value",
+                        state = "state_abc",
+                        redirectUri = "lithub://callback",
+                        createdAtEpochMs = 1_700_000_000_000L,
+                    )
                 store.setPendingPkceSession(pkceSession)
                 assertCryptoRanOnlyOnIoThread(
                     "setPendingPkceSession",
@@ -212,18 +221,20 @@ class UserPreferencesDataStoreDispatcherTest {
                 // 8. commitSignedInAccount
                 keyProvider.clearRecorded()
                 store.commitSignedInAccount(
-                    account = StoredAccount(
-                        login = "monalisa",
-                        displayName = "Mona Lisa",
-                        avatarUrl = "https://example/mona.png",
-                        accessToken = "gho_mona_token",
-                        authMethod = "oauth",
-                    ),
-                    user = GitHubUser(
-                        login = "monalisa",
-                        name = "Mona Lisa",
-                        avatarUrl = "https://example/mona.png",
-                    ),
+                    account =
+                        StoredAccount(
+                            login = "monalisa",
+                            displayName = "Mona Lisa",
+                            avatarUrl = "https://example/mona.png",
+                            accessToken = "gho_mona_token",
+                            authMethod = "oauth",
+                        ),
+                    user =
+                        GitHubUser(
+                            login = "monalisa",
+                            name = "Mona Lisa",
+                            avatarUrl = "https://example/mona.png",
+                        ),
                 )
                 assertCryptoRanOnlyOnIoThread(
                     "commitSignedInAccount",
@@ -270,17 +281,19 @@ class UserPreferencesDataStoreDispatcherTest {
         val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         try {
-            val dataStore = PreferenceDataStoreFactory.create(
-                scope = dataStoreScope,
-                produceFile = { File(tempFolder.root, "warm_fast_path.preferences_pb") },
-            )
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = dataStoreScope,
+                    produceFile = { File(tempFolder.root, "warm_fast_path.preferences_pb") },
+                )
             val keyProvider = ThreadRecordingKeyProvider()
             val crypto = TokenCrypto(keyProvider)
-            val store = UserPreferencesDataStore(
-                dataStore = dataStore,
-                tokenCrypto = crypto,
-                ioDispatcher = countingIoDispatcher,
-            )
+            val store =
+                UserPreferencesDataStore(
+                    dataStore = dataStore,
+                    tokenCrypto = crypto,
+                    ioDispatcher = countingIoDispatcher,
+                )
 
             runBlocking(callerDispatcher) {
                 // Seed encrypted token directly so first readAccessToken warms both tokenLoaded and accountsLoaded.

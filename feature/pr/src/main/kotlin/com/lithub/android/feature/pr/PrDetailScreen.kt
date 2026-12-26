@@ -166,9 +166,10 @@ fun PrDetailScreen(
     val hasCommentDraft by viewModel.hasCommentDraft.collectAsStateWithLifecycle()
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
-    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit = remember(viewModel) {
-        { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
-    }
+    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit =
+        remember(viewModel) {
+            { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
+        }
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -182,10 +183,10 @@ fun PrDetailScreen(
             context = context,
             request = ClipboardCopyRequest(label = label, text = text),
             messages =
-            ClipboardFeedbackMessages(
-                copied = feedback,
-                failed = copyFailedMessage,
-            ),
+                ClipboardFeedbackMessages(
+                    copied = feedback,
+                    failed = copyFailedMessage,
+                ),
             feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
         )
     }
@@ -200,18 +201,20 @@ fun PrDetailScreen(
     var highlightedCommentId by remember(repoFullName, prNumber, targetCommentId) {
         mutableStateOf<Long?>(null)
     }
-    val scrollChromeState = rememberZenScrollChromeState(
-        enabled = zenMode.isImmersiveReadingActive,
-    )
+    val scrollChromeState =
+        rememberZenScrollChromeState(
+            enabled = zenMode.isImmersiveReadingActive,
+        )
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
     val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
     val isAtBottom by remember(listState) {
         androidx.compose.runtime.derivedStateOf { !listState.canScrollForward }
     }
-    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
-        !hasCommentDraft &&
-        (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
+    val hideBottomChrome =
+        zenMode.isImmersiveReadingActive &&
+            !hasCommentDraft &&
+            (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
 
     LaunchedEffect(uiState.commentFocusRequestId) {
         if (uiState.commentFocusRequestId > 0) {
@@ -226,15 +229,16 @@ fun PrDetailScreen(
         }
     }
 
-    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
-        hasUnsavedChanges = hasCommentDraft,
-        isSubmitting = uiState.isPostingComment,
-        onConfirmExit = {
-            viewModel.updateCommentDraft("")
-            onBack()
-        },
-        interceptSystemBack = !explicitImmersiveActive,
-    )
+    val commentDraftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasCommentDraft,
+            isSubmitting = uiState.isPostingComment,
+            onConfirmExit = {
+                viewModel.updateCommentDraft("")
+                onBack()
+            },
+            interceptSystemBack = !explicitImmersiveActive,
+        )
 
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
@@ -247,11 +251,12 @@ fun PrDetailScreen(
         val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
         val actionLabel = if (error == null) snackbar?.actionLabel else null
         val undoAction = if (error == null) snackbar?.undoAction else null
-        val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = actionLabel,
-            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-        )
+        val result =
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
         viewModel.clearSnackbar(snackbar?.id)
         if (result == SnackbarResult.ActionPerformed && undoAction != null) {
             viewModel.performSnackbarUndo(undoAction)
@@ -270,9 +275,10 @@ fun PrDetailScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollChromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollChromeState.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
@@ -378,18 +384,20 @@ fun PrDetailScreen(
                             }
                             if (uiState.canToggleDraft) {
                                 LitHubDropdownMenuItem(
-                                    text = stringResource(
+                                    text =
+                                        stringResource(
+                                            if (uiState.effectiveIsDraft) {
+                                                R.string.pr_mark_ready_review
+                                            } else {
+                                                R.string.pr_convert_to_draft
+                                            },
+                                        ),
+                                    leadingIcon =
                                         if (uiState.effectiveIsDraft) {
-                                            R.string.pr_mark_ready_review
+                                            LitHubIcons.CheckCircleOutline
                                         } else {
-                                            R.string.pr_convert_to_draft
+                                            LitHubIcons.EditNote
                                         },
-                                    ),
-                                    leadingIcon = if (uiState.effectiveIsDraft) {
-                                        LitHubIcons.CheckCircleOutline
-                                    } else {
-                                        LitHubIcons.EditNote
-                                    },
                                     enabled = !uiState.isUpdatingDraft,
                                     onClick = {
                                         dismiss()
@@ -426,13 +434,14 @@ fun PrDetailScreen(
                             }
                             if (uiState.canTriage) {
                                 LitHubDropdownMenuItem(
-                                    text = stringResource(
-                                        if (isLocked) {
-                                            R.string.pr_unlock_conversation
-                                        } else {
-                                            R.string.pr_lock_conversation_ellipsis
-                                        },
-                                    ),
+                                    text =
+                                        stringResource(
+                                            if (isLocked) {
+                                                R.string.pr_unlock_conversation
+                                            } else {
+                                                R.string.pr_lock_conversation_ellipsis
+                                            },
+                                        ),
                                     leadingIcon = LitHubIcons.Key,
                                     enabled = !uiState.isUpdatingLock,
                                     onClick = {
@@ -449,11 +458,12 @@ fun PrDetailScreen(
                 if (uiState.selectedCheckRun == null) {
                     LitHubSnackbarHost(
                         hostState = snackbarHostState,
-                        windowInsets = if (pr == null || hideBottomChrome) {
-                            WindowInsets.navigationBars
-                        } else {
-                            WindowInsets(0, 0, 0, 0)
-                        },
+                        windowInsets =
+                            if (pr == null || hideBottomChrome) {
+                                WindowInsets.navigationBars
+                            } else {
+                                WindowInsets(0, 0, 0, 0)
+                            },
                     )
                 }
             },
@@ -495,18 +505,20 @@ fun PrDetailScreen(
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val stableBottomPadding = navBarBottom + 96.dp
-            val contentState = when {
-                pr != null -> "content"
-                uiState.errorMessage != null -> "error"
-                uiState.isLoading -> "loading"
-                else -> "pending"
-            }
+            val contentState =
+                when {
+                    pr != null -> "content"
+                    uiState.errorMessage != null -> "error"
+                    uiState.isLoading -> "loading"
+                    else -> "pending"
+                }
 
             LitHubAnimatedContent(
                 targetState = contentState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
                 transitionSpec = { reducedMotion ->
                     LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
                 },
@@ -520,10 +532,11 @@ fun PrDetailScreen(
                     "loading" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = 0.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                            ),
+                            contentPadding =
+                                PaddingValues(
+                                    top = 0.dp,
+                                    bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                                ),
                         ) {
                             item(key = "pr-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
                         }
@@ -531,9 +544,10 @@ fun PrDetailScreen(
 
                     "error" -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubErrorState(
@@ -546,38 +560,44 @@ fun PrDetailScreen(
 
                     else -> {
                         val loadedPr = pr ?: return@LitHubAnimatedContent
-                        val baseRawImageUrl = remember(loadedPr.repoFullName) {
-                            loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                "https://raw.githubusercontent.com/$it/HEAD/"
+                        val baseRawImageUrl =
+                            remember(loadedPr.repoFullName) {
+                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                    "https://raw.githubusercontent.com/$it/HEAD/"
+                                }
                             }
-                        }
-                        val baseWebUrl = remember(loadedPr.repoFullName) {
-                            loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                "https://github.com/$it/blob/HEAD/"
+                        val baseWebUrl =
+                            remember(loadedPr.repoFullName) {
+                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                    "https://github.com/$it/blob/HEAD/"
+                                }
                             }
-                        }
-                        val prBodySegments = remember(loadedPr.body) {
-                            parsePrMarkdownSegments(loadedPr.body)
-                        }
-                        val hasPrBodySuggestions = remember(prBodySegments) {
-                            prBodySegments.any { it is PrMarkdownSegment.Suggestion }
-                        }
-                        val prBodyBlocks = rememberParsedMarkdown(
-                            markdown = if (hasPrBodySuggestions) "" else loadedPr.body,
-                            baseRawImageUrl = baseRawImageUrl,
-                            baseWebUrl = baseWebUrl,
-                        )
+                        val prBodySegments =
+                            remember(loadedPr.body) {
+                                parsePrMarkdownSegments(loadedPr.body)
+                            }
+                        val hasPrBodySuggestions =
+                            remember(prBodySegments) {
+                                prBodySegments.any { it is PrMarkdownSegment.Suggestion }
+                            }
+                        val prBodyBlocks =
+                            rememberParsedMarkdown(
+                                markdown = if (hasPrBodySuggestions) "" else loadedPr.body,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
+                            )
                         val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.repoFullName, loadedPr.number)
 
                         val collapseLowSignal = zenMode.isMinimalistUiActive
-                        val timelinePartition = remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
-                            partitionDetailTimeline(
-                                timelineEvents = uiState.timelineEvents,
-                                comments = loadedPr.comments,
-                                collapseLowSignal = collapseLowSignal,
-                                dedupeClosedAfterMerged = true,
-                            )
-                        }
+                        val timelinePartition =
+                            remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
+                                partitionDetailTimeline(
+                                    timelineEvents = uiState.timelineEvents,
+                                    comments = loadedPr.comments,
+                                    collapseLowSignal = collapseLowSignal,
+                                    dedupeClosedAfterMerged = true,
+                                )
+                            }
                         val displayEvents = timelinePartition.displayEvents
 
                         LitHubPullToRefreshBox(
@@ -601,44 +621,46 @@ fun PrDetailScreen(
                                 getHighlightedCommentId = { highlightedCommentId },
                                 onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                             )
-                            val onPrBodyAnchorClick = rememberMarkdownAnchorNavigator(
-                                listState = listState,
-                                blocks = prBodyBlocks,
-                                keyPrefix = "pr-body",
-                                headerItemCount = {
-                                    var count = 2 // pr-header + pr-description-top-spacer
-                                    if (uiState.errorMessage != null) count++
-                                    if (loadedPr.locked) count++
-                                    if (uiState.reviewerSummaries.isNotEmpty()) count++
-                                    if (
-                                        uiState.pendingReview != null &&
-                                        uiState.effectivePrState == PrState.OPEN
-                                    ) {
-                                        count++
-                                    }
-                                    if (loadedPr.checks.total > 0) count++
-                                    count
-                                },
-                                detailsState = prBodyDetailsState,
-                            )
+                            val onPrBodyAnchorClick =
+                                rememberMarkdownAnchorNavigator(
+                                    listState = listState,
+                                    blocks = prBodyBlocks,
+                                    keyPrefix = "pr-body",
+                                    headerItemCount = {
+                                        var count = 2 // pr-header + pr-description-top-spacer
+                                        if (uiState.errorMessage != null) count++
+                                        if (loadedPr.locked) count++
+                                        if (uiState.reviewerSummaries.isNotEmpty()) count++
+                                        if (
+                                            uiState.pendingReview != null &&
+                                            uiState.effectivePrState == PrState.OPEN
+                                        ) {
+                                            count++
+                                        }
+                                        if (loadedPr.checks.total > 0) count++
+                                        count
+                                    },
+                                    detailsState = prBodyDetailsState,
+                                )
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    top = 0.dp,
-                                    bottom = stableBottomPadding,
-                                ),
+                                contentPadding =
+                                    PaddingValues(
+                                        top = 0.dp,
+                                        bottom = stableBottomPadding,
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
                                 if (uiState.errorMessage != null) {
                                     item(key = "pr-error-banner", contentType = "error-banner") {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f),
-                                                )
-                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f),
+                                                    ).padding(horizontal = 16.dp, vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -718,9 +740,10 @@ fun PrDetailScreen(
                                             text = stringResource(R.string.pr_no_description),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = LitHubTheme.extendedColors.textTertiary,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
                                         )
                                     }
                                 } else {
@@ -777,20 +800,22 @@ fun PrDetailScreen(
                                     val commentCount = timelinePartition.totalCommentCount
                                     val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
                                     LitHubCommentSectionHeader(
-                                        title = stringResource(
-                                            if (showActivityOnly) {
-                                                R.string.pr_section_activity
-                                            } else {
-                                                R.string.pr_section_discussion
-                                            },
-                                        ),
+                                        title =
+                                            stringResource(
+                                                if (showActivityOnly) {
+                                                    R.string.pr_section_activity
+                                                } else {
+                                                    R.string.pr_section_discussion
+                                                },
+                                            ),
                                         count = if (showActivityOnly) displayEvents.size else commentCount,
-                                        modifier = Modifier.padding(
-                                            start = 16.dp,
-                                            end = 16.dp,
-                                            top = 18.dp,
-                                            bottom = 10.dp,
-                                        ),
+                                        modifier =
+                                            Modifier.padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                top = 18.dp,
+                                                bottom = 10.dp,
+                                            ),
                                     )
                                 }
 
@@ -839,11 +864,12 @@ fun PrDetailScreen(
         )
 
         uiState.selectedCheckRun?.let { selectedCheck ->
-            val checkUrl = if (selectedCheck.checkRunId > 0L) {
-                "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
-            } else {
-                "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
-            }
+            val checkUrl =
+                if (selectedCheck.checkRunId > 0L) {
+                    "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
+                } else {
+                    "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
+                }
             CheckRunDetailSheet(
                 check = selectedCheck,
                 externalUrl = checkUrl,
@@ -929,9 +955,10 @@ fun PrDetailScreen(
                 TextButton(
                     onClick = viewModel::confirmClosePullRequest,
                     enabled = !uiState.isUpdatingState,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                 ) {
                     Text(stringResource(R.string.pr_close_pr))
                 }
@@ -1120,7 +1147,11 @@ private fun PrDetailCommentFullscreenComposer(
 }
 
 @Composable
-private fun EditPullRequestBottomSheet(viewModel: PrDetailViewModel, isSaving: Boolean, showDiscardDialog: Boolean) {
+private fun EditPullRequestBottomSheet(
+    viewModel: PrDetailViewModel,
+    isSaving: Boolean,
+    showDiscardDialog: Boolean,
+) {
     val titleDraft by viewModel.editPrTitleDraft.collectAsStateWithLifecycle()
     val bodyDraft by viewModel.editPrBodyDraft.collectAsStateWithLifecycle()
     val hasUnsavedChanges by viewModel.hasUnsavedPrEdit.collectAsStateWithLifecycle()
@@ -1206,44 +1237,45 @@ private fun PrDetailReviewSubmitSheet(
     )
 }
 
-internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when (event.eventType.lowercase()) {
-    "commented",
-    "committed",
-    "reviewed",
-    "labeled",
-    "unlabeled",
-    "issue_type_added",
-    "issue_type_removed",
-    "issue_type_changed",
-    "milestoned",
-    "demilestoned",
-    "assigned",
-    "unassigned",
-    "review_requested",
-    "review_request_removed",
-    "renamed",
-    "head_ref_force_pushed",
-    "referenced",
-    "cross-referenced",
-    "connected",
-    "disconnected",
-    "merged",
-    "closed",
-    "reopened",
-    "locked",
-    "unlocked",
-    "pinned",
-    "unpinned",
-    "marked_as_duplicate",
-    "unmarked_as_duplicate",
-    "transferred",
-    "review_dismissed",
-    "comment_deleted",
-    "convert_to_draft",
-    "ready_for_review",
-    -> true
-    else -> false
-}
+internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean =
+    when (event.eventType.lowercase()) {
+        "commented",
+        "committed",
+        "reviewed",
+        "labeled",
+        "unlabeled",
+        "issue_type_added",
+        "issue_type_removed",
+        "issue_type_changed",
+        "milestoned",
+        "demilestoned",
+        "assigned",
+        "unassigned",
+        "review_requested",
+        "review_request_removed",
+        "renamed",
+        "head_ref_force_pushed",
+        "referenced",
+        "cross-referenced",
+        "connected",
+        "disconnected",
+        "merged",
+        "closed",
+        "reopened",
+        "locked",
+        "unlocked",
+        "pinned",
+        "unpinned",
+        "marked_as_duplicate",
+        "unmarked_as_duplicate",
+        "transferred",
+        "review_dismissed",
+        "comment_deleted",
+        "convert_to_draft",
+        "ready_for_review",
+        -> true
+        else -> false
+    }
 
 @Composable
 private fun PrHeaderBlock(
@@ -1260,12 +1292,13 @@ private fun PrHeaderBlock(
     onRequestDeleteBranch: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (statusLabel, statusTone, dotColor) = when (effectiveState) {
-        PrState.OPEN -> Triple("Open", LitHubStatusTone.OPEN, extended.emerald)
-        PrState.MERGED -> Triple("Merged", LitHubStatusTone.MERGED, extended.purple)
-        PrState.CLOSED -> Triple("Closed", LitHubStatusTone.CLOSED, extended.coral)
-        PrState.DRAFT -> Triple("Draft", LitHubStatusTone.DRAFT, MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    val (statusLabel, statusTone, dotColor) =
+        when (effectiveState) {
+            PrState.OPEN -> Triple("Open", LitHubStatusTone.OPEN, extended.emerald)
+            PrState.MERGED -> Triple("Merged", LitHubStatusTone.MERGED, extended.purple)
+            PrState.CLOSED -> Triple("Closed", LitHubStatusTone.CLOSED, extended.coral)
+            PrState.DRAFT -> Triple("Draft", LitHubStatusTone.DRAFT, MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     val headBranch = remember(pr.sourceBranch) { pr.sourceBranch.trim() }
     val baseBranch = remember(pr.targetBranch) { pr.targetBranch.trim() }
     val relativeCreatedAt = rememberFormattedRelativeTime(pr.createdAtRelative)
@@ -1273,9 +1306,10 @@ private fun PrHeaderBlock(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -1295,11 +1329,12 @@ private fun PrHeaderBlock(
                     modifier = Modifier.height(24.dp),
                     leadingIcon = {
                         Icon(
-                            imageVector = if (effectiveState == PrState.MERGED) {
-                                LitHubIcons.GitMerge
-                            } else {
-                                LitHubIcons.GitPullRequest
-                            },
+                            imageVector =
+                                if (effectiveState == PrState.MERGED) {
+                                    LitHubIcons.GitMerge
+                                } else {
+                                    LitHubIcons.GitPullRequest
+                                },
                             contentDescription = null,
                             tint = dotColor,
                             modifier = Modifier.size(13.dp),
@@ -1377,48 +1412,54 @@ private fun PrHeaderBlock(
                 }
 
                 Row(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable { onUserClick(pr.authorLogin) }
-                        .padding(vertical = 2.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable { onUserClick(pr.authorLogin) }
+                            .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
-                        pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
-                    }
+                    val prAvatarUrl =
+                        remember(pr.authorLogin, pr.authorAvatarUrl) {
+                            pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+                        }
                     LitHubAvatar(
                         avatarUrl = prAvatarUrl,
                         fallbackName = pr.authorLogin,
                         size = 20.dp,
                     )
-                    val authorDisplay = if (pr.authorRole.isNotBlank()) {
-                        "${pr.authorLogin} (${pr.authorRole})"
-                    } else {
-                        pr.authorLogin
-                    }
-                    val openedText = if (relativeCreatedAt.isNotBlank()) {
-                        stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeCreatedAt)
-                    } else {
-                        stringResource(R.string.pr_issue_opened_by, authorDisplay)
-                    }
+                    val authorDisplay =
+                        if (pr.authorRole.isNotBlank()) {
+                            "${pr.authorLogin} (${pr.authorRole})"
+                        } else {
+                            pr.authorLogin
+                        }
+                    val openedText =
+                        if (relativeCreatedAt.isNotBlank()) {
+                            stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeCreatedAt)
+                        } else {
+                            stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                        }
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = extended.textTertiary)) {
-                                append(openedText)
-                            }
-                            val authorStart = openedText.indexOf(pr.authorLogin)
-                            if (authorStart >= 0) {
-                                addStyle(
-                                    style = SpanStyle(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    start = authorStart,
-                                    end = authorStart + pr.authorLogin.length,
-                                )
-                            }
-                        },
+                        text =
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = extended.textTertiary)) {
+                                    append(openedText)
+                                }
+                                val authorStart = openedText.indexOf(pr.authorLogin)
+                                if (authorStart >= 0) {
+                                    addStyle(
+                                        style =
+                                            SpanStyle(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                        start = authorStart,
+                                        end = authorStart + pr.authorLogin.length,
+                                    )
+                                }
+                            },
                         style = LitHubMetaTextStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1429,16 +1470,17 @@ private fun PrHeaderBlock(
             val hasMergedMetadata = !pr.mergedBy.isNullOrBlank() || relativeMergedAt.isNotBlank()
             if (effectiveState == PrState.MERGED && (hasMergedMetadata || canDeleteHeadBranch || isHeadBranchDeleted)) {
                 val mergedBy = pr.mergedBy?.takeIf { it.isNotBlank() }
-                val mergedSummary = when {
-                    mergedBy != null && relativeMergedAt.isNotBlank() ->
-                        stringResource(R.string.pr_merged_by_at, mergedBy, relativeMergedAt)
-                    mergedBy != null ->
-                        stringResource(R.string.pr_merged_by, mergedBy)
-                    relativeMergedAt.isNotBlank() ->
-                        stringResource(R.string.pr_merged_at, relativeMergedAt)
-                    else ->
-                        stringResource(R.string.pr_merged)
-                }
+                val mergedSummary =
+                    when {
+                        mergedBy != null && relativeMergedAt.isNotBlank() ->
+                            stringResource(R.string.pr_merged_by_at, mergedBy, relativeMergedAt)
+                        mergedBy != null ->
+                            stringResource(R.string.pr_merged_by, mergedBy)
+                        relativeMergedAt.isNotBlank() ->
+                            stringResource(R.string.pr_merged_at, relativeMergedAt)
+                        else ->
+                            stringResource(R.string.pr_merged)
+                    }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     itemVerticalAlignment = Alignment.CenterVertically,
@@ -1561,45 +1603,53 @@ private fun PrChecksCard(
         animationSpec = LitHubMotion.spatialSpec(fast = true),
         label = "checks_chevron",
     )
-    val rerunFailedWorkflowRunId = remember(checkRuns) {
-        checkRuns.firstOrNull { it.status == CheckStatus.FAILING && it.canRerunWorkflow() }?.workflowRunId
-    }
+    val rerunFailedWorkflowRunId =
+        remember(checkRuns) {
+            checkRuns.firstOrNull { it.status == CheckStatus.FAILING && it.canRerunWorkflow() }?.workflowRunId
+        }
 
     val remaining = (summary.total - summary.passed).coerceAtLeast(1)
-    val (statusIcon, statusTint, trailingStatusText) = when (summary.status) {
-        CheckStatus.RUNNING -> Triple(
-            LitHubIcons.Sync,
-            MaterialTheme.colorScheme.primary,
-            "$remaining running",
-        )
-        CheckStatus.PASSING -> Triple(
-            LitHubIcons.CheckCircle,
-            extended.emerald,
-            "All passing",
-        )
-        CheckStatus.FAILING -> Triple(
-            LitHubIcons.ErrorOutline,
-            extended.coral,
-            "$remaining failed",
-        )
-        CheckStatus.PENDING -> Triple(
-            LitHubIcons.Schedule,
-            extended.amber,
-            "Pending",
-        )
-    }
-    val trailingStatusColor = if (summary.status == CheckStatus.FAILING) {
-        extended.coral.copy(alpha = 0.85f)
-    } else {
-        extended.textTertiary
-    }
+    val (statusIcon, statusTint, trailingStatusText) =
+        when (summary.status) {
+            CheckStatus.RUNNING ->
+                Triple(
+                    LitHubIcons.Sync,
+                    MaterialTheme.colorScheme.primary,
+                    "$remaining running",
+                )
+            CheckStatus.PASSING ->
+                Triple(
+                    LitHubIcons.CheckCircle,
+                    extended.emerald,
+                    "All passing",
+                )
+            CheckStatus.FAILING ->
+                Triple(
+                    LitHubIcons.ErrorOutline,
+                    extended.coral,
+                    "$remaining failed",
+                )
+            CheckStatus.PENDING ->
+                Triple(
+                    LitHubIcons.Schedule,
+                    extended.amber,
+                    "Pending",
+                )
+        }
+    val trailingStatusColor =
+        if (summary.status == CheckStatus.FAILING) {
+            extended.coral.copy(alpha = 0.85f)
+        } else {
+            extended.textTertiary
+        }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onToggleExpand)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleExpand)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1625,22 +1675,25 @@ private fun PrChecksCard(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription = stringResource(
-                    if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd,
-                ),
+                contentDescription =
+                    stringResource(
+                        if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd,
+                    ),
                 tint = extended.textTertiary,
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(chevronRotation),
+                modifier =
+                    Modifier
+                        .size(16.dp)
+                        .rotate(chevronRotation),
             )
         }
 
         if (rerunFailedWorkflowRunId != null) {
             val isRerunningThis = rerunningWorkflowRunId == rerunFailedWorkflowRunId
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
@@ -1675,9 +1728,10 @@ private fun PrChecksCard(
             exit = LitHubMotion.collapseExit(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
             ) {
                 checkRuns.forEachIndexed { index, check ->
                     CheckRunRow(
@@ -1694,20 +1748,25 @@ private fun PrChecksCard(
 }
 
 @Composable
-private fun CheckRunRow(item: PrCheckRunItem, onClick: () -> Unit) {
+private fun CheckRunRow(
+    item: PrCheckRunItem,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
-    val (icon, tint) = when (item.status) {
-        CheckStatus.PASSING -> LitHubIcons.CheckCircle to extended.emerald
-        CheckStatus.RUNNING -> LitHubIcons.Sync to MaterialTheme.colorScheme.primary
-        CheckStatus.FAILING -> LitHubIcons.ErrorOutline to extended.coral
-        CheckStatus.PENDING -> LitHubIcons.Schedule to extended.amber
-    }
+    val (icon, tint) =
+        when (item.status) {
+            CheckStatus.PASSING -> LitHubIcons.CheckCircle to extended.emerald
+            CheckStatus.RUNNING -> LitHubIcons.Sync to MaterialTheme.colorScheme.primary
+            CheckStatus.FAILING -> LitHubIcons.ErrorOutline to extended.coral
+            CheckStatus.PENDING -> LitHubIcons.Schedule to extended.amber
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -1738,11 +1797,12 @@ private fun CheckRunRow(item: PrCheckRunItem, onClick: () -> Unit) {
             Text(
                 text = item.duration,
                 style = LitHubMetaTextStyle,
-                color = if (item.status == CheckStatus.RUNNING) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outline
-                },
+                color =
+                    if (item.status == CheckStatus.RUNNING) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
@@ -1832,14 +1892,16 @@ internal fun PrActionFloatingDock(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = if (changedFilesCount > 0) {
-                                stringResource(R.string.pr_files_count, changedFilesCount)
-                            } else {
-                                stringResource(R.string.pr_files_label)
-                            },
-                            style = MaterialTheme.typography.labelMedium
-                                .copy(fontWeight = FontWeight.Medium)
-                                .tabularNumbers(),
+                            text =
+                                if (changedFilesCount > 0) {
+                                    stringResource(R.string.pr_files_count, changedFilesCount)
+                                } else {
+                                    stringResource(R.string.pr_files_label)
+                                },
+                            style =
+                                MaterialTheme.typography.labelMedium
+                                    .copy(fontWeight = FontWeight.Medium)
+                                    .tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -1860,21 +1922,23 @@ internal fun PrActionFloatingDock(
 
                 if (showActionMenu) {
                     val isMergePrimary = viewerCanMerge && !hasPendingReview && (isViewerAuthor || !viewerCanReview)
-                    val actionLabel = when {
-                        isMergePrimary -> "Merge"
-                        hasPendingReview -> stringResource(R.string.pr_review_label)
-                        reviewDecision == PrReviewAction.APPROVE -> stringResource(R.string.pr_status_approved)
-                        else -> stringResource(R.string.pr_review_label)
-                    }
-                    val targetTint = if (
-                        !isMergePrimary &&
-                        !hasPendingReview &&
-                        reviewDecision == PrReviewAction.APPROVE
-                    ) {
-                        extended.emerald
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    }
+                    val actionLabel =
+                        when {
+                            isMergePrimary -> "Merge"
+                            hasPendingReview -> stringResource(R.string.pr_review_label)
+                            reviewDecision == PrReviewAction.APPROVE -> stringResource(R.string.pr_status_approved)
+                            else -> stringResource(R.string.pr_review_label)
+                        }
+                    val targetTint =
+                        if (
+                            !isMergePrimary &&
+                            !hasPendingReview &&
+                            reviewDecision == PrReviewAction.APPROVE
+                        ) {
+                            extended.emerald
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     val actionTint by animateColorAsState(
                         targetValue = targetTint,
                         animationSpec = fastEffectsColorSpec,
@@ -1882,13 +1946,14 @@ internal fun PrActionFloatingDock(
                     )
 
                     val density = LocalDensity.current
-                    val popupPositionProvider = remember(density) {
-                        BottomAnchoredMenuPositionProvider(
-                            gapAboveAnchorPx = with(density) { 10.dp.roundToPx() },
-                            horizontalMarginPx = with(density) { 8.dp.roundToPx() },
-                            topMarginPx = with(density) { 16.dp.roundToPx() },
-                        )
-                    }
+                    val popupPositionProvider =
+                        remember(density) {
+                            BottomAnchoredMenuPositionProvider(
+                                gapAboveAnchorPx = with(density) { 10.dp.roundToPx() },
+                                horizontalMarginPx = with(density) { 8.dp.roundToPx() },
+                                topMarginPx = with(density) { 16.dp.roundToPx() },
+                            )
+                        }
 
                     Box {
                         LitHubTouchTarget(
@@ -1932,9 +1997,10 @@ internal fun PrActionFloatingDock(
                                     shadowElevation = if (extended.isDark) 0.dp else 2.dp,
                                 ) {
                                     Column(
-                                        modifier = Modifier
-                                            .width(IntrinsicSize.Max)
-                                            .padding(vertical = 8.dp),
+                                        modifier =
+                                            Modifier
+                                                .width(IntrinsicSize.Max)
+                                                .padding(vertical = 8.dp),
                                     ) {
                                         if (viewerCanReview) {
                                             LitHubDropdownMenuItem(
@@ -2002,16 +2068,19 @@ private class BottomAnchoredMenuPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val preferredX = if (layoutDirection == LayoutDirection.Ltr) {
-            anchorBounds.right - popupContentSize.width
-        } else {
-            anchorBounds.left
-        }
-        val maxX = (windowSize.width - horizontalMarginPx - popupContentSize.width)
-            .coerceAtLeast(horizontalMarginPx)
+        val preferredX =
+            if (layoutDirection == LayoutDirection.Ltr) {
+                anchorBounds.right - popupContentSize.width
+            } else {
+                anchorBounds.left
+            }
+        val maxX =
+            (windowSize.width - horizontalMarginPx - popupContentSize.width)
+                .coerceAtLeast(horizontalMarginPx)
         val x = preferredX.coerceIn(horizontalMarginPx, maxX)
-        val y = (anchorBounds.top - popupContentSize.height - gapAboveAnchorPx)
-            .coerceAtLeast(topMarginPx)
+        val y =
+            (anchorBounds.top - popupContentSize.height - gapAboveAnchorPx)
+                .coerceAtLeast(topMarginPx)
         return IntOffset(x, y)
     }
 }
@@ -2046,16 +2115,18 @@ private fun PrMergeBottomSheet(
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (isLoadingSettings) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -2078,22 +2149,29 @@ private fun PrMergeBottomSheet(
                     visibleMethods.forEach { method ->
                         val selected = method == selectedMethod
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent,
-                                )
-                                .clickable(enabled = !isMerging) { onSelectMethod(method) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (selected) {
+                                            extended.purpleContainer.copy(
+                                                alpha = 0.45f,
+                                            )
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    ).clickable(enabled = !isMerging) { onSelectMethod(method) }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = if (selected) {
-                                    LitHubIcons.CheckCircle
-                                } else {
-                                    LitHubIcons.RadioButtonUnchecked
-                                },
+                                imageVector =
+                                    if (selected) {
+                                        LitHubIcons.CheckCircle
+                                    } else {
+                                        LitHubIcons.RadioButtonUnchecked
+                                    },
                                 contentDescription = null,
                                 tint = if (selected) extended.purple else extended.textTertiary,
                                 modifier = Modifier.size(20.dp),
@@ -2146,10 +2224,11 @@ private fun PrMergeBottomSheet(
                 onClick = onConfirmMerge,
                 enabled = !isMerging,
                 shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                    ),
             ) {
                 if (isMerging) {
                     CircularProgressIndicator(
@@ -2194,10 +2273,11 @@ private fun DeleteHeadBranchConfirmDialog(
                 onClick = onConfirm,
                 enabled = !isDeleting,
                 shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
             ) {
                 if (isDeleting) {
                     CircularProgressIndicator(
@@ -2254,11 +2334,12 @@ internal fun PrCommitsBottomSheet(
                         },
                         title = {
                             Text(
-                                text = if (commits.isEmpty()) {
-                                    stringResource(R.string.pr_commits_title)
-                                } else {
-                                    stringResource(R.string.pr_commits_count, commits.size)
-                                },
+                                text =
+                                    if (commits.isEmpty()) {
+                                        stringResource(R.string.pr_commits_title)
+                                    } else {
+                                        stringResource(R.string.pr_commits_count, commits.size)
+                                    },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -2270,10 +2351,11 @@ internal fun PrCommitsBottomSheet(
             },
         ) { innerPadding ->
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding(),
             ) {
                 when {
                     isLoading -> {
@@ -2308,27 +2390,29 @@ internal fun PrCommitsBottomSheet(
                                 contentType = { _, _ -> "commit-row" },
                             ) { index, commit ->
                                 val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
-                                val clickableAuthorLogin = commit.authorLogin.trim()
-                                    .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+                                val clickableAuthorLogin =
+                                    commit.authorLogin
+                                        .trim()
+                                        .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
                                 val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
                                 val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
                                 val relativeDate = rememberFormattedRelativeTime(commit.authoredAt)
 
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (commitSha != null) {
-                                                    Modifier.clickable {
-                                                        onDismiss()
-                                                        onCommitClick(commitSha)
-                                                    }
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (commitSha != null) {
+                                                        Modifier.clickable {
+                                                            onDismiss()
+                                                            onCommitClick(commitSha)
+                                                        }
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                ).padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -2336,12 +2420,13 @@ internal fun PrCommitsBottomSheet(
                                             avatarUrl = avatarUrl,
                                             fallbackName = authorLogin,
                                             size = 28.dp,
-                                            onClick = clickableAuthorLogin?.let { login ->
-                                                {
-                                                    onDismiss()
-                                                    onUserClick(login)
-                                                }
-                                            },
+                                            onClick =
+                                                clickableAuthorLogin?.let { login ->
+                                                    {
+                                                        onDismiss()
+                                                        onUserClick(login)
+                                                    }
+                                                },
                                         )
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -2354,10 +2439,11 @@ internal fun PrCommitsBottomSheet(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            val meta = listOfNotNull(
-                                                authorLogin.takeIf { it.isNotBlank() },
-                                                relativeDate.takeIf { it.isNotBlank() },
-                                            ).joinToString(" · ")
+                                            val meta =
+                                                listOfNotNull(
+                                                    authorLogin.takeIf { it.isNotBlank() },
+                                                    relativeDate.takeIf { it.isNotBlank() },
+                                                ).joinToString(" · ")
                                             if (meta.isNotBlank()) {
                                                 Text(
                                                     text = meta,

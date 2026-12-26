@@ -51,10 +51,11 @@ class LitHubMarkdownComposerUiTest {
     @Test
     fun savedRepliesPicker_insertsSelectedReplyAtCursor() {
         var value by mutableStateOf(TextFieldValue("Hi ", TextRange(3)))
-        val replies = listOf(
-            SavedReply(id = 1L, title = "Thanks", body = "Thanks for the PR!"),
-            SavedReply(id = 2L, title = "Needs repro", body = "Please add reproduction steps."),
-        )
+        val replies =
+            listOf(
+                SavedReply(id = 1L, title = "Thanks", body = "Thanks for the PR!"),
+                SavedReply(id = 2L, title = "Needs repro", body = "Please add reproduction steps."),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -121,14 +122,15 @@ class LitHubMarkdownComposerUiTest {
     @Test
     fun autocompletePopup_replacesTriggerTokenOnSelection() {
         var value by mutableStateOf(TextFieldValue("cc @ali", TextRange(7)))
-        val suggestions = listOf(
-            ComposerSuggestion(
-                kind = ComposerSuggestionKind.USER,
-                insertToken = "@alice",
-                primaryText = "@alice",
-                secondaryText = "Participant",
-            ),
-        )
+        val suggestions =
+            listOf(
+                ComposerSuggestion(
+                    kind = ComposerSuggestionKind.USER,
+                    insertToken = "@alice",
+                    primaryText = "@alice",
+                    secondaryText = "Participant",
+                ),
+            )
 
         composeRule.setContent {
             LitHubTheme {

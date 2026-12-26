@@ -59,7 +59,9 @@ internal sealed interface MaintainedReposLoadState {
 
     data object Loading : MaintainedReposLoadState
 
-    data class Loaded(val repos: List<RepoSummary>) : MaintainedReposLoadState
+    data class Loaded(
+        val repos: List<RepoSummary>,
+    ) : MaintainedReposLoadState
 
     data object Error : MaintainedReposLoadState
 }
@@ -204,11 +206,12 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
         }
     }
 
-    private fun isOwnedTrackedWidgetId(appWidgetId: Int): Boolean = isOwnedAppWidgetId(
-        appWidgetManager = AppWidgetManager.getInstance(this),
-        appWidgetId = appWidgetId,
-        expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
-    )
+    private fun isOwnedTrackedWidgetId(appWidgetId: Int): Boolean =
+        isOwnedAppWidgetId(
+            appWidgetManager = AppWidgetManager.getInstance(this),
+            appWidgetId = appWidgetId,
+            expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
+        )
 
     internal fun saveAndFinish(
         appWidgetId: Int,
@@ -271,11 +274,11 @@ private fun TrackedWidgetConfigScreen(
         isSaving = isSaving,
         initialPreviewDark = initialPreviewDark,
         previewHint =
-        if (prefilledFromHub) {
-            stringResource(R.string.widget_tracked_config_preview_hint_prefilled)
-        } else {
-            stringResource(R.string.widget_tracked_config_preview_hint)
-        },
+            if (prefilledFromHub) {
+                stringResource(R.string.widget_tracked_config_preview_hint_prefilled)
+            } else {
+                stringResource(R.string.widget_tracked_config_preview_hint)
+            },
         onClose = onClose,
         onSave = onSave,
         previewContent = { previewDark ->
@@ -295,14 +298,14 @@ private fun TrackedWidgetConfigScreen(
                 val selected = filter == selectedFilter
                 WidgetConfigOptionRow(
                     title =
-                    when (filter) {
-                        TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
-                        TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
-                        TrackedFilter.AUTHORED -> stringResource(R.string.widget_tracked_filter_created)
-                        TrackedFilter.MENTIONED -> stringResource(R.string.widget_tracked_filter_mentioned)
-                        TrackedFilter.MAINTAINED -> stringResource(R.string.widget_tracked_filter_maintained)
-                        TrackedFilter.PINNED -> stringResource(R.string.widget_tracked_filter_pinned)
-                    },
+                        when (filter) {
+                            TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
+                            TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
+                            TrackedFilter.AUTHORED -> stringResource(R.string.widget_tracked_filter_created)
+                            TrackedFilter.MENTIONED -> stringResource(R.string.widget_tracked_filter_mentioned)
+                            TrackedFilter.MAINTAINED -> stringResource(R.string.widget_tracked_filter_maintained)
+                            TrackedFilter.PINNED -> stringResource(R.string.widget_tracked_filter_pinned)
+                        },
                     isSelected = selected,
                     enabled = !isSaving,
                     onClick = {
@@ -323,18 +326,18 @@ private fun TrackedWidgetConfigScreen(
 
         WidgetConfigSegmentedControl(
             options =
-            listOf(
-                TrackedItemKind.ALL to stringResource(R.string.widget_tracked_kind_all),
-                TrackedItemKind.PR to stringResource(R.string.widget_tracked_kind_pr),
-                TrackedItemKind.ISSUE to stringResource(R.string.widget_tracked_kind_issue),
-            ),
+                listOf(
+                    TrackedItemKind.ALL to stringResource(R.string.widget_tracked_kind_all),
+                    TrackedItemKind.PR to stringResource(R.string.widget_tracked_kind_pr),
+                    TrackedItemKind.ISSUE to stringResource(R.string.widget_tracked_kind_issue),
+                ),
             selected = effectiveKind,
             disabledValues =
-            if (isReviewOnly) {
-                setOf(TrackedItemKind.ALL, TrackedItemKind.ISSUE)
-            } else {
-                emptySet()
-            },
+                if (isReviewOnly) {
+                    setOf(TrackedItemKind.ALL, TrackedItemKind.ISSUE)
+                } else {
+                    emptySet()
+                },
             enabled = !isSaving,
             onSelect = { kind ->
                 if (kind != effectiveKind) {
@@ -358,11 +361,11 @@ private fun TrackedWidgetConfigScreen(
             WidgetConfigSectionLabel(
                 text = stringResource(R.string.widget_tracked_config_repos),
                 trailing =
-                if (selectedRepos.isNotEmpty()) {
-                    stringResource(R.string.widget_tracked_config_repos_selected, selectedRepos.size)
-                } else {
-                    null
-                },
+                    if (selectedRepos.isNotEmpty()) {
+                        stringResource(R.string.widget_tracked_config_repos_selected, selectedRepos.size)
+                    } else {
+                        null
+                    },
             )
 
             WidgetConfigEdgeHairline()
@@ -388,9 +391,9 @@ private fun TrackedWidgetConfigScreen(
                 -> {
                     Row(
                         modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -409,9 +412,9 @@ private fun TrackedWidgetConfigScreen(
                 MaintainedReposLoadState.Error -> {
                     Row(
                         modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -445,17 +448,17 @@ private fun TrackedWidgetConfigScreen(
                             shape = LitHubControlShape,
                             border = BorderStroke(0.5.dp, extended.hairline),
                             colors =
-                            ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
+                                ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.widget_tracked_config_repos_retry),
                                 style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                             )
                         }
                     }

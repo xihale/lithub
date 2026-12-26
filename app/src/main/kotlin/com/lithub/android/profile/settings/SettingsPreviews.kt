@@ -66,7 +66,8 @@ import com.lithub.android.core.model.ZenModeConfig
  * lambdas, string templates, numbers, and a deliberately long line to make word-wrap
  * toggling immediately visible in Reading settings.
  */
-internal val SETTINGS_CODE_PREVIEW_SAMPLE: String = """
+internal val SETTINGS_CODE_PREVIEW_SAMPLE: String =
+    """
     // Live syntax & layout preview
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun <T : ReviewItem> syncPullRequests(
@@ -79,16 +80,16 @@ internal val SETTINGS_CODE_PREVIEW_SAMPLE: String = """
             .sortedByDescending { it.updatedAtEpochMs }
             .also { logger.debug(summary) }
     }
-""".trimIndent()
+    """.trimIndent()
 
 /**
  * Embedded sample SVGs rendered through Coil + [DarkModeSvgDecoder] so users see
  * the exact effect of AUTO / SMART_INVERT / OFF in real time.
  */
 internal object SettingsSvgPreviewSamples {
-
     /** Forced-light diagram with #ffffff canvas, #f6f8fa boxes, #24292f ink, and brand blue. */
-    val forcedLightDiagramSvg: ByteArray = """
+    val forcedLightDiagramSvg: ByteArray =
+        """
         <svg xmlns="http://www.w3.org/2000/svg" width="160" height="72" viewBox="0 0 160 72">
           <rect width="160" height="72" fill="#ffffff"/>
           <rect x="8" y="18" width="54" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
@@ -98,10 +99,11 @@ internal object SettingsSvgPreviewSamples {
           <rect x="98" y="18" width="54" height="36" rx="6" fill="#0969da"/>
           <text x="125" y="40" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#ffffff">API</text>
         </svg>
-    """.trimIndent().encodeToByteArray()
+        """.trimIndent().encodeToByteArray()
 
     /** Monochrome dark-ink icon on transparent background (becomes invisible in dark mode if OFF). */
-    val monochromeIconSvg: ByteArray = """
+    val monochromeIconSvg: ByteArray =
+        """
         <svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 24 24">
           <circle cx="6" cy="6" r="2.2" fill="none" stroke="#000000" stroke-width="1.8"/>
           <circle cx="18" cy="6" r="2.2" fill="none" stroke="#000000" stroke-width="1.8"/>
@@ -109,10 +111,11 @@ internal object SettingsSvgPreviewSamples {
           <path d="M6 8.2V15.8M18 8.2C18 12.2 14 12.2 6 12.2"
                 fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-    """.trimIndent().encodeToByteArray()
+        """.trimIndent().encodeToByteArray()
 
     /** Shields.io-style colorful badge that AUTO preserves untouched. */
-    val shieldsBadgeSvg: ByteArray = """
+    val shieldsBadgeSvg: ByteArray =
+        """
         <svg xmlns="http://www.w3.org/2000/svg" width="108" height="24" viewBox="0 0 108 24">
           <rect width="46" height="24" rx="4" fill="#555555"/>
           <rect x="42" width="66" height="24" rx="4" fill="#2da44e"/>
@@ -121,7 +124,7 @@ internal object SettingsSvgPreviewSamples {
           <text x="76" y="16" text-anchor="middle" font-family="sans-serif"
                 font-size="11" font-weight="bold" fill="#ffffff">passing</text>
         </svg>
-    """.trimIndent().encodeToByteArray()
+        """.trimIndent().encodeToByteArray()
 }
 
 /**
@@ -129,7 +132,10 @@ internal object SettingsSvgPreviewSamples {
  * [DarkModeSvgDecoder] with the user's selected [SvgAdaptationMode].
  */
 @Composable
-fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Modifier) {
+fun SettingsSvgAdaptationPreviewCard(
+    svgModeKey: String,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val pureBlack = LocalPureBlackDarkMode.current
     val haptics = rememberLitHubHaptics()
@@ -144,18 +150,20 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
         }
     }
 
-    val canvasBg = when {
-        previewDark && pureBlack -> Color.Black
-        previewDark -> Color(0xFF0D1117)
-        else -> Color(0xFFFFFFFF)
-    }
+    val canvasBg =
+        when {
+            previewDark && pureBlack -> Color.Black
+            previewDark -> Color(0xFF0D1117)
+            else -> Color(0xFFFFFFFF)
+        }
     val canvasBorder = if (previewDark) Color(0xFF30363D) else Color(0xFFD0D7DE)
     val tileLabelColor = if (previewDark) Color(0xFF9198A1) else Color(0xFF57606A)
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
@@ -173,13 +181,14 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = if (!extended.isDark && previewDark) {
-                        "Simulated dark surface · applies in Dark / Pure Black theme"
-                    } else if (previewDark) {
-                        "Mode: ${SettingsFormatters.svgAdaptationLabel(svgModeKey)} on dark surface"
-                    } else {
-                        "Light surface · Diagrams show as authored"
-                    },
+                    text =
+                        if (!extended.isDark && previewDark) {
+                            "Simulated dark surface · applies in Dark / Pure Black theme"
+                        } else if (previewDark) {
+                            "Mode: ${SettingsFormatters.svgAdaptationLabel(svgModeKey)} on dark surface"
+                        } else {
+                            "Light surface · Diagrams show as authored"
+                        },
                     style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 2,
@@ -227,9 +236,10 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
             border = BorderStroke(0.75.dp, canvasBorder),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SvgPreviewTile(
@@ -274,26 +284,33 @@ fun SettingsSvgAdaptationPreviewCard(svgModeKey: String, modifier: Modifier = Mo
 }
 
 @Composable
-internal fun PreviewSurfaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PreviewSurfaceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Surface(
-        modifier = Modifier
-            .clip(RoundedCornerShape(0.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(0.dp))
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(0.dp),
         color = if (selected) extended.segmentedActive else Color.Transparent,
         border = if (selected) BorderStroke(0.5.dp, extended.hairline) else null,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = if (selected) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+            color =
+                if (selected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
@@ -311,13 +328,15 @@ private fun SvgPreviewTile(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val request = remember(id, previewDark, mode) {
-        ImageRequest.Builder(context)
-            .data(svgBytes)
-            .memoryCacheKey("settings_svg_preview_${id}_${previewDark}_${mode.storageValue}")
-            .svgDarkModeAdaptation(isDarkTheme = previewDark, mode = mode)
-            .build()
-    }
+    val request =
+        remember(id, previewDark, mode) {
+            ImageRequest
+                .Builder(context)
+                .data(svgBytes)
+                .memoryCacheKey("settings_svg_preview_${id}_${previewDark}_${mode.storageValue}")
+                .svgDarkModeAdaptation(isDarkTheme = previewDark, mode = mode)
+                .build()
+        }
 
     Column(
         modifier = modifier,
@@ -325,18 +344,20 @@ private fun SvgPreviewTile(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(imageHeight + 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(imageHeight + 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
                 model = request,
                 contentDescription = label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(imageHeight),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(imageHeight),
             )
         }
         Text(
@@ -363,19 +384,21 @@ fun SettingsCodePreviewCard(
     val extended = LitHubTheme.extendedColors
     val clampedFontSize = codeFontSizeSp.coerceIn(11, 18)
     val lineHeightSp = (clampedFontSize + 5).sp
-    val highlightedLines = remember(codeTheme, extended.isDark) {
-        LitHubSyntaxHighlighter.highlightLines(
-            code = SETTINGS_CODE_PREVIEW_SAMPLE,
-            language = "kotlin",
-            isDark = extended.isDark,
-            codeTheme = codeTheme,
-        )
-    }
+    val highlightedLines =
+        remember(codeTheme, extended.isDark) {
+            LitHubSyntaxHighlighter.highlightLines(
+                code = SETTINGS_CODE_PREVIEW_SAMPLE,
+                language = "kotlin",
+                isDark = extended.isDark,
+                codeTheme = codeTheme,
+            )
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
@@ -386,26 +409,29 @@ fun SettingsCodePreviewCard(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(extended.segmentedTrack.copy(alpha = 0.6f))
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(extended.segmentedTrack.copy(alpha = 0.6f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = "PullRequestSync.kt",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = LitHubMonoFamily,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = LitHubMonoFamily,
+                                fontWeight = FontWeight.Medium,
+                            ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${codeTheme.label} · ${SettingsFormatters.codeFontSizeLabel(clampedFontSize)} · " +
-                            "${if (wordWrap) "Wrap" else "Scroll"}",
+                        text =
+                            "${codeTheme.label} · ${SettingsFormatters.codeFontSizeLabel(clampedFontSize)} · " +
+                                "${if (wordWrap) "Wrap" else "Scroll"}",
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         maxLines = 1,
@@ -415,16 +441,17 @@ fun SettingsCodePreviewCard(
                 LitHubHairlineDivider()
 
                 val scrollState = rememberScrollState()
-                val codeBlockModifier = if (wordWrap) {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(scrollState)
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                }
+                val codeBlockModifier =
+                    if (wordWrap) {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(scrollState)
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                    }
 
                 Column(
                     modifier = codeBlockModifier,
@@ -464,7 +491,10 @@ fun SettingsCodePreviewCard(
  * across a miniature Repo row, Inbox indicator, and Focus/Reading strip.
  */
 @Composable
-fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
+fun ZenModePreviewCard(
+    config: ZenModeConfig,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val scheme = MaterialTheme.colorScheme
 
@@ -481,18 +511,20 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
     )
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
         shape = LitHubCardShape,
         color = extended.cardSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Header row: "Live preview" + status pill
@@ -546,8 +578,9 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
                     )
                 }
                 Text(
-                    text = "A calm, keyboard-friendly Android client for GitHub code review, triage, and focused " +
-                        "reading.",
+                    text =
+                        "A calm, keyboard-friendly Android client for GitHub code review, triage, and focused " +
+                            "reading.",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = if (config.isMinimalistUiActive) 1 else 2,
@@ -648,10 +681,11 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(scheme.primary),
+                            modifier =
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary),
                         )
                         Text(
                             text = "New items",
@@ -670,10 +704,11 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
                         ) {
                             Text(
                                 text = "12",
-                                style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
@@ -719,7 +754,11 @@ fun ZenModePreviewCard(config: ZenModeConfig, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ZenPreviewTag(text: String, containerColor: Color, contentColor: Color) {
+private fun ZenPreviewTag(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
     Surface(
         shape = RoundedCornerShape(0.dp),
         color = containerColor,

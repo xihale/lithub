@@ -6,7 +6,11 @@ import kotlinx.serialization.Serializable
  * Filter presets for tracking GitHub pull requests and issues.
  */
 @Serializable
-enum class TrackedFilter(val storageKey: String, val label: String, val queryQualifier: String?) {
+enum class TrackedFilter(
+    val storageKey: String,
+    val label: String,
+    val queryQualifier: String?,
+) {
     ASSIGNED(
         storageKey = "assigned",
         label = "Assigned",
@@ -50,7 +54,11 @@ enum class TrackedFilter(val storageKey: String, val label: String, val queryQua
  * Optional item type narrowing for tracked GitHub queries.
  */
 @Serializable
-enum class TrackedItemKind(val storageKey: String, val label: String, val queryQualifier: String?) {
+enum class TrackedItemKind(
+    val storageKey: String,
+    val label: String,
+    val queryQualifier: String?,
+) {
     ALL("all", "All", null),
     PR("pr", "PRs", "is:pr"),
     ISSUE("issue", "Issues", "is:issue"),
@@ -67,7 +75,12 @@ enum class TrackedItemKind(val storageKey: String, val label: String, val queryQ
  * Persistent identifier for a manually tracked (pinned) PR or issue.
  */
 @Serializable
-data class TrackedItemKey(val owner: String, val repo: String, val number: Int, val isPullRequest: Boolean) {
+data class TrackedItemKey(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val isPullRequest: Boolean,
+) {
     val repoFullName: String
         get() = "$owner/$repo"
 
@@ -114,27 +127,29 @@ data class TrackedItemSummary(
                 "https://github.com/$owner/$repo/issues/$number"
             }
 
-    fun toKey(): TrackedItemKey = TrackedItemKey(
+    fun toKey(): TrackedItemKey =
+        TrackedItemKey(
+            owner = owner,
+            repo = repo,
+            number = number,
+            isPullRequest = isPullRequest,
+        )
+}
+
+fun IssueSummary.toTrackedItemSummary(isPinnedManual: Boolean = false): TrackedItemSummary =
+    TrackedItemSummary(
         owner = owner,
         repo = repo,
         number = number,
+        title = title,
+        state = state.uppercase(),
         isPullRequest = isPullRequest,
+        author = author,
+        updatedAt = updatedAt,
+        labels = labels,
+        commentsCount = commentsCount,
+        isPinnedManual = isPinnedManual,
     )
-}
-
-fun IssueSummary.toTrackedItemSummary(isPinnedManual: Boolean = false): TrackedItemSummary = TrackedItemSummary(
-    owner = owner,
-    repo = repo,
-    number = number,
-    title = title,
-    state = state.uppercase(),
-    isPullRequest = isPullRequest,
-    author = author,
-    updatedAt = updatedAt,
-    labels = labels,
-    commentsCount = commentsCount,
-    isPinnedManual = isPinnedManual,
-)
 
 /**
  * Builds the GitHub `/search/issues` query string for a [TrackedFilter] and [TrackedItemKind].

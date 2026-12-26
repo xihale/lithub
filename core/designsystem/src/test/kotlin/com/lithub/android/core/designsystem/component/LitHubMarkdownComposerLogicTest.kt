@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LitHubMarkdownComposerLogicTest {
-
     @Test
     fun detectComposerTrigger_mentionAtStartAndAfterWhitespace() {
         val start = detectComposerTrigger(TextFieldValue("@octo", TextRange(5)))

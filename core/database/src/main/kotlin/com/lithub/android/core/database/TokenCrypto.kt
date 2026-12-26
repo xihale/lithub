@@ -17,14 +17,21 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-class TokenCryptoException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class TokenCryptoException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
 
 sealed interface TokenDecryptResult {
-    data class Success(val plaintext: String) : TokenDecryptResult
+    data class Success(
+        val plaintext: String,
+    ) : TokenDecryptResult
 
     data object PermanentFailure : TokenDecryptResult
 
-    data class TransientFailure(val cause: Throwable) : TokenDecryptResult
+    data class TransientFailure(
+        val cause: Throwable,
+    ) : TokenDecryptResult
 }
 
 internal interface TokenKeyProvider {
@@ -101,25 +108,34 @@ private class AndroidKeyStoreKeyProvider : TokenKeyProvider {
 }
 
 @Singleton
-class TokenCrypto internal constructor(private val keyProvider: TokenKeyProvider) {
+class TokenCrypto internal constructor(
+    private val keyProvider: TokenKeyProvider,
+) {
     @Inject
     constructor() : this(AndroidKeyStoreKeyProvider())
 
-    fun encrypt(plaintext: String, purpose: String? = null): String = try {
-        encryptInternal(plaintext, purpose)
-    } catch (_: KeyPermanentlyInvalidatedException) {
-        retryEncryptAfterKeyReset(plaintext, purpose)
-    } catch (_: UnrecoverableKeyException) {
-        retryEncryptAfterKeyReset(plaintext, purpose)
-    } catch (error: ProviderException) {
-        throw TokenCryptoException("Keystore provider error during encryption", error)
-    } catch (error: IOException) {
-        throw TokenCryptoException("Keystore I/O error during encryption", error)
-    } catch (error: GeneralSecurityException) {
-        throw TokenCryptoException("Security error during encryption", error)
-    }
+    fun encrypt(
+        plaintext: String,
+        purpose: String? = null,
+    ): String =
+        try {
+            encryptInternal(plaintext, purpose)
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            retryEncryptAfterKeyReset(plaintext, purpose)
+        } catch (_: UnrecoverableKeyException) {
+            retryEncryptAfterKeyReset(plaintext, purpose)
+        } catch (error: ProviderException) {
+            throw TokenCryptoException("Keystore provider error during encryption", error)
+        } catch (error: IOException) {
+            throw TokenCryptoException("Keystore I/O error during encryption", error)
+        } catch (error: GeneralSecurityException) {
+            throw TokenCryptoException("Security error during encryption", error)
+        }
 
-    private fun retryEncryptAfterKeyReset(plaintext: String, purpose: String?): String {
+    private fun retryEncryptAfterKeyReset(
+        plaintext: String,
+        purpose: String?,
+    ): String {
         deleteKey()
         return try {
             encryptInternal(plaintext, purpose)
@@ -132,10 +148,15 @@ class TokenCrypto internal constructor(private val keyProvider: TokenKeyProvider
         }
     }
 
-    fun decrypt(encoded: String, purpose: String? = null): String? =
-        (decryptResult(encoded, purpose) as? TokenDecryptResult.Success)?.plaintext
+    fun decrypt(
+        encoded: String,
+        purpose: String? = null,
+    ): String? = (decryptResult(encoded, purpose) as? TokenDecryptResult.Success)?.plaintext
 
-    fun decryptResult(encoded: String, purpose: String? = null): TokenDecryptResult {
+    fun decryptResult(
+        encoded: String,
+        purpose: String? = null,
+    ): TokenDecryptResult {
         if (encoded.isBlank()) return TokenDecryptResult.PermanentFailure
         return try {
             val combined = Base64.getDecoder().decode(encoded)
@@ -180,7 +201,10 @@ class TokenCrypto internal constructor(private val keyProvider: TokenKeyProvider
         keyProvider.deleteKey()
     }
 
-    private fun encryptInternal(plaintext: String, purpose: String?): String {
+    private fun encryptInternal(
+        plaintext: String,
+        purpose: String?,
+    ): String {
         val secretKey = keyProvider.getOrCreateKey()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey)

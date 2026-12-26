@@ -19,10 +19,11 @@ data class WorkingHoursConfig(
     val deferredDigestEnabled: Boolean = true,
     val securityAlertsBypassWorkingHours: Boolean = false,
 ) {
-    fun normalized(): WorkingHoursConfig = copy(
-        startMinuteOfDay = startMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
-        endMinuteOfDay = endMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
-    )
+    fun normalized(): WorkingHoursConfig =
+        copy(
+            startMinuteOfDay = startMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
+            endMinuteOfDay = endMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
+        )
 
     /**
      * Evaluates whether [instantMs] in [zoneId] falls inside the configured working-hours window.
@@ -32,7 +33,10 @@ data class WorkingHoursConfig(
      * Supports standard daytime windows (`start < end`), overnight windows crossing midnight
      * (`start > end`), and full-day active windows (`start == end`).
      */
-    fun isWithinWorkingHours(instantMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean {
+    fun isWithinWorkingHours(
+        instantMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean {
         if (!enabled) return true
         val dateTime = Instant.ofEpochMilli(instantMs).atZone(zoneId)
         return isWithinWorkingHours(dateTime)
@@ -65,47 +69,51 @@ data class WorkingHoursConfig(
         const val DEFAULT_START_MINUTE = 9 * MINUTES_PER_HOUR
         const val DEFAULT_END_MINUTE = 18 * MINUTES_PER_HOUR
 
-        val DEFAULT_ACTIVE_DAYS: Set<DayOfWeek> = setOf(
-            DayOfWeek.MONDAY,
-            DayOfWeek.TUESDAY,
-            DayOfWeek.WEDNESDAY,
-            DayOfWeek.THURSDAY,
-            DayOfWeek.FRIDAY,
-        )
+        val DEFAULT_ACTIVE_DAYS: Set<DayOfWeek> =
+            setOf(
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+            )
 
-        val ORDERED_DAYS: List<DayOfWeek> = listOf(
-            DayOfWeek.MONDAY,
-            DayOfWeek.TUESDAY,
-            DayOfWeek.WEDNESDAY,
-            DayOfWeek.THURSDAY,
-            DayOfWeek.FRIDAY,
-            DayOfWeek.SATURDAY,
-            DayOfWeek.SUNDAY,
-        )
+        val ORDERED_DAYS: List<DayOfWeek> =
+            listOf(
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+                DayOfWeek.SATURDAY,
+                DayOfWeek.SUNDAY,
+            )
 
-        val DEFAULT_ALERT_REASONS: Set<NotificationReason> = setOf(
-            NotificationReason.MENTION,
-            NotificationReason.TEAM_MENTION,
-            NotificationReason.REVIEW_REQUESTED,
-            NotificationReason.ASSIGN,
-            NotificationReason.SECURITY_ALERT,
-            NotificationReason.APPROVAL_REQUESTED,
-        )
+        val DEFAULT_ALERT_REASONS: Set<NotificationReason> =
+            setOf(
+                NotificationReason.MENTION,
+                NotificationReason.TEAM_MENTION,
+                NotificationReason.REVIEW_REQUESTED,
+                NotificationReason.ASSIGN,
+                NotificationReason.SECURITY_ALERT,
+                NotificationReason.APPROVAL_REQUESTED,
+            )
 
-        val CONFIGURABLE_ALERT_REASONS: List<NotificationReason> = listOf(
-            NotificationReason.REVIEW_REQUESTED,
-            NotificationReason.MENTION,
-            NotificationReason.TEAM_MENTION,
-            NotificationReason.ASSIGN,
-            NotificationReason.APPROVAL_REQUESTED,
-            NotificationReason.SECURITY_ALERT,
-            NotificationReason.COMMENT,
-            NotificationReason.AUTHOR,
-            NotificationReason.CI_ACTIVITY,
-            NotificationReason.STATE_CHANGE,
-            NotificationReason.INVITATION,
-            NotificationReason.SUBSCRIBED,
-        )
+        val CONFIGURABLE_ALERT_REASONS: List<NotificationReason> =
+            listOf(
+                NotificationReason.REVIEW_REQUESTED,
+                NotificationReason.MENTION,
+                NotificationReason.TEAM_MENTION,
+                NotificationReason.ASSIGN,
+                NotificationReason.APPROVAL_REQUESTED,
+                NotificationReason.SECURITY_ALERT,
+                NotificationReason.COMMENT,
+                NotificationReason.AUTHOR,
+                NotificationReason.CI_ACTIVITY,
+                NotificationReason.STATE_CHANGE,
+                NotificationReason.INVITATION,
+                NotificationReason.SUBSCRIBED,
+            )
 
         val Default = WorkingHoursConfig()
 

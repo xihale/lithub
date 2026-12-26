@@ -35,7 +35,6 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class PrDetailEditPullRequestTest {
-
     private data class UpdatePullRequestCall(
         val repoFullName: String,
         val prNumber: Int,
@@ -52,11 +51,15 @@ class PrDetailEditPullRequestTest {
         val updateCalls = mutableListOf<UpdatePullRequestCall>()
         var timelineFetchCount = 0
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(prsByNumber[number]?.copy(repoFullName = repoFullName, number = number))
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prsByNumber[number]?.copy(repoFullName = repoFullName, number = number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
-            prsByNumber[number]?.copy(repoFullName = repoFullName, number = number)
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail? = prsByNumber[number]?.copy(repoFullName = repoFullName, number = number)
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
@@ -95,8 +98,10 @@ class PrDetailEditPullRequestTest {
             number: Int,
         ): Result<List<CommentReaction>> = Result.success(emptyList())
 
-        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-            Result.success(RepoSettings(owner = owner, name = repo))
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.success(RepoSettings(owner = owner, name = repo))
 
         override suspend fun updatePullRequest(
             repoFullName: String,
@@ -113,10 +118,11 @@ class PrDetailEditPullRequestTest {
                 preset != null -> preset
                 else -> {
                     val current = prsByNumber.getValue(prNumber)
-                    val updated = current.copy(
-                        title = title ?: current.title,
-                        body = body ?: current.body,
-                    )
+                    val updated =
+                        current.copy(
+                            title = title ?: current.title,
+                            body = body ?: current.body,
+                        )
                     prsByNumber[prNumber] = updated
                     Result.success(updated)
                 }
@@ -124,10 +130,13 @@ class PrDetailEditPullRequestTest {
         }
     }
 
-    private class FakeAuthRepository(login: String = "alice") : AuthRepository by unimplementedAuth() {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
-        )
+    private class FakeAuthRepository(
+        login: String = "alice",
+    ) : AuthRepository by unimplementedAuth() {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+            )
     }
 
     private fun samplePr(
@@ -137,35 +146,37 @@ class PrDetailEditPullRequestTest {
         isViewerAuthor: Boolean = false,
         viewerCanWrite: Boolean = false,
         viewerCanClose: Boolean = false,
-    ): PullRequestDetail = PullRequestDetail(
-        id = "pr-$number",
-        repoFullName = "acme/lithub",
-        number = number,
-        title = title,
-        body = "Original PR body",
-        authorLogin = if (isViewerAuthor) "alice" else "bob",
-        state = state,
-        sourceBranch = "feat/edit-pr",
-        targetBranch = "main",
-        createdAtRelative = "5m ago",
-        additions = 12,
-        deletions = 3,
-        changedFilesCount = 2,
-        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-        isViewerAuthor = isViewerAuthor,
-        viewerCanWrite = viewerCanWrite,
-        viewerCanClose = viewerCanClose,
-    )
+    ): PullRequestDetail =
+        PullRequestDetail(
+            id = "pr-$number",
+            repoFullName = "acme/lithub",
+            number = number,
+            title = title,
+            body = "Original PR body",
+            authorLogin = if (isViewerAuthor) "alice" else "bob",
+            state = state,
+            sourceBranch = "feat/edit-pr",
+            targetBranch = "main",
+            createdAtRelative = "5m ago",
+            additions = 12,
+            deletions = 3,
+            changedFilesCount = 2,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+            isViewerAuthor = isViewerAuthor,
+            viewerCanWrite = viewerCanWrite,
+            viewerCanClose = viewerCanClose,
+        )
 
     @Test
     fun canEditPr_gatesPermissionsAcrossStates_andBlocksUnauthorizedActions() {
-        val cases = listOf(
-            samplePr(number = 1, state = PrState.OPEN, isViewerAuthor = true) to true,
-            samplePr(number = 2, state = PrState.CLOSED, viewerCanWrite = true) to true,
-            samplePr(number = 3, state = PrState.MERGED, viewerCanClose = true) to true,
-            samplePr(number = 4, state = PrState.OPEN) to false,
-            samplePr(number = 5, state = PrState.MERGED) to false,
-        )
+        val cases =
+            listOf(
+                samplePr(number = 1, state = PrState.OPEN, isViewerAuthor = true) to true,
+                samplePr(number = 2, state = PrState.CLOSED, viewerCanWrite = true) to true,
+                samplePr(number = 3, state = PrState.MERGED, viewerCanClose = true) to true,
+                samplePr(number = 4, state = PrState.OPEN) to false,
+                samplePr(number = 5, state = PrState.MERGED) to false,
+            )
         val repo = FakePrRepository(cases.associate { it.first.number to it.first }.toMutableMap())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
@@ -226,12 +237,13 @@ class PrDetailEditPullRequestTest {
         val titleEmissions = mutableListOf<String>()
         val bodyEmissions = mutableListOf<String>()
         val dirtyEmissions = mutableListOf<Boolean>()
-        val jobs = listOf(
-            scope.launch { vm.uiState.collect { uiEmissions += it } },
-            scope.launch { vm.editPrTitleDraft.collect { titleEmissions += it } },
-            scope.launch { vm.editPrBodyDraft.collect { bodyEmissions += it } },
-            scope.launch { vm.hasUnsavedPrEdit.collect { dirtyEmissions += it } },
-        )
+        val jobs =
+            listOf(
+                scope.launch { vm.uiState.collect { uiEmissions += it } },
+                scope.launch { vm.editPrTitleDraft.collect { titleEmissions += it } },
+                scope.launch { vm.editPrBodyDraft.collect { bodyEmissions += it } },
+                scope.launch { vm.hasUnsavedPrEdit.collect { dirtyEmissions += it } },
+            )
         try {
             vm.bind("acme/lithub", pr.number)
             vm.openEditPrSheet()
@@ -313,10 +325,11 @@ class PrDetailEditPullRequestTest {
     fun savePullRequestEdit_blocksDismissWhileSaving_andClearsDirtyOnSuccess() {
         val pr = samplePr(viewerCanWrite = true)
         val gate = CompletableDeferred<Result<PullRequestDetail>>()
-        val repo = FakePrRepository(
-            prsByNumber = mutableMapOf(pr.number to pr),
-            updatePullRequestDeferred = gate,
-        )
+        val repo =
+            FakePrRepository(
+                prsByNumber = mutableMapOf(pr.number to pr),
+                updatePullRequestDeferred = gate,
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
         val uiJob = scope.launch { vm.uiState.collect {} }
@@ -371,8 +384,16 @@ class PrDetailEditPullRequestTest {
 
             assertFalse(vm.uiState.value.isEditPrSheetOpen)
             assertFalse(vm.uiState.value.isSavingPrEdit)
-            assertEquals("Refined PR title", vm.uiState.value.pr?.title)
-            assertEquals("## Summary\n- Updated details", vm.uiState.value.pr?.body)
+            assertEquals(
+                "Refined PR title",
+                vm.uiState.value.pr
+                    ?.title,
+            )
+            assertEquals(
+                "## Summary\n- Updated details",
+                vm.uiState.value.pr
+                    ?.body,
+            )
             assertEquals("Updated PR #42", vm.uiState.value.snackbarMessage)
             assertNull(vm.uiState.value.snackbarError)
             assertEquals("", vm.editPrTitleDraft.value)
@@ -387,10 +408,11 @@ class PrDetailEditPullRequestTest {
     @Test
     fun savePullRequestEdit_failure_retainsOpenSheetAndDrafts_andSetsSnackbarError() {
         val pr = samplePr(viewerCanClose = true)
-        val repo = FakePrRepository(
-            prsByNumber = mutableMapOf(pr.number to pr),
-            updatePullRequestResult = Result.failure(IOException("Network unavailable")),
-        )
+        val repo =
+            FakePrRepository(
+                prsByNumber = mutableMapOf(pr.number to pr),
+                updatePullRequestResult = Result.failure(IOException("Network unavailable")),
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel.createForTest(repo, FakeAuthRepository(), scope)
         val uiJob = scope.launch { vm.uiState.collect {} }
@@ -405,8 +427,16 @@ class PrDetailEditPullRequestTest {
             assertFalse(vm.uiState.value.isSavingPrEdit)
             assertEquals("Retained title", vm.editPrTitleDraft.value)
             assertEquals("Retained body", vm.editPrBodyDraft.value)
-            assertEquals(pr.title, vm.uiState.value.pr?.title)
-            assertEquals(pr.body, vm.uiState.value.pr?.body)
+            assertEquals(
+                pr.title,
+                vm.uiState.value.pr
+                    ?.title,
+            )
+            assertEquals(
+                pr.body,
+                vm.uiState.value.pr
+                    ?.body,
+            )
             assertNotNull(vm.uiState.value.snackbarError)
             assertNull(vm.uiState.value.snackbarMessage)
         } finally {
@@ -437,8 +467,16 @@ class PrDetailEditPullRequestTest {
             assertFalse(vm.hasUnsavedPrEdit.value)
             assertEquals("", vm.editPrTitleDraft.value)
             assertEquals("", vm.editPrBodyDraft.value)
-            assertEquals("PR 99", vm.uiState.value.pr?.title)
-            assertEquals("Body 99", vm.uiState.value.pr?.body)
+            assertEquals(
+                "PR 99",
+                vm.uiState.value.pr
+                    ?.title,
+            )
+            assertEquals(
+                "Body 99",
+                vm.uiState.value.pr
+                    ?.body,
+            )
         } finally {
             dirtyJob.cancel()
             uiJob.cancel()
@@ -447,16 +485,18 @@ class PrDetailEditPullRequestTest {
     }
 }
 
-private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
-    LitHubRepository::class.java.classLoader,
-    arrayOf(LitHubRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-} as LitHubRepository
+private fun unimplementedRepo(): LitHubRepository =
+    Proxy.newProxyInstance(
+        LitHubRepository::class.java.classLoader,
+        arrayOf(LitHubRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+    } as LitHubRepository
 
-private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
-    AuthRepository::class.java.classLoader,
-    arrayOf(AuthRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
-} as AuthRepository
+private fun unimplementedAuth(): AuthRepository =
+    Proxy.newProxyInstance(
+        AuthRepository::class.java.classLoader,
+        arrayOf(AuthRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
+    } as AuthRepository

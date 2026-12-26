@@ -14,15 +14,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiffHunkHighlightSliceTest {
-    private fun buildKotlinDiffLines(count: Int): List<DiffLine> = List(count) { index ->
-        val lineNumber = index + 1
-        DiffLine(
-            oldLineNumber = lineNumber,
-            newLineNumber = lineNumber,
-            content = "\tval item$lineNumber: String = \"value_$lineNumber\"",
-            type = if (index % 3 == 0) DiffLineType.ADD else DiffLineType.CONTEXT,
-        )
-    }
+    private fun buildKotlinDiffLines(count: Int): List<DiffLine> =
+        List(count) { index ->
+            val lineNumber = index + 1
+            DiffLine(
+                oldLineNumber = lineNumber,
+                newLineNumber = lineNumber,
+                content = "\tval item$lineNumber: String = \"value_$lineNumber\"",
+                type = if (index % 3 == 0) DiffLineType.ADD else DiffLineType.CONTEXT,
+            )
+        }
 
     @Test
     fun `capped hunk slices visible lines and normalizes only first 200 lines`() {
@@ -215,12 +216,18 @@ class DiffHunkHighlightSliceTest {
 
     @Test
     fun `split view left pane context line highlights only left cell and matches composer and suggestions`() {
-        val lines = listOf(
-            DiffLine(oldLineNumber = 10, newLineNumber = 20, content = "val a = 1", type = DiffLineType.CONTEXT),
-            DiffLine(oldLineNumber = 11, newLineNumber = null, content = "val removed = 2", type = DiffLineType.DELETE),
-            DiffLine(oldLineNumber = null, newLineNumber = 21, content = "val added = 3", type = DiffLineType.ADD),
-            DiffLine(oldLineNumber = 12, newLineNumber = 22, content = "val b = 4", type = DiffLineType.CONTEXT),
-        )
+        val lines =
+            listOf(
+                DiffLine(oldLineNumber = 10, newLineNumber = 20, content = "val a = 1", type = DiffLineType.CONTEXT),
+                DiffLine(
+                    oldLineNumber = 11,
+                    newLineNumber = null,
+                    content = "val removed = 2",
+                    type = DiffLineType.DELETE,
+                ),
+                DiffLine(oldLineNumber = null, newLineNumber = 21, content = "val added = 3", type = DiffLineType.ADD),
+                DiffLine(oldLineNumber = 12, newLineNumber = 22, content = "val b = 4", type = DiffLineType.CONTEXT),
+            )
         val contextLine = lines[0]
 
         // Unified mode default still maps CONTEXT to RIGHT with newLineNumber
@@ -292,14 +299,15 @@ class DiffHunkHighlightSliceTest {
 
     @Test
     fun `left pane context composer beyond cap expands capped hunk`() {
-        val hunkLines = List(300) { idx ->
-            DiffLine(
-                oldLineNumber = idx + 1,
-                newLineNumber = idx + 101,
-                content = "line $idx",
-                type = DiffLineType.CONTEXT,
-            )
-        }
+        val hunkLines =
+            List(300) { idx ->
+                DiffLine(
+                    oldLineNumber = idx + 1,
+                    newLineNumber = idx + 101,
+                    content = "line $idx",
+                    type = DiffLineType.CONTEXT,
+                )
+            }
         assertTrue(
             hasDiffHunkActivityBeyondCap(
                 lines = hunkLines,
@@ -320,7 +328,11 @@ class DiffHunkHighlightSliceTest {
 
     @Test
     fun `empty hunk reason classifies renamed binary deleted added and truncated files`() {
-        fun file(status: String, additions: Int = 0, deletions: Int = 0) = DiffFile(
+        fun file(
+            status: String,
+            additions: Int = 0,
+            deletions: Int = 0,
+        ) = DiffFile(
             path = "src/Sample.bin",
             fileName = "Sample.bin",
             status = status,

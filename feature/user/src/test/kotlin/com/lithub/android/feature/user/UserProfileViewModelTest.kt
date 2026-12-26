@@ -31,32 +31,32 @@ class UserProfileViewModelTest {
             FakeUserProfileRepository(
                 profile = sampleUserProfile(login = "octocat", type = "User"),
                 reposPages =
-                mapOf(
-                    1 to
-                        Result.success(
-                            PagedResult(
-                                items = listOf(sampleRepo(id = "1", owner = "octocat", name = "alpha")),
-                                page = 1,
-                                hasNextPage = true,
+                    mapOf(
+                        1 to
+                            Result.success(
+                                PagedResult(
+                                    items = listOf(sampleRepo(id = "1", owner = "octocat", name = "alpha")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
                             ),
-                        ),
-                    2 to
-                        Result.success(
-                            PagedResult(
-                                items = listOf(sampleRepo(id = "2", owner = "octocat", name = "beta")),
-                                page = 2,
-                                hasNextPage = true,
+                        2 to
+                            Result.success(
+                                PagedResult(
+                                    items = listOf(sampleRepo(id = "2", owner = "octocat", name = "beta")),
+                                    page = 2,
+                                    hasNextPage = true,
+                                ),
                             ),
-                        ),
-                    3 to
-                        Result.success(
-                            PagedResult(
-                                items = listOf(sampleRepo(id = "3", owner = "octocat", name = "gamma")),
-                                page = 3,
-                                hasNextPage = false,
+                        3 to
+                            Result.success(
+                                PagedResult(
+                                    items = listOf(sampleRepo(id = "3", owner = "octocat", name = "gamma")),
+                                    page = 3,
+                                    hasNextPage = false,
+                                ),
                             ),
-                        ),
-                ),
+                    ),
             )
         val scope = createScope()
         try {
@@ -114,24 +114,24 @@ class UserProfileViewModelTest {
             FakeUserProfileRepository(
                 profile = sampleUserProfile(login = "acme", type = "Organization"),
                 orgMembersPages =
-                mapOf(
-                    1 to
-                        Result.success(
-                            PagedResult(
-                                items = listOf(UserSummary(login = "alice", name = "Alice")),
-                                page = 1,
-                                hasNextPage = true,
+                    mapOf(
+                        1 to
+                            Result.success(
+                                PagedResult(
+                                    items = listOf(UserSummary(login = "alice", name = "Alice")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
                             ),
-                        ),
-                    2 to
-                        Result.success(
-                            PagedResult(
-                                items = listOf(UserSummary(login = "bob", name = "Bob")),
-                                page = 2,
-                                hasNextPage = true,
+                        2 to
+                            Result.success(
+                                PagedResult(
+                                    items = listOf(UserSummary(login = "bob", name = "Bob")),
+                                    page = 2,
+                                    hasNextPage = true,
+                                ),
                             ),
-                        ),
-                ),
+                    ),
             )
         val scope = createScope()
         try {
@@ -270,17 +270,19 @@ class UserProfileViewModelTest {
     @Test
     fun postGistComment_failureSkipsOnSuccessAndSetsError_retrySuccessInvokesOnSuccessAndAppendsComment() {
         val gist = GistSummary(id = "gist-42", description = "Snippet", isPublic = true, commentsCount = 0)
-        val createdComment = GistCommentItem(
-            id = 1L,
-            authorLogin = "octocat",
-            body = "Great snippet!",
-        )
-        val repo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "octocat", type = "User"),
-            gists = listOf(gist),
-            gistDetail = gist,
-            addGistCommentResult = Result.failure(IOException("Offline")),
-        )
+        val createdComment =
+            GistCommentItem(
+                id = 1L,
+                authorLogin = "octocat",
+                body = "Great snippet!",
+            )
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User"),
+                gists = listOf(gist),
+                gistDetail = gist,
+                addGistCommentResult = Result.failure(IOException("Offline")),
+            )
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
@@ -293,7 +295,10 @@ class UserProfileViewModelTest {
             assertEquals(0, onSuccessCount)
             assertFalse(vm.uiState.value.isPostingGistComment)
             assertNotNull(vm.uiState.value.snackbarError)
-            assertTrue(vm.uiState.value.gistComments.isEmpty())
+            assertTrue(
+                vm.uiState.value.gistComments
+                    .isEmpty(),
+            )
 
             repo.addGistCommentResult = Result.success(createdComment)
             vm.postGistComment("Great snippet!") { onSuccessCount++ }
@@ -301,7 +306,11 @@ class UserProfileViewModelTest {
             assertEquals(1, onSuccessCount)
             assertFalse(vm.uiState.value.isPostingGistComment)
             assertEquals(listOf(createdComment), vm.uiState.value.gistComments)
-            assertEquals(1, vm.uiState.value.selectedGist?.commentsCount)
+            assertEquals(
+                1,
+                vm.uiState.value.selectedGist
+                    ?.commentsCount,
+            )
         } finally {
             scope.cancel()
         }
@@ -309,35 +318,58 @@ class UserProfileViewModelTest {
 
     @Test
     fun loadMoreFollowersAndFollowing_failureSetsLoadMoreError_andRetryRecovers() {
-        val repo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "octocat", type = "User"),
-            followersPages = mapOf(
-                1 to
-                    Result.success(
-                        PagedResult(listOf(UserSummary(login = "f1", name = "F1")), page = 1, hasNextPage = true),
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User"),
+                followersPages =
+                    mapOf(
+                        1 to
+                            Result.success(
+                                PagedResult(
+                                    listOf(UserSummary(login = "f1", name = "F1")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
+                            ),
+                        2 to
+                            Result.success(
+                                PagedResult(
+                                    listOf(UserSummary(login = "f2", name = "F2")),
+                                    page = 2,
+                                    hasNextPage = false,
+                                ),
+                            ),
                     ),
-                2 to
-                    Result.success(
-                        PagedResult(listOf(UserSummary(login = "f2", name = "F2")), page = 2, hasNextPage = false),
+                followingPages =
+                    mapOf(
+                        1 to
+                            Result.success(
+                                PagedResult(
+                                    listOf(UserSummary(login = "g1", name = "G1")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
+                            ),
+                        2 to
+                            Result.success(
+                                PagedResult(
+                                    listOf(UserSummary(login = "g2", name = "G2")),
+                                    page = 2,
+                                    hasNextPage = false,
+                                ),
+                            ),
                     ),
-            ),
-            followingPages = mapOf(
-                1 to
-                    Result.success(
-                        PagedResult(listOf(UserSummary(login = "g1", name = "G1")), page = 1, hasNextPage = true),
-                    ),
-                2 to
-                    Result.success(
-                        PagedResult(listOf(UserSummary(login = "g2", name = "G2")), page = 2, hasNextPage = false),
-                    ),
-            ),
-        )
+            )
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
             vm.load("octocat", initialTab = UserProfileTab.SOCIAL, initialSocialSegment = UserSocialSegment.FOLLOWERS)
 
-            assertEquals(listOf("f1"), vm.uiState.value.followers.map { it.login })
+            assertEquals(
+                listOf("f1"),
+                vm.uiState.value.followers
+                    .map { it.login },
+            )
             assertNull(vm.uiState.value.followersLoadMoreError)
 
             // Followers page 2 fails -> sets followersLoadMoreError
@@ -345,16 +377,28 @@ class UserProfileViewModelTest {
             vm.loadMoreSocial()
             assertFalse(vm.uiState.value.isLoadingMoreFollowers)
             assertNotNull(vm.uiState.value.followersLoadMoreError)
-            assertEquals(listOf("f1"), vm.uiState.value.followers.map { it.login })
+            assertEquals(
+                listOf("f1"),
+                vm.uiState.value.followers
+                    .map { it.login },
+            )
 
             // Followers retry recovers
             vm.loadMoreSocial()
             assertNull(vm.uiState.value.followersLoadMoreError)
-            assertEquals(listOf("f1", "f2"), vm.uiState.value.followers.map { it.login })
+            assertEquals(
+                listOf("f1", "f2"),
+                vm.uiState.value.followers
+                    .map { it.login },
+            )
 
             // Switch to following
             vm.selectSocialSegment(UserSocialSegment.FOLLOWING)
-            assertEquals(listOf("g1"), vm.uiState.value.following.map { it.login })
+            assertEquals(
+                listOf("g1"),
+                vm.uiState.value.following
+                    .map { it.login },
+            )
             assertNull(vm.uiState.value.followingLoadMoreError)
 
             // Following page 2 fails -> sets followingLoadMoreError
@@ -362,12 +406,20 @@ class UserProfileViewModelTest {
             vm.loadMoreSocial()
             assertFalse(vm.uiState.value.isLoadingMoreFollowing)
             assertNotNull(vm.uiState.value.followingLoadMoreError)
-            assertEquals(listOf("g1"), vm.uiState.value.following.map { it.login })
+            assertEquals(
+                listOf("g1"),
+                vm.uiState.value.following
+                    .map { it.login },
+            )
 
             // Following retry recovers
             vm.loadMoreSocial()
             assertNull(vm.uiState.value.followingLoadMoreError)
-            assertEquals(listOf("g1", "g2"), vm.uiState.value.following.map { it.login })
+            assertEquals(
+                listOf("g1", "g2"),
+                vm.uiState.value.following
+                    .map { it.login },
+            )
         } finally {
             scope.cancel()
         }
@@ -375,39 +427,45 @@ class UserProfileViewModelTest {
 
     @Test
     fun selectRepoSort_resetsPaginationAndFetchesPage1WithNewApiSort() {
-        val repo = FakeUserProfileRepository(
-            profile = sampleUserProfile(login = "octocat", type = "User"),
-            reposPagesBySort = mapOf(
-                ("updated" to 1) to Result.success(
-                    PagedResult(
-                        listOf(sampleRepo(id = "u1", owner = "octocat", name = "zebra")),
-                        page = 1,
-                        hasNextPage = true,
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User"),
+                reposPagesBySort =
+                    mapOf(
+                        ("updated" to 1) to
+                            Result.success(
+                                PagedResult(
+                                    listOf(sampleRepo(id = "u1", owner = "octocat", name = "zebra")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
+                            ),
+                        ("updated" to 2) to
+                            Result.success(
+                                PagedResult(
+                                    listOf(sampleRepo(id = "u2", owner = "octocat", name = "middle")),
+                                    page = 2,
+                                    hasNextPage = true,
+                                ),
+                            ),
+                        ("full_name" to 1) to
+                            Result.success(
+                                PagedResult(
+                                    listOf(sampleRepo(id = "n1", owner = "octocat", name = "alpha")),
+                                    page = 1,
+                                    hasNextPage = true,
+                                ),
+                            ),
+                        ("full_name" to 2) to
+                            Result.success(
+                                PagedResult(
+                                    listOf(sampleRepo(id = "n2", owner = "octocat", name = "beta")),
+                                    page = 2,
+                                    hasNextPage = false,
+                                ),
+                            ),
                     ),
-                ),
-                ("updated" to 2) to Result.success(
-                    PagedResult(
-                        listOf(sampleRepo(id = "u2", owner = "octocat", name = "middle")),
-                        page = 2,
-                        hasNextPage = true,
-                    ),
-                ),
-                ("full_name" to 1) to Result.success(
-                    PagedResult(
-                        listOf(sampleRepo(id = "n1", owner = "octocat", name = "alpha")),
-                        page = 1,
-                        hasNextPage = true,
-                    ),
-                ),
-                ("full_name" to 2) to Result.success(
-                    PagedResult(
-                        listOf(sampleRepo(id = "n2", owner = "octocat", name = "beta")),
-                        page = 2,
-                        hasNextPage = false,
-                    ),
-                ),
-            ),
-        )
+            )
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
@@ -415,18 +473,30 @@ class UserProfileViewModelTest {
             vm.loadMoreRepos()
 
             assertEquals(2, vm.uiState.value.reposPage)
-            assertEquals(listOf("u1", "u2"), vm.uiState.value.repos.map { it.id })
+            assertEquals(
+                listOf("u1", "u2"),
+                vm.uiState.value.repos
+                    .map { it.id },
+            )
 
             // Switching from UPDATED to NAME resets reposPage to 1 and fetches page 1 with apiSort="full_name"
             vm.selectRepoSort(UserRepoSort.NAME)
             assertEquals(UserRepoSort.NAME, vm.uiState.value.repoSort)
             assertEquals(1, vm.uiState.value.reposPage)
-            assertEquals(listOf("n1"), vm.uiState.value.repos.map { it.id })
+            assertEquals(
+                listOf("n1"),
+                vm.uiState.value.repos
+                    .map { it.id },
+            )
 
             // Subsequent loadMoreRepos fetches page 2 with "full_name" instead of mixing sorts
             vm.loadMoreRepos()
             assertEquals(2, vm.uiState.value.reposPage)
-            assertEquals(listOf("n1", "n2"), vm.uiState.value.repos.map { it.id })
+            assertEquals(
+                listOf("n1", "n2"),
+                vm.uiState.value.repos
+                    .map { it.id },
+            )
             assertEquals(
                 listOf("updated" to 1, "updated" to 2, "full_name" to 1, "full_name" to 2),
                 repo.repoPageRequests,
@@ -441,27 +511,33 @@ class UserProfileViewModelTest {
         type: String,
         followers: Int = 5,
         isFollowing: Boolean = false,
-    ): UserProfileDetail = UserProfileDetail(
-        login = login,
-        name = login,
-        avatarUrl = "",
-        type = type,
-        followers = followers,
-        isFollowing = isFollowing,
-    )
+    ): UserProfileDetail =
+        UserProfileDetail(
+            login = login,
+            name = login,
+            avatarUrl = "",
+            type = type,
+            followers = followers,
+            isFollowing = isFollowing,
+        )
 
-    private fun sampleRepo(id: String, owner: String, name: String): RepoSummary = RepoSummary(
-        id = id,
-        owner = owner,
-        name = name,
-        description = "",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFF7F52FF,
-        starsCount = 1,
-        forksCount = 0,
-        openIssuesCount = 0,
-        openPrsCount = 0,
-    )
+    private fun sampleRepo(
+        id: String,
+        owner: String,
+        name: String,
+    ): RepoSummary =
+        RepoSummary(
+            id = id,
+            owner = owner,
+            name = name,
+            description = "",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFF7F52FF,
+            starsCount = 1,
+            forksCount = 0,
+            openIssuesCount = 0,
+            openPrsCount = 0,
+        )
 
     private class FakeUserProfileRepository(
         private val profile: UserProfileDetail,
@@ -527,7 +603,10 @@ class UserProfileViewModelTest {
             return followingPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
         }
 
-        override suspend fun getOrgMembersPaged(org: String, page: Int): Result<PagedResult<UserSummary>> {
+        override suspend fun getOrgMembersPaged(
+            org: String,
+            page: Int,
+        ): Result<PagedResult<UserSummary>> {
             if (failNextOrgMembersPage) {
                 failNextOrgMembersPage = false
                 return Result.failure(IOException("Failed to load more members"))
@@ -555,8 +634,10 @@ class UserProfileViewModelTest {
         override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
             Result.success(emptyList())
 
-        override suspend fun addGistComment(gistId: String, body: String): Result<GistCommentItem> =
-            addGistCommentResult
+        override suspend fun addGistComment(
+            gistId: String,
+            body: String,
+        ): Result<GistCommentItem> = addGistCommentResult
     }
 
     companion object {

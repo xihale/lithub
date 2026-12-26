@@ -25,7 +25,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class GitHubAuthInterceptorTest {
-    private class FakeTokenProvider(private val token: String?) : TokenProvider {
+    private class FakeTokenProvider(
+        private val token: String?,
+    ) : TokenProvider {
         override suspend fun getAccessToken(): String? = token
 
         override fun getCachedAccessToken(): String? = token
@@ -57,33 +59,34 @@ class GitHubAuthInterceptorTest {
     }
 
     @Test
-    fun `debounces repeated 401 notifications within window and allows after window`() = runBlocking {
-        var nowMs = 5_000L
-        val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { nowMs })
+    fun `debounces repeated 401 notifications within window and allows after window`() =
+        runBlocking {
+            var nowMs = 5_000L
+            val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { nowMs })
 
-        val first =
-            async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(500L) { eventBus.events.first() }
-            }
-        eventBus.notifyUnauthorized()
-        assertNotNull(first.await())
+            val first =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(500L) { eventBus.events.first() }
+                }
+            eventBus.notifyUnauthorized()
+            assertNotNull(first.await())
 
-        nowMs += 500L
-        val second =
-            async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(150L) { eventBus.events.first() }
-            }
-        eventBus.notifyUnauthorized()
-        assertNull(second.await())
+            nowMs += 500L
+            val second =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(150L) { eventBus.events.first() }
+                }
+            eventBus.notifyUnauthorized()
+            assertNull(second.await())
 
-        nowMs += 2_000L
-        val third =
-            async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(500L) { eventBus.events.first() }
-            }
-        eventBus.notifyUnauthorized()
-        assertNotNull(third.await())
-    }
+            nowMs += 2_000L
+            val third =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(500L) { eventBus.events.first() }
+                }
+            eventBus.notifyUnauthorized()
+            assertNotNull(third.await())
+        }
 
     @Test
     fun `preserves custom Accept header and sets default when absent`() {
@@ -95,11 +98,11 @@ class GitHubAuthInterceptorTest {
         val customAcceptChain =
             FakeChain(
                 initialRequest =
-                Request
-                    .Builder()
-                    .url("https://api.github.com/search/code?q=test")
-                    .header("Accept", "application/vnd.github.text-match+json")
-                    .build(),
+                    Request
+                        .Builder()
+                        .url("https://api.github.com/search/code?q=test")
+                        .header("Accept", "application/vnd.github.text-match+json")
+                        .build(),
                 responseCode = 200,
             )
         interceptor.intercept(customAcceptChain)
@@ -111,10 +114,10 @@ class GitHubAuthInterceptorTest {
         val defaultAcceptChain =
             FakeChain(
                 initialRequest =
-                Request
-                    .Builder()
-                    .url("https://api.github.com/user")
-                    .build(),
+                    Request
+                        .Builder()
+                        .url("https://api.github.com/user")
+                        .build(),
                 responseCode = 200,
             )
         interceptor.intercept(defaultAcceptChain)

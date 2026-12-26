@@ -96,17 +96,18 @@ internal fun RepoCompareScreen(
 
     val branchNames = remember(state.branches) { state.branches.map { it.name }.toSet() }
     val tagNames = remember(state.tags) { state.tags.map { it.name }.toSet() }
-    val canCreatePr = remember(state.baseRef, state.headRef, branchNames, tagNames) {
-        val base = state.baseRef.trim()
-        val head = state.headRef.trim()
-        if (base.isBlank() || head.isBlank() || base == head) {
-            false
-        } else if (branchNames.isNotEmpty()) {
-            base in branchNames && head in branchNames
-        } else {
-            base !in tagNames && head !in tagNames
+    val canCreatePr =
+        remember(state.baseRef, state.headRef, branchNames, tagNames) {
+            val base = state.baseRef.trim()
+            val head = state.headRef.trim()
+            if (base.isBlank() || head.isBlank() || base == head) {
+                false
+            } else if (branchNames.isNotEmpty()) {
+                base in branchNames && head in branchNames
+            } else {
+                base !in tagNames && head !in tagNames
+            }
         }
-    }
 
     RepoSubpageScaffold(
         title = "Compare",
@@ -119,12 +120,13 @@ internal fun RepoCompareScreen(
             if (owner.isNotBlank() && repoName.isNotBlank()) {
                 IconButton(
                     onClick = {
-                        val url = buildCompareWebUrl(
-                            owner = owner,
-                            repo = repoName,
-                            base = state.baseRef,
-                            head = state.headRef,
-                        )
+                        val url =
+                            buildCompareWebUrl(
+                                owner = owner,
+                                repo = repoName,
+                                base = state.baseRef,
+                                head = state.headRef,
+                            )
                         onOpenInBrowser(url)
                     },
                 ) {
@@ -162,9 +164,10 @@ internal fun RepoCompareScreen(
 
                 state.errorMessage != null && comparison == null -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
@@ -175,8 +178,9 @@ internal fun RepoCompareScreen(
                 }
 
                 comparison != null -> {
-                    val isIdentical = comparison.status.equals("identical", ignoreCase = true) ||
-                        (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)
+                    val isIdentical =
+                        comparison.status.equals("identical", ignoreCase = true) ||
+                            (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)
 
                     CompareSummaryBar(
                         comparison = comparison,
@@ -190,9 +194,10 @@ internal fun RepoCompareScreen(
 
                     if (isIdentical) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubEmptyState(
@@ -205,10 +210,11 @@ internal fun RepoCompareScreen(
                         val commitCount = maxOf(comparison.totalCommits, comparison.commits.size)
                         val filesCount = comparison.files.size
                         LitHubSegmentedControl(
-                            options = listOf(
-                                "Commits ($commitCount)",
-                                "Files Changed ($filesCount)",
-                            ),
+                            options =
+                                listOf(
+                                    "Commits ($commitCount)",
+                                    "Files Changed ($filesCount)",
+                                ),
                             selectedIndex = state.selectedTab,
                             onSelect = onSelectTab,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -217,9 +223,10 @@ internal fun RepoCompareScreen(
                         if (state.selectedTab == 0) {
                             if (comparison.commits.isEmpty()) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .padding(16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LitHubEmptyState(
@@ -230,9 +237,10 @@ internal fun RepoCompareScreen(
                                 }
                             } else {
                                 LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
                                     contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                                 ) {
                                     itemsIndexed(
@@ -257,9 +265,10 @@ internal fun RepoCompareScreen(
                         } else {
                             if (comparison.files.isEmpty()) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .padding(16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LitHubEmptyState(
@@ -270,9 +279,10 @@ internal fun RepoCompareScreen(
                                 }
                             } else {
                                 LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
                                     contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                                 ) {
                                     comparison.files.forEach { diffFile ->
@@ -290,14 +300,16 @@ internal fun RepoCompareScreen(
                                                 },
                                                 contentType = { _, _ -> "diff_hunk" },
                                             ) { _, hunk ->
-                                                val inferredLanguage = remember(diffFile.path) {
-                                                    LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
-                                                }
+                                                val inferredLanguage =
+                                                    remember(diffFile.path) {
+                                                        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
+                                                    }
                                                 val codeTheme = LocalCodeTheme.current
                                                 Column(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(extended.codeWell),
+                                                    modifier =
+                                                        Modifier
+                                                            .fillMaxWidth()
+                                                            .background(extended.codeWell),
                                                 ) {
                                                     CommitDiffHunkBlock(
                                                         hunk = hunk,
@@ -313,10 +325,11 @@ internal fun RepoCompareScreen(
                                                 contentType = "diff_omitted_notice",
                                             ) {
                                                 Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(extended.codeWell)
-                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                                    modifier =
+                                                        Modifier
+                                                            .fillMaxWidth()
+                                                            .background(extended.codeWell)
+                                                            .padding(horizontal = 16.dp, vertical = 10.dp),
                                                 ) {
                                                     Text(
                                                         text = "Diff not shown (binary file or patch too large).",
@@ -376,9 +389,10 @@ private fun CompareRefPickerBar(
     onSwap: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -422,11 +436,12 @@ private fun CompareRefButton(
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = modifier
-            .clip(LitHubControlShape)
-            .border(width = 1.dp, color = extended.cardBorder, shape = LitHubControlShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier =
+            modifier
+                .clip(LitHubControlShape)
+                .border(width = 1.dp, color = extended.cardBorder, shape = LitHubControlShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
@@ -474,25 +489,37 @@ private fun CompareRefButton(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompareSummaryBar(comparison: RepoComparison, canCreatePr: Boolean, onCreatePullRequest: () -> Unit) {
+private fun CompareSummaryBar(
+    comparison: RepoComparison,
+    canCreatePr: Boolean,
+    onCreatePullRequest: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val normalizedStatus = comparison.status.lowercase(Locale.US)
-    val (statusLabel, statusContainer, statusContent) = when (normalizedStatus) {
-        "ahead" -> Triple("Ahead", extended.emeraldContainer, extended.emerald)
-        "behind" -> Triple("Behind", extended.amberContainer, extended.amber)
-        "diverged" -> Triple("Diverged", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-        "identical" -> Triple("Identical", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
-        else -> Triple(
-            comparison.status.replaceFirstChar { it.uppercase(Locale.US) }.ifBlank { "Compared" },
-            extended.surfaceInset,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    val (statusLabel, statusContainer, statusContent) =
+        when (normalizedStatus) {
+            "ahead" -> Triple("Ahead", extended.emeraldContainer, extended.emerald)
+            "behind" -> Triple("Behind", extended.amberContainer, extended.amber)
+            "diverged" ->
+                Triple(
+                    "Diverged",
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.primary,
+                )
+            "identical" -> Triple("Identical", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
+            else ->
+                Triple(
+                    comparison.status.replaceFirstChar { it.uppercase(Locale.US) }.ifBlank { "Compared" },
+                    extended.surfaceInset,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FlowRow(
@@ -502,10 +529,11 @@ private fun CompareSummaryBar(comparison: RepoComparison, canCreatePr: Boolean, 
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .clip(LitHubControlShape)
-                    .background(statusContainer)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier =
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .background(statusContainer)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
                     text = statusLabel,
@@ -515,10 +543,11 @@ private fun CompareSummaryBar(comparison: RepoComparison, canCreatePr: Boolean, 
             }
 
             if (comparison.aheadBy > 0 || comparison.behindBy > 0) {
-                val divergenceText = buildList {
-                    if (comparison.aheadBy > 0) add("${comparison.aheadBy} ahead")
-                    if (comparison.behindBy > 0) add("${comparison.behindBy} behind")
-                }.joinToString(" · ")
+                val divergenceText =
+                    buildList {
+                        if (comparison.aheadBy > 0) add("${comparison.aheadBy} ahead")
+                        if (comparison.behindBy > 0) add("${comparison.behindBy} behind")
+                    }.joinToString(" · ")
                 Text(
                     text = divergenceText,
                     style = LitHubMetaTextStyle.tabularNumbers(),
@@ -560,10 +589,11 @@ private fun CompareSummaryBar(comparison: RepoComparison, canCreatePr: Boolean, 
                 onClick = onCreatePullRequest,
                 shape = LitHubControlShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
             ) {
                 Icon(
                     imageVector = LitHubIcons.GitPullRequest,
@@ -592,10 +622,11 @@ private fun CompareRefPickerSheet(
     onSelectRef: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-        SheetValue.Hidden,
-        setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
+    val sheetState =
+        rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     var selectedTab by remember {
         mutableIntStateOf(
             if (tags.any { it.name == selectedRef } && branches.none { it.name == selectedRef }) 1 else 0,
@@ -608,10 +639,11 @@ private fun CompareRefPickerSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -622,10 +654,11 @@ private fun CompareRefPickerSheet(
             )
 
             LitHubSegmentedControl(
-                options = listOf(
-                    if (branches.isNotEmpty()) "Branches (${branches.size})" else "Branches",
-                    if (tags.isNotEmpty()) "Tags (${tags.size})" else "Tags",
-                ),
+                options =
+                    listOf(
+                        if (branches.isNotEmpty()) "Branches (${branches.size})" else "Branches",
+                        if (tags.isNotEmpty()) "Tags (${tags.size})" else "Tags",
+                    ),
                 selectedIndex = selectedTab,
                 onSelect = { selectedTab = it },
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -641,11 +674,12 @@ private fun CompareRefPickerSheet(
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
                             title = if (selectedTab == 0) "No branches found" else "No tags found",
-                            subtitle = if (selectedTab == 0) {
-                                "This repository has no visible branches."
-                            } else {
-                                "No Git tags have been published yet."
-                            },
+                            subtitle =
+                                if (selectedTab == 0) {
+                                    "This repository has no visible branches."
+                                } else {
+                                    "No Git tags have been published yet."
+                                },
                             icon = if (selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
                         )
                     }
@@ -653,9 +687,10 @@ private fun CompareRefPickerSheet(
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp),
                     ) {
                         itemsIndexed(
                             items = items,
@@ -663,35 +698,39 @@ private fun CompareRefPickerSheet(
                             contentType = { _, _ -> "compare_ref_row" },
                         ) { _, item ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectRef(item.name) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectRef(item.name) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (selectedTab == 1) {
-                                        LitHubIcons.LocalOffer
-                                    } else {
-                                        LitHubIcons.AccountTree
-                                    },
+                                    imageVector =
+                                        if (selectedTab == 1) {
+                                            LitHubIcons.LocalOffer
+                                        } else {
+                                            LitHubIcons.AccountTree
+                                        },
                                     contentDescription = null,
-                                    tint = if (item.name == selectedRef) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    tint =
+                                        if (item.name == selectedRef) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
                                     text = item.name,
                                     style = LitHubMonoMetaTextStyle,
-                                    color = if (item.name == selectedRef) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
+                                    color =
+                                        if (item.name == selectedRef) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -721,7 +760,12 @@ private fun CompareRefPickerSheet(
     }
 }
 
-private fun buildCompareWebUrl(owner: String, repo: String, base: String, head: String): String {
+private fun buildCompareWebUrl(
+    owner: String,
+    repo: String,
+    base: String,
+    head: String,
+): String {
     val cleanBase = base.trim()
     val cleanHead = head.trim()
     return when {

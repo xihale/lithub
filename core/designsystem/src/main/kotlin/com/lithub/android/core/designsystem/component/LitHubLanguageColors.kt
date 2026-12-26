@@ -80,12 +80,16 @@ object LitHubLanguageColors {
 }
 
 @Composable
-fun LitHubLanguageDot(language: String, modifier: Modifier = Modifier, size: Dp = 10.dp) {
+fun LitHubLanguageDot(
+    language: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 10.dp,
+) {
     val dotColor = remember(language) { LitHubLanguageColors.colorFor(language) }
     Box(
         modifier =
-        modifier
-            .size(size)
-            .background(dotColor, CircleShape),
+            modifier
+                .size(size)
+                .background(dotColor, CircleShape),
     )
 }

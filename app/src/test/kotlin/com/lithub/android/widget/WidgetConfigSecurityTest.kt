@@ -512,7 +512,10 @@ class WidgetConfigSecurityTest {
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20L))
     }
 
-    private fun waitForCondition(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+    private fun waitForCondition(
+        timeoutMs: Long = 3_000L,
+        predicate: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!predicate() && System.currentTimeMillis() < deadline) {
             drainMainLooper()

@@ -101,24 +101,27 @@ internal fun GistEditorDialog(
         mutableStateOf(initialIsPublic)
     }
 
-    val hasUnsavedChanges = description != initialDescription ||
-        filename != initialFilename ||
-        content != initialContent ||
-        (!isEdit && isPublic != initialIsPublic)
+    val hasUnsavedChanges =
+        description != initialDescription ||
+            filename != initialFilename ||
+            content != initialContent ||
+            (!isEdit && isPublic != initialIsPublic)
 
-    val guard = rememberLitHubUnsavedDraftGuard(
-        hasUnsavedChanges = hasUnsavedChanges,
-        isSubmitting = isSubmitting,
-        onConfirmExit = onDismiss,
-        interceptSystemBack = false,
-    )
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isSubmitting,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
 
     LitHubAlertDialog(
         onDismissRequest = guard::requestExit,
-        properties = DialogProperties(
-            dismissOnBackPress = !isSubmitting,
-            dismissOnClickOutside = !isSubmitting,
-        ),
+        properties =
+            DialogProperties(
+                dismissOnBackPress = !isSubmitting,
+                dismissOnClickOutside = !isSubmitting,
+            ),
         title = {
             Text(
                 text = stringResource(if (isEdit) R.string.user_edit_gist else R.string.user_new_gist),
@@ -127,9 +130,10 @@ internal fun GistEditorDialog(
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 LitHubOutlinedTextField(
@@ -167,18 +171,20 @@ internal fun GistEditorDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(
-                                    if (isPublic) R.string.user_public_gist else R.string.user_secret_gist,
-                                ),
+                                text =
+                                    stringResource(
+                                        if (isPublic) R.string.user_public_gist else R.string.user_secret_gist,
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = if (isPublic) {
-                                    "Visible on your profile and search"
-                                } else {
-                                    "Accessible only via direct URL"
-                                },
+                                text =
+                                    if (isPublic) {
+                                        "Visible on your profile and search"
+                                    } else {
+                                        "Accessible only via direct URL"
+                                    },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -232,7 +238,11 @@ internal fun DeleteGistConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
+    val label =
+        gist.files
+            .firstOrNull()
+            ?.filename
+            ?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
     LitHubDestructiveConfirmDialog(
         title = stringResource(R.string.user_delete_gist_title),
         message = stringResource(R.string.user_delete_gist_message, label),
@@ -258,11 +268,12 @@ internal fun LazyListScope.orgMembersTabItems(
     onLoadMore: () -> Unit,
     onUserClick: (String) -> Unit,
 ) {
-    val membersSectionState = resolveLoadableSectionState(
-        isLoading = isLoading,
-        isEmpty = members.isEmpty(),
-        errorMessage = if (errorMessage != null) "error" else null,
-    )
+    val membersSectionState =
+        resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = members.isEmpty(),
+            errorMessage = if (errorMessage != null) "error" else null,
+        )
     if (membersSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
         item(key = "org_members_refresh_error", contentType = "status_pill") {
             LitHubInlineStatusPill(
@@ -305,9 +316,10 @@ internal fun LazyListScope.orgMembersTabItems(
                 contentType = { _, _ -> "org_member_row" },
             ) { index, user ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
                 ) {
                     UserSummaryRow(
                         user = user,
@@ -319,12 +331,13 @@ internal fun LazyListScope.orgMembersTabItems(
                 }
             }
             litHubPaginationFooter(
-                state = LitHubPaginationState(
-                    hasMore = hasMore,
-                    isLoading = isLoading,
-                    isLoadingMore = isLoadingMore,
-                    loadMoreError = loadMoreError,
-                ),
+                state =
+                    LitHubPaginationState(
+                        hasMore = hasMore,
+                        isLoading = isLoading,
+                        isLoadingMore = isLoadingMore,
+                        loadMoreError = loadMoreError,
+                    ),
                 onRetry = onLoadMore,
                 key = "org_members_load_more",
                 contentType = "load_more",
@@ -341,11 +354,12 @@ internal fun LazyListScope.orgTeamsTabItems(
     isScopeMissing: Boolean,
     onRetry: () -> Unit,
 ) {
-    val teamsSectionState = resolveLoadableSectionState(
-        isLoading = isLoading,
-        isEmpty = teams.isEmpty(),
-        errorMessage = if (errorMessage != null) "error" else null,
-    )
+    val teamsSectionState =
+        resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = teams.isEmpty(),
+            errorMessage = if (errorMessage != null) "error" else null,
+        )
     if (teamsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
         item(key = "org_teams_refresh_error", contentType = "status_pill") {
             LitHubInlineStatusPill(
@@ -364,9 +378,10 @@ internal fun LazyListScope.orgTeamsTabItems(
             item(key = "org_teams_scope_hint", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_teams_restricted_title),
-                    subtitle = errorMessage?.asString()
-                        ?: "You need to be a member of this organization to view its teams. " +
-                        "If you are already a member, sign out and sign back in to refresh your organization permissions.",
+                    subtitle =
+                        errorMessage?.asString()
+                            ?: "You need to be a member of this organization to view its teams. " +
+                            "If you are already a member, sign out and sign back in to refresh your organization permissions.",
                     icon = LitHubIcons.Group,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -398,9 +413,10 @@ internal fun LazyListScope.orgTeamsTabItems(
                 contentType = { _, _ -> "org_team_row" },
             ) { index, team ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
                 ) {
                     OrgTeamRow(orgLogin = orgLogin, team = team)
                     if (index < teams.lastIndex) {
@@ -412,7 +428,10 @@ internal fun LazyListScope.orgTeamsTabItems(
     }
 }
 
-internal fun buildOrgTeamUrl(orgLogin: String, teamSlug: String): String? {
+internal fun buildOrgTeamUrl(
+    orgLogin: String,
+    teamSlug: String,
+): String? {
     val org = orgLogin.trim()
     val slug = teamSlug.trim()
     if (org.isEmpty() || slug.isEmpty()) return null
@@ -420,29 +439,34 @@ internal fun buildOrgTeamUrl(orgLogin: String, teamSlug: String): String? {
 }
 
 @Composable
-internal fun OrgTeamRow(orgLogin: String, team: OrgTeamSummary, modifier: Modifier = Modifier) {
+internal fun OrgTeamRow(
+    orgLogin: String,
+    team: OrgTeamSummary,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val externalUrlOpener = LocalExternalUrlOpener.current
     val teamUrl = buildOrgTeamUrl(orgLogin = orgLogin, teamSlug = team.slug)
     val rawPrivacy = team.privacy?.trim().orEmpty()
-    val privacyLabel = when (rawPrivacy.lowercase()) {
-        "secret" -> stringResource(R.string.user_badge_secret)
-        "closed" -> stringResource(R.string.user_badge_visible)
-        "" -> null
-        else -> rawPrivacy.replaceFirstChar { it.uppercase() }
-    }
+    val privacyLabel =
+        when (rawPrivacy.lowercase()) {
+            "secret" -> stringResource(R.string.user_badge_secret)
+            "closed" -> stringResource(R.string.user_badge_visible)
+            "" -> null
+            else -> rawPrivacy.replaceFirstChar { it.uppercase() }
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (teamUrl != null && externalUrlOpener != null) {
-                    Modifier.clickable { externalUrlOpener(teamUrl) }
-                } else {
-                    Modifier
-                },
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (teamUrl != null && externalUrlOpener != null) {
+                        Modifier.clickable { externalUrlOpener(teamUrl) }
+                    } else {
+                        Modifier
+                    },
+                ).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -466,10 +490,11 @@ internal fun OrgTeamRow(orgLogin: String, team: OrgTeamSummary, modifier: Modifi
             )
             if (privacyLabel != null) {
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(0.dp))
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = privacyLabel,
@@ -519,16 +544,17 @@ internal fun OrgTeamRow(orgLogin: String, team: OrgTeamSummary, modifier: Modifi
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = stringResource(
-                            if (team.membersCount ==
-                                1
-                            ) {
-                                R.string.user_team_member_one
-                            } else {
-                                R.string.user_team_member_many
-                            },
-                            formatCompactCount(team.membersCount),
-                        ),
+                        text =
+                            stringResource(
+                                if (team.membersCount ==
+                                    1
+                                ) {
+                                    R.string.user_team_member_one
+                                } else {
+                                    R.string.user_team_member_many
+                                },
+                                formatCompactCount(team.membersCount),
+                            ),
                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -544,16 +570,17 @@ internal fun OrgTeamRow(orgLogin: String, team: OrgTeamSummary, modifier: Modifi
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = stringResource(
-                            if (team.reposCount ==
-                                1
-                            ) {
-                                R.string.user_team_repo_one
-                            } else {
-                                R.string.user_team_repo_many
-                            },
-                            formatCompactCount(team.reposCount),
-                        ),
+                        text =
+                            stringResource(
+                                if (team.reposCount ==
+                                    1
+                                ) {
+                                    R.string.user_team_repo_one
+                                } else {
+                                    R.string.user_team_repo_many
+                                },
+                                formatCompactCount(team.reposCount),
+                            ),
                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

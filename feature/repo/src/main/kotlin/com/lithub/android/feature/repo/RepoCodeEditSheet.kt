@@ -72,18 +72,20 @@ internal fun RepoCodeEditSheet(
     val haptics = rememberLitHubHaptics()
     val isDelete = state.mode == FileEditMode.DELETE
     val isCreate = state.mode == FileEditMode.CREATE
-    val titleText = when (state.mode) {
-        FileEditMode.CREATE -> "New file"
-        FileEditMode.EDIT -> "Edit file"
-        FileEditMode.DELETE -> "Delete file"
-    }
-    val submitLabel = when {
-        state.commitTarget == FileCommitTarget.NEW_BRANCH_PR && isDelete -> "Delete & open PR"
-        state.commitTarget == FileCommitTarget.NEW_BRANCH_PR -> "Commit & open PR"
-        isDelete -> "Delete file"
-        isCreate -> "Create & commit"
-        else -> "Commit changes"
-    }
+    val titleText =
+        when (state.mode) {
+            FileEditMode.CREATE -> "New file"
+            FileEditMode.EDIT -> "Edit file"
+            FileEditMode.DELETE -> "Delete file"
+        }
+    val submitLabel =
+        when {
+            state.commitTarget == FileCommitTarget.NEW_BRANCH_PR && isDelete -> "Delete & open PR"
+            state.commitTarget == FileCommitTarget.NEW_BRANCH_PR -> "Commit & open PR"
+            isDelete -> "Delete file"
+            isCreate -> "Create & commit"
+            else -> "Commit changes"
+        }
 
     LitHubPredictiveBackContainer(
         enabled = !state.isSubmitting,
@@ -136,18 +138,20 @@ internal fun RepoCodeEditSheet(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding(),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     // Path input (editable for CREATE, read-only badge for EDIT/DELETE)
@@ -164,10 +168,11 @@ internal fun RepoCodeEditSheet(
                         )
                     } else {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(LitHubCodeShape)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(LitHubCodeShape)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -191,8 +196,9 @@ internal fun RepoCodeEditSheet(
                     // Monospaced text editor (CREATE & EDIT) or Delete confirmation note
                     if (isDelete) {
                         Text(
-                            text = "This will remove the file in a new commit. You can commit directly to " +
-                                "$baseBranch or open a pull request from a new branch.",
+                            text =
+                                "This will remove the file in a new commit. You can commit directly to " +
+                                    "$baseBranch or open a pull request from a new branch.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -206,9 +212,10 @@ internal fun RepoCodeEditSheet(
                             textStyle = LitHubCodeTextStyle,
                             minLines = 8,
                             maxLines = 18,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 180.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 180.dp),
                         )
                     }
 
@@ -323,11 +330,12 @@ internal fun RepoCodeEditSheet(
 
                     if (state.errorMessage != null) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(LitHubControlShape)
-                                .background(MaterialTheme.colorScheme.errorContainer)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(LitHubControlShape)
+                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Text(
                                 text = state.errorMessage.asString(),
@@ -339,10 +347,11 @@ internal fun RepoCodeEditSheet(
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(extended.cardSurface)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(extended.cardSurface)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -361,14 +370,15 @@ internal fun RepoCodeEditSheet(
                         },
                         enabled = !state.isSubmitting,
                         shape = LitHubControlShape,
-                        colors = if (isDelete) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = extended.coral,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            )
-                        } else {
-                            ButtonDefaults.buttonColors()
-                        },
+                        colors =
+                            if (isDelete) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = extended.coral,
+                                    contentColor = MaterialTheme.colorScheme.onError,
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                         modifier = Modifier.weight(1.4f),
                     ) {
                         if (state.isSubmitting) {

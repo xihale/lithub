@@ -16,7 +16,10 @@ class DownloadNotificationActionReceiver : BroadcastReceiver() {
     @Inject
     lateinit var downloadController: AndroidFileDownloadController
 
-    override fun onReceive(context: Context, intent: Intent?) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent?,
+    ) {
         val taskId = intent?.getStringExtra(EXTRA_TASK_ID)?.takeIf { it.isNotBlank() } ?: return
         val action = intent.action ?: return
         if (action !in SUPPORTED_ACTIONS) return

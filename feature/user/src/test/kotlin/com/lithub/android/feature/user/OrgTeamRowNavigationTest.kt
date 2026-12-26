@@ -35,15 +35,16 @@ class OrgTeamRowNavigationTest {
     @Test
     fun tappingOrgTeamRow_opensGitHubTeamUrlViaExternalUrlOpener() {
         val openedUrls = mutableListOf<String>()
-        val team = OrgTeamSummary(
-            id = 1L,
-            name = "Android Core",
-            slug = "android-core",
-            description = "Maintains the Android client",
-            membersCount = 8,
-            reposCount = 4,
-            privacy = "closed",
-        )
+        val team =
+            OrgTeamSummary(
+                id = 1L,
+                name = "Android Core",
+                slug = "android-core",
+                description = "Maintains the Android client",
+                membersCount = 8,
+                reposCount = 4,
+                privacy = "closed",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -63,11 +64,12 @@ class OrgTeamRowNavigationTest {
     @Test
     fun tappingOrgTeamRowWithBlankSlug_doesNotOpenUrl() {
         val openedUrls = mutableListOf<String>()
-        val team = OrgTeamSummary(
-            id = 2L,
-            name = "Unnamed Slug Team",
-            slug = "   ",
-        )
+        val team =
+            OrgTeamSummary(
+                id = 2L,
+                name = "Unnamed Slug Team",
+                slug = "   ",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -84,11 +86,12 @@ class OrgTeamRowNavigationTest {
     @Test
     fun tappingOrgTeamRowWithBlankOrgLogin_doesNotOpenUrl() {
         val openedUrls = mutableListOf<String>()
-        val team = OrgTeamSummary(
-            id = 3L,
-            name = "Missing Org Team",
-            slug = "android-core",
-        )
+        val team =
+            OrgTeamSummary(
+                id = 3L,
+                name = "Missing Org Team",
+                slug = "android-core",
+            )
 
         composeRule.setContent {
             LitHubTheme {

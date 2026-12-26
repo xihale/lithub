@@ -132,13 +132,17 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
     }
 
-    private fun isOwnedSpotlightWidgetId(appWidgetId: Int): Boolean = isOwnedAppWidgetId(
-        appWidgetManager = AppWidgetManager.getInstance(this),
-        appWidgetId = appWidgetId,
-        expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
-    )
+    private fun isOwnedSpotlightWidgetId(appWidgetId: Int): Boolean =
+        isOwnedAppWidgetId(
+            appWidgetManager = AppWidgetManager.getInstance(this),
+            appWidgetId = appWidgetId,
+            expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
+        )
 
-    internal fun saveSelectionAndFinish(appWidgetId: Int, selectedRepoFullName: String?) {
+    internal fun saveSelectionAndFinish(
+        appWidgetId: Int,
+        selectedRepoFullName: String?,
+    ) {
         if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
             setResult(Activity.RESULT_CANCELED)
             finish()
@@ -283,9 +287,9 @@ private fun WidgetConfigScreen(
 
         Column(
             modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
         ) {
             LitHubOutlinedTextField(
                 value = manualInput,
@@ -299,14 +303,14 @@ private fun WidgetConfigScreen(
                 isError = inputState.isInvalid,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions =
-                KeyboardActions(
-                    onDone = {
-                        if (inputState.canSave && !isSaving) {
-                            haptics.confirm()
-                            onSave(effectiveSelectedRepo)
-                        }
-                    },
-                ),
+                    KeyboardActions(
+                        onDone = {
+                            if (inputState.canSave && !isSaving) {
+                                haptics.confirm()
+                                onSave(effectiveSelectedRepo)
+                            }
+                        },
+                    ),
             )
             if (inputState.isInvalid) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -350,43 +354,48 @@ private fun WidgetConfigScreen(
 }
 
 @Composable
-private fun RepoOptionRow(repo: RepoSummary, isSelected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RepoOptionRow(
+    repo: RepoSummary,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val containerColor by animateColorAsState(
         targetValue =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
-        } else {
-            Color.Transparent
-        },
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+            } else {
+                Color.Transparent
+            },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "widgetRepoRowBg",
     )
 
     Row(
         modifier =
-        Modifier
-            .fillMaxWidth()
-            .background(containerColor)
-            .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(containerColor)
+                .clickable(enabled = enabled, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = repo.fullName,
                 style =
-                MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
-                ),
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                    ),
                 color =
-                if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -415,10 +424,10 @@ private fun RepoOptionRow(repo: RepoSummary, isSelected: Boolean, enabled: Boole
                             }
                         Box(
                             modifier =
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(

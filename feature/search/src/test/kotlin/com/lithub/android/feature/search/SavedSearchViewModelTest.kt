@@ -22,7 +22,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class SavedSearchViewModelTest {
-
     private class FakeSavedSearchRepository :
         LitHubRepository by unimplementedProxy(LitHubRepository::class.java) {
         private var nextSavedId = 1L
@@ -36,7 +35,10 @@ class SavedSearchViewModelTest {
         override fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryEntry>> =
             searchHistory.map { it.take(limit) }
 
-        override suspend fun recordSearchHistory(query: String, scope: String) {
+        override suspend fun recordSearchHistory(
+            query: String,
+            scope: String,
+        ) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return
             searchHistory.update { current ->
@@ -72,16 +74,17 @@ class SavedSearchViewModelTest {
             }
             val assignedId = if (id > 0L) id else nextSavedId++
             val existing = savedSearches.value.firstOrNull { it.id == assignedId }
-            val entry = SavedSearch(
-                id = assignedId,
-                name = cleanName,
-                query = cleanQuery,
-                scope = scope,
-                issuePrStateFilter = issuePrStateFilter,
-                issuePrSort = issuePrSort,
-                pinnedToHome = pinnedToHome,
-                sortOrder = existing?.sortOrder ?: savedSearches.value.size,
-            )
+            val entry =
+                SavedSearch(
+                    id = assignedId,
+                    name = cleanName,
+                    query = cleanQuery,
+                    scope = scope,
+                    issuePrStateFilter = issuePrStateFilter,
+                    issuePrSort = issuePrSort,
+                    pinnedToHome = pinnedToHome,
+                    sortOrder = existing?.sortOrder ?: savedSearches.value.size,
+                )
             savedSearches.update { current ->
                 (current.filterNot { it.id == assignedId } + entry).sortedBy { it.sortOrder }
             }
@@ -91,7 +94,8 @@ class SavedSearchViewModelTest {
         override suspend fun reorderSavedSearches(orderedIds: List<Long>): Result<Unit> {
             savedSearches.update { current ->
                 val orderMap = orderedIds.withIndex().associate { it.value to it.index }
-                current.map { item -> item.copy(sortOrder = orderMap[item.id] ?: item.sortOrder) }
+                current
+                    .map { item -> item.copy(sortOrder = orderMap[item.id] ?: item.sortOrder) }
                     .sortedBy { it.sortOrder }
             }
             return Result.success(Unit)
@@ -115,90 +119,20 @@ class SavedSearchViewModelTest {
     }
 
     @Test
-    fun `saved searches support save, edit, reorder, delete, and survive history rotation and clear`() = runBlocking {
-        val repo = FakeSavedSearchRepository()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val vm = SearchViewModel.createForTest(
-                repository = repo,
-                scope = scope,
-                searchDebounceMs = 0L,
-                autoLoadDiscovery = false,
-            )
-
-            vm.saveSearch(
-                name = "Urgent PRs",
-                query = "review-requested:@me label:urgent",
-                scope = SearchScope.PULL_REQUESTS,
-                issuePrStateFilter = IssuePrStateFilter.OPEN,
-                issuePrSort = IssuePrSortOption.RECENTLY_UPDATED,
-                pinnedToHome = true,
-            )
-            vm.saveSearch(
-                name = "Kotlin Repos",
-                query = "language:kotlin",
-                scope = SearchScope.REPOSITORIES,
-                pinnedToHome = false,
-            )
-            delay(20)
-            assertEquals(listOf("Urgent PRs", "Kotlin Repos"), vm.uiState.value.savedSearches.map { it.name })
-
-            // Record >20 history entries and clear history: saved searches stay intact
-            repeat(25) { idx ->
-                repo.recordSearchHistory(query = "query-$idx", scope = SearchScope.REPOSITORIES.name)
-            }
-            delay(20)
-            assertEquals(SearchViewModel.SEARCH_HISTORY_LIMIT, vm.uiState.value.searchHistory.size)
-            assertEquals(2, vm.uiState.value.savedSearches.size)
-
-            vm.clearSearchHistory()
-            delay(20)
-            assertTrue(vm.uiState.value.searchHistory.isEmpty())
-            assertEquals(2, vm.uiState.value.savedSearches.size)
-
-            // Reorder and edit
-            val secondId = vm.uiState.value.savedSearches[1].id
-            vm.moveSavedSearch(secondId, direction = -1)
-            delay(20)
-            assertEquals(listOf("Kotlin Repos", "Urgent PRs"), vm.uiState.value.savedSearches.map { it.name })
-
-            val firstSaved = vm.uiState.value.savedSearches.first()
-            vm.saveSearch(
-                id = firstSaved.id,
-                name = "Kotlin Stars",
-                query = firstSaved.query,
-                scope = firstSaved.scope,
-                pinnedToHome = true,
-            )
-            delay(20)
-            assertEquals("Kotlin Stars", vm.uiState.value.savedSearches.first().name)
-            assertTrue(vm.uiState.value.savedSearches.first().pinnedToHome)
-
-            // Delete
-            vm.deleteSavedSearch(firstSaved.id)
-            delay(20)
-            assertEquals(1, vm.uiState.value.savedSearches.size)
-            assertFalse(vm.uiState.value.savedSearches.any { it.id == firstSaved.id })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `applyInitialSearch and applySavedSearch set scope, issuePr filters, and execute search immediately`() =
+    fun `saved searches support save, edit, reorder, delete, and survive history rotation and clear`() =
         runBlocking {
             val repo = FakeSavedSearchRepository()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             try {
-                val vm = SearchViewModel.createForTest(
-                    repository = repo,
-                    scope = scope,
-                    searchDebounceMs = 0L,
-                    autoLoadDiscovery = false,
-                )
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = scope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
 
-                val saved = SavedSearch(
-                    id = 7L,
+                vm.saveSearch(
                     name = "Urgent PRs",
                     query = "review-requested:@me label:urgent",
                     scope = SearchScope.PULL_REQUESTS,
@@ -206,6 +140,107 @@ class SavedSearchViewModelTest {
                     issuePrSort = IssuePrSortOption.RECENTLY_UPDATED,
                     pinnedToHome = true,
                 )
+                vm.saveSearch(
+                    name = "Kotlin Repos",
+                    query = "language:kotlin",
+                    scope = SearchScope.REPOSITORIES,
+                    pinnedToHome = false,
+                )
+                delay(20)
+                assertEquals(
+                    listOf("Urgent PRs", "Kotlin Repos"),
+                    vm.uiState.value.savedSearches
+                        .map { it.name },
+                )
+
+                // Record >20 history entries and clear history: saved searches stay intact
+                repeat(25) { idx ->
+                    repo.recordSearchHistory(query = "query-$idx", scope = SearchScope.REPOSITORIES.name)
+                }
+                delay(20)
+                assertEquals(SearchViewModel.SEARCH_HISTORY_LIMIT, vm.uiState.value.searchHistory.size)
+                assertEquals(2, vm.uiState.value.savedSearches.size)
+
+                vm.clearSearchHistory()
+                delay(20)
+                assertTrue(
+                    vm.uiState.value.searchHistory
+                        .isEmpty(),
+                )
+                assertEquals(2, vm.uiState.value.savedSearches.size)
+
+                // Reorder and edit
+                val secondId =
+                    vm.uiState.value.savedSearches[1]
+                        .id
+                vm.moveSavedSearch(secondId, direction = -1)
+                delay(20)
+                assertEquals(
+                    listOf("Kotlin Repos", "Urgent PRs"),
+                    vm.uiState.value.savedSearches
+                        .map { it.name },
+                )
+
+                val firstSaved =
+                    vm.uiState.value.savedSearches
+                        .first()
+                vm.saveSearch(
+                    id = firstSaved.id,
+                    name = "Kotlin Stars",
+                    query = firstSaved.query,
+                    scope = firstSaved.scope,
+                    pinnedToHome = true,
+                )
+                delay(20)
+                assertEquals(
+                    "Kotlin Stars",
+                    vm.uiState.value.savedSearches
+                        .first()
+                        .name,
+                )
+                assertTrue(
+                    vm.uiState.value.savedSearches
+                        .first()
+                        .pinnedToHome,
+                )
+
+                // Delete
+                vm.deleteSavedSearch(firstSaved.id)
+                delay(20)
+                assertEquals(1, vm.uiState.value.savedSearches.size)
+                assertFalse(
+                    vm.uiState.value.savedSearches
+                        .any { it.id == firstSaved.id },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `applyInitialSearch and applySavedSearch set scope, issuePr filters, and execute search immediately`() =
+        runBlocking {
+            val repo = FakeSavedSearchRepository()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = scope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
+
+                val saved =
+                    SavedSearch(
+                        id = 7L,
+                        name = "Urgent PRs",
+                        query = "review-requested:@me label:urgent",
+                        scope = SearchScope.PULL_REQUESTS,
+                        issuePrStateFilter = IssuePrStateFilter.OPEN,
+                        issuePrSort = IssuePrSortOption.RECENTLY_UPDATED,
+                        pinnedToHome = true,
+                    )
                 vm.applySavedSearch(saved)
                 delay(30)
 
@@ -226,11 +261,12 @@ class SavedSearchViewModelTest {
 
     private companion object {
         @Suppress("UNCHECKED_CAST")
-        fun <T> unimplementedProxy(clazz: Class<T>): T = Proxy.newProxyInstance(
-            clazz.classLoader,
-            arrayOf(clazz),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected call to ${clazz.simpleName}.${method.name}")
-        } as T
+        fun <T> unimplementedProxy(clazz: Class<T>): T =
+            Proxy.newProxyInstance(
+                clazz.classLoader,
+                arrayOf(clazz),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected call to ${clazz.simpleName}.${method.name}")
+            } as T
     }
 }
