@@ -142,7 +142,7 @@ fun TodayScreen(
     onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
-    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
     onOpenSearch: () -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
     onUserClick: (String) -> Unit = {},
