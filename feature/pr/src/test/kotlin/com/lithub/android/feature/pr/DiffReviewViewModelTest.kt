@@ -3,12 +3,19 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.DiffHunk
+import com.lithub.android.core.model.DiffLine
+import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
+import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,9 +24,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -67,13 +76,19 @@ class DiffReviewViewModelTest {
     private fun createHarness(
         files: List<DiffFile> = sampleFiles(),
         threads: List<PullRequestReviewThread> = sampleThreads(),
+        computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        observedFilesInitiallyEmpty: Boolean = false,
     ): TestHarness {
-        val repo = FakeDiffReviewRepository(files = files, threads = threads)
+        val repo = FakeDiffReviewRepository(
+            files = files,
+            threads = threads,
+            observedFilesInitiallyEmpty = observedFilesInitiallyEmpty,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = DiffReviewViewModel(
             repository = repo,
             customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
+            computeDispatcher = computeDispatcher,
         )
         val uiStateEmissions = mutableListOf<DiffReviewUiState>()
         val composerEmissions = mutableListOf<String>()
@@ -364,6 +379,296 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun uiOnlyGestures_doNotRecomputeMergedDomainState_andPreserveReferenceIdentity() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val initialState = vm.uiState.value
+            val filesBefore = initialState.files
+            val threadsBefore = initialState.threadsByFile
+            val mergesBefore = vm.mergeComputationCount
+
+            fun assertNoRemerge() {
+                assertEquals(mergesBefore, vm.mergeComputationCount)
+                assertSame(filesBefore, vm.uiState.value.files)
+                assertSame(threadsBefore, vm.uiState.value.threadsByFile)
+            }
+
+            vm.selectFile(1)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertNoRemerge()
+
+            vm.previousFile()
+            assertEquals(0, vm.uiState.value.selectedFileIndex)
+            assertNoRemerge()
+
+            vm.nextFile()
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertNoRemerge()
+
+            vm.setDiffMode(DiffViewMode.SPLIT)
+            assertEquals(DiffViewMode.SPLIT, vm.uiState.value.diffMode)
+            assertNoRemerge()
+
+            vm.toggleWrapLines()
+            assertTrue(vm.uiState.value.wrapLines)
+            assertNoRemerge()
+
+            vm.toggleRangeSelectionMode()
+            assertTrue(vm.uiState.value.isSelectingRange)
+            assertNoRemerge()
+
+            vm.onDiffLineClicked(lineNumber = 10)
+            assertEquals(10, vm.uiState.value.rangeAnchorLine)
+            assertNoRemerge()
+
+            vm.onDiffLineClicked(lineNumber = 14)
+            assertFalse(vm.uiState.value.isSelectingRange)
+            assertEquals(10, vm.uiState.value.composerStartLine)
+            assertEquals(14, vm.uiState.value.activeComposerLine)
+            assertNoRemerge()
+
+            vm.dismissLineComposer()
+            assertNull(vm.uiState.value.activeComposerLine)
+            assertNoRemerge()
+
+            vm.onDiffLineClicked(lineNumber = 12)
+            assertEquals(12, vm.uiState.value.activeComposerLine)
+            assertNoRemerge()
+
+            vm.openFileTreeSheet()
+            assertTrue(vm.uiState.value.isFileTreeSheetOpen)
+            assertNoRemerge()
+
+            vm.dismissFileTreeSheet()
+            assertFalse(vm.uiState.value.isFileTreeSheetOpen)
+            assertNoRemerge()
+
+            vm.openReviewSheet()
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertNoRemerge()
+
+            vm.dismissReviewSheet()
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertNoRemerge()
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun domainMutations_recomputeMergedDomainState_andUpdateFilesAndThreads() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // 1. toggleFileViewed updates file.isViewed and triggers re-merge
+            val mergesBeforeViewed = vm.mergeComputationCount
+            assertFalse(vm.uiState.value.files.first().isViewed)
+            vm.toggleFileViewed("src/Main.kt")
+            assertTrue(vm.uiState.value.files.first().isViewed)
+            assertTrue(vm.mergeComputationCount > mergesBeforeViewed)
+
+            // 2. submitInlineComment adds pending thread and triggers re-merge
+            val mergesBeforeInline = vm.mergeComputationCount
+            vm.onDiffLineClicked(lineNumber = 15)
+            vm.updateComposerDraft("Inline feedback")
+            vm.submitInlineComment(addToReview = true)
+            assertTrue(vm.mergeComputationCount > mergesBeforeInline)
+            val threadsAfterInline = vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty()
+            assertTrue(threadsAfterInline.any { it.threadId == "created-thread" && it.isPending })
+
+            // 3. submitThreadReply appends reply comment and triggers re-merge
+            val mergesBeforeReply = vm.mergeComputationCount
+            vm.openThreadReply("thread-1")
+            vm.updateReplyDraft("Addressed")
+            vm.submitThreadReply("thread-1")
+            assertTrue(vm.mergeComputationCount > mergesBeforeReply)
+            val repliedThread = vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty()
+                .first { it.threadId == "thread-1" }
+            assertTrue(repliedThread.comments.any { it.body == "Addressed" })
+
+            // 4. toggleResolveThread updates thread.isResolved and triggers re-merge
+            val mergesBeforeResolve = vm.mergeComputationCount
+            vm.toggleResolveThread("thread-1")
+            assertTrue(vm.mergeComputationCount > mergesBeforeResolve)
+            val resolvedThread = vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty()
+                .first { it.threadId == "thread-1" }
+            assertTrue(resolvedThread.isResolved)
+
+            // 5. submitReview settles pending threads and triggers re-merge
+            val mergesBeforeSubmit = vm.mergeComputationCount
+            vm.openReviewSheet()
+            vm.updateReviewSummaryDraft("Looks great")
+            vm.submitReview()
+            assertTrue(vm.mergeComputationCount > mergesBeforeSubmit)
+            val threadsAfterSubmit = vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty()
+            assertFalse(threadsAfterSubmit.any { it.isPending })
+
+            // 6. discardPendingReview removes pending threads and triggers re-merge
+            vm.onDiffLineClicked(lineNumber = 20)
+            vm.updateComposerDraft("Will discard")
+            vm.submitInlineComment(addToReview = true)
+            assertTrue(vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty().any { it.isPending })
+            val mergesBeforeDiscard = vm.mergeComputationCount
+            vm.discardPendingReview()
+            assertTrue(vm.mergeComputationCount > mergesBeforeDiscard)
+            assertFalse(vm.uiState.value.threadsByFile["src/Main.kt"].orEmpty().any { it.isPending })
+
+            // 7. bind to a new PR updates key/files and triggers re-merge
+            val mergesBeforeBind = vm.mergeComputationCount
+            vm.bind("octocat/hello-world", 101)
+            assertTrue(vm.mergeComputationCount > mergesBeforeBind)
+            assertEquals(101, vm.uiState.value.prNumber)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun asyncComputeDispatcher_loadingNonEmptyPr_doesNotEmitTransientEmptyLoadState() {
+        val computeDispatcher = StandardTestDispatcher()
+        val harness = createHarness(
+            computeDispatcher = computeDispatcher,
+            observedFilesInitiallyEmpty = true,
+        )
+        try {
+            val vm = harness.viewModel
+
+            // Before computeDispatcher executes, localState already has isLoading=false and loadedFiles populated,
+            // but uiState must stay on LoadState.Loading rather than flashing LoadState.Empty.
+            assertEquals(LoadState.Loading, vm.uiState.value.loadState)
+            assertFalse(harness.uiStateEmissions.any { it.loadState is LoadState.Empty })
+
+            computeDispatcher.scheduler.advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.loadState is LoadState.Content)
+            assertEquals(sampleFiles(), vm.uiState.value.files)
+            assertFalse(harness.uiStateEmissions.any { it.loadState is LoadState.Empty })
+            assertEquals(LoadState.Loading, harness.uiStateEmissions.first().loadState)
+            assertTrue(harness.uiStateEmissions.last().loadState is LoadState.Content)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun benchmark_hundredFileSyntheticPr_uiOnlyGestures() {
+        val syntheticFiles = buildSyntheticFiles(BENCHMARK_FILE_COUNT)
+        val syntheticThreads = buildSyntheticThreads(BENCHMARK_FILE_COUNT)
+        val harness = createHarness(files = syntheticFiles, threads = syntheticThreads)
+        try {
+            val vm = harness.viewModel
+            val filesBefore = vm.uiState.value.files
+            val threadsBefore = vm.uiState.value.threadsByFile
+
+            fun runGestureBatch() {
+                repeat(BENCHMARK_GESTURE_COUNT) { step ->
+                    when (step % 8) {
+                        0 -> vm.selectFile(step % BENCHMARK_FILE_COUNT)
+                        1 -> vm.nextFile()
+                        2 -> vm.previousFile()
+                        3 -> vm.setDiffMode(if (step % 2 == 0) DiffViewMode.SPLIT else DiffViewMode.UNIFIED)
+                        4 -> vm.toggleWrapLines()
+                        5 -> vm.toggleRangeSelectionMode()
+                        6 -> vm.onDiffLineClicked(lineNumber = 10 + (step % 20))
+                        else -> {
+                            vm.openFileTreeSheet()
+                            vm.dismissFileTreeSheet()
+                        }
+                    }
+                }
+            }
+
+            repeat(BENCHMARK_WARMUP_ITERATIONS) { runGestureBatch() }
+
+            val mergesBefore = vm.mergeComputationCount
+            val elapsedNanos = LongArray(BENCHMARK_MEASURED_ITERATIONS) {
+                val start = System.nanoTime()
+                runGestureBatch()
+                System.nanoTime() - start
+            }
+            val mergesDuringMeasured = vm.mergeComputationCount - mergesBefore
+            elapsedNanos.sort()
+            val medianMs = elapsedNanos[elapsedNanos.size / 2] / 1_000_000.0
+            println(
+                "DiffReviewViewModel benchmark ($BENCHMARK_FILE_COUNT files, $BENCHMARK_GESTURE_COUNT UI gestures): " +
+                    "median=${"%.3f".format(medianMs)}ms, merges=$mergesDuringMeasured",
+            )
+
+            assertEquals(0, mergesDuringMeasured)
+            assertSame(filesBefore, vm.uiState.value.files)
+            assertSame(threadsBefore, vm.uiState.value.threadsByFile)
+        } finally {
+            harness.close()
+        }
+    }
+
+    private fun buildSyntheticFiles(fileCount: Int): List<DiffFile> = List(fileCount) { fileIndex ->
+        val path = "src/module${fileIndex / 10}/File$fileIndex.kt"
+        DiffFile(
+            path = path,
+            fileName = "File$fileIndex.kt",
+            status = "modified",
+            additions = 25,
+            deletions = 10,
+            hunks = List(BENCHMARK_HUNKS_PER_FILE) { hunkIndex ->
+                val baseLine = (hunkIndex + 1) * 20
+                DiffHunk(
+                    header = "@@ -$baseLine,6 +$baseLine,8 @@",
+                    lines = List(8) { lineOffset ->
+                        DiffLine(
+                            oldLineNumber = baseLine + lineOffset,
+                            newLineNumber = baseLine + lineOffset,
+                            content = "val value_${fileIndex}_${hunkIndex}_$lineOffset = $lineOffset",
+                            type = if (lineOffset % 2 == 0) DiffLineType.ADD else DiffLineType.CONTEXT,
+                        )
+                    },
+                    inlineComments = List(BENCHMARK_COMMENTS_PER_HUNK) { commentIndex ->
+                        InlineReviewComment(
+                            id = "legacy-$fileIndex-$hunkIndex-$commentIndex",
+                            lineNumber = baseLine + commentIndex + 1,
+                            authorLogin = "reviewer",
+                            body = "Nit on file $fileIndex hunk $hunkIndex comment $commentIndex",
+                            createdAtRelative = "1h ago",
+                            databaseId = (fileIndex * 100L) + (hunkIndex * 10L) + commentIndex + 1L,
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    private fun buildSyntheticThreads(fileCount: Int): List<PullRequestReviewThread> =
+        buildList(fileCount * BENCHMARK_THREADS_PER_FILE) {
+            for (fileIndex in 0 until fileCount) {
+                val path = "src/module${fileIndex / 10}/File$fileIndex.kt"
+                for (threadIndex in 0 until BENCHMARK_THREADS_PER_FILE) {
+                    val dbId = 100_000L + (fileIndex * 10L) + threadIndex
+                    add(
+                        PullRequestReviewThread(
+                            threadId = "thread-$fileIndex-$threadIndex",
+                            isResolved = false,
+                            commentDatabaseIds = listOf(dbId),
+                            path = path,
+                            line = 20 + threadIndex * 10,
+                            comments = listOf(
+                                PrReviewThreadComment(
+                                    id = "comment-$fileIndex-$threadIndex",
+                                    databaseId = dbId,
+                                    authorLogin = "alice",
+                                    authorAvatarUrl = "",
+                                    body = "Review thread $threadIndex on $path",
+                                    createdAt = "2026-01-01T00:00:00Z",
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -383,8 +688,10 @@ class DiffReviewViewModelTest {
     private class FakeDiffReviewRepository(
         private val files: List<DiffFile>,
         private val threads: List<PullRequestReviewThread>,
+        observedFilesInitiallyEmpty: Boolean = false,
     ) : LitHubRepository by unimplementedRepo {
-        private val filesFlow = MutableStateFlow(files)
+        private val filesFlow = MutableStateFlow(if (observedFilesInitiallyEmpty) emptyList() else files)
+        private val pendingReviewFlow = MutableStateFlow<PendingPullRequestReview?>(null)
 
         var lastInlineCommentBody: String? = null
         var lastReplyBody: String? = null
@@ -395,6 +702,43 @@ class DiffReviewViewModelTest {
         var fallbackFiles: List<DiffFile> = emptyList()
 
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = filesFlow
+
+        override fun observePendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<PendingPullRequestReview?> = pendingReviewFlow
+
+        override suspend fun getPendingPullRequestReview(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<PendingPullRequestReview?> = Result.success(pendingReviewFlow.value)
+
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = null
+
+        override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {
+            filesFlow.value = filesFlow.value.map { file ->
+                if (file.path == filePath) file.copy(isViewed = !file.isViewed) else file
+            }
+        }
+
+        override suspend fun setPullRequestFileViewed(
+            owner: String,
+            repo: String,
+            number: Int,
+            path: String,
+            viewed: Boolean,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun resolveReviewThread(threadId: String): Result<Unit> = Result.success(Unit)
+
+        override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = Result.success(Unit)
+
+        override suspend fun deletePendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            pullRequestReviewId: String,
+        ): Result<Unit> = Result.success(Unit)
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
@@ -497,6 +841,14 @@ class DiffReviewViewModelTest {
     }
 
     companion object {
+        private const val BENCHMARK_FILE_COUNT = 100
+        private const val BENCHMARK_HUNKS_PER_FILE = 5
+        private const val BENCHMARK_COMMENTS_PER_HUNK = 2
+        private const val BENCHMARK_THREADS_PER_FILE = 2
+        private const val BENCHMARK_GESTURE_COUNT = 200
+        private const val BENCHMARK_WARMUP_ITERATIONS = 3
+        private const val BENCHMARK_MEASURED_ITERATIONS = 9
+
         private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
             LitHubRepository::class.java.classLoader,
             arrayOf(LitHubRepository::class.java),

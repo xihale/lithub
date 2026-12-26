@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 enum class DiffViewMode(val label: String) {
@@ -242,11 +243,21 @@ private data class DiffSnapshot(
     val prDetail: PullRequestDetail? = null,
 )
 
+private data class DiffMergeInputs(
+    val loadedFilesKey: DiffKey?,
+    val loadedFiles: List<DiffFile>,
+    val isRangeFallback: Boolean,
+    val reviewThreads: List<PullRequestReviewThread>,
+    val threadResolvedOverrides: Map<String, Boolean>,
+    val viewedOverrides: Map<String, Boolean>,
+    val addedInlineComments: Map<String, List<InlineReviewComment>>,
+)
+
 private data class MergedDiffDomainState(
     val key: DiffKey?,
     val mergedFiles: ImmutableList<DiffFile>,
     val threadsByFile: ImmutableMap<String, ImmutableList<PullRequestReviewThread>>,
-    val local: DiffLocalState,
+    val mergeInputs: DiffMergeInputs,
 )
 
 private data class DiffLocalState(
@@ -290,6 +301,16 @@ private data class DiffLocalState(
 ) {
     val effectiveWrapLines: Boolean
         get() = wrapLinesOverride ?: defaultWrapLines
+
+    fun toMergeInputs(): DiffMergeInputs = DiffMergeInputs(
+        loadedFilesKey = loadedFilesKey,
+        loadedFiles = loadedFiles,
+        isRangeFallback = isRangeFallback,
+        reviewThreads = reviewThreads,
+        threadResolvedOverrides = threadResolvedOverrides,
+        viewedOverrides = viewedOverrides,
+        addedInlineComments = addedInlineComments,
+    )
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -312,6 +333,11 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
+    private val mergeComputationCountBacking = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val mergeComputationCount: Int
+        get() = mergeComputationCountBacking.get()
     private val _composerDraft = MutableStateFlow("")
     val composerDraft: StateFlow<String> = _composerDraft.asStateFlow()
     private val composerInitialDraft = MutableStateFlow("")
@@ -367,21 +393,26 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 .onStart { emit(emptyList()) }
         }
 
+    private val mergeInputs = localState
+        .map { it.toMergeInputs() }
+        .distinctUntilChanged()
+
     private val mergedDomainState = combine(
         diffKey,
         observedFiles,
-        localState,
-    ) { key, observed, local ->
-        val files = if (key != null && key.isCommitRange && !local.isRangeFallback) {
-            if (local.loadedFilesKey == key) local.loadedFiles else emptyList()
+        mergeInputs,
+    ) { key, observed, inputs ->
+        mergeComputationCountBacking.incrementAndGet()
+        val files = if (key != null && key.isCommitRange && !inputs.isRangeFallback) {
+            if (inputs.loadedFilesKey == key) inputs.loadedFiles else emptyList()
         } else {
             observed.ifEmpty {
-                if (key != null && local.loadedFilesKey == key) local.loadedFiles else emptyList()
+                if (key != null && inputs.loadedFilesKey == key) inputs.loadedFiles else emptyList()
             }
         }
-        val threadsByPathFromGraphQl = local.reviewThreads
+        val threadsByPathFromGraphQl = inputs.reviewThreads
             .map { thread ->
-                val resolvedOverride = local.threadResolvedOverrides[thread.threadId]
+                val resolvedOverride = inputs.threadResolvedOverrides[thread.threadId]
                 if (resolvedOverride != null && resolvedOverride != thread.isResolved) {
                     thread.copy(isResolved = resolvedOverride)
                 } else {
@@ -392,7 +423,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
         val threadsByFile = LinkedHashMap<String, ImmutableList<PullRequestReviewThread>>()
         val mergedFiles = files.map { file ->
-            val effectiveViewed = local.viewedOverrides[file.path] ?: file.isViewed
+            val effectiveViewed = inputs.viewedOverrides[file.path] ?: file.isViewed
             val graphqlThreads = threadsByPathFromGraphQl[file.path].orEmpty()
 
             val coveredDbIds = buildSet {
@@ -404,7 +435,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             val coveredThreadIds = graphqlThreads.mapTo(mutableSetOf()) { it.threadId }
 
             val allInlineComments = file.hunks.flatMap { it.inlineComments } +
-                local.addedInlineComments[file.path].orEmpty()
+                inputs.addedInlineComments[file.path].orEmpty()
             val legacyComments = allInlineComments
                 .filter { comment ->
                     val coveredByDb = comment.databaseId > 0L && comment.databaseId in coveredDbIds
@@ -419,9 +450,9 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     val resolvedThreadId = first.threadId?.takeIf { it.isNotBlank() } ?: ""
                     val effectiveResolved = if (
                         resolvedThreadId.isNotBlank() &&
-                        resolvedThreadId in local.threadResolvedOverrides
+                        resolvedThreadId in inputs.threadResolvedOverrides
                     ) {
-                        local.threadResolvedOverrides.getValue(resolvedThreadId)
+                        inputs.threadResolvedOverrides.getValue(resolvedThreadId)
                     } else {
                         first.isResolved
                     }
@@ -459,7 +490,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             key = key,
             mergedFiles = mergedFiles,
             threadsByFile = threadsByFile.toImmutableMap(),
-            local = local,
+            mergeInputs = inputs,
         )
     }
         .flowOn(computeDispatcher)
@@ -467,9 +498,12 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     val uiState: StateFlow<DiffReviewUiState> = combine(
         mergedDomainState,
+        localState,
         reviewCoordinator.state,
-    ) { domain, reviewState ->
-        val local = domain.local
+    ) { domain, local, reviewState ->
+        if (domain.mergeInputs != local.toMergeInputs()) {
+            return@combine null
+        }
         val mergedFiles = domain.mergedFiles
         val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
         val isLoading = local.isLoading && mergedFiles.isEmpty()
@@ -533,6 +567,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             suggestionCommitSheet = local.suggestionCommitSheet,
         )
     }
+        .filterNotNull()
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
