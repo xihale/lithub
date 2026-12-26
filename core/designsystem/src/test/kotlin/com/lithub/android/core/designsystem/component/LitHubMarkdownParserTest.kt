@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubMarkdownParserTest {
+
     @Test
     fun `deriveBaseWebUrl converts raw github url to blob url`() {
         assertEquals(
@@ -29,18 +30,16 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `relative image resolves to raw url while relative link resolves to derived web url`() {
-        val md =
-            """
+        val md = """
             ![Screenshot](./docs/screen.png)
 
             Read [Contributing](CONTRIBUTING.md).
-            """.trimIndent()
+        """.trimIndent()
 
-        val sections =
-            preprocessGitHubMarkdownSections(
-                rawMarkdown = md,
-                baseRawImageUrl = "https://raw.githubusercontent.com/owner/repo/main/",
-            )
+        val sections = preprocessGitHubMarkdownSections(
+            rawMarkdown = md,
+            baseRawImageUrl = "https://raw.githubusercontent.com/owner/repo/main/",
+        )
         assertEquals(1, sections.size)
         val content = (sections[0] as MarkdownSection.Content).markdown
         assertTrue(content.contains("![Screenshot](https://raw.githubusercontent.com/owner/repo/main/docs/screen.png)"))
@@ -49,31 +48,28 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `gh-dark-mode-only and gh-light-mode-only images filter by theme`() {
-        val md =
-            """
+        val md = """
             ![Dark Logo](assets/logo-dark.svg#gh-dark-mode-only)
 
             ![Light Logo](assets/logo-light.svg#gh-light-mode-only)
-            """.trimIndent()
+        """.trimIndent()
 
-        val darkContent =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                    isDark = true,
-                ).single() as MarkdownSection.Content
+        val darkContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = true,
+            ).single() as MarkdownSection.Content
             ).markdown
         assertTrue(darkContent.contains("https://raw.githubusercontent.com/org/repo/main/assets/logo-dark.svg"))
         assertFalse(darkContent.contains("logo-light.svg"))
 
-        val lightContent =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                    isDark = false,
-                ).single() as MarkdownSection.Content
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
             ).markdown
         assertTrue(lightContent.contains("https://raw.githubusercontent.com/org/repo/main/assets/logo-light.svg"))
         assertFalse(lightContent.contains("logo-dark.svg"))
@@ -81,40 +77,36 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `picture element respects prefers-color-scheme sources`() {
-        val md =
-            """
+        val md = """
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="dark.png">
               <source media="(prefers-color-scheme: light)" srcset="light.png">
               <img alt="Banner" src="fallback.png">
             </picture>
-            """.trimIndent()
+        """.trimIndent()
 
-        val darkContent =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                    isDark = true,
-                ).single() as MarkdownSection.Content
+        val darkContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = true,
+            ).single() as MarkdownSection.Content
             ).markdown
         assertEquals("![Banner](https://raw.githubusercontent.com/org/repo/main/dark.png)", darkContent)
 
-        val lightContent =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                    isDark = false,
-                ).single() as MarkdownSection.Content
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
             ).markdown
         assertEquals("![Banner](https://raw.githubusercontent.com/org/repo/main/light.png)", lightContent)
     }
 
     @Test
     fun `details and summary split into collapsible Details section`() {
-        val md =
-            """
+        val md = """
             Intro text.
 
             <details open>
@@ -122,7 +114,7 @@ class LitHubMarkdownParserTest {
 
               Inside details paragraph.
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         assertEquals(2, sections.size)
@@ -135,15 +127,14 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `html comments are stripped outside fenced code blocks but preserved inside`() {
-        val md =
-            """
+        val md = """
             <!-- hidden comment -->
             Visible text
 
             ```markdown
             <!-- keep comment inside code -->
             ```
-            """.trimIndent()
+        """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertFalse(content.contains("hidden comment"))
@@ -162,8 +153,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `details tag inside fenced code block is preserved as content`() {
-        val md =
-            """
+        val md = """
             Example:
 
             ```html
@@ -172,7 +162,7 @@ class LitHubMarkdownParserTest {
               Hidden body
             </details>
             ```
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         assertEquals(1, sections.size)
@@ -184,14 +174,13 @@ class LitHubMarkdownParserTest {
     @Test
     fun `details summary extracts markdown image icons and strips raw url`() {
         val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg"
-        val md =
-            """
+        val md = """
             <details>
             <summary>![]($iconUrl) **Recent review info**</summary>
 
             - **Source mode**: Auto
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
         val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
         assertEquals("Recent review info", details.summary)
@@ -202,24 +191,21 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `details summary extracts html img icons and strips residual markup`() {
-        val iconUrl =
-            "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/" +
-                "git-commit-horizontal-dark.svg"
-        val parsed =
-            parseDetailsSummary(
-                """<img src="$iconUrl" alt="commit" width="16" height="16" /> <b>Commits</b>""",
-            )
+        val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/" +
+            "git-commit-horizontal-dark.svg"
+        val parsed = parseDetailsSummary(
+            """<img src="$iconUrl" alt="commit" width="16" height="16" /> <b>Commits</b>""",
+        )
         assertEquals("Commits", parsed.text)
         assertEquals(listOf(iconUrl), parsed.iconUrls)
 
-        val md =
-            """
+        val md = """
             <details>
             <summary><img src="$iconUrl" width="16" /> Commits</summary>
 
             - `abc1234` Fix bug
             </details>
-            """.trimIndent()
+        """.trimIndent()
         val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
         assertEquals("Commits", details.summary)
         assertEquals(listOf(iconUrl), details.summaryIcons)
@@ -227,8 +213,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `details body strips blockquote wrappers html comments br tags and leading gaps`() {
-        val md =
-            """
+        val md = """
             <details>
             <summary>Recent review info</summary>
             <!-- coderabbit internal metadata -->
@@ -241,7 +226,7 @@ class LitHubMarkdownParserTest {
 
             </blockquote>
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
         val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
         assertEquals(
@@ -252,8 +237,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `cleanDetailsBody preserves html tags inside fenced code blocks`() {
-        val raw =
-            """
+        val raw = """
             <blockquote>
 
             ```html
@@ -262,7 +246,7 @@ class LitHubMarkdownParserTest {
             ```
 
             </blockquote>
-            """.trimIndent()
+        """.trimIndent()
 
         val cleaned = cleanDetailsBody(raw)
         assertTrue(cleaned.startsWith("```html"))
@@ -290,8 +274,7 @@ class LitHubMarkdownParserTest {
             """<source media="(prefers-color-scheme: dark)" srcset="$iconBase/git-commit-horizontal-dark.svg">"""
         val commitImg =
             """<img src="$iconBase/git-commit-horizontal.svg" width="16" height="16" align="absmiddle" alt="">"""
-        val md =
-            """
+        val md = """
             <h6>
             <details>
             <summary><strong><picture>$infoImg</picture> Recent review info</strong></summary>
@@ -331,7 +314,7 @@ class LitHubMarkdownParserTest {
             </dl>
             </details>
             </h6>
-            """.trimIndent()
+        """.trimIndent()
 
         val darkSections = preprocessGitHubMarkdownSections(md, isDark = true)
         assertEquals(1, darkSections.size)
@@ -375,8 +358,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `details open attribute honors true open and ignores data-open`() {
-        val md =
-            """
+        val md = """
             <details open>
             <summary>Opened</summary>
             Visible by default
@@ -386,7 +368,7 @@ class LitHubMarkdownParserTest {
             <summary>Closed</summary>
             Hidden by default
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         assertEquals(2, sections.size)
@@ -401,8 +383,7 @@ class LitHubMarkdownParserTest {
         val inlineHtmlLine =
             """<p align="center">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> &mdash; """ +
                 """<del>old</del> <s>legacy</s> H<sub>2</sub>O x<sup>2</sup></p>"""
-        val md =
-            """
+        val md = """
             <div align="center">
               <h1>LitHub</h1>
               $inlineHtmlLine
@@ -413,7 +394,7 @@ class LitHubMarkdownParserTest {
             ```html
             <div align="center"><kbd>Esc</kbd> &mdash; <hr/></div>
             ```
-            """.trimIndent()
+        """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertTrue(content.contains("# LitHub"))
@@ -437,8 +418,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `clickable shields badges and html anchors convert to markdown links without leaking tags`() {
-        val md =
-            """
+        val md = """
             <a id="top"></a>
             <p align="center">
               <a href="https://github.com/org/repo/actions">
@@ -447,15 +427,14 @@ class LitHubMarkdownParserTest {
               <a href="docs/guide.md">Read <code>guide</code></a>
               <a href="https://example.com"><img src="dark-badge.svg#gh-dark-mode-only" alt="DarkOnly" /></a>
             </p>
-            """.trimIndent()
+        """.trimIndent()
 
-        val lightContent =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                    isDark = false,
-                ).single() as MarkdownSection.Content
+        val lightContent = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                isDark = false,
+            ).single() as MarkdownSection.Content
             ).markdown
 
         assertTrue(
@@ -480,14 +459,13 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `picture source media tolerates whitespace around prefers-color-scheme colon`() {
-        val md =
-            """
+        val md = """
             <picture>
               <source media="(prefers-color-scheme:dark)" srcset="dark.svg">
               <source media="(prefers-color-scheme : light)" srcset="light.svg">
               <img alt="Logo" src="fallback.svg">
             </picture>
-            """.trimIndent()
+        """.trimIndent()
 
         val darkContent =
             (preprocessGitHubMarkdownSections(md, isDark = true).single() as MarkdownSection.Content).markdown
@@ -499,8 +477,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `github alerts parse into Alert sections while preserving alerts inside code fences`() {
-        val md =
-            """
+        val md = """
             Intro paragraph.
 
             > [!NOTE]
@@ -514,7 +491,7 @@ class LitHubMarkdownParserTest {
             > [!CAUTION]
             > Keep literal inside fence.
             ```
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         assertEquals(4, sections.size)
@@ -534,8 +511,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `simple html table converts to gfm pipe table and inline br stays on row`() {
-        val md =
-            """
+        val md = """
             <table>
               <thead>
                 <tr><th>Package</th><th>Version</th></tr>
@@ -544,7 +520,7 @@ class LitHubMarkdownParserTest {
                 <tr><td><code>coil3</code></td><td><a href="https://coil-kt.github.io">3.2.0</a><br/>latest</td></tr>
               </tbody>
             </table>
-            """.trimIndent()
+        """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertTrue(content.contains("| Package | Version |"))
@@ -557,20 +533,18 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `summary preserves inline markdown formatting and dark svg contrast helper detects monochrome svgs`() {
-        val md =
-            """
+        val md = """
             <details>
             <summary>Fix <code>LitHubMarkdown</code> **crash** in <a href="docs/md.md">parser</a></summary>
 
             Body content.
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
-        val details =
-            preprocessGitHubMarkdownSections(
-                rawMarkdown = md,
-                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-            ).single() as MarkdownSection.Details
+        val details = preprocessGitHubMarkdownSections(
+            rawMarkdown = md,
+            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+        ).single() as MarkdownSection.Details
 
         assertEquals("Fix LitHubMarkdown crash in parser", details.summary)
         assertEquals(
@@ -581,8 +555,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `coderabbit warning alert parses multiline and single-line forms without leaking tag or duplicate emoji`() {
-        val md =
-            """
+        val md = """
             <!-- autopilot:start -->
             - [ ] <!-- {"checkboxId":"1"} --> <strong>Autofix</strong> · Keep fixing
             <!-- autopilot:end -->
@@ -593,7 +566,7 @@ class LitHubMarkdownParserTest {
             > [!WARNING] ⚠️ Single-line warning with leading emoji.
 
             > [!TIP] Single-line tip without emoji.
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         val alerts = sections.filterIsInstance<MarkdownSection.Alert>()
@@ -612,10 +585,9 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `gfm table cell and alignment parsers extract images, badges, and clean plain text`() {
-        val statusCell =
-            parseTableCell(
-                " ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) ",
-            )
+        val statusCell = parseTableCell(
+            " ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) ",
+        )
         assertEquals("", statusCell.textMarkdown)
         assertEquals("", statusCell.plainText)
         assertEquals(1, statusCell.images.size)
@@ -626,11 +598,10 @@ class LitHubMarkdownParserTest {
         )
         assertEquals(null, statusCell.images[0].linkUrl)
 
-        val badgeAndText =
-            parseTableCell(
-                "[![Build](https://img.shields.io/badge/build-passing-green.svg)](https://example.com) **Linked** " +
-                    "`check` a\\|b",
-            )
+        val badgeAndText = parseTableCell(
+            "[![Build](https://img.shields.io/badge/build-passing-green.svg)](https://example.com) **Linked** " +
+                "`check` a\\|b",
+        )
         assertEquals(1, badgeAndText.images.size)
         assertEquals("https://example.com", badgeAndText.images[0].linkUrl)
         assertEquals("**Linked** `check` a|b", badgeAndText.textMarkdown)
@@ -706,12 +677,11 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `buildSummaryAnnotatedString wraps inline code with hair spaces`() {
-        val annotated =
-            buildSummaryAnnotatedString(
-                summaryMarkdown = "`student_id`",
-                linkColor = Color.Blue,
-                codeBackground = Color.Gray,
-            )
+        val annotated = buildSummaryAnnotatedString(
+            summaryMarkdown = "`student_id`",
+            linkColor = Color.Blue,
+            codeBackground = Color.Gray,
+        )
         assertEquals("\u200Astudent_id\u200A", annotated.text)
         assertFalse(annotated.text.contains(' '))
         assertTrue(annotated.spanStyles.any { it.item.background == Color.Gray })
@@ -719,14 +689,12 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `parseCodeFenceNode and parseCodeBlockNode extract language and preserve blank lines`() {
-        val parser =
-            MarkdownParser(
-                flavour = GFMFlavourDescriptor(),
-                cancellationToken =
-                    object : CancellationToken {
-                        override fun checkCancelled() = Unit
-                    },
-            )
+        val parser = MarkdownParser(
+            flavour = GFMFlavourDescriptor(),
+            cancellationToken = object : CancellationToken {
+                override fun checkCancelled() = Unit
+            },
+        )
         val fencedMd = "```typst\n#let title = \"Paper\"\n\n= Intro\n```"
         val fencedTree = parser.buildMarkdownTreeFromString(fencedMd as CharSequence)
         val fenceNode = fencedTree.children.first { it.type == MarkdownElementTypes.CODE_FENCE }
@@ -744,14 +712,12 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `parseCodeFenceNode and parseCodeBlockNode strip list item indentation while preserving relative indent`() {
-        val parser =
-            MarkdownParser(
-                flavour = GFMFlavourDescriptor(),
-                cancellationToken =
-                    object : CancellationToken {
-                        override fun checkCancelled() = Unit
-                    },
-            )
+        val parser = MarkdownParser(
+            flavour = GFMFlavourDescriptor(),
+            cancellationToken = object : CancellationToken {
+                override fun checkCancelled() = Unit
+            },
+        )
 
         fun findFirstNode(
             node: org.intellij.markdown.ast.ASTNode,
@@ -764,8 +730,7 @@ class LitHubMarkdownParserTest {
             return null
         }
 
-        val listFenceMd =
-            """
+        val listFenceMd = """
             5. Set up environment variable for ASAN:
                ```bash
                export ASAN_OPTIONS=new_delete_type_mismatch=0
@@ -773,7 +738,7 @@ class LitHubMarkdownParserTest {
                    echo ok
                fi
                ```
-            """.trimIndent()
+        """.trimIndent()
         val listFenceTree = parser.buildMarkdownTreeFromString(listFenceMd as CharSequence)
         val listFenceNode = requireNotNull(findFirstNode(listFenceTree, MarkdownElementTypes.CODE_FENCE))
         val parsedListFence = parseCodeFenceNode(listFenceMd, listFenceNode)
@@ -783,13 +748,12 @@ class LitHubMarkdownParserTest {
             parsedListFence.code,
         )
 
-        val listIndentedCodeMd =
-            """
+        val listIndentedCodeMd = """
             6. Set up environment variable for ASAN:
 
                    set ASAN_OPTIONS=new_delete_type_mismatch=0
                      echo nested
-            """.trimIndent()
+        """.trimIndent()
         val listIndentedTree = parser.buildMarkdownTreeFromString(listIndentedCodeMd as CharSequence)
         val listBlockNode = requireNotNull(findFirstNode(listIndentedTree, MarkdownElementTypes.CODE_BLOCK))
         val parsedListBlock = parseCodeBlockNode(listIndentedCodeMd, listBlockNode)
@@ -806,25 +770,23 @@ class LitHubMarkdownParserTest {
         preprocessGitHubMarkdownSections("`warmup` <a href=\"https://example.com\">link</a>")
 
         val backtickPayload = "`".repeat(60_000)
-        val distinctBackticks =
-            buildString {
-                for (i in 1..250) {
-                    append("`".repeat(i))
-                    append('x')
-                }
+        val distinctBackticks = buildString {
+            for (i in 1..250) {
+                append("`".repeat(i))
+                append('x')
             }
+        }
         val unclosedAnchors = "<a href=\"https://example.com\">".repeat(15_000)
         val unclosedAnchorOpeners = "<a ".repeat(20_000)
         val unclosedHtmlTags = "<strong><b><em><i><code><kbd><del><s><table><tr><td><h1><li><!-- ".repeat(500)
 
-        val cases =
-            listOf(
-                "60k backticks" to backtickPayload,
-                "distinct backtick runs" to distinctBackticks,
-                "15k unclosed <a> tags" to unclosedAnchors,
-                "20k unclosed <a openers" to unclosedAnchorOpeners,
-                "unclosed paired html tags" to unclosedHtmlTags,
-            )
+        val cases = listOf(
+            "60k backticks" to backtickPayload,
+            "distinct backtick runs" to distinctBackticks,
+            "15k unclosed <a> tags" to unclosedAnchors,
+            "20k unclosed <a openers" to unclosedAnchorOpeners,
+            "unclosed paired html tags" to unclosedHtmlTags,
+        )
 
         for ((label, payload) in cases) {
             val startNs = System.nanoTime()
@@ -841,33 +803,30 @@ class LitHubMarkdownParserTest {
     @Test
     fun `default markdown uri handler enforces scheme allowlist`() {
         val fallbackOpened = mutableListOf<String>()
-        val fallbackHandler =
-            object : UriHandler {
-                override fun openUri(uri: String) {
-                    fallbackOpened += uri
-                }
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
             }
-        val handler =
-            createMarkdownUriHandler(
-                onLinkClick = null,
-                onUserClick = null,
-                fallbackUriHandler = fallbackHandler,
-            )
+        }
+        val handler = createMarkdownUriHandler(
+            onLinkClick = null,
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+        )
 
-        val blockedSchemes =
-            listOf(
-                "javascript:alert(1)",
-                "JAVASCRIPT:void(0)",
-                "file:///sdcard/secret.txt",
-                "content://com.android.providers.media/1",
-                "intent://scan/#Intent;end",
-                "market://details?id=com.evil",
-                "tel:+15551234567",
-                "sms:+15551234567",
-                "data:text/html,<script>alert(1)</script>",
-                "lithub-user://../evil",
-                "",
-            )
+        val blockedSchemes = listOf(
+            "javascript:alert(1)",
+            "JAVASCRIPT:void(0)",
+            "file:///sdcard/secret.txt",
+            "content://com.android.providers.media/1",
+            "intent://scan/#Intent;end",
+            "market://details?id=com.evil",
+            "tel:+15551234567",
+            "sms:+15551234567",
+            "data:text/html,<script>alert(1)</script>",
+            "lithub-user://../evil",
+            "",
+        )
         blockedSchemes.forEach { handler.openUri(it) }
         assertTrue("Expected all blocked schemes to be dropped, got: $fallbackOpened", fallbackOpened.isEmpty())
 
@@ -903,13 +862,12 @@ class LitHubMarkdownParserTest {
         assertFalse(isAllowedRemoteImageUrl("data:image/png;base64,AAAA"))
         assertFalse(isAllowedRemoteImageUrl("javascript:alert(1)"))
 
-        val md =
-            """
+        val md = """
             <a href="javascript:alert(1)">Click me</a>
             [Bad link](intent://evil)
             ![Local](file:///sdcard/secret.png)
             <img src="content://media/1" alt="Secret">
-            """.trimIndent()
+        """.trimIndent()
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertFalse(content.contains("javascript:"))
         assertFalse(content.contains("intent://"))
@@ -918,10 +876,9 @@ class LitHubMarkdownParserTest {
         assertTrue(content.contains("Click me"))
         assertTrue(content.contains("Bad link"))
 
-        val summary =
-            parseDetailsSummary(
-                rawSummary = """<img src="file:///sdcard/x.png"><img src="https://example.com/ok.png"> Summary""",
-            )
+        val summary = parseDetailsSummary(
+            rawSummary = """<img src="file:///sdcard/x.png"><img src="https://example.com/ok.png"> Summary""",
+        )
         assertEquals(listOf("https://example.com/ok.png"), summary.iconUrls)
     }
 
@@ -944,8 +901,7 @@ class LitHubMarkdownParserTest {
         val badgesLine =
             "![CI](https://img.shields.io/badge/ci-passing-green) " +
                 "![License](https://img.shields.io/badge/license-MIT-blue)"
-        val md =
-            """
+        val md = """
             Here is the screenshot:
             ![Demo](https://raw.githubusercontent.com/org/repo/main/demo.png)
             Caption text below.
@@ -954,7 +910,7 @@ class LitHubMarkdownParserTest {
 
             $badgesLine
             Next line after badges.
-            """.trimIndent()
+        """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertTrue(
@@ -978,14 +934,13 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `github emoji shortcodes resolve in prose while staying untouched in code`() {
-        val md =
-            """
+        val md = """
             Release :dizzy: :rocket::sparkles: with :+1: and :unknown_custom_emoji:
             Inline code preserves `:dizzy:` and `:rocket:`.
             ```
             val mood = ":dizzy:"
             ```
-            """.trimIndent()
+        """.trimIndent()
 
         val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
         assertTrue(content.contains("Release 💫 🚀✨ with 👍 and :unknown_custom_emoji:"))
@@ -995,21 +950,19 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `flattenMarkdownSectionsForLazyList keeps collapsed details as single header item`() {
-        val sections =
-            listOf(
-                MarkdownSection.Content("Intro"),
-                MarkdownSection.Details(
-                    summary = "Expandable",
-                    body = "Hidden body",
-                    initiallyOpen = false,
-                    bodySections =
-                        listOf(
-                            MarkdownSection.Content("Part 1"),
-                            MarkdownSection.Content("Part 2"),
-                        ),
+        val sections = listOf(
+            MarkdownSection.Content("Intro"),
+            MarkdownSection.Details(
+                summary = "Expandable",
+                body = "Hidden body",
+                initiallyOpen = false,
+                bodySections = listOf(
+                    MarkdownSection.Content("Part 1"),
+                    MarkdownSection.Content("Part 2"),
                 ),
-                MarkdownSection.Content("Outro"),
-            )
+            ),
+            MarkdownSection.Content("Outro"),
+        )
         val state = MarkdownDetailsState()
         val flat = flattenMarkdownSectionsForLazyList(sections, "readme", state::isExpanded)
 
@@ -1023,24 +976,21 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `flattenMarkdownSectionsForLazyList flattens expanded and nested details lazily`() {
-        val inner =
-            MarkdownSection.Details(
-                summary = "Inner",
-                body = "Inner body",
-                initiallyOpen = false,
-                bodySections = listOf(MarkdownSection.Content("Inner paragraph")),
-            )
-        val outer =
-            MarkdownSection.Details(
-                summary = "Outer",
-                body = "Outer body",
-                initiallyOpen = true,
-                bodySections =
-                    listOf(
-                        MarkdownSection.Content("Before inner"),
-                        inner,
-                    ),
-            )
+        val inner = MarkdownSection.Details(
+            summary = "Inner",
+            body = "Inner body",
+            initiallyOpen = false,
+            bodySections = listOf(MarkdownSection.Content("Inner paragraph")),
+        )
+        val outer = MarkdownSection.Details(
+            summary = "Outer",
+            body = "Outer body",
+            initiallyOpen = true,
+            bodySections = listOf(
+                MarkdownSection.Content("Before inner"),
+                inner,
+            ),
+        )
         val state = MarkdownDetailsState()
 
         val initialFlat = flattenMarkdownSectionsForLazyList(listOf(outer), "readme", state::isExpanded)
@@ -1078,13 +1028,12 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `flattenMarkdownSectionsForLazyList falls back to raw body when bodySections is empty`() {
-        val details =
-            MarkdownSection.Details(
-                summary = "Raw",
-                body = "Raw body text",
-                initiallyOpen = true,
-                bodySections = emptyList(),
-            )
+        val details = MarkdownSection.Details(
+            summary = "Raw",
+            body = "Raw body text",
+            initiallyOpen = true,
+            bodySections = emptyList(),
+        )
         val state = MarkdownDetailsState()
         val flat = flattenMarkdownSectionsForLazyList(listOf(details), "md", state::isExpanded)
 
@@ -1100,8 +1049,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `large H2 sections split at H3 H4 and safe blank lines without splitting short sections or fenced code`() {
-        val shortMd =
-            """
+        val shortMd = """
             ## Small
             Intro text.
 
@@ -1110,29 +1058,27 @@ class LitHubMarkdownParserTest {
 
             ### Sub B
             Short body B.
-            """.trimIndent()
+        """.trimIndent()
         assertEquals(3, preprocessGitHubMarkdownSections(shortMd).size)
 
-        val largeChunk =
-            (1..20).joinToString("\n") {
-                "* [Project $it](https://example.com/$it) — description with enough text to exceed threshold easily."
-            }
-        val largeMd =
-            buildString {
-                appendLine("## Huge List")
-                appendLine("### Group 1")
-                appendLine(largeChunk)
-                appendLine("### Group 2")
-                appendLine("#### Author A")
-                appendLine(largeChunk)
-                appendLine("#### Author B")
-                appendLine(largeChunk)
-                appendLine("### Fenced")
-                appendLine("```markdown")
-                appendLine("### Not a split")
-                appendLine(largeChunk)
-                appendLine("```")
-            }
+        val largeChunk = (1..20).joinToString("\n") {
+            "* [Project $it](https://example.com/$it) — description with enough text to exceed threshold easily."
+        }
+        val largeMd = buildString {
+            appendLine("## Huge List")
+            appendLine("### Group 1")
+            appendLine(largeChunk)
+            appendLine("### Group 2")
+            appendLine("#### Author A")
+            appendLine(largeChunk)
+            appendLine("#### Author B")
+            appendLine(largeChunk)
+            appendLine("### Fenced")
+            appendLine("```markdown")
+            appendLine("### Not a split")
+            appendLine(largeChunk)
+            appendLine("```")
+        }
         val sections = preprocessGitHubMarkdownSections(largeMd)
         assertTrue("Expected large H2 section to be split, got ${sections.size}", sections.size >= 4)
         val fencedSection = sections.last() as MarkdownSection.Content
@@ -1141,41 +1087,36 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `oversized blockquote and nested bullet runs split at fallback threshold without breaking tables or lists`() {
-        val longQuote =
-            (1..120).joinToString("\n") {
-                "> Quote line $it with plenty of descriptive commentary to exceed the fallback split threshold."
-            }
+        val longQuote = (1..120).joinToString("\n") {
+            "> Quote line $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
         val quoteSections = preprocessGitHubMarkdownSections(longQuote)
         assertTrue("Expected oversized blockquote to split, got ${quoteSections.size}", quoteSections.size >= 2)
         quoteSections.forEach { section ->
             assertTrue(section is MarkdownSection.Content)
         }
 
-        val longNestedBullets =
-            (1..120).joinToString("\n") {
-                "  - Nested bullet item $it with plenty of descriptive commentary " +
-                    "to exceed the fallback split threshold."
-            }
+        val longNestedBullets = (1..120).joinToString("\n") {
+            "  - Nested bullet item $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
         val bulletSections = preprocessGitHubMarkdownSections(longNestedBullets)
         assertTrue(
             "Expected oversized nested bullet run to split, got ${bulletSections.size}",
             bulletSections.size >= 2,
         )
 
-        val longTable =
-            buildString {
-                appendLine("| Col A | Col B |")
-                appendLine("| --- | --- |")
-                repeat(120) { idx ->
-                    appendLine("| Row $idx value with some padding text | More padding text for row $idx |")
-                }
-            }.trim()
+        val longTable = buildString {
+            appendLine("| Col A | Col B |")
+            appendLine("| --- | --- |")
+            repeat(120) { idx ->
+                appendLine("| Row $idx value with some padding text | More padding text for row $idx |")
+            }
+        }.trim()
         assertEquals(1, preprocessGitHubMarkdownSections(longTable).size)
 
-        val longOrderedList =
-            (1..120).joinToString("\n") {
-                "$it. Ordered item $it with plenty of descriptive commentary to exceed the fallback split threshold."
-            }
+        val longOrderedList = (1..120).joinToString("\n") {
+            "$it. Ordered item $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
         assertEquals(1, preprocessGitHubMarkdownSections(longOrderedList).size)
     }
 
@@ -1187,41 +1128,37 @@ class LitHubMarkdownParserTest {
         assertEquals(null, parseHtmlImageDimensionPx("auto"))
         assertEquals(null, parseHtmlImageDimensionPx("0"))
 
-        val hinted =
-            appendImageSizeHintFragment(
-                "https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg",
-                """src="!/claude-jumping.svg" width="60" height="50"""",
-            )
+        val hinted = appendImageSizeHintFragment(
+            "https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg",
+            """src="!/claude-jumping.svg" width="60" height="50"""",
+        )
         assertEquals("https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg#lh-w=60&lh-h=50", hinted)
         val (clean, hint) = extractImageSizeHint(hinted)
         assertEquals("https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg", clean)
         assertEquals(MarkdownImageSizeHint(widthDp = 60, heightDp = 50), hint)
 
-        val untouched =
-            appendImageSizeHintFragment(
-                "https://example.com/logo.svg#gh-dark-mode-only",
-                """src="logo.svg" width="120"""",
-            )
+        val untouched = appendImageSizeHintFragment(
+            "https://example.com/logo.svg#gh-dark-mode-only",
+            """src="logo.svg" width="120"""",
+        )
         assertEquals("https://example.com/logo.svg#gh-dark-mode-only", untouched)
     }
 
     @Test
     fun `parseTableCell preserves ordered inline segments and strips image size hints`() {
-        val workflowCell =
-            parseTableCell(
-                "![grill-me](https://img.shields.io/badge/grill--me-ddf4ff) → ![to-spec](https://img.shields.io/" +
-                    "badge/to--spec-ddf4ff)",
-            )
+        val workflowCell = parseTableCell(
+            "![grill-me](https://img.shields.io/badge/grill--me-ddf4ff) → ![to-spec](https://img.shields.io/" +
+                "badge/to--spec-ddf4ff)",
+        )
         assertEquals(3, workflowCell.segments.size)
         assertTrue(workflowCell.segments[0] is TableCellSegment.Image)
         assertEquals("→", (workflowCell.segments[1] as TableCellSegment.Text).markdown)
         assertTrue(workflowCell.segments[2] is TableCellSegment.Image)
 
-        val hintedIconCell =
-            parseTableCell(
-                "![A](https://raw.githubusercontent.com/o/r/main/!/tags/a.svg#lh-h=14) [**Subagents**](https://" +
-                    "code.claude.com/docs/en/sub-agents)",
-            )
+        val hintedIconCell = parseTableCell(
+            "![A](https://raw.githubusercontent.com/o/r/main/!/tags/a.svg#lh-h=14) [**Subagents**](https://" +
+                "code.claude.com/docs/en/sub-agents)",
+        )
         assertEquals(2, hintedIconCell.segments.size)
         val iconImg = (hintedIconCell.segments[0] as TableCellSegment.Image).image
         assertEquals("https://raw.githubusercontent.com/o/r/main/!/tags/a.svg", iconImg.url)
@@ -1231,14 +1168,12 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `buildSummaryAnnotatedString parses bold and inline code nested inside links`() {
-        val annotated =
-            buildSummaryAnnotatedString(
-                summaryMarkdown =
-                    "[**Subagents**](https://example.com/a) and [`.claude/commands/x.md`](https://" +
-                        "example.com/b)",
-                linkColor = Color.Blue,
-                codeBackground = Color.Gray,
-            )
+        val annotated = buildSummaryAnnotatedString(
+            summaryMarkdown = "[**Subagents**](https://example.com/a) and [`.claude/commands/x.md`](https://" +
+                "example.com/b)",
+            linkColor = Color.Blue,
+            codeBackground = Color.Gray,
+        )
         assertFalse(annotated.text.contains("**"))
         assertFalse(annotated.text.contains("`"))
         assertTrue(annotated.text.contains("Subagents"))
@@ -1251,8 +1186,7 @@ class LitHubMarkdownParserTest {
     fun `single-row headerless html table emits empty header and preserves img size hints`() {
         val r1Img = """<img src="!/claude-speaking.svg" alt="Hooks" width="64" height="64">"""
         val r2Img = """<img src="!/codex-jumping.svg" alt="Codex" width="64" height="64">"""
-        val md =
-            """
+        val md = """
             <table>
             <tr>
             <td align="center" width="140">
@@ -1265,13 +1199,12 @@ class LitHubMarkdownParserTest {
             </td>
             </tr>
             </table>
-            """.trimIndent()
-        val content =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseRawImageUrl = "https://raw.githubusercontent.com/o/main/",
-                ).single() as MarkdownSection.Content
+        """.trimIndent()
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/o/main/",
+            ).single() as MarkdownSection.Content
             ).markdown
         val lines = content.lines().filter { it.isNotBlank() }
         assertEquals("|  |  |", lines[0])
@@ -1282,45 +1215,32 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `computeMarkdownImagePlaceholderSize honors html size hints and wide compact svg badges`() {
-        val density =
-            androidx.compose.ui.unit
-                .Density(density = 3f)
-        val container =
-            androidx.compose.ui.geometry
-                .Size(1080f, 2400f)
+        val density = androidx.compose.ui.unit.Density(density = 3f)
+        val container = androidx.compose.ui.geometry.Size(1080f, 2400f)
 
-        val inlineIcon =
-            computeMarkdownImagePlaceholderSize(
-                density = density,
-                containerSize = container,
-                intrinsicImageSize =
-                    androidx.compose.ui.geometry
-                        .Size(600f, 600f),
-                sizeHint = MarkdownImageSizeHint(heightDp = 14),
-            )
+        val inlineIcon = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(600f, 600f),
+            sizeHint = MarkdownImageSizeHint(heightDp = 14),
+        )
         assertEquals(14f, inlineIcon.width, 0.1f)
         assertEquals(14f, inlineIcon.height, 0.1f)
 
-        val mascot =
-            computeMarkdownImagePlaceholderSize(
-                density = density,
-                containerSize = container,
-                intrinsicImageSize =
-                    androidx.compose.ui.geometry
-                        .Size(420f, 378f),
-                sizeHint = MarkdownImageSizeHint(widthDp = 60, heightDp = 50),
-            )
+        val mascot = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(420f, 378f),
+            sizeHint = MarkdownImageSizeHint(widthDp = 60, heightDp = 50),
+        )
         assertEquals(60f, mascot.width, 0.1f)
         assertEquals(50f, mascot.height, 0.1f)
 
-        val wideHeaderBadge =
-            computeMarkdownImagePlaceholderSize(
-                density = density,
-                containerSize = container,
-                intrinsicImageSize =
-                    androidx.compose.ui.geometry
-                        .Size(828f, 120f),
-            )
+        val wideHeaderBadge = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(828f, 120f),
+        )
         assertTrue(
             "Expected compact header badge height <= 44dp, got ${wideHeaderBadge.height}",
             wideHeaderBadge.height <= 44f,
@@ -1364,25 +1284,23 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `collapsed oversized code block slices before highlighting and hits syntax highlighter LRU cache`() {
-        val fullCode =
-            buildString {
-                for (i in 1..1000) {
-                    if (i > 1) append('\n')
-                    append("fun computeMetric$i(input: Int): String = \"metric_\$input\" // line $i")
-                }
+        val fullCode = buildString {
+            for (i in 1..1000) {
+                if (i > 1) append('\n')
+                append("fun computeMetric$i(input: Int): String = \"metric_\$input\" // line $i")
             }
+        }
         assertTrue("Expected full code > 24,000 chars, got ${fullCode.length}", fullCode.length > 24_000)
 
         val previewInfo = computeCodeBlockPreviewInfo(fullCode)
         assertEquals(1000, previewInfo.totalLineCount)
         assertTrue(previewInfo.isTruncatable)
 
-        val collapsedSlice =
-            selectCodeBlockSliceForHighlighting(
-                code = fullCode,
-                previewInfo = previewInfo,
-                showAllLines = false,
-            )
+        val collapsedSlice = selectCodeBlockSliceForHighlighting(
+            code = fullCode,
+            previewInfo = previewInfo,
+            showAllLines = false,
+        )
         // Regression check: collapsed highlighting must never receive the full parsed.code string.
         assertFalse(
             "Collapsed highlight input must not equal full parsed.code",
@@ -1395,20 +1313,18 @@ class LitHubMarkdownParserTest {
             collapsedSlice.length <= 24_000,
         )
 
-        val highlightedPreview =
-            LitHubSyntaxHighlighter.highlightCode(
-                code = collapsedSlice,
-                language = "kotlin",
-                isDark = true,
-            )
+        val highlightedPreview = LitHubSyntaxHighlighter.highlightCode(
+            code = collapsedSlice,
+            language = "kotlin",
+            isDark = true,
+        )
         assertEquals(collapsedSlice, highlightedPreview.text)
 
-        val cachedPreview =
-            LitHubSyntaxHighlighter.getCachedHighlightedCode(
-                code = collapsedSlice,
-                language = "kotlin",
-                isDark = true,
-            )
+        val cachedPreview = LitHubSyntaxHighlighter.getCachedHighlightedCode(
+            code = collapsedSlice,
+            language = "kotlin",
+            isDark = true,
+        )
         assertNotNull("Expected 120-line collapsed preview to hit LRU cache", cachedPreview)
         assertEquals(highlightedPreview, cachedPreview)
 
@@ -1421,27 +1337,22 @@ class LitHubMarkdownParserTest {
             ),
         )
 
-        val expandedSlice =
-            selectCodeBlockSliceForHighlighting(
-                code = fullCode,
-                previewInfo = previewInfo,
-                showAllLines = true,
-            )
+        val expandedSlice = selectCodeBlockSliceForHighlighting(
+            code = fullCode,
+            previewInfo = previewInfo,
+            showAllLines = true,
+        )
         assertEquals(fullCode, expandedSlice)
     }
 
     @Test
     fun `collapsed 120-line highlighting is significantly faster than full 1000-line highlighting`() {
-        fun buildKotlinBlock(
-            seed: Int,
-            lineCount: Int,
-        ): String =
-            buildString {
-                for (i in 1..lineCount) {
-                    if (i > 1) append('\n')
-                    append("val item_${seed}_$i: Int = $i + ${i * 2} // sample comment for line $i")
-                }
+        fun buildKotlinBlock(seed: Int, lineCount: Int): String = buildString {
+            for (i in 1..lineCount) {
+                if (i > 1) append('\n')
+                append("val item_${seed}_$i: Int = $i + ${i * 2} // sample comment for line $i")
             }
+        }
 
         // Warm up JVM and syntax highlighter before measuring.
         val warmup = buildKotlinBlock(seed = 0, lineCount = 200)
@@ -1454,12 +1365,11 @@ class LitHubMarkdownParserTest {
             val fullCode = buildKotlinBlock(seed = 100 + iteration, lineCount = 1000)
             assertTrue("Expected >30,000-char Kotlin block, got ${fullCode.length}", fullCode.length > 30_000)
             val previewInfo = computeCodeBlockPreviewInfo(fullCode)
-            val collapsedSlice =
-                selectCodeBlockSliceForHighlighting(
-                    code = fullCode,
-                    previewInfo = previewInfo,
-                    showAllLines = false,
-                )
+            val collapsedSlice = selectCodeBlockSliceForHighlighting(
+                code = fullCode,
+                previewInfo = previewInfo,
+                showAllLines = false,
+            )
 
             val fullStart = System.nanoTime()
             LitHubSyntaxHighlighter.highlightCode(fullCode, "kotlin", isDark = true)
@@ -1490,15 +1400,14 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `toggleMarkdownTaskCheckbox toggles bullet, ordered, uppercase, and nested lists`() {
-        val md =
-            """
+        val md = """
             - [ ] Bullet dash
             * [X] Bullet star uppercase
             + [x] Bullet plus
               - [ ] Nested 2-space
                 1. [ ] Deeply nested ordered
             2) [X] Ordered paren
-            """.trimIndent()
+        """.trimIndent()
 
         assertEquals(6, countMarkdownTaskCheckboxes(md))
 
@@ -1517,8 +1426,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `toggleMarkdownTaskCheckbox skips fenced code, indented code, and inline code spans`() {
-        val md =
-            """
+        val md = """
             - [ ] Real task 0
             ```markdown
             - [ ] Inside backtick fence
@@ -1537,7 +1445,7 @@ class LitHubMarkdownParserTest {
               ```
                   - [ ] Indented code inside list item
             - [ ] Real task 2
-            """.trimIndent()
+        """.trimIndent()
 
         assertEquals(3, countMarkdownTaskCheckboxes(md))
 
@@ -1559,22 +1467,21 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `toggleMarkdownTaskCheckbox handles details, alerts, CRLF, and out-of-range indices`() {
-        val md =
-            buildString {
-                append("- [ ] Before\r\n")
-                append("\r\n")
-                append("> [!NOTE]\r\n")
-                append("> - [ ] Inside alert\r\n")
-                append("\r\n")
-                append("<details>\r\n")
-                append("<summary>Checklist</summary>\r\n")
-                append("\r\n")
-                append("- [ ] Inside details 1\r\n")
-                append("- [x] Inside details 2\r\n")
-                append("</details>\r\n")
-                append("\r\n")
-                append("- [ ] After")
-            }
+        val md = buildString {
+            append("- [ ] Before\r\n")
+            append("\r\n")
+            append("> [!NOTE]\r\n")
+            append("> - [ ] Inside alert\r\n")
+            append("\r\n")
+            append("<details>\r\n")
+            append("<summary>Checklist</summary>\r\n")
+            append("\r\n")
+            append("- [ ] Inside details 1\r\n")
+            append("- [x] Inside details 2\r\n")
+            append("</details>\r\n")
+            append("\r\n")
+            append("- [ ] After")
+        }
 
         assertEquals(5, countMarkdownTaskCheckboxes(md))
 
@@ -1662,13 +1569,12 @@ class LitHubMarkdownParserTest {
             resolveRelativeUrl("../../../../escape.md", nestedWeb, rootWeb),
         )
 
-        val content =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = "See [Auth](../api/auth.md#L10-L20) and [Contrib](/CONTRIBUTING.md).",
-                    baseWebUrl = nestedWeb,
-                    repoRootWebUrl = rootWeb,
-                ).single() as MarkdownSection.Content
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = "See [Auth](../api/auth.md#L10-L20) and [Contrib](/CONTRIBUTING.md).",
+                baseWebUrl = nestedWeb,
+                repoRootWebUrl = rootWeb,
+            ).single() as MarkdownSection.Content
             ).markdown
         assertTrue(
             content.contains(
@@ -1695,8 +1601,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `preprocessGitHubMarkdownSections indexes duplicate headings, all heading levels, and explicit html anchors`() {
-        val md =
-            """
+        val md = """
             Intro text.
 
             ## Usage
@@ -1714,7 +1619,7 @@ class LitHubMarkdownParserTest {
 
             <h2 id="user-content-legacy-id">Legacy Heading</h2>
             Legacy body.
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         val contentSections = sections.filterIsInstance<MarkdownSection.Content>()
@@ -1758,8 +1663,7 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `findMarkdownAnchorTarget expands enclosing collapsed details and resolves flattened index`() {
-        val md =
-            """
+        val md = """
             # Overview
             Jump to [Deep Section](#deep-section).
 
@@ -1772,7 +1676,7 @@ class LitHubMarkdownParserTest {
             ### Deep Section
             Hidden content.
             </details>
-            """.trimIndent()
+        """.trimIndent()
 
         val sections = preprocessGitHubMarkdownSections(md)
         val target = findMarkdownAnchorTarget(sections, "readme", "#deep-section")
@@ -1794,7 +1698,7 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
-    fun `isAllowedMarkdownUri and createMarkdownUriHandler dispatch anchors and fall back to baseWebUrl`() {
+    fun `isAllowedMarkdownUri and createMarkdownUriHandler dispatch anchors via external fallback and pageWebUrl`() {
         assertTrue(isAllowedMarkdownUri("#installation"))
         assertFalse(isAllowedMarkdownUri("#"))
         assertFalse(isAllowedMarkdownUri("javascript:alert(1)"))
@@ -1804,60 +1708,121 @@ class LitHubMarkdownParserTest {
 
         val handledAnchors = mutableListOf<String>()
         val openedLinks = mutableListOf<String>()
+        val openedAnchorFallbacks = mutableListOf<String>()
         val fallbackOpened = mutableListOf<String>()
-        val fallbackHandler =
-            object : UriHandler {
-                override fun openUri(uri: String) {
-                    fallbackOpened += uri
-                }
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
             }
+        }
 
-        val handlerWithBase =
-            createMarkdownUriHandler(
-                onLinkClick = { openedLinks += it },
-                onUserClick = null,
-                fallbackUriHandler = fallbackHandler,
-                onAnchorClick = { slug ->
-                    handledAnchors += slug
-                    slug == "installation"
-                },
-                baseWebUrl = "https://github.com/xihale/lithub/blob/main/README.md",
-            )
-
-        // Matched local anchor: handled locally, no external link opened.
-        handlerWithBase.openUri("#installation")
-        assertEquals(listOf("installation"), handledAnchors)
-        assertTrue(openedLinks.isEmpty())
-
-        // Unmatched anchor with baseWebUrl: resolves against baseWebUrl and invokes onLinkClick.
-        handlerWithBase.openUri("#custom-id")
-        assertEquals(listOf("installation", "custom-id"), handledAnchors)
-        assertEquals(
-            listOf("https://github.com/xihale/lithub/blob/main/README.md#custom-id"),
-            openedLinks,
+        val handlerWithPageUrl = createMarkdownUriHandler(
+            onLinkClick = { openedLinks += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { slug ->
+                handledAnchors += slug
+                slug == "installation"
+            },
+            onAnchorFallbackClick = { openedAnchorFallbacks += it },
+            baseWebUrl = "https://github.com/xihale/lithub/blob/main/",
+            pageWebUrl = "https://github.com/xihale/lithub/tree/main",
         )
 
-        // Unmatched anchor without baseWebUrl: dropped safely without passing bare #anchor.
+        // Matched local anchor: handled locally, no external link opened.
+        handlerWithPageUrl.openUri("#installation")
+        assertEquals(listOf("installation"), handledAnchors)
+        assertTrue(openedLinks.isEmpty())
+        assertTrue(openedAnchorFallbacks.isEmpty())
+        assertTrue(fallbackOpened.isEmpty())
+
+        // Unmatched anchor with pageWebUrl: resolves against pageWebUrl and invokes onAnchorFallbackClick.
+        handlerWithPageUrl.openUri("#custom-id")
+        assertEquals(listOf("installation", "custom-id"), handledAnchors)
+        assertTrue(openedLinks.isEmpty())
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/tree/main#custom-id"),
+            openedAnchorFallbacks,
+        )
+        assertTrue(fallbackOpened.isEmpty())
+
+        // Regular link still dispatches through onLinkClick rather than onAnchorFallbackClick.
+        handlerWithPageUrl.openUri("https://github.com/xihale/lithub/blob/main/docs/guide.md")
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/blob/main/docs/guide.md"),
+            openedLinks,
+        )
+        assertEquals(1, openedAnchorFallbacks.size)
+    }
+
+    @Test
+    fun `createMarkdownUriHandler falls back to baseWebUrl and fallbackUriHandler when optional hooks are null`() {
+        val fallbackOpened = mutableListOf<String>()
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
+            }
+        }
+
+        // Backward compatibility: when pageWebUrl is null, falls back to baseWebUrl via onAnchorFallbackClick.
+        val baseOnlyAnchorFallbacks = mutableListOf<String>()
+        val baseOnlyLinks = mutableListOf<String>()
+        val handlerWithBaseOnly = createMarkdownUriHandler(
+            onLinkClick = { baseOnlyLinks += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            onAnchorFallbackClick = { baseOnlyAnchorFallbacks += it },
+            baseWebUrl = "https://github.com/xihale/lithub/blob/main/README.md",
+        )
+        handlerWithBaseOnly.openUri("#legacy-anchor")
+        assertTrue(baseOnlyLinks.isEmpty())
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/blob/main/README.md#legacy-anchor"),
+            baseOnlyAnchorFallbacks,
+        )
+
+        // When onAnchorFallbackClick is null, falls back to fallbackUriHandler and still bypasses onLinkClick.
+        val linksWithoutExternalOpener = mutableListOf<String>()
+        val handlerWithoutExternalOpener = createMarkdownUriHandler(
+            onLinkClick = { linksWithoutExternalOpener += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            onAnchorFallbackClick = null,
+            baseWebUrl = "https://github.com/xihale/lithub/blob/HEAD/",
+            pageWebUrl = "https://github.com/xihale/lithub/issues/42",
+        )
+        handlerWithoutExternalOpener.openUri("#issue-footnote")
+        assertTrue(linksWithoutExternalOpener.isEmpty())
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/issues/42#issue-footnote"),
+            fallbackOpened,
+        )
+
+        // Unmatched anchor without pageWebUrl or baseWebUrl: dropped safely without passing bare #anchor.
         val openedWithoutBase = mutableListOf<String>()
-        val handlerWithoutBase =
-            createMarkdownUriHandler(
-                onLinkClick = { openedWithoutBase += it },
-                onUserClick = null,
-                fallbackUriHandler = fallbackHandler,
-                onAnchorClick = { false },
-                baseWebUrl = null,
-            )
+        val fallbacksWithoutBase = mutableListOf<String>()
+        val handlerWithoutBase = createMarkdownUriHandler(
+            onLinkClick = { openedWithoutBase += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            onAnchorFallbackClick = { fallbacksWithoutBase += it },
+            baseWebUrl = null,
+            pageWebUrl = null,
+        )
         handlerWithoutBase.openUri("#missing")
         handlerWithoutBase.openUri("#")
         assertTrue(openedWithoutBase.isEmpty())
-        assertTrue(fallbackOpened.isEmpty())
+        assertTrue(fallbacksWithoutBase.isEmpty())
+        assertEquals(1, fallbackOpened.size)
     }
 
     @Test
     fun `preprocessProseChunk autolinks issue refs while preserving code, links, urls, and hex colors`() {
         val baseWebUrl = "https://github.com/xihale/lithub/blob/main/"
-        val md =
-            """
+        val md = """
             Fixes #42, closes GH-99, and relates to octocat/hello-world#123.
             Also in parens (#7) and lowercase gh-12.
             Already linked [#42](https://github.com/xihale/lithub/issues/42) and [See #55](https://example.com).
@@ -1870,14 +1835,13 @@ class LitHubMarkdownParserTest {
             // Fenced code #42, GH-99, octocat/hello-world#123
             val color = "#123456"
             ```
-            """.trimIndent()
+        """.trimIndent()
 
-        val content =
-            (
-                preprocessGitHubMarkdownSections(
-                    rawMarkdown = md,
-                    baseWebUrl = baseWebUrl,
-                ).single() as MarkdownSection.Content
+        val content = (
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseWebUrl = baseWebUrl,
+            ).single() as MarkdownSection.Content
             ).markdown
 
         assertTrue(content.contains("Fixes [#42](https://github.com/xihale/lithub/issues/42)"))

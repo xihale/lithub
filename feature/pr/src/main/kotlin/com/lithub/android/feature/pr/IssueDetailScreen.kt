@@ -129,10 +129,9 @@ fun IssueDetailScreen(
     }
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
-    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit =
-        remember(viewModel) {
-            { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
-        }
+    val onComposerTriggerChanged: (ComposerTriggerToken?) -> Unit = remember(viewModel) {
+        { token -> viewModel.onComposerTriggerChanged(token?.kind, token?.query.orEmpty()) }
+    }
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -151,10 +150,10 @@ fun IssueDetailScreen(
             context = context,
             request = ClipboardCopyRequest(label = label, text = text),
             messages =
-                ClipboardFeedbackMessages(
-                    copied = feedback,
-                    failed = copyFailedMessage,
-                ),
+            ClipboardFeedbackMessages(
+                copied = feedback,
+                failed = copyFailedMessage,
+            ),
             feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
         )
     }
@@ -169,20 +168,18 @@ fun IssueDetailScreen(
     var highlightedCommentId by remember(owner, repo, issueNumber, targetCommentId) {
         mutableStateOf<Long?>(null)
     }
-    val scrollChromeState =
-        rememberZenScrollChromeState(
-            enabled = zenMode.isImmersiveReadingActive,
-        )
+    val scrollChromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isImmersiveReadingActive,
+    )
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
     val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
     val isAtBottom by remember(listState) {
         derivedStateOf { !listState.canScrollForward }
     }
-    val hideBottomChrome =
-        zenMode.isImmersiveReadingActive &&
-            uiState.commentDraft.isBlank() &&
-            (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
+    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
+        uiState.commentDraft.isBlank() &&
+        (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
@@ -191,16 +188,15 @@ fun IssueDetailScreen(
         }
     }
 
-    val commentDraftGuard =
-        rememberLitHubUnsavedDraftGuard(
-            hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
-            isSubmitting = uiState.isPostingComment,
-            onConfirmExit = {
-                viewModel.updateCommentDraft("")
-                onBack()
-            },
-            interceptSystemBack = !explicitImmersiveActive,
-        )
+    val commentDraftGuard = rememberLitHubUnsavedDraftGuard(
+        hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
+        isSubmitting = uiState.isPostingComment,
+        onConfirmExit = {
+            viewModel.updateCommentDraft("")
+            onBack()
+        },
+        interceptSystemBack = !explicitImmersiveActive,
+    )
 
     LitHubBackHandler(
         enabled = explicitImmersiveActive,
@@ -219,12 +215,11 @@ fun IssueDetailScreen(
         val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
         val actionLabel = if (error == null) snackbar?.actionLabel else null
         val undoAction = if (error == null) snackbar?.undoAction else null
-        val result =
-            snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
         viewModel.clearSnackbar(snackbar?.id)
         if (result == SnackbarResult.ActionPerformed && undoAction != null) {
             viewModel.performSnackbarUndo(undoAction)
@@ -233,10 +228,9 @@ fun IssueDetailScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollChromeState.nestedScrollConnection),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollChromeState.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
@@ -339,14 +333,13 @@ fun IssueDetailScreen(
                                     )
                                 }
                                 LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (isLocked) {
-                                                R.string.pr_unlock_conversation
-                                            } else {
-                                                R.string.pr_lock_conversation_ellipsis
-                                            },
-                                        ),
+                                    text = stringResource(
+                                        if (isLocked) {
+                                            R.string.pr_unlock_conversation
+                                        } else {
+                                            R.string.pr_lock_conversation_ellipsis
+                                        },
+                                    ),
                                     leadingIcon = LitHubIcons.Key,
                                     enabled = !uiState.isUpdatingLock,
                                     onClick = {
@@ -362,12 +355,11 @@ fun IssueDetailScreen(
             snackbarHost = {
                 LitHubSnackbarHost(
                     hostState = snackbarHostState,
-                    windowInsets =
-                        if (uiState.issue == null || hideBottomChrome) {
-                            WindowInsets.navigationBars
-                        } else {
-                            WindowInsets(0, 0, 0, 0)
-                        },
+                    windowInsets = if (uiState.issue == null || hideBottomChrome) {
+                        WindowInsets.navigationBars
+                    } else {
+                        WindowInsets(0, 0, 0, 0)
+                    },
                 )
             },
             bottomBar = {
@@ -382,10 +374,9 @@ fun IssueDetailScreen(
                                 queuedCommentsCount = uiState.queuedCommentsCount,
                                 failedActionsCount = uiState.failedOfflineActionsCount,
                                 onOpenSyncSettings = onOpenSyncSettings,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }
                         IssueFloatingCommentBar(
@@ -410,20 +401,18 @@ fun IssueDetailScreen(
             LitHubPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
             ) {
                 when {
                     uiState.issue == null && (uiState.isLoading || uiState.errorMessage == null) -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                                ),
+                            contentPadding = PaddingValues(
+                                top = 0.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                            ),
                         ) {
                             item(key = "issue-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
                         }
@@ -431,10 +420,9 @@ fun IssueDetailScreen(
 
                     uiState.issue == null -> {
                         Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubErrorState(
@@ -448,40 +436,38 @@ fun IssueDetailScreen(
                     else -> {
                         val issue = uiState.issue!!
                         val extended = LitHubTheme.extendedColors
-                        val baseRawImageUrl =
-                            remember(owner, repo) {
-                                "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
-                            }
-                        val baseWebUrl =
-                            remember(owner, repo) {
-                                "https://github.com/$owner/$repo/blob/HEAD/"
-                            }
-                        val issueBodyBlocks =
-                            rememberParsedMarkdown(
-                                markdown = issue.body,
-                                baseRawImageUrl = baseRawImageUrl,
-                                baseWebUrl = baseWebUrl,
-                            )
+                        val baseRawImageUrl = remember(owner, repo) {
+                            "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                        }
+                        val baseWebUrl = remember(owner, repo) {
+                            "https://github.com/$owner/$repo/blob/HEAD/"
+                        }
+                        val pageWebUrl = remember(owner, repo, issueNumber) {
+                            "https://github.com/$owner/$repo/issues/$issueNumber"
+                        }
+                        val issueBodyBlocks = rememberParsedMarkdown(
+                            markdown = issue.body,
+                            baseRawImageUrl = baseRawImageUrl,
+                            baseWebUrl = baseWebUrl,
+                        )
                         val issueBodyDetailsState = rememberMarkdownDetailsState(owner, repo, issueNumber)
                         val collapseLowSignal = zenMode.isMinimalistUiActive
-                        val timelinePartition =
-                            remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
-                                partitionDetailTimeline(
-                                    timelineEvents = uiState.timelineEvents,
-                                    comments = issue.comments,
-                                    collapseLowSignal = collapseLowSignal,
-                                    dedupeClosedAfterMerged = false,
-                                )
-                            }
+                        val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
+                            partitionDetailTimeline(
+                                timelineEvents = uiState.timelineEvents,
+                                comments = issue.comments,
+                                collapseLowSignal = collapseLowSignal,
+                                dedupeClosedAfterMerged = false,
+                            )
+                        }
                         val displayEvents = timelinePartition.displayEvents
                         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         val stableBottomPadding = navBarBottom + 96.dp
-                        val listBottomPadding =
-                            if (uiState.commentDraft.isBlank()) {
-                                stableBottomPadding
-                            } else {
-                                maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
-                            }
+                        val listBottomPadding = if (uiState.commentDraft.isBlank()) {
+                            stableBottomPadding
+                        } else {
+                            maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
+                        }
                         DetailTimelineEffects(
                             targetCommentId = targetCommentId,
                             timelinePartition = timelinePartition,
@@ -498,22 +484,20 @@ fun IssueDetailScreen(
                             getHighlightedCommentId = { highlightedCommentId },
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                         )
-                        val onIssueBodyAnchorClick =
-                            rememberMarkdownAnchorNavigator(
-                                listState = listState,
-                                blocks = issueBodyBlocks,
-                                keyPrefix = "issue-body",
-                                headerItemCount = { 2 + if (issue.locked) 1 else 0 },
-                                detailsState = issueBodyDetailsState,
-                            )
+                        val onIssueBodyAnchorClick = rememberMarkdownAnchorNavigator(
+                            listState = listState,
+                            blocks = issueBodyBlocks,
+                            keyPrefix = "issue-body",
+                            headerItemCount = { 2 + if (issue.locked) 1 else 0 },
+                            detailsState = issueBodyDetailsState,
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = listBottomPadding,
-                                ),
+                            contentPadding = PaddingValues(
+                                top = 0.dp,
+                                bottom = listBottomPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             item(key = "issue-header") {
@@ -540,10 +524,9 @@ fun IssueDetailScreen(
                                         text = stringResource(R.string.pr_no_description),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = extended.textTertiary,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
                                     )
                                 }
                             } else {
@@ -558,14 +541,14 @@ fun IssueDetailScreen(
                                     onAnchorClick = onIssueBodyAnchorClick,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    pageWebUrl = pageWebUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = issueBodyDetailsState,
-                                    onTaskCheckboxToggle =
-                                        if (issue.viewerCanEdit) {
-                                            viewModel::toggleIssueTaskCheckbox
-                                        } else {
-                                            null
-                                        },
+                                    onTaskCheckboxToggle = if (issue.viewerCanEdit) {
+                                        viewModel::toggleIssueTaskCheckbox
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
 
@@ -582,22 +565,20 @@ fun IssueDetailScreen(
                                 val commentCount = timelinePartition.totalCommentCount
                                 val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
                                 LitHubCommentSectionHeader(
-                                    title =
-                                        stringResource(
-                                            if (showActivityOnly) {
-                                                R.string.pr_section_activity
-                                            } else {
-                                                R.string.pr_section_discussion
-                                            },
-                                        ),
+                                    title = stringResource(
+                                        if (showActivityOnly) {
+                                            R.string.pr_section_activity
+                                        } else {
+                                            R.string.pr_section_discussion
+                                        },
+                                    ),
                                     count = if (showActivityOnly) displayEvents.size else commentCount,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = 16.dp,
-                                            end = 16.dp,
-                                            top = 18.dp,
-                                            bottom = 10.dp,
-                                        ),
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 18.dp,
+                                        bottom = 10.dp,
+                                    ),
                                 )
                             }
 
@@ -609,6 +590,7 @@ fun IssueDetailScreen(
                                 currentRepoFullName = "$owner/$repo",
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = pageWebUrl,
                                 highlightedCommentId = highlightedCommentId,
                                 timelineEventsExpanded = timelineEventsExpanded,
                                 timelineHasMore = uiState.timelineHasMore,
@@ -745,32 +727,29 @@ private fun IssueHeaderCard(
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(issue.createdAt)
     val relativeClosedAt = rememberFormattedRelativeTime(issue.closedAt.orEmpty())
-    val avatarUrl =
-        remember(issue.author, issue.authorAvatarUrl) {
-            issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
-        }
+    val avatarUrl = remember(issue.author, issue.authorAvatarUrl) {
+        issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = issue.title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = onCopyTitle,
-                            onLongClickLabel = "Copy issue title",
-                        ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(LitHubControlShape)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = onCopyTitle,
+                        onLongClickLabel = "Copy issue title",
+                    ),
             )
 
             FlowRow(
@@ -781,32 +760,28 @@ private fun IssueHeaderCard(
                 val normalizedReason = issue.stateReason?.lowercase()
                 val isNotPlanned = normalizedReason == "not_planned"
                 val isDuplicate = normalizedReason == "duplicate"
-                val statusLabel =
-                    when {
-                        isOpen -> "Open"
-                        isNotPlanned -> "Not planned"
-                        isDuplicate -> "Duplicate"
-                        normalizedReason == "completed" -> "Completed"
-                        else -> "Closed"
-                    }
-                val statusTone =
-                    when {
-                        isOpen -> LitHubStatusTone.OPEN
-                        isNotPlanned || isDuplicate -> LitHubStatusTone.NEUTRAL
-                        else -> LitHubStatusTone.MERGED
-                    }
-                val statusIcon =
-                    when {
-                        isOpen -> LitHubIcons.IssueOpened
-                        isNotPlanned || isDuplicate -> LitHubIcons.Close
-                        else -> LitHubIcons.CheckCircleOutline
-                    }
-                val statusTint =
-                    when {
-                        isOpen -> extended.emerald
-                        isNotPlanned || isDuplicate -> extended.textTertiary
-                        else -> extended.purple
-                    }
+                val statusLabel = when {
+                    isOpen -> "Open"
+                    isNotPlanned -> "Not planned"
+                    isDuplicate -> "Duplicate"
+                    normalizedReason == "completed" -> "Completed"
+                    else -> "Closed"
+                }
+                val statusTone = when {
+                    isOpen -> LitHubStatusTone.OPEN
+                    isNotPlanned || isDuplicate -> LitHubStatusTone.NEUTRAL
+                    else -> LitHubStatusTone.MERGED
+                }
+                val statusIcon = when {
+                    isOpen -> LitHubIcons.IssueOpened
+                    isNotPlanned || isDuplicate -> LitHubIcons.Close
+                    else -> LitHubIcons.CheckCircleOutline
+                }
+                val statusTint = when {
+                    isOpen -> extended.emerald
+                    isNotPlanned || isDuplicate -> extended.textTertiary
+                    else -> extended.purple
+                }
                 FlatStatusTag(
                     label = statusLabel,
                     tone = statusTone,
@@ -822,11 +797,10 @@ private fun IssueHeaderCard(
                 )
 
                 Row(
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable { onUserClick(issue.author) }
-                            .padding(vertical = 2.dp),
+                    modifier = Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(issue.author) }
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -835,37 +809,33 @@ private fun IssueHeaderCard(
                         fallbackName = issue.author,
                         size = 20.dp,
                     )
-                    val authorDisplay =
-                        if (issue.authorRole.isNotBlank()) {
-                            "${issue.author} (${issue.authorRole})"
-                        } else {
-                            issue.author
-                        }
-                    val openedText =
-                        if (relativeTime.isNotBlank()) {
-                            stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeTime)
-                        } else {
-                            stringResource(R.string.pr_issue_opened_by, authorDisplay)
-                        }
+                    val authorDisplay = if (issue.authorRole.isNotBlank()) {
+                        "${issue.author} (${issue.authorRole})"
+                    } else {
+                        issue.author
+                    }
+                    val openedText = if (relativeTime.isNotBlank()) {
+                        stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeTime)
+                    } else {
+                        stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                    }
                     Text(
-                        text =
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(openedText)
-                                }
-                                val authorStart = openedText.indexOf(issue.author)
-                                if (authorStart >= 0) {
-                                    addStyle(
-                                        style =
-                                            SpanStyle(
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                        start = authorStart,
-                                        end = authorStart + issue.author.length,
-                                    )
-                                }
-                            },
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = extended.textTertiary)) {
+                                append(openedText)
+                            }
+                            val authorStart = openedText.indexOf(issue.author)
+                            if (authorStart >= 0) {
+                                addStyle(
+                                    style = SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    start = authorStart,
+                                    end = authorStart + issue.author.length,
+                                )
+                            }
+                        },
                         style = LitHubMetaTextStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -874,17 +844,16 @@ private fun IssueHeaderCard(
 
                 if (!isOpen && (!issue.closedBy.isNullOrBlank() || relativeClosedAt.isNotBlank())) {
                     val closedBy = issue.closedBy?.takeIf { it.isNotBlank() }
-                    val closedSummary =
-                        when {
-                            closedBy != null && relativeClosedAt.isNotBlank() ->
-                                stringResource(R.string.pr_issue_closed_by_at, closedBy, relativeClosedAt)
-                            closedBy != null ->
-                                stringResource(R.string.pr_issue_closed_by, closedBy)
-                            relativeClosedAt.isNotBlank() ->
-                                stringResource(R.string.pr_issue_closed_at, relativeClosedAt)
-                            else ->
-                                stringResource(R.string.pr_issue_closed)
-                        }
+                    val closedSummary = when {
+                        closedBy != null && relativeClosedAt.isNotBlank() ->
+                            stringResource(R.string.pr_issue_closed_by_at, closedBy, relativeClosedAt)
+                        closedBy != null ->
+                            stringResource(R.string.pr_issue_closed_by, closedBy)
+                        relativeClosedAt.isNotBlank() ->
+                            stringResource(R.string.pr_issue_closed_at, relativeClosedAt)
+                        else ->
+                            stringResource(R.string.pr_issue_closed)
+                    }
                     Text(
                         text = closedSummary,
                         style = LitHubMetaTextStyle,
@@ -997,10 +966,9 @@ private fun EditIssueBottomSheet(
             onValueChange = onTitleChange,
             label = { Text(stringResource(R.string.pr_field_title)) },
             singleLine = true,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
         )
 
         LitHubMarkdownComposer(
@@ -1039,16 +1007,15 @@ private fun IssueOfflineSyncBanner(
     val extended = LitHubTheme.extendedColors
     val hasFailed = failedActionsCount > 0
     val accent = if (hasFailed) extended.coral else extended.amber
-    val message =
-        when {
-            queuedCommentsCount > 0 && failedActionsCount > 0 ->
-                "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued · " +
-                    "$failedActionsCount failed"
-            queuedCommentsCount > 0 ->
-                "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued for sync"
-            else ->
-                "$failedActionsCount offline action${if (failedActionsCount == 1) "" else "s"} failed to sync"
-        }
+    val message = when {
+        queuedCommentsCount > 0 && failedActionsCount > 0 ->
+            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued · " +
+                "$failedActionsCount failed"
+        queuedCommentsCount > 0 ->
+            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued for sync"
+        else ->
+            "$failedActionsCount offline action${if (failedActionsCount == 1) "" else "s"} failed to sync"
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
@@ -1056,10 +1023,9 @@ private fun IssueOfflineSyncBanner(
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.3f)),
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

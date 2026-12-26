@@ -164,14 +164,12 @@ fun DiffReviewScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber, baseSha, headSha) { mutableStateOf(false) }
-    val interactionActive =
-        uiState.isSelectingRange ||
-            uiState.activeComposerLine != null ||
-            uiState.activeReplyThreadId != null
-    val scrollChromeState =
-        rememberZenScrollChromeState(
-            enabled = zenMode.isImmersiveReadingActive && !interactionActive,
-        )
+    val interactionActive = uiState.isSelectingRange ||
+        uiState.activeComposerLine != null ||
+        uiState.activeReplyThreadId != null
+    val scrollChromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isImmersiveReadingActive && !interactionActive,
+    )
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && !interactionActive && isExplicitImmersive
     val scrollHidden = zenMode.isImmersiveReadingActive && !interactionActive && !scrollChromeState.isChromeVisible
     val hideTopChrome = explicitImmersiveActive || scrollHidden
@@ -202,11 +200,10 @@ fun DiffReviewScreen(
     )
 
     LitHubBackHandler(
-        enabled =
-            hasUnsavedDraft &&
-                !uiState.isSubmittingDraft &&
-                !uiState.isSelectingRange &&
-                !explicitImmersiveActive,
+        enabled = hasUnsavedDraft &&
+            !uiState.isSubmittingDraft &&
+            !uiState.isSelectingRange &&
+            !explicitImmersiveActive,
         onBack = {
             if (viewModel.requestNavigateBack()) {
                 onBack()
@@ -214,33 +211,34 @@ fun DiffReviewScreen(
         },
     )
 
-    val baseRawImageUrl =
-        remember(repoFullName) {
-            repoFullName.takeIf { it.contains("/") }?.let {
-                "https://raw.githubusercontent.com/$it/HEAD/"
-            }
+    val baseRawImageUrl = remember(repoFullName) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://raw.githubusercontent.com/$it/HEAD/"
         }
-    val baseWebUrl =
-        remember(repoFullName) {
-            repoFullName.takeIf { it.contains("/") }?.let {
-                "https://github.com/$it/blob/HEAD/"
-            }
+    }
+    val baseWebUrl = remember(repoFullName) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://github.com/$it/blob/HEAD/"
         }
+    }
+    val pageWebUrl = remember(repoFullName, prNumber) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://github.com/$it/pull/$prNumber"
+        }
+    }
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                    .imePadding()
-                    .nestedScroll(scrollChromeState.nestedScrollConnection),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+                .imePadding()
+                .nestedScroll(scrollChromeState.nestedScrollConnection),
         ) {
             ZenAutoHideHeader(
                 state = scrollChromeState,
@@ -254,12 +252,11 @@ fun DiffReviewScreen(
                     viewedCount = uiState.viewedCount,
                     diffMode = uiState.diffMode,
                     wrapLines = uiState.wrapLines,
-                    rangeLabel =
-                        if (!uiState.isRangeFallback && uiState.baseSha != null && uiState.headSha != null) {
-                            "${uiState.baseSha!!.take(7)}..${uiState.headSha!!.take(7)}"
-                        } else {
-                            null
-                        },
+                    rangeLabel = if (!uiState.isRangeFallback && uiState.baseSha != null && uiState.headSha != null) {
+                        "${uiState.baseSha!!.take(7)}..${uiState.headSha!!.take(7)}"
+                    } else {
+                        null
+                    },
                     isSelectingRange = uiState.isSelectingRange,
                     rangeAnchorLine = uiState.rangeAnchorLine,
                     compactMode = compactHeader,
@@ -288,13 +285,12 @@ fun DiffReviewScreen(
             }
 
             val currentFile = uiState.currentFile
-            val contentTargetKey =
-                when {
-                    currentFile != null -> "file:${currentFile.path}"
-                    uiState.loadState is LoadState.Loading -> "loading"
-                    uiState.loadState is LoadState.Error -> "error"
-                    else -> "empty"
-                }
+            val contentTargetKey = when {
+                currentFile != null -> "file:${currentFile.path}"
+                uiState.loadState is LoadState.Loading -> "loading"
+                uiState.loadState is LoadState.Error -> "error"
+                else -> "empty"
+            }
 
             LitHubAnimatedContent(
                 targetState = contentTargetKey,
@@ -312,18 +308,16 @@ fun DiffReviewScreen(
                     targetKey == "loading" -> {
                         LitHubDiffSkeleton(
                             hunkCount = 3,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(top = 4.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 4.dp),
                         )
                     }
 
                     targetKey == "error" -> {
                         val loadError = uiState.loadState as? LoadState.Error
-                        val errorMessage =
-                            loadError?.let { it.githubErrorOrNull?.asString() ?: it.message }
-                                ?: uiState.errorMessage.orEmpty()
+                        val errorMessage = loadError?.let { it.githubErrorOrNull?.asString() ?: it.message }
+                            ?: uiState.errorMessage.orEmpty()
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -339,10 +333,9 @@ fun DiffReviewScreen(
 
                     targetKey == "empty" || currentFile == null -> {
                         Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(24.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -362,22 +355,18 @@ fun DiffReviewScreen(
                     }
 
                     else -> {
-                        val targetFile =
-                            remember(targetKey, uiState.files) {
-                                uiState.files.firstOrNull { "file:${it.path}" == targetKey }
-                            } ?: currentFile
-                        val fileThreads =
-                            remember(targetFile.path, uiState.threadsByFile) {
-                                uiState.threadsByFile[targetFile.path].orEmpty()
-                            }
-                        val hunkLineIndex =
-                            remember(targetFile.hunks) {
-                                buildDiffHunkLineIndex(targetFile.hunks)
-                            }
-                        val (hunkThreadsMap, unmatchedThreads) =
-                            remember(hunkLineIndex, fileThreads) {
-                                partitionThreadsForFile(hunkLineIndex, fileThreads)
-                            }
+                        val targetFile = remember(targetKey, uiState.files) {
+                            uiState.files.firstOrNull { "file:${it.path}" == targetKey }
+                        } ?: currentFile
+                        val fileThreads = remember(targetFile.path, uiState.threadsByFile) {
+                            uiState.threadsByFile[targetFile.path].orEmpty()
+                        }
+                        val hunkLineIndex = remember(targetFile.hunks) {
+                            buildDiffHunkLineIndex(targetFile.hunks)
+                        }
+                        val (hunkThreadsMap, unmatchedThreads) = remember(hunkLineIndex, fileThreads) {
+                            partitionThreadsForFile(hunkLineIndex, fileThreads)
+                        }
                         val listState = rememberLazyListState()
                         val sharedHorizontalScroll = rememberScrollState()
                         val flingScope = rememberCoroutineScope()
@@ -391,13 +380,12 @@ fun DiffReviewScreen(
                             scrollChromeState.show()
                         }
                         val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
-                        val filesPaginationState =
-                            LitHubPaginationState(
-                                hasMore = uiState.hasMoreFiles,
-                                isLoading = uiState.isLoading,
-                                isLoadingMore = uiState.isLoadingMoreFiles,
-                                loadMoreError = uiState.loadMoreFilesError,
-                            )
+                        val filesPaginationState = LitHubPaginationState(
+                            hasMore = uiState.hasMoreFiles,
+                            isLoading = uiState.isLoading,
+                            isLoadingMore = uiState.isLoadingMoreFiles,
+                            loadMoreError = uiState.loadMoreFilesError,
+                        )
                         LitHubPaginationEffect(
                             listState = listState,
                             itemCount = uiState.files.size,
@@ -406,119 +394,113 @@ fun DiffReviewScreen(
                             prefetchDistance = 3,
                             enabled = uiState.selectedFileIndex == uiState.files.lastIndex,
                         )
-                        val pan2dModifier =
-                            if (uiState.wrapLines) {
-                                Modifier
-                            } else {
-                                Modifier.pointerInput(listState, sharedHorizontalScroll, flingDecay) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        flingJob?.cancel()
-                                        val velocityTracker = VelocityTracker()
-                                        velocityTracker.addPointerInputChange(down)
-                                        val touchSlop = viewConfiguration.touchSlop
-                                        var totalDrag = Offset.Zero
-                                        var dragging = false
-                                        var pointerId = down.id
+                        val pan2dModifier = if (uiState.wrapLines) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(listState, sharedHorizontalScroll, flingDecay) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    flingJob?.cancel()
+                                    val velocityTracker = VelocityTracker()
+                                    velocityTracker.addPointerInputChange(down)
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    var totalDrag = Offset.Zero
+                                    var dragging = false
+                                    var pointerId = down.id
 
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change =
-                                                event.changes.firstOrNull { it.id == pointerId }
-                                                    ?: event.changes.firstOrNull { it.pressed }?.also {
-                                                        pointerId = it.id
-                                                    }
-                                                    ?: break
-                                            if (!change.pressed) {
-                                                velocityTracker.addPointerInputChange(change)
-                                                if (dragging) {
-                                                    change.consume()
-                                                    val velocity = velocityTracker.calculateVelocity()
-                                                    if (abs(velocity.x) > 50f || abs(velocity.y) > 50f) {
-                                                        flingJob?.cancel()
-                                                        flingJob =
-                                                            flingScope.launch {
-                                                                coroutineScope {
-                                                                    if (abs(velocity.x) > 50f) {
-                                                                        launch {
-                                                                            var lastX = 0f
-                                                                            AnimationState(
-                                                                                initialValue = 0f,
-                                                                                initialVelocity = velocity.x,
-                                                                            ).animateDecay(flingDecay) {
-                                                                                val delta = value - lastX
-                                                                                lastX = value
-                                                                                val consumed =
-                                                                                    sharedHorizontalScroll
-                                                                                        .dispatchRawDelta(
-                                                                                            -delta,
-                                                                                        )
-                                                                                if (
-                                                                                    abs(delta) > 0.5f &&
-                                                                                    abs(consumed) < 0.1f
-                                                                                ) {
-                                                                                    cancelAnimation()
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                    if (abs(velocity.y) > 50f) {
-                                                                        launch {
-                                                                            var lastY = 0f
-                                                                            AnimationState(
-                                                                                initialValue = 0f,
-                                                                                initialVelocity = velocity.y,
-                                                                            ).animateDecay(flingDecay) {
-                                                                                val delta = value - lastY
-                                                                                lastY = value
-                                                                                val consumed =
-                                                                                    listState.dispatchRawDelta(-delta)
-                                                                                if (
-                                                                                    abs(delta) > 0.5f &&
-                                                                                    abs(consumed) < 0.1f
-                                                                                ) {
-                                                                                    cancelAnimation()
-                                                                                }
-                                                                            }
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == pointerId }
+                                            ?: event.changes.firstOrNull { it.pressed }?.also {
+                                                pointerId = it.id
+                                            }
+                                            ?: break
+                                        if (!change.pressed) {
+                                            velocityTracker.addPointerInputChange(change)
+                                            if (dragging) {
+                                                change.consume()
+                                                val velocity = velocityTracker.calculateVelocity()
+                                                if (abs(velocity.x) > 50f || abs(velocity.y) > 50f) {
+                                                    flingJob?.cancel()
+                                                    flingJob = flingScope.launch {
+                                                        coroutineScope {
+                                                            if (abs(velocity.x) > 50f) {
+                                                                launch {
+                                                                    var lastX = 0f
+                                                                    AnimationState(
+                                                                        initialValue = 0f,
+                                                                        initialVelocity = velocity.x,
+                                                                    ).animateDecay(flingDecay) {
+                                                                        val delta = value - lastX
+                                                                        lastX = value
+                                                                        val consumed =
+                                                                            sharedHorizontalScroll.dispatchRawDelta(
+                                                                                -delta,
+                                                                            )
+                                                                        if (
+                                                                            abs(delta) > 0.5f &&
+                                                                            abs(consumed) < 0.1f
+                                                                        ) {
+                                                                            cancelAnimation()
                                                                         }
                                                                     }
                                                                 }
                                                             }
+                                                            if (abs(velocity.y) > 50f) {
+                                                                launch {
+                                                                    var lastY = 0f
+                                                                    AnimationState(
+                                                                        initialValue = 0f,
+                                                                        initialVelocity = velocity.y,
+                                                                    ).animateDecay(flingDecay) {
+                                                                        val delta = value - lastY
+                                                                        lastY = value
+                                                                        val consumed =
+                                                                            listState.dispatchRawDelta(-delta)
+                                                                        if (
+                                                                            abs(delta) > 0.5f &&
+                                                                            abs(consumed) < 0.1f
+                                                                        ) {
+                                                                            cancelAnimation()
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
-                                                break
                                             }
-                                            val drag = change.positionChange()
-                                            velocityTracker.addPointerInputChange(change)
-                                            if (!dragging) {
-                                                totalDrag += drag
-                                                if (hypot(totalDrag.x, totalDrag.y) > touchSlop) {
-                                                    dragging = true
-                                                    change.consume()
-                                                    sharedHorizontalScroll.dispatchRawDelta(-drag.x)
-                                                    listState.dispatchRawDelta(-drag.y)
-                                                }
-                                            } else {
+                                            break
+                                        }
+                                        val drag = change.positionChange()
+                                        velocityTracker.addPointerInputChange(change)
+                                        if (!dragging) {
+                                            totalDrag += drag
+                                            if (hypot(totalDrag.x, totalDrag.y) > touchSlop) {
+                                                dragging = true
                                                 change.consume()
                                                 sharedHorizontalScroll.dispatchRawDelta(-drag.x)
                                                 listState.dispatchRawDelta(-drag.y)
                                             }
+                                        } else {
+                                            change.consume()
+                                            sharedHorizontalScroll.dispatchRawDelta(-drag.x)
+                                            listState.dispatchRawDelta(-drag.y)
                                         }
                                     }
                                 }
                             }
+                        }
                         LazyColumn(
                             state = listState,
                             userScrollEnabled = uiState.wrapLines,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(pan2dModifier),
-                            contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = 96.dp + navBarBottomPadding,
-                                ),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(pan2dModifier),
+                            contentPadding = PaddingValues(
+                                top = 0.dp,
+                                bottom = 96.dp + navBarBottomPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             if (targetFile.hunks.isEmpty()) {
@@ -555,6 +537,7 @@ fun DiffReviewScreen(
                                         resolvingThreadIds = uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        pageWebUrl = pageWebUrl,
                                         onLineClick = viewModel::onDiffLineClicked,
                                         onCopyFeedback = { message ->
                                             coroutineScope.launch {
@@ -582,18 +565,16 @@ fun DiffReviewScreen(
                             if (unmatchedThreads.isNotEmpty()) {
                                 item(key = "${targetFile.path}-unmatched-threads-header") {
                                     Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .background(LitHubTheme.extendedColors.surfaceInset)
-                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(LitHubTheme.extendedColors.surfaceInset)
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
                                     ) {
                                         Text(
                                             text = "Outdated & other file conversations (${unmatchedThreads.size})",
-                                            style =
-                                                MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -611,6 +592,7 @@ fun DiffReviewScreen(
                                         isResolving = thread.threadId in uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        pageWebUrl = pageWebUrl,
                                         onOpenReply = { viewModel.openThreadReply(thread.threadId) },
                                         onDismissReply = viewModel::dismissThreadReply,
                                         onReplyDraftChange = viewModel::updateReplyDraft,
@@ -730,32 +712,29 @@ internal fun DiffStickyHeader(
     val isViewed = file?.isViewed == true
     val colorSpec = LitHubMotion.colorSpec()
     val viewedIconTint by animateColorAsState(
-        targetValue =
-            if (isViewed) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                extended.textTertiary
-            },
+        targetValue = if (isViewed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            extended.textTertiary
+        },
         animationSpec = colorSpec,
         label = "viewedPillIcon",
     )
     val viewedTextColor by animateColorAsState(
-        targetValue =
-            if (isViewed) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+        targetValue = if (isViewed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
         animationSpec = colorSpec,
         label = "viewedPillText",
     )
     val wrapContentColor by animateColorAsState(
-        targetValue =
-            if (wrapLines) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                extended.textTertiary
-            },
+        targetValue = if (wrapLines) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            extended.textTertiary
+        },
         animationSpec = colorSpec,
         label = "wrapPillContent",
     )
@@ -769,10 +748,9 @@ internal fun DiffStickyHeader(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
@@ -784,10 +762,9 @@ internal fun DiffStickyHeader(
                 }
 
                 Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(
@@ -798,14 +775,12 @@ internal fun DiffStickyHeader(
                             DiffStatusBadge(status = file.status)
                         }
                         Text(
-                            text =
-                                file?.let { smartTruncatePath(it.path) }
-                                    ?: stringResource(R.string.pr_diff_review_title),
-                            style =
-                                LitHubMonoMetaTextStyle.copy(
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                            text = file?.let { smartTruncatePath(it.path) }
+                                ?: stringResource(R.string.pr_diff_review_title),
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.StartEllipsis,
@@ -864,12 +839,9 @@ internal fun DiffStickyHeader(
                 // Quiet borderless Viewed toggle matching Issue top bar chrome
                 LitHubTouchTarget(
                     onClick = onToggleViewed,
-                    modifier =
-                        Modifier.semantics {
-                            toggleableState =
-                                androidx.compose.ui.state
-                                    .ToggleableState(isViewed)
-                        },
+                    modifier = Modifier.semantics {
+                        toggleableState = androidx.compose.ui.state.ToggleableState(isViewed)
+                    },
                     role = Role.Checkbox,
                     onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
                 ) {
@@ -879,22 +851,20 @@ internal fun DiffStickyHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector =
-                                if (isViewed) {
-                                    LitHubIcons.CheckCircle
-                                } else {
-                                    LitHubIcons.RadioButtonUnchecked
-                                },
+                            imageVector = if (isViewed) {
+                                LitHubIcons.CheckCircle
+                            } else {
+                                LitHubIcons.RadioButtonUnchecked
+                            },
                             contentDescription = null,
                             tint = viewedIconTint,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(R.string.pr_viewed),
-                            style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                             color = viewedTextColor,
                         )
                     }
@@ -910,10 +880,9 @@ internal fun DiffStickyHeader(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -924,12 +893,11 @@ internal fun DiffStickyHeader(
                             DiffViewMode.entries.forEach { mode ->
                                 val selected = diffMode == mode
                                 val segmentTextColor by animateColorAsState(
-                                    targetValue =
-                                        if (selected) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            extended.textTertiary
-                                        },
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        extended.textTertiary
+                                    },
                                     animationSpec = colorSpec,
                                     label = "diffModeText_${mode.name}",
                                 )
@@ -940,10 +908,9 @@ internal fun DiffStickyHeader(
                                 ) {
                                     Text(
                                         text = mode.label,
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            ),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
                                         color = segmentTextColor,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                     )
@@ -956,23 +923,19 @@ internal fun DiffStickyHeader(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val rangeContentColor by animateColorAsState(
-                                targetValue =
-                                    if (isSelectingRange) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
+                                targetValue = if (isSelectingRange) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    extended.textTertiary
+                                },
                                 animationSpec = colorSpec,
                                 label = "rangePillContent",
                             )
                             LitHubTouchTarget(
                                 onClick = onToggleRangeSelect,
-                                modifier =
-                                    Modifier.semantics {
-                                        toggleableState =
-                                            androidx.compose.ui.state
-                                                .ToggleableState(isSelectingRange)
-                                    },
+                                modifier = Modifier.semantics {
+                                    toggleableState = androidx.compose.ui.state.ToggleableState(isSelectingRange)
+                                },
                                 role = Role.Button,
                             ) {
                                 Row(
@@ -988,15 +951,13 @@ internal fun DiffStickyHeader(
                                     )
                                     Text(
                                         text = stringResource(R.string.pr_range_label),
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight =
-                                                    if (isSelectingRange) {
-                                                        FontWeight.SemiBold
-                                                    } else {
-                                                        FontWeight.Normal
-                                                    },
-                                            ),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelectingRange) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                        ),
                                         color = rangeContentColor,
                                     )
                                 }
@@ -1004,12 +965,9 @@ internal fun DiffStickyHeader(
 
                             LitHubTouchTarget(
                                 onClick = onToggleWrap,
-                                modifier =
-                                    Modifier.semantics {
-                                        toggleableState =
-                                            androidx.compose.ui.state
-                                                .ToggleableState(wrapLines)
-                                    },
+                                modifier = Modifier.semantics {
+                                    toggleableState = androidx.compose.ui.state.ToggleableState(wrapLines)
+                                },
                                 role = Role.Button,
                             ) {
                                 Row(
@@ -1025,10 +983,9 @@ internal fun DiffStickyHeader(
                                     )
                                     Text(
                                         text = stringResource(R.string.pr_wrap_label),
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
-                                            ),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
                                         color = wrapContentColor,
                                     )
                                 }
@@ -1040,21 +997,19 @@ internal fun DiffStickyHeader(
 
             if (isSelectingRange) {
                 Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text =
-                            if (rangeAnchorLine == null) {
-                                "Tap start line, then end line to comment on a range"
-                            } else {
-                                "Start: L$rangeAnchorLine — tap end line to complete range"
-                            },
+                        text = if (rangeAnchorLine == null) {
+                            "Tap start line, then end line to comment on a range"
+                        } else {
+                            "Start: L$rangeAnchorLine — tap end line to complete range"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f),
@@ -1063,10 +1018,9 @@ internal fun DiffStickyHeader(
                         text = stringResource(R.string.pr_action_cancel),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier =
-                            Modifier
-                                .clickable(role = Role.Button, onClick = onCancelRangeSelect)
-                                .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                        modifier = Modifier
+                            .clickable(role = Role.Button, onClick = onCancelRangeSelect)
+                            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
                     )
                 }
             }
@@ -1096,31 +1050,25 @@ internal fun resolveEmptyDiffHunkReason(file: DiffFile): EmptyDiffHunkReason {
 }
 
 @Composable
-private fun EmptyDiffHunkCard(
-    file: DiffFile,
-    modifier: Modifier = Modifier,
-) {
+private fun EmptyDiffHunkCard(file: DiffFile, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
-    val reason =
-        remember(file.status, file.additions, file.deletions) {
-            resolveEmptyDiffHunkReason(file)
-        }
-    val (titleRes, bodyRes) =
-        when (reason) {
-            EmptyDiffHunkReason.RENAMED -> R.string.pr_diff_empty_renamed_title to R.string.pr_diff_empty_renamed_body
-            EmptyDiffHunkReason.COPIED -> R.string.pr_diff_empty_copied_title to R.string.pr_diff_empty_copied_body
-            EmptyDiffHunkReason.BINARY_OR_NO_CHANGES ->
-                R.string.pr_diff_empty_binary_title to R.string.pr_diff_empty_binary_body
-            EmptyDiffHunkReason.DELETED -> R.string.pr_diff_empty_deleted_title to R.string.pr_diff_empty_deleted_body
-            EmptyDiffHunkReason.ADDED -> R.string.pr_diff_empty_added_title to R.string.pr_diff_empty_added_body
-            EmptyDiffHunkReason.UNAVAILABLE ->
-                R.string.pr_diff_empty_unavailable_title to R.string.pr_diff_empty_unavailable_body
-        }
+    val reason = remember(file.status, file.additions, file.deletions) {
+        resolveEmptyDiffHunkReason(file)
+    }
+    val (titleRes, bodyRes) = when (reason) {
+        EmptyDiffHunkReason.RENAMED -> R.string.pr_diff_empty_renamed_title to R.string.pr_diff_empty_renamed_body
+        EmptyDiffHunkReason.COPIED -> R.string.pr_diff_empty_copied_title to R.string.pr_diff_empty_copied_body
+        EmptyDiffHunkReason.BINARY_OR_NO_CHANGES ->
+            R.string.pr_diff_empty_binary_title to R.string.pr_diff_empty_binary_body
+        EmptyDiffHunkReason.DELETED -> R.string.pr_diff_empty_deleted_title to R.string.pr_diff_empty_deleted_body
+        EmptyDiffHunkReason.ADDED -> R.string.pr_diff_empty_added_title to R.string.pr_diff_empty_added_body
+        EmptyDiffHunkReason.UNAVAILABLE ->
+            R.string.pr_diff_empty_unavailable_title to R.string.pr_diff_empty_unavailable_body
+    }
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
@@ -1131,10 +1079,9 @@ private fun EmptyDiffHunkCard(
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
@@ -1160,16 +1107,15 @@ private fun EmptyDiffHunkCard(
                 )
                 if (file.additions > 0 || file.deletions > 0 || file.status.isNotBlank()) {
                     Text(
-                        text =
-                            buildString {
-                                if (file.status.isNotBlank()) {
-                                    append(file.status.replaceFirstChar { it.uppercase() })
-                                }
-                                if (file.additions > 0 || file.deletions > 0) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append("+${file.additions} / -${file.deletions}")
-                                }
-                            },
+                        text = buildString {
+                            if (file.status.isNotBlank()) {
+                                append(file.status.replaceFirstChar { it.uppercase() })
+                            }
+                            if (file.additions > 0 || file.deletions > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append("+${file.additions} / -${file.deletions}")
+                            }
+                        },
                         style = LitHubMonoMetaTextStyle,
                         color = extended.textTertiary,
                     )
@@ -1179,50 +1125,29 @@ private fun EmptyDiffHunkCard(
     }
 }
 
-internal fun diffLineNumberForSide(
-    line: DiffLine,
-    side: String,
-): Int? =
-    when (line.type) {
-        DiffLineType.DELETE -> if (side.equals("LEFT", ignoreCase = true)) line.oldLineNumber else null
-        DiffLineType.ADD ->
-            if (side.equals(
-                    "RIGHT",
-                    ignoreCase = true,
-                )
-            ) {
-                line.newLineNumber ?: line.oldLineNumber
-            } else {
-                null
-            }
-        DiffLineType.CONTEXT ->
-            if (side.equals("LEFT", ignoreCase = true)) {
-                line.oldLineNumber
-            } else {
-                line.newLineNumber ?: line.oldLineNumber
-            }
+internal fun diffLineNumberForSide(line: DiffLine, side: String): Int? = when (line.type) {
+    DiffLineType.DELETE -> if (side.equals("LEFT", ignoreCase = true)) line.oldLineNumber else null
+    DiffLineType.ADD -> if (side.equals("RIGHT", ignoreCase = true)) line.newLineNumber ?: line.oldLineNumber else null
+    DiffLineType.CONTEXT -> if (side.equals("LEFT", ignoreCase = true)) {
+        line.oldLineNumber
+    } else {
+        line.newLineNumber ?: line.oldLineNumber
     }
+}
 
-internal fun diffLineSideAndNumber(
-    line: DiffLine,
-    sideOverride: String? = null,
-): Pair<String, Int?> =
+internal fun diffLineSideAndNumber(line: DiffLine, sideOverride: String? = null): Pair<String, Int?> =
     when (line.type) {
         DiffLineType.DELETE -> "LEFT" to line.oldLineNumber
         DiffLineType.ADD -> "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
-        DiffLineType.CONTEXT ->
-            if (sideOverride.equals("LEFT", ignoreCase = true)) {
-                "LEFT" to line.oldLineNumber
-            } else {
-                "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
-            }
+        DiffLineType.CONTEXT -> if (sideOverride.equals("LEFT", ignoreCase = true)) {
+            "LEFT" to line.oldLineNumber
+        } else {
+            "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
+        }
     }
 
-internal fun diffLineMatchesComposer(
-    line: DiffLine,
-    activeComposerLine: Int?,
-    composerSide: String,
-): Boolean = activeComposerLine != null && diffLineNumberForSide(line, composerSide) == activeComposerLine
+internal fun diffLineMatchesComposer(line: DiffLine, activeComposerLine: Int?, composerSide: String): Boolean =
+    activeComposerLine != null && diffLineNumberForSide(line, composerSide) == activeComposerLine
 
 internal fun selectDiffLinesForRange(
     lines: List<DiffLine>,
@@ -1236,7 +1161,8 @@ internal fun selectDiffLinesForRange(
         .filter { line ->
             val number = diffLineNumberForSide(line, composerSide)
             number != null && number in composerRange
-        }.map { it.content }
+        }
+        .map { it.content }
         .toImmutableList()
 }
 
@@ -1258,11 +1184,10 @@ internal class DiffHunkLineIndex(
     }
 
     companion object {
-        val EMPTY =
-            DiffHunkLineIndex(
-                leftLineToHunkIndex = emptyMap(),
-                rightLineToHunkIndex = emptyMap(),
-            )
+        val EMPTY = DiffHunkLineIndex(
+            leftLineToHunkIndex = emptyMap(),
+            rightLineToHunkIndex = emptyMap(),
+        )
     }
 }
 
@@ -1301,34 +1226,32 @@ internal fun buildDiffHunkLineIndex(hunks: List<DiffHunk>): DiffHunkLineIndex {
 internal fun partitionThreadsForFile(
     hunks: List<DiffHunk>,
     threads: List<PullRequestReviewThread>,
-): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> =
-    when {
-        threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
-        hunks.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
-        else -> partitionThreadsForFile(buildDiffHunkLineIndex(hunks), threads)
-    }
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> = when {
+    threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
+    hunks.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
+    else -> partitionThreadsForFile(buildDiffHunkLineIndex(hunks), threads)
+}
 
 internal fun partitionThreadsForFile(
     hunkLineIndex: DiffHunkLineIndex,
     threads: List<PullRequestReviewThread>,
-): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> =
-    when {
-        threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
-        hunkLineIndex.isEmpty -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
-        else -> {
-            val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
-            val unmatched = mutableListOf<PullRequestReviewThread>()
-            threads.forEach { thread ->
-                val matchedIdx = hunkLineIndex.findHunkIndex(thread)
-                if (matchedIdx != null) {
-                    byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
-                } else {
-                    unmatched.add(thread)
-                }
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> = when {
+    threads.isEmpty() -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
+    hunkLineIndex.isEmpty -> emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to threads.toImmutableList()
+    else -> {
+        val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
+        val unmatched = mutableListOf<PullRequestReviewThread>()
+        threads.forEach { thread ->
+            val matchedIdx = hunkLineIndex.findHunkIndex(thread)
+            if (matchedIdx != null) {
+                byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
+            } else {
+                unmatched.add(thread)
             }
-            byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
         }
+        byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
     }
+}
 
 internal fun isDiffLineHighlighted(
     line: DiffLine,
@@ -1400,34 +1323,24 @@ internal fun sliceVisibleDiffLines(
     maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
 ): List<DiffLine> = if (isCapped) lines.subList(0, maxInitialLines) else lines
 
-internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> =
-    lines.map {
-        it.content
-            .replace("\t", "    ")
-            .replace("\r\n", " ")
-            .replace('\r', ' ')
-            .replace('\n', ' ')
-    }
+internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> = lines.map {
+    it.content
+        .replace("\t", "    ")
+        .replace("\r\n", " ")
+        .replace('\r', ' ')
+        .replace('\n', ' ')
+}
 
 @Immutable
 private sealed interface HunkSegment {
     @Immutable
-    data class CodeRun(
-        val lines: ImmutableList<DiffLine>,
-        val startIndex: Int,
-    ) : HunkSegment
+    data class CodeRun(val lines: ImmutableList<DiffLine>, val startIndex: Int) : HunkSegment
 
     @Immutable
-    data class ReviewThreads(
-        val threads: ImmutableList<PullRequestReviewThread>,
-    ) : HunkSegment
+    data class ReviewThreads(val threads: ImmutableList<PullRequestReviewThread>) : HunkSegment
 
     @Immutable
-    data class Composer(
-        val startLine: Int?,
-        val endLine: Int,
-        val side: String,
-    ) : HunkSegment
+    data class Composer(val startLine: Int?, val endLine: Int, val side: String) : HunkSegment
 }
 
 @Composable
@@ -1452,6 +1365,7 @@ private fun DiffHunkCard(
     resolvingThreadIds: ImmutableSet<String>,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onLineClick: (Int, String) -> Unit,
     onCopyFeedback: (String) -> Unit,
     onOpenThreadReply: (String) -> Unit,
@@ -1471,136 +1385,124 @@ private fun DiffHunkCard(
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
 
-    val threadsBySideLine =
-        remember(hunkThreads) {
-            buildThreadsBySideLine(hunkThreads)
-        }
+    val threadsBySideLine = remember(hunkThreads) {
+        buildThreadsBySideLine(hunkThreads)
+    }
 
     val maxInitialLines = DIFF_HUNK_MAX_INITIAL_LINES
     var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
-    val hasActivityBeyondCap =
-        remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
-            hasDiffHunkActivityBeyondCap(
-                lines = hunk.lines,
-                threadsBySideLine = threadsBySideLine,
-                activeComposerLine = activeComposerLine,
-                composerSide = composerSide,
-                maxInitialLines = maxInitialLines,
-            )
-        }
-    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
-    val visibleLines =
-        remember(hunk.lines, isCapped) {
-            sliceVisibleDiffLines(
-                lines = hunk.lines,
-                isCapped = isCapped,
-                maxInitialLines = maxInitialLines,
-            )
-        }
-
-    val normalizedLines =
-        remember(visibleLines) {
-            normalizeDiffLinesForHighlighting(visibleLines)
-        }
-    val highlightedHunkLines =
-        rememberHighlightedCodeLines(
-            lines = normalizedLines,
-            languageOrFileName = fileName,
-            isDark = isDark,
+    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
+        hasDiffHunkActivityBeyondCap(
+            lines = hunk.lines,
+            threadsBySideLine = threadsBySideLine,
+            activeComposerLine = activeComposerLine,
+            composerSide = composerSide,
+            maxInitialLines = maxInitialLines,
         )
+    }
+    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
+    val visibleLines = remember(hunk.lines, isCapped) {
+        sliceVisibleDiffLines(
+            lines = hunk.lines,
+            isCapped = isCapped,
+            maxInitialLines = maxInitialLines,
+        )
+    }
 
-    val composerRange =
-        remember(activeComposerLine, composerStartLine) {
-            activeComposerLine?.let { end ->
-                val start = composerStartLine ?: end
-                minOf(start, end)..maxOf(start, end)
-            }
+    val normalizedLines = remember(visibleLines) {
+        normalizeDiffLinesForHighlighting(visibleLines)
+    }
+    val highlightedHunkLines = rememberHighlightedCodeLines(
+        lines = normalizedLines,
+        languageOrFileName = fileName,
+        isDark = isDark,
+    )
+
+    val composerRange = remember(activeComposerLine, composerStartLine) {
+        activeComposerLine?.let { end ->
+            val start = composerStartLine ?: end
+            minOf(start, end)..maxOf(start, end)
         }
+    }
 
-    val selectedDiffLines =
-        remember(hunk.lines, composerRange, composerSide) {
-            selectDiffLinesForRange(
-                lines = hunk.lines,
-                composerRange = composerRange,
-                composerSide = composerSide,
-            )
-        }
+    val selectedDiffLines = remember(hunk.lines, composerRange, composerSide) {
+        selectDiffLinesForRange(
+            lines = hunk.lines,
+            composerRange = composerRange,
+            composerSide = composerSide,
+        )
+    }
 
-    val segments =
-        remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
-            buildList {
-                val currentRun = mutableListOf<DiffLine>()
-                var currentRunStart = 0
-                val placedThreadIds = mutableSetOf<String>()
-                var composerPlaced = false
+    val segments = remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
+        buildList {
+            val currentRun = mutableListOf<DiffLine>()
+            var currentRunStart = 0
+            val placedThreadIds = mutableSetOf<String>()
+            var composerPlaced = false
 
-                fun flushRun() {
-                    if (currentRun.isNotEmpty()) {
-                        add(HunkSegment.CodeRun(currentRun.toImmutableList(), currentRunStart))
-                        currentRun.clear()
-                    }
+            fun flushRun() {
+                if (currentRun.isNotEmpty()) {
+                    add(HunkSegment.CodeRun(currentRun.toImmutableList(), currentRunStart))
+                    currentRun.clear()
                 }
-                visibleLines.forEachIndexed { index, line ->
-                    if (currentRun.isEmpty()) {
-                        currentRunStart = index
-                    }
-                    currentRun.add(line)
+            }
+            visibleLines.forEachIndexed { index, line ->
+                if (currentRun.isEmpty()) {
+                    currentRunStart = index
+                }
+                currentRun.add(line)
 
-                    val leftThreads = line.oldLineNumber?.let { threadsBySideLine["LEFT" to it] }
-                    val rightLineNum = line.newLineNumber ?: line.oldLineNumber
-                    val rightThreads = rightLineNum?.let { threadsBySideLine["RIGHT" to it] }
-                    val threadsHere =
-                        if (leftThreads == null && rightThreads == null) {
-                            emptyList()
-                        } else {
-                            buildList {
-                                leftThreads?.forEach { thread ->
-                                    if (thread.threadId !in placedThreadIds) add(thread)
-                                }
-                                rightThreads?.forEach { thread ->
-                                    if (thread.threadId !in placedThreadIds) add(thread)
-                                }
-                            }
+                val leftThreads = line.oldLineNumber?.let { threadsBySideLine["LEFT" to it] }
+                val rightLineNum = line.newLineNumber ?: line.oldLineNumber
+                val rightThreads = rightLineNum?.let { threadsBySideLine["RIGHT" to it] }
+                val threadsHere = if (leftThreads == null && rightThreads == null) {
+                    emptyList()
+                } else {
+                    buildList {
+                        leftThreads?.forEach { thread ->
+                            if (thread.threadId !in placedThreadIds) add(thread)
                         }
-                    val hasComposerHere =
-                        !composerPlaced &&
-                            diffLineMatchesComposer(line, activeComposerLine, composerSide)
-
-                    if (threadsHere.isNotEmpty() || hasComposerHere) {
-                        flushRun()
-                        if (threadsHere.isNotEmpty()) {
-                            threadsHere.forEach { placedThreadIds.add(it.threadId) }
-                            add(HunkSegment.ReviewThreads(threadsHere.toImmutableList()))
-                        }
-                        if (hasComposerHere && activeComposerLine != null) {
-                            composerPlaced = true
-                            add(
-                                HunkSegment.Composer(
-                                    startLine = composerStartLine,
-                                    endLine = activeComposerLine,
-                                    side = composerSide,
-                                ),
-                            )
+                        rightThreads?.forEach { thread ->
+                            if (thread.threadId !in placedThreadIds) add(thread)
                         }
                     }
                 }
-                flushRun()
+                val hasComposerHere = !composerPlaced &&
+                    diffLineMatchesComposer(line, activeComposerLine, composerSide)
+
+                if (threadsHere.isNotEmpty() || hasComposerHere) {
+                    flushRun()
+                    if (threadsHere.isNotEmpty()) {
+                        threadsHere.forEach { placedThreadIds.add(it.threadId) }
+                        add(HunkSegment.ReviewThreads(threadsHere.toImmutableList()))
+                    }
+                    if (hasComposerHere && activeComposerLine != null) {
+                        composerPlaced = true
+                        add(
+                            HunkSegment.Composer(
+                                startLine = composerStartLine,
+                                endLine = activeComposerLine,
+                                side = composerSide,
+                            ),
+                        )
+                    }
+                }
             }
+            flushRun()
         }
+    }
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(extended.codeWell),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.codeWell),
     ) {
         // Quiet hunk header using subtle tonal lift instead of divider lines
         Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(extended.surfaceInset.copy(alpha = 0.55f))
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(extended.surfaceInset.copy(alpha = 0.55f))
+                .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
             Text(
                 text = hunk.header,
@@ -1614,15 +1516,14 @@ private fun DiffHunkCard(
         segments.forEach { segment ->
             when (segment) {
                 is HunkSegment.CodeRun -> {
-                    val runHighlighted =
-                        remember(highlightedHunkLines, normalizedLines, segment) {
-                            List(segment.lines.size) { offset ->
-                                val idx = segment.startIndex + offset
-                                highlightedHunkLines.getOrElse(idx) {
-                                    AnnotatedString(normalizedLines.getOrElse(idx) { segment.lines[offset].content })
-                                }
-                            }.toImmutableList()
-                        }
+                    val runHighlighted = remember(highlightedHunkLines, normalizedLines, segment) {
+                        List(segment.lines.size) { offset ->
+                            val idx = segment.startIndex + offset
+                            highlightedHunkLines.getOrElse(idx) {
+                                AnnotatedString(normalizedLines.getOrElse(idx) { segment.lines[offset].content })
+                            }
+                        }.toImmutableList()
+                    }
                     if (diffMode == DiffViewMode.UNIFIED) {
                         UnifiedCodeRun(
                             lines = segment.lines,
@@ -1665,6 +1566,7 @@ private fun DiffHunkCard(
                                 isResolving = thread.threadId in resolvingThreadIds,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = pageWebUrl,
                                 onOpenReply = { onOpenThreadReply(thread.threadId) },
                                 onDismissReply = onDismissThreadReply,
                                 onReplyDraftChange = onReplyDraftChange,
@@ -1698,11 +1600,10 @@ private fun DiffHunkCard(
 
         if (isCapped) {
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { showAllLines = true }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAllLines = true }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1735,79 +1636,73 @@ private fun UnifiedCodeRun(
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .then(scrollMod),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(scrollMod),
     ) {
         lines.forEachIndexed { index, line ->
             val (lineSide, effectiveLineNum) = diffLineSideAndNumber(line)
-            val isSelected =
-                isDiffLineHighlighted(
-                    line = line,
-                    composerRange = composerRange,
-                    composerSide = composerSide,
-                    rangeAnchorLine = rangeAnchorLine,
-                    rangeAnchorSide = rangeAnchorSide,
-                )
-            val rowBackground =
-                when {
-                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                    line.type == DiffLineType.ADD -> extended.diffAddBackground
-                    line.type == DiffLineType.DELETE -> extended.diffDeleteBackground
-                    else -> Color.Transparent
-                }
-            val marker =
-                when (line.type) {
-                    DiffLineType.ADD -> "+"
-                    DiffLineType.DELETE -> "-"
-                    DiffLineType.CONTEXT -> " "
-                }
-            val markerColor =
-                when (line.type) {
-                    DiffLineType.ADD -> extended.emerald
-                    DiffLineType.DELETE -> extended.coral
-                    DiffLineType.CONTEXT -> Color.Transparent
-                }
-            val highlightedCode =
-                highlightedLines.getOrElse(index) {
-                    AnnotatedString(line.content.replace("\t", "    "))
-                }
+            val isSelected = isDiffLineHighlighted(
+                line = line,
+                composerRange = composerRange,
+                composerSide = composerSide,
+                rangeAnchorLine = rangeAnchorLine,
+                rangeAnchorSide = rangeAnchorSide,
+            )
+            val rowBackground = when {
+                isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                line.type == DiffLineType.ADD -> extended.diffAddBackground
+                line.type == DiffLineType.DELETE -> extended.diffDeleteBackground
+                else -> Color.Transparent
+            }
+            val marker = when (line.type) {
+                DiffLineType.ADD -> "+"
+                DiffLineType.DELETE -> "-"
+                DiffLineType.CONTEXT -> " "
+            }
+            val markerColor = when (line.type) {
+                DiffLineType.ADD -> extended.emerald
+                DiffLineType.DELETE -> extended.coral
+                DiffLineType.CONTEXT -> Color.Transparent
+            }
+            val highlightedCode = highlightedLines.getOrElse(index) {
+                AnnotatedString(line.content.replace("\t", "    "))
+            }
 
             val hairlineColor = extended.hairline
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(rowBackground)
-                        .drawBehind {
-                            val strokePx = 0.5.dp.toPx()
-                            val hairlineX = (8.dp + 30.dp + 30.dp + 4.dp).toPx() + strokePx / 2f
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(hairlineX, 0f),
-                                end = Offset(hairlineX, size.height),
-                                strokeWidth = strokePx,
-                            )
-                        }.combinedClickable(
-                            onClick = {
-                                if (effectiveLineNum != null) {
-                                    onLineClick(effectiveLineNum, lineSide)
-                                }
-                            },
-                            onLongClick = {
-                                haptics.confirm()
-                                val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
-                                val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
-                                val label =
-                                    when {
-                                        !copyResult.copied -> "Failed to copy line"
-                                        copyResult.truncated -> "$baseLabel (truncated)"
-                                        else -> baseLabel
-                                    }
-                                onCopyFeedback(label)
-                            },
-                        ).padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(rowBackground)
+                    .drawBehind {
+                        val strokePx = 0.5.dp.toPx()
+                        val hairlineX = (8.dp + 30.dp + 30.dp + 4.dp).toPx() + strokePx / 2f
+                        drawLine(
+                            color = hairlineColor,
+                            start = Offset(hairlineX, 0f),
+                            end = Offset(hairlineX, size.height),
+                            strokeWidth = strokePx,
+                        )
+                    }
+                    .combinedClickable(
+                        onClick = {
+                            if (effectiveLineNum != null) {
+                                onLineClick(effectiveLineNum, lineSide)
+                            }
+                        },
+                        onLongClick = {
+                            haptics.confirm()
+                            val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
+                            val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
+                            val label = when {
+                                !copyResult.copied -> "Failed to copy line"
+                                copyResult.truncated -> "$baseLabel (truncated)"
+                                else -> baseLabel
+                            }
+                            onCopyFeedback(label)
+                        },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 // Dual mono gutter line numbers (old | new) + 0.5dp hairline drawn behind row
@@ -1866,28 +1761,26 @@ private fun SplitCodeRun(
     onCopyFeedback: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val splitRows =
-        remember(lines, highlightedLines) {
-            pairLinesForSplitView(lines, highlightedLines)
-        }
+    val splitRows = remember(lines, highlightedLines) {
+        pairLinesForSplitView(lines, highlightedLines)
+    }
 
     val hairlineColor = extended.hairline
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .drawBehind {
-                            val strokePx = 1.dp.toPx()
-                            val x = size.width / 2f
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = strokePx,
-                            )
-                        },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val strokePx = 1.dp.toPx()
+                        val x = size.width / 2f
+                        drawLine(
+                            color = hairlineColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = strokePx,
+                        )
+                    },
             ) {
                 SplitHalfCell(
                     line = row.left,
@@ -1895,16 +1788,15 @@ private fun SplitCodeRun(
                     highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected =
-                        row.left != null &&
-                            isDiffLineHighlighted(
-                                line = row.left,
-                                composerRange = composerRange,
-                                composerSide = composerSide,
-                                rangeAnchorLine = rangeAnchorLine,
-                                rangeAnchorSide = rangeAnchorSide,
-                                sideOverride = "LEFT",
-                            ),
+                    isSelected = row.left != null &&
+                        isDiffLineHighlighted(
+                            line = row.left,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
+                            sideOverride = "LEFT",
+                        ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
@@ -1916,16 +1808,15 @@ private fun SplitCodeRun(
                     highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected =
-                        row.right != null &&
-                            isDiffLineHighlighted(
-                                line = row.right,
-                                composerRange = composerRange,
-                                composerSide = composerSide,
-                                rangeAnchorLine = rangeAnchorLine,
-                                rangeAnchorSide = rangeAnchorSide,
-                                sideOverride = "RIGHT",
-                            ),
+                    isSelected = row.right != null &&
+                        isDiffLineHighlighted(
+                            line = row.right,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
+                            sideOverride = "RIGHT",
+                        ),
                     onLineClick = onLineClick,
                     onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
@@ -1950,45 +1841,42 @@ private fun SplitHalfCell(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val haptics = rememberLitHubHaptics()
-    val bg =
-        when {
-            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            line?.type == DiffLineType.ADD -> extended.diffAddBackground
-            line?.type == DiffLineType.DELETE -> extended.diffDeleteBackground
-            else -> Color.Transparent
-        }
-    val lineNumber =
-        if (sideOverride == "LEFT") {
-            line?.oldLineNumber
-        } else {
-            line?.newLineNumber ?: line?.oldLineNumber
-        }
+    val bg = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        line?.type == DiffLineType.ADD -> extended.diffAddBackground
+        line?.type == DiffLineType.DELETE -> extended.diffDeleteBackground
+        else -> Color.Transparent
+    }
+    val lineNumber = if (sideOverride == "LEFT") {
+        line?.oldLineNumber
+    } else {
+        line?.newLineNumber ?: line?.oldLineNumber
+    }
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
 
     Row(
-        modifier =
-            modifier
-                .background(bg)
-                .combinedClickable(
-                    enabled = line != null,
-                    onClick = {
-                        if (lineNumber != null) onLineClick(lineNumber, sideOverride)
-                    },
-                    onLongClick = {
-                        if (line != null) {
-                            haptics.confirm()
-                            val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
-                            val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
-                            val label =
-                                when {
-                                    !copyResult.copied -> "Failed to copy line"
-                                    copyResult.truncated -> "$baseLabel (truncated)"
-                                    else -> baseLabel
-                                }
-                            onCopyFeedback(label)
+        modifier = modifier
+            .background(bg)
+            .combinedClickable(
+                enabled = line != null,
+                onClick = {
+                    if (lineNumber != null) onLineClick(lineNumber, sideOverride)
+                },
+                onLongClick = {
+                    if (line != null) {
+                        haptics.confirm()
+                        val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
+                        val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
+                        val label = when {
+                            !copyResult.copied -> "Failed to copy line"
+                            copyResult.truncated -> "$baseLabel (truncated)"
+                            else -> baseLabel
                         }
-                    },
-                ).padding(horizontal = 6.dp, vertical = 3.dp),
+                        onCopyFeedback(label)
+                    }
+                },
+            )
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
@@ -1999,10 +1887,9 @@ private fun SplitHalfCell(
             maxLines = 1,
         )
         Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .then(scrollMod),
+            modifier = Modifier
+                .weight(1f)
+                .then(scrollMod),
         ) {
             Text(
                 text = highlightedCode,
@@ -2015,12 +1902,8 @@ private fun SplitHalfCell(
     }
 }
 
-private fun pairLinesForSplitView(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
-): List<SplitRow> {
+private fun pairLinesForSplitView(lines: List<DiffLine>, highlightedLines: List<AnnotatedString>): List<SplitRow> {
     val emptyText = AnnotatedString("")
-
     fun highlightedAt(index: Int): AnnotatedString =
         highlightedLines.getOrElse(index) { AnnotatedString(lines[index].content.replace("\t", "    ")) }
 
@@ -2077,6 +1960,7 @@ private fun ReviewThreadCard(
     isResolving: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onOpenReply: () -> Unit,
     onDismissReply: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
@@ -2090,17 +1974,15 @@ private fun ReviewThreadCard(
     val hasLineRange = thread.startLine != null && thread.line != null && thread.startLine != thread.line
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(extended.codeWell),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.codeWell),
     ) {
         // Thread status bar (line range / Outdated / Resolved)
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -2140,11 +2022,10 @@ private fun ReviewThreadCard(
                 )
             } else {
                 Box(
-                    modifier =
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(extended.amber),
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(extended.amber),
                 )
             }
         }
@@ -2155,6 +2036,7 @@ private fun ReviewThreadCard(
                 comment = comment,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 onUserClick = onUserClick,
                 onOpenUrl = onOpenUrl,
             )
@@ -2173,61 +2055,55 @@ private fun ReviewThreadCard(
 
         // Thread action footer (Reply / Resolve)
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                modifier =
-                    Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(
-                            enabled = !isReplyOpen,
-                            role = Role.Button,
-                            onClick = onOpenReply,
-                        ),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(
+                        enabled = !isReplyOpen,
+                        role = Role.Button,
+                        onClick = onOpenReply,
+                    ),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
                     text = stringResource(R.string.pr_action_reply),
                     style = MaterialTheme.typography.labelLarge,
-                    color =
-                        if (canMutateThread && !isReplyOpen) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            extended.textTertiary
-                        },
+                    color = if (canMutateThread && !isReplyOpen) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        extended.textTertiary
+                    },
                 )
             }
             if (!thread.isPending) {
                 Box(
-                    modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable(
-                                enabled = !isResolving,
-                                role = Role.Button,
-                                onClick = onToggleResolve,
-                            ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(
+                            enabled = !isResolving,
+                            role = Role.Button,
+                            onClick = onToggleResolve,
+                        ),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text =
-                            when {
-                                isResolving -> "Updating…"
-                                thread.isResolved -> "Unresolve"
-                                else -> "Resolve"
-                            },
+                        text = when {
+                            isResolving -> "Updating…"
+                            thread.isResolved -> "Unresolve"
+                            else -> "Resolve"
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color =
-                            if (canMutateThread && !isResolving) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.textTertiary
-                            },
+                        color = if (canMutateThread && !isResolving) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
                     )
                 }
             }
@@ -2247,10 +2123,9 @@ private fun ReviewThreadReplyComposer(
     val replyDraft by replyDraftFlow.collectAsStateWithLifecycle()
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LitHubCommentTextArea(
@@ -2277,13 +2152,12 @@ private fun ReviewThreadReplyComposer(
                 onClick = onSubmitReply,
                 enabled = replyDraft.isNotBlank() && !isSubmittingReply,
                 shape = LitHubControlShape,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                        disabledContentColor = extended.textTertiary,
-                    ),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    disabledContentColor = extended.textTertiary,
+                ),
             ) {
                 if (isSubmittingReply) {
                     CircularProgressIndicator(
@@ -2304,22 +2178,21 @@ private fun ReviewThreadCommentRow(
     comment: PrReviewThreadComment,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val authorLogin = comment.authorLogin.ifBlank { "ghost" }
-    val avatarUrl =
-        remember(comment.authorAvatarUrl, authorLogin) {
-            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
-        }
+    val avatarUrl = remember(comment.authorAvatarUrl, authorLogin) {
+        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+    }
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -2339,10 +2212,9 @@ private fun ReviewThreadCommentRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .clickable { onUserClick(authorLogin) },
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clickable { onUserClick(authorLogin) },
             )
             if (relativeTime.isNotBlank()) {
                 Text(
@@ -2358,6 +2230,7 @@ private fun ReviewThreadCommentRow(
             markdown = comment.body,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
             onLinkClick = onOpenUrl,
             onUserClick = onUserClick,
         )
@@ -2382,28 +2255,24 @@ private fun InlineCommentComposerCard(
     val extended = LitHubTheme.extendedColors
     val draft by draftFlow.collectAsStateWithLifecycle()
     val isMultiLine = startLine != null && startLine != endLine
-    val headerTitle =
-        if (startLine != null && startLine != endLine) {
-            "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
-        } else {
-            "Comment on line $endLine"
-        }
-    val previewSuggestions =
-        remember(draft) {
-            parsePrMarkdownSegments(draft).filterIsInstance<PrMarkdownSegment.Suggestion>()
-        }
+    val headerTitle = if (startLine != null && startLine != endLine) {
+        "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
+    } else {
+        "Comment on line $endLine"
+    }
+    val previewSuggestions = remember(draft) {
+        parsePrMarkdownSegments(draft).filterIsInstance<PrMarkdownSegment.Suggestion>()
+    }
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(extended.codeWell),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.codeWell),
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -2452,12 +2321,11 @@ private fun InlineCommentComposerCard(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text =
-                                if (selectedDiffLines.size > 1) {
-                                    "Insert suggestion (${selectedDiffLines.size} lines)"
-                                } else {
-                                    "Insert suggestion"
-                                },
+                            text = if (selectedDiffLines.size > 1) {
+                                "Insert suggestion (${selectedDiffLines.size} lines)"
+                            } else {
+                                "Insert suggestion"
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = extended.emerald,
                         )
@@ -2526,13 +2394,12 @@ private fun InlineCommentComposerCard(
                     onClick = onSubmitToReview,
                     enabled = draft.isNotBlank() && !isSubmitting,
                     shape = LitHubControlShape,
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                            disabledContentColor = extended.textTertiary,
-                        ),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        disabledContentColor = extended.textTertiary,
+                    ),
                 ) {
                     if (isSubmitting) {
                         CircularProgressIndicator(
@@ -2567,17 +2434,15 @@ internal fun DiffReviewFloatingDock(
         color = extended.codeWell,
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
         ) {
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -2592,12 +2457,11 @@ internal fun DiffReviewFloatingDock(
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
                             contentDescription = stringResource(R.string.pr_previous_file_cd),
-                            tint =
-                                if (canGoPrev) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    extended.textTertiary.copy(alpha = 0.4f)
-                                },
+                            tint = if (canGoPrev) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary.copy(alpha = 0.4f)
+                            },
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -2606,10 +2470,9 @@ internal fun DiffReviewFloatingDock(
                         role = Role.Button,
                     ) {
                         Row(
-                            modifier =
-                                Modifier
-                                    .height(36.dp)
-                                    .padding(horizontal = 10.dp),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -2634,12 +2497,11 @@ internal fun DiffReviewFloatingDock(
                         Icon(
                             imageVector = LitHubIcons.ArrowForward,
                             contentDescription = stringResource(R.string.pr_next_file_cd),
-                            tint =
-                                if (canGoNext) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    extended.textTertiary.copy(alpha = 0.4f)
-                                },
+                            tint = if (canGoNext) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary.copy(alpha = 0.4f)
+                            },
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -2650,12 +2512,11 @@ internal fun DiffReviewFloatingDock(
                     role = Role.Button,
                 ) {
                     Row(
-                        modifier =
-                            Modifier
-                                .height(34.dp)
-                                .clip(LitHubControlShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(LitHubControlShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -2696,28 +2557,25 @@ private fun FileTreeBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState =
-        rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+    val sheetState = rememberBottomSheetState(
+        SheetValue.Hidden,
+        setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
         ) {
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -2727,29 +2585,26 @@ private fun FileTreeBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 FlatStatusTag(
-                    label =
-                        if (hasMoreFiles) {
-                            "$viewedCount/${files.size}+ viewed"
-                        } else {
-                            "$viewedCount/${files.size} viewed"
-                        },
-                    tone =
-                        if (viewedCount == files.size && files.isNotEmpty() && !hasMoreFiles) {
-                            LitHubStatusTone.OPEN
-                        } else {
-                            LitHubStatusTone.INFO
-                        },
+                    label = if (hasMoreFiles) {
+                        "$viewedCount/${files.size}+ viewed"
+                    } else {
+                        "$viewedCount/${files.size} viewed"
+                    },
+                    tone = if (viewedCount == files.size && files.isNotEmpty() && !hasMoreFiles) {
+                        LitHubStatusTone.OPEN
+                    } else {
+                        LitHubStatusTone.INFO
+                    },
                 )
             }
 
             val fileTreeListState = rememberLazyListState()
             val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
-            val fileTreePaginationState =
-                LitHubPaginationState(
-                    hasMore = hasMoreFiles,
-                    isLoadingMore = isLoadingMoreFiles,
-                    loadMoreError = loadMoreFilesError,
-                )
+            val fileTreePaginationState = LitHubPaginationState(
+                hasMore = hasMoreFiles,
+                isLoadingMore = isLoadingMoreFiles,
+                loadMoreError = loadMoreFilesError,
+            )
             LitHubPaginationEffect(
                 listState = fileTreeListState,
                 itemCount = files.size,
@@ -2769,38 +2624,35 @@ private fun FileTreeBottomSheet(
                 ) { idx, file ->
                     val isSelected = idx == selectedIndex
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                ).clickable { onSelectFile(idx) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
+                            .clickable { onSelectFile(idx) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(onClick = { onToggleFileViewed(file.path) }) {
                             Icon(
-                                imageVector =
-                                    if (file.isViewed) {
-                                        LitHubIcons.CheckCircle
-                                    } else {
-                                        LitHubIcons.RadioButtonUnchecked
-                                    },
-                                contentDescription =
-                                    stringResource(
-                                        if (file.isViewed) R.string.pr_viewed else R.string.pr_not_viewed,
-                                    ),
-                                tint =
-                                    if (file.isViewed) {
-                                        extended.emerald
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
-                                    },
+                                imageVector = if (file.isViewed) {
+                                    LitHubIcons.CheckCircle
+                                } else {
+                                    LitHubIcons.RadioButtonUnchecked
+                                },
+                                contentDescription = stringResource(
+                                    if (file.isViewed) R.string.pr_viewed else R.string.pr_not_viewed,
+                                ),
+                                tint = if (file.isViewed) {
+                                    extended.emerald
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -2884,28 +2736,25 @@ private fun DiffReviewSubmitSheet(
 @Composable
 private fun DiffStatusBadge(status: String) {
     val extended = LitHubTheme.extendedColors
-    val (letter, bgColor, fgColor) =
-        when (status.lowercase()) {
-            "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
-            "deleted", "removed" -> Triple("D", extended.coralContainer, extended.coral)
-            "renamed" -> Triple("R", extended.purpleContainer, extended.purple)
-            else -> Triple("M", extended.amberContainer, extended.amber)
-        }
+    val (letter, bgColor, fgColor) = when (status.lowercase()) {
+        "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
+        "deleted", "removed" -> Triple("D", extended.coralContainer, extended.coral)
+        "renamed" -> Triple("R", extended.purpleContainer, extended.purple)
+        else -> Triple("M", extended.amberContainer, extended.amber)
+    }
     Box(
-        modifier =
-            Modifier
-                .size(16.dp)
-                .clip(LitHubControlShape)
-                .background(bgColor.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .size(16.dp)
+            .clip(LitHubControlShape)
+            .background(bgColor.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = letter,
-            style =
-                LitHubMonoMetaTextStyle.copy(
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+            style = LitHubMonoMetaTextStyle.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = fgColor,
             maxLines = 1,
         )

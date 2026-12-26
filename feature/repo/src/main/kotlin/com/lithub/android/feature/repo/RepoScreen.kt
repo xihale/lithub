@@ -594,6 +594,10 @@ fun RepoOverviewScreen(
                             remember(repo.owner, repo.name, overviewState.activeBranch) {
                                 GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
                             }
+                        val pageWebUrl =
+                            remember(repo.owner, repo.name, overviewState.activeBranch) {
+                                GitHubUrlBuilder.treeUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            }
                         val readmeBlocks =
                             rememberParsedMarkdown(
                                 markdown = overviewState.effectiveReadme,
@@ -719,6 +723,7 @@ fun RepoOverviewScreen(
                                     onAnchorClick = onReadmeAnchorClick,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    pageWebUrl = pageWebUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = readmeDetailsState,
                                 )
